@@ -271,6 +271,7 @@ def queen_of_spades_round_117():
     world = WorldMap(QW, QH)
     # round 112: bot 1 had seen the far end of the portal and the pearl on (8,33)
     observe(FakeController(board, 3), make_game(board, 112), world)
+    observe(FakeController(board, 1), make_game(board, 112), world)     # and the near end
     assert world.dest(QI(4, 3), g.W) == QI(8, 33) and world.pearl[QI(8, 33)]
     # round 116: bot 3 ate it
     board.dragons[3] = (1, [(8, 33)] + bot3)
@@ -315,15 +316,16 @@ def test_visible_head_on_the_far_side_of_a_portal_is_blocked():
     m.set_edge(5, 8, g.S, 2, 7)
     m.dragons.append((0, [(5, 5), (5, 6), (5, 7)]))
     m.dragons.append((0, [(5, 8), (4, 8), (3, 8)]))        # teammate's head on the far side, in view
-    m.dragons.append((1, [(8, 9), (9, 9), (10, 9)]))
+    m.dragons.append((1, [(8, 8), (9, 8), (10, 8)]))      # enemy head at the window's corner
     board = Board(m)
     world, snap, occ, body = occupancy_from_board(board)
     far = world.dest(I(5, 5), g.N)
     assert far == I(5, 8) and far in snap.visible
     assert classify_step(world, occ, snap.head, g.N, 1) == (BLOCKED, far)
     assert not blind_step(world, occ, snap.head, g.N)
-    # the enemy's head at (8,9): the tile (8,8) west of our teammate... is its neighbour, RISKY
-    assert classify_step(world, occ, I(8, 7), g.S, 1) == (RISKY, I(8, 8))
+    # the enemy's head at (8,8) is in view: (8,7) is a tile it may enter next, so RISKY
+    assert I(8, 8) in snap.visible and I(8, 8) in occ.head_tiles
+    assert classify_step(world, occ, I(7, 7), g.E, 1) == (RISKY, I(8, 7))
 
 
 def test_higher_id_teammate_neighbours_are_risky_and_the_lower_id_yields():
