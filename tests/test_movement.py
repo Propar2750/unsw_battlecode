@@ -242,7 +242,6 @@ def test_fallback_reverses_only_when_everything_else_is_blocked():
     assert fallback_direction(steps_of(BLOCKED, BLOCKED, BLOCKED, BLOCKED), g.E) in g.DIRS
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: fallback_direction ranks status before direction, so a SAFE reverse beats a RISKY sideways step despite the 'never the reverse unless everything else is blocked' contract")
 def test_fallback_takes_risky_sideways_over_safe_reverse():
     assert fallback_direction(steps_of(RISKY, BLOCKED, BLOCKED, SAFE), g.E) == g.N
 

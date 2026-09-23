@@ -35,6 +35,8 @@ def bfs(world: WorldMap, occ: Occupancy, start: int, max_nodes: int, allowed_fir
     Unknown edges are optimistic (open), so unexplored space is reachable.
     max_nodes <= 0 returns an empty result.
     """
+    if max_nodes <= 0:
+        return BfsResult(start, {start: t0}, {}, [], True)
     nbr = world.nbr
     now = occ.now
     blocked_at = occ.blocked_at

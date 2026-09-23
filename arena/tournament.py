@@ -120,11 +120,14 @@ def parse_result(text: str) -> dict:
 # --------------------------------------------------------------------------
 
 
-def build_schedule(bots: list[str], maps: list[str], repeats: int = 1) -> list[dict]:
+def build_schedule(bots: list[str], maps: list[str], repeats: int = 1,
+                   paths: dict[str, str] | None = None) -> list[dict]:
     """Every unordered pair (a bot alone plays itself) x every map x both colours x repeats.
 
     A self-pairing is scheduled once per map per repeat, since the two colour
-    orders would be identical.
+    orders would be identical.  ``bots`` are display names; ``paths`` maps a
+    display name to the project directory passed to ``unswbc`` (default: the
+    name itself), stored per match as ``pathA``/``pathB``.
     """
     bots = list(dict.fromkeys(bots))  # dedupe, keep order
     pairs = list(itertools.combinations(bots, 2)) if len(bots) > 1 else [(bots[0], bots[0])]
@@ -134,14 +137,28 @@ def build_schedule(bots: list[str], maps: list[str], repeats: int = 1) -> list[d
             for x, y in pairs:
                 orders = [(x, y)] if x == y else [(x, y), (y, x)]
                 for bot_a, bot_b in orders:
-                    schedule.append({
+                    match = {
                         "index": len(schedule),
                         "map": map_name,
                         "botA": bot_a,
                         "botB": bot_b,
                         "repeat": rep,
-                    })
+                    }
+                    if paths:
+                        match["pathA"] = paths.get(bot_a, bot_a)
+                        match["pathB"] = paths.get(bot_b, bot_b)
+                    schedule.append(match)
     return schedule
+
+
+def display_names(bot_paths: list[str]) -> list[str]:
+    """Folder basenames for the leaderboard (``arena/refbots/greedy`` -> ``greedy``).
+
+    A basename shared by two different paths keeps the full path for both, so
+    names stay unique.
+    """
+    bases = [Path(p.rstrip("/")).name or p for p in bot_paths]
+    return [b if bases.count(b) == 1 else p for b, p in zip(bases, bot_paths)]
 
 
 # --------------------------------------------------------------------------
@@ -150,7 +167,10 @@ def build_schedule(bots: list[str], maps: list[str], repeats: int = 1) -> list[d
 
 
 def build_command(match: dict, *, sandbox: bool, replay_path: Path | None) -> list[str]:
-    cmd = [UNSWBC, "run", str(MAPS_DIR / f"{match['map']}.map"), match["botA"], match["botB"]]
+    # botA/botB are display names; pathA/pathB (when present) are the project directories.
+    path_a = match.get("pathA", match["botA"])
+    path_b = match.get("pathB", match["botB"])
+    cmd = [UNSWBC, "run", str(MAPS_DIR / f"{match['map']}.map"), path_a, path_b]
     if replay_path is None:
         cmd.append("--no-replay")
     else:

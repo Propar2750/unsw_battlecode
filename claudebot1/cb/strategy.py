@@ -73,8 +73,13 @@ class Brain:
             return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing)]), "all-trapped", steps=steps, areas=areas))
 
         status_by_dir = {d: s for s, d, _ in steps}
+        # A RISKY first step (a head could enter the tile too, or a portal whose far side
+        # is unseen) is only taken when no SAFE step survives the trap check: a head-on
+        # kills us, and a remembered pearl behind a blind portal may hide a teammate.
+        # (queen_of_spades round 117: both of our dragons died on the far side of one.)
+        first_dirs = [d for d in safe_dirs if status_by_dir[d] == SAFE] or safe_dirs
         enemy_heads = [dv.head for dv in dragons.values() if not dv.is_mine and dv.head is not None]
-        res = bfs(world, occ, snap.head, cfg.bfs_max_nodes, allowed_first=safe_dirs)
+        res = bfs(world, occ, snap.head, cfg.bfs_max_nodes, allowed_first=first_dirs)
         if budget.over_soft():
             return self._commit(Decision(Move([self._best_local([x for x in open_steps if x[1] in safe_dirs], areas, snap.facing)]), "budget-soft", steps=steps, areas=areas))
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir)

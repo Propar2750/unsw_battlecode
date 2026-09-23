@@ -22,7 +22,7 @@ that owns every legality edge case, every public function documenting and testin
 6. Game rules you must not get wrong: `documentation/official/execution-order.md`, `movement.md`,
    `death.md`, `timeouts.md` (100M CPU points per turn in the judge, first turn included).
 
-## Current state (commit 2812d33 plus uncommitted work in flight)
+## Current state (commit 2812d33 = last fully green state; a WIP commit follows it)
 
 `claudebot1/` is a complete, tested baseline:
 - Persistent world map (kelp, portals, spawn countdowns, pearls, occupancy) built from the 7x7 window.
@@ -33,8 +33,7 @@ that owns every legality edge case, every public function documenting and testin
 - No splitting, no sonar yet.
 
 Harness result vs the starter bot (`arena/results/20260923-152428-v1-vs-starter.md`): 17 wins of 18
-over all 9 maps in both colours. Tests: `./run_tests.sh` gives 119 passed, 2 xfailed (strict xfails that
-mark two minor contract violations, being fixed now).
+over all 9 maps in both colours. Tests at 2812d33: 119 passed, 2 xfailed. At the WIP commit: 123 passed, 3 failed (see below).
 
 ## Known problems (the two blockers before any submission)
 
@@ -49,19 +48,17 @@ mark two minor contract violations, being fixed now).
 Also seen: two deaths on `trophy` from multi-round enemy cut-offs that a one-step trap check cannot see
 (roadmap: opponent modelling in claudebot4).
 
-## Work in flight when the session paused
+## Work that was interrupted (committed as WIP, see `git log`)
 
-Three subagents were running with disjoint file ownership. Their edits land **uncommitted** in the
-working tree; check `git status` and `git diff`, run `./run_tests.sh`, and re-run the harness before
-trusting anything:
+Three subagents were cut off by a usage limit part-way through. Their partial edits are committed in
+the WIP commit after 2812d33 so nothing is lost, but **`./run_tests.sh` has 3 failing tests** in
+`tests/test_regressions.py` (the unfinished head-to-head fix). State per task:
 
-| Task | Files it owns | Expected output |
+| Task | Done | Not done |
 |---|---|---|
-| Cut sandbox CPU cost | `claudebot1/main.py`, `cb/config.py`, `world.py`, `vision.py`, `geometry.py`, `budget.py`, `targets.py`, `actions.py`, `comms.py`, `split.py` | Sandbox table (round-0, max, mean points) for arena/default/big_empty/help; no behaviour change |
-| Teammate head-to-head bug | `cb/movement.py`, `strategy.py`, `dragons.py`, `pathing.py`, `tests/test_regressions.py`, two xfail markers | Root cause, fix, regression test, queen_of_spades/trophy/default both colours survive |
-| Reference sparring bots | `arena/refbots/{greedy,hunter,swarm}/`, `arena/refbots/README.md`, maybe a naming fix in `arena/tournament.py` | A harness run `--tag refbots-smoke` with a leaderboard |
-
-If a task's files are untouched or half-done, redo that task from the spec above.
+| Cut sandbox CPU cost | `cb/config.py` no longer uses `dataclasses` (measured: the import cost ~11M points and applying `@dataclass` ~12M, a quarter of the first turn). | Nothing else was measured or changed. Still to do: price `WorldMap.__init__` on 64x64, per-turn phases, and produce the sandbox table for arena/default/big_empty/help. Verify round 0 now passes under `--sandbox`. |
+| Teammate head-to-head bug | `movement.build_occupancy`: a lower-id teammate's head neighbours are no longer risky (it already moved; the lower id yields). New `blind_step()` helper: a linked-portal step onto an unseen tile is RISKY. `strategy`: RISKY first steps are only used when no SAFE step survives the trap check. `fallback_direction` and `bfs(max_nodes<=0)` contract fixes landed and their xfail markers were removed. Three new regression tests were written from the round-117 trace. | The three new tests fail: `test_qos_117_blind_portal_step_onto_a_teammate_head_is_not_taken`, `test_qos_117_bot3_then_survives_its_own_turn`, `test_visible_head_on_the_far_side_of_a_portal_is_blocked`. Read those tests first: they encode the exact situation. The root cause has not been confirmed. Re-run `UNSWBC_PYTHON=.venv/bin/python unswbc run maps/queen_of_spades.map mybot claudebot1 --no-replay` after fixing. |
+| Reference sparring bots | `arena/refbots/{greedy,hunter,swarm}/` exist; `arena/tournament.py` gained `display_names()` and `pathA`/`pathB` so bots can be given as paths. | Not verified to run; no `arena/refbots/README.md`; the `--tag refbots-smoke` tournament was not run; `tests/test_tournament.py` may need a case for `display_names`. |
 
 ## How to run things
 
@@ -79,7 +76,7 @@ Local runs otherwise use `/usr/bin/python3` (3.10), so keep the code 3.10-compat
 
 ## Next steps, in order
 
-1. Land and verify the three in-flight tasks; commit.
+1. Finish the three interrupted tasks above (start with the failing regression tests); get the suite green; commit.
 2. Fill in `claudebot1/VERSION.md` with the harness and sandbox numbers; commit. claudebot1 is then frozen.
 3. Start `claudebot2/` per `docs/claudebot-workflow.md`. Roadmap item: symmetry inference + mirror fill of
    static map data (a full design already exists in `docs/superpowers/specs/2026-09-21-map-storage-design.md`),

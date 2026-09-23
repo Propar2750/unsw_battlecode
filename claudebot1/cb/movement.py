@@ -78,7 +78,12 @@ def build_occupancy(world: WorldMap, snap, dragons: dict, vacate: dict[int, int]
       a couple of steps for pathing (a body rarely clears that fast) and are listed in
       `remembered`, which the survival flood treats as blocked (we cannot see them)
     - head tiles of every other dragon are recorded, and every tile a foreign head could
-      step onto next is `risky` (a head-on collision kills both dragons)
+      step onto next is `risky` (a head-on collision kills both dragons). Dragons move in
+      id order, so a teammate with a lower id has already moved this round: its head is
+      blocked but its neighbours are not risky (it sees our head and will not enter it
+      next round). Enemies and higher-id teammates move after us, so their neighbours are
+      risky; the lower-id dragon is the one that yields, which breaks ties between two
+      dragons running the same code.
     """
     merged = dict(vacate)
     merged.update(own_vacate)
@@ -102,6 +107,8 @@ def build_occupancy(world: WorldMap, snap, dragons: dict, vacate: dict[int, int]
             continue
         head_tiles.add(dv.head)
         merged[dv.head] = max(merged.get(dv.head, 0), UNKNOWN_VACATE if not dv.complete else merged.get(dv.head, 1))
+        if dv.is_mine and dv.dragon_id < my_id:
+            continue
         base = dv.head * 4
         for d in DIRS:
             dest = world.nbr[base + d]
@@ -133,11 +140,21 @@ def classify_step(world: WorldMap, occ: Occupancy, from_idx: int, d: int, t: int
         return BLOCKED, -1
     if dest in occ.head_tiles or occ.blocked_at(dest, t):
         return BLOCKED, dest
-    if dest in occ.risky_tiles:
-        return RISKY, dest
-    if world.edge[slot] == EDGE_PORTAL and occ.visible and dest not in occ.visible:
+    if dest in occ.risky_tiles or blind_step(world, occ, from_idx, d):
         return RISKY, dest
     return SAFE, dest
+
+
+def blind_step(world: WorldMap, occ: Occupancy, from_idx: int, d: int) -> bool:
+    """Whether stepping d from from_idx crosses a linked portal onto a tile outside this
+    turn's window (occ.visible), so a head standing there cannot be seen. Such a step is
+    never SAFE (see classify_step) and the strategy takes it only when nothing SAFE is
+    left. With an empty occ.visible (hand-built occupancies) nothing is blind."""
+    slot = from_idx * 4 + (d & 3)
+    if world.edge[slot] != EDGE_PORTAL or not occ.visible:
+        return False
+    dest = world.nbr[slot]
+    return dest >= 0 and dest not in occ.visible
 
 
 def first_steps(world: WorldMap, occ: Occupancy, head: int) -> list[tuple[int, int, int]]:
@@ -252,15 +269,18 @@ def trap_safe(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: i
 def fallback_direction(steps: list[tuple[int, int, int]], facing: int,
                        head_tiles: set[int] | None = None) -> int:
     """The least bad direction when planning failed: SAFE before RISKY before BLOCKED,
-    keep facing when tied, and never the reverse unless everything else is blocked.
+    keep facing when tied, and never the reverse unless everything else is blocked
+    (a RISKY sideways step beats a SAFE reverse: reversing squeezes into our own neck).
     Among BLOCKED steps (all fatal) a foreign head beats a body segment beats kelp or
     an unlinked portal: a head-on takes the enemy down with us, and kelp takes nobody."""
-    best, best_key = facing, (-1, -1, -1)
+    best, best_key = facing, (-1, -1, -1, -1)
     back = opposite(facing)
     heads = head_tiles or ()
     for status, d, dest in steps:
-        fatal_rank = 2 if dest in heads else 1 if dest >= 0 else 0
-        key = (status, fatal_rank if status == BLOCKED else 0, 1 if d == facing else 0 if d != back else -1)
+        if status == BLOCKED:
+            key = (0, 2 if dest in heads else 1 if dest >= 0 else 0, 0, 1 if d == facing else 0)
+        else:
+            key = (1 if d == back else 2, 0, status, 1 if d == facing else 0)
         if key > best_key:
             best, best_key = d, key
     return best

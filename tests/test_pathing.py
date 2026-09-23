@@ -149,7 +149,6 @@ def test_t0_offsets_the_time_axis():
     assert res.dist[start] == 1 and res.dist[X] == 2 and res.first[X] == g.E
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: bfs(max_nodes=0) still enqueues the first ring, so order has up to 4 tiles although the docstring promises an empty result")
 def test_max_nodes_zero_gives_empty_order():
     world = WorldMap(W, H)
     start = I(5, 5)

@@ -2,11 +2,14 @@
 
 Nothing outside this file hard-codes a strategy constant. Versions differ by
 editing this file and the modules; the harness decides which one is better.
+
+A plain class rather than a dataclass: in the judge's sandbox `import dataclasses`
+costs ~11M points and applying `@dataclass` (it exec()s generated source) another
+~12M, a quarter of the whole first-turn budget. Instances still carry their own copy
+of every field, so `cfg.x = ...` on one Config never leaks into another.
 """
-from dataclasses import dataclass
 
 
-@dataclass
 class Config:
     version: str = "claudebot1"
 
@@ -38,3 +41,23 @@ class Config:
     # --- risk ---
     head_on_penalty: float = 0.35      # multiplier for a step an enemy head could also take
     straight_bonus: float = 0.02       # tiny preference to keep facing (fewer wiggles)
+
+    _FIELDS = tuple(k for k, v in list(locals().items())
+                    if not k.startswith("_") and not callable(v))
+
+    def __init__(self, **overrides):
+        cls = type(self)
+        for name in cls._FIELDS:
+            setattr(self, name, getattr(cls, name))
+        for name, value in overrides.items():
+            if name not in cls._FIELDS:
+                raise TypeError(f"Config() got an unexpected keyword argument {name!r}")
+            setattr(self, name, value)
+
+    def __repr__(self) -> str:
+        return "Config(" + ", ".join(f"{k}={getattr(self, k)!r}" for k in self._FIELDS) + ")"
+
+    def __eq__(self, other) -> bool:
+        if not isinstance(other, Config):
+            return NotImplemented
+        return all(getattr(self, k) == getattr(other, k) for k in self._FIELDS)

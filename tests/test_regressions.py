@@ -4,12 +4,13 @@ from cb import geometry as g
 from cb.budget import Budget
 from cb.config import Config
 from cb.dragons import UNKNOWN_VACATE, OwnBody, reconstruct
-from cb.movement import (BLOCKED, RISKY, SAFE, build_occupancy, classify_step, fallback_direction,
-                         first_steps, flood, reachable_area, trap_rank, trap_safe)
+from cb.movement import (BLOCKED, RISKY, SAFE, blind_step, build_occupancy, classify_step,
+                         fallback_direction, first_steps, flood, reachable_area, trap_rank, trap_safe)
 from cb.strategy import Brain
 from cb.vision import Part, Snapshot, observe
 from cb.world import EDGE_PORTAL, WorldMap
-from tests.fakes import Board, FakeController, MapData, make_game
+from tests.conftest import ROOT
+from tests.fakes import Board, FakeController, MapData, make_game, parse_map
 
 W = H = 12
 
@@ -237,3 +238,120 @@ def test_portal_step_to_an_unseen_tile_is_risky_not_safe():
     assert classify_step(world, occ, snap.head, g.N, 1)[0] == RISKY
     assert classify_step(world, occ, snap.head, g.E, 1)[0] == SAFE
     assert [s for s, _, _ in first_steps(world, occ, snap.head)] == [RISKY, SAFE, BLOCKED, SAFE]
+
+
+# --------------------------------------------------------------------------------------
+# queen_of_spades.map, round 117 (as team B, ids 1 and 3): "bot 3 died: lost a head-to-head",
+# "bot 1 died: lost a head-to-head". Portal 1 joins the west edge of (4,3) to the west edge
+# of (9,33). In round 116 bot 3 (head (8,32)) stepped S onto the pearl at (8,33). In round
+# 117 bot 1 (head (4,3), facing W) still remembered that pearl (last seen round 112) and
+# stepped W through the portal onto (8,33): the far side was outside its window, so the step
+# was only RISKY, and the strategy took the RISKY target step although S was SAFE.
+
+QOS = str(ROOT / "maps" / "queen_of_spades.map")
+QW, QH = 25, 35
+
+
+def QI(x, y):
+    return g.idx_of(x, y, QW)
+
+
+def queen_of_spades_round_117():
+    """Board and bot 1's WorldMap as they were: the world knows both portal ends and the pearl."""
+    m = parse_map(QOS)
+    board = Board(m)
+    bot3 = [(8, 32), (7, 32), (6, 32), (6, 31), (7, 31), (8, 31), (9, 31), (9, 32), (9, 33),
+            (3, 3), (3, 2), (4, 2), (4, 1), (4, 0)]                    # came through the portal itself
+    board.dragons = {
+        1: (1, [(4, 3), (5, 3), (6, 3), (6, 2), (7, 2), (7, 1)]),
+        2: (0, [(7, 5), (8, 5), (8, 6), (7, 6)]),
+        3: (1, bot3),
+    }
+    board.pearls.add((8, 33))
+    world = WorldMap(QW, QH)
+    # round 112: bot 1 had seen the far end of the portal and the pearl on (8,33)
+    observe(FakeController(board, 3), make_game(board, 112), world)
+    assert world.dest(QI(4, 3), g.W) == QI(8, 33) and world.pearl[QI(8, 33)]
+    # round 116: bot 3 ate it
+    board.dragons[3] = (1, [(8, 33)] + bot3)
+    board.pearls.discard((8, 33))
+    return board, world
+
+
+def test_qos_117_blind_portal_step_onto_a_teammate_head_is_not_taken():
+    board, world = queen_of_spades_round_117()
+    ct = FakeController(board, 1)
+    snap = observe(ct, make_game(board, 117), world)
+    assert snap.head == QI(4, 3) and snap.facing == g.W and QI(8, 33) not in snap.visible
+    brain = Brain(Config(), world)
+    decision = brain.decide(snap, Budget(10**12, 10**12))
+    steps = {d: (s, dest) for s, d, dest in decision.steps}
+    assert steps[g.N] == (BLOCKED, QI(4, 2)) and steps[g.E] == (BLOCKED, QI(5, 3))     # bot 3's body, own body
+    assert steps[g.S] == (SAFE, QI(4, 4))
+    assert steps[g.W] == (RISKY, QI(8, 33))          # blind portal: at most RISKY, never SAFE
+    assert decision.action.dirs == [g.S], (decision.reason, decision.target)
+
+
+def test_qos_117_bot3_then_survives_its_own_turn():
+    board, world = queen_of_spades_round_117()
+    ct = FakeController(board, 3)
+    snap = observe(ct, make_game(board, 117), world)
+    decision = Brain(Config(), world).decide(snap, Budget(10**12, 10**12))
+    status, _ = classify_step(world, brain_occ_of(world, snap), snap.head, decision.action.dirs[0], 1)
+    assert status != BLOCKED
+
+
+def brain_occ_of(world, snap):
+    dragons, vac = reconstruct(snap)
+    body = OwnBody(world.w, world.h, world.nbr)
+    body.update(snap, dragons, [], 0)
+    return build_occupancy(world, snap, dragons, vac, body.vacate_table(), 0)
+
+
+def test_visible_head_on_the_far_side_of_a_portal_is_blocked():
+    # 12x12: portal from (5,5)'s north edge to (5,8)'s south edge, so N from (5,5) lands on (5,8)
+    m = MapData(W, H)
+    m.set_edge(5, 5, g.N, 2, 7)
+    m.set_edge(5, 8, g.S, 2, 7)
+    m.dragons.append((0, [(5, 5), (5, 6), (5, 7)]))
+    m.dragons.append((0, [(5, 8), (4, 8), (3, 8)]))        # teammate's head on the far side, in view
+    m.dragons.append((1, [(8, 9), (9, 9), (10, 9)]))
+    board = Board(m)
+    world, snap, occ, body = occupancy_from_board(board)
+    far = world.dest(I(5, 5), g.N)
+    assert far == I(5, 8) and far in snap.visible
+    assert classify_step(world, occ, snap.head, g.N, 1) == (BLOCKED, far)
+    assert not blind_step(world, occ, snap.head, g.N)
+    # the enemy's head at (8,9): the tile (8,8) west of our teammate... is its neighbour, RISKY
+    assert classify_step(world, occ, I(8, 7), g.S, 1) == (RISKY, I(8, 8))
+
+
+def test_higher_id_teammate_neighbours_are_risky_and_the_lower_id_yields():
+    # we are id 0; teammate id 1 sits diagonally at (6,4): (6,5) and (5,4) are tiles it may enter
+    m = MapData(W, H)
+    m.dragons.append((0, [(5, 5), (4, 5), (3, 5)]))
+    m.dragons.append((0, [(6, 4), (7, 4), (8, 4)]))
+    board = Board(m)
+    board.pearls.add((6, 5))
+    world, snap, occ, body = occupancy_from_board(board)
+    assert occ.risky_tiles >= {I(6, 5), I(5, 4)} and I(6, 4) in occ.head_tiles
+    assert classify_step(world, occ, snap.head, g.E, 1) == (RISKY, I(6, 5))
+    assert classify_step(world, occ, snap.head, g.N, 1) == (RISKY, I(5, 4))
+    assert classify_step(world, occ, snap.head, g.S, 1) == (SAFE, I(5, 6))
+    decision = Brain(Config(), world).decide(snap, Budget(10**12, 10**12))
+    assert decision.action.dirs == [g.S], decision.reason          # not the pearl: the teammate may take it
+    # the same layout seen from the teammate (id 1): our head (id 0) has already moved this
+    # round, so its neighbours are not risky, and the pearl is simply taken
+    ct = FakeController(board, 1)
+    world1 = WorldMap(W, H)
+    snap1 = observe(ct, make_game(board, 67), world1)
+    occ1 = brain_occ_of(world1, snap1)
+    assert I(5, 5) in occ1.head_tiles and not occ1.risky_tiles
+    assert classify_step(world1, occ1, snap1.head, g.S, 1) == (SAFE, I(6, 5))
+    assert Brain(Config(), world1).decide(snap1, Budget(10**12, 10**12)).action.dirs == [g.S]
+
+
+def test_fallback_never_reverses_while_a_risky_sideways_step_exists():
+    steps = [(RISKY, g.N, 5), (BLOCKED, g.E, -1), (BLOCKED, g.S, 9), (SAFE, g.W, 7)]
+    assert fallback_direction(steps, g.E) == g.N
+    assert fallback_direction(steps, g.W) == g.W
