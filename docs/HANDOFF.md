@@ -47,9 +47,14 @@ that owns every legality edge case, every public function documenting and testin
 - **claudebot4** (`e4b2253`) is a negative result, not promoted. Symmetry inference and mirror fill work
   (0 wrong edges) but lose to claudebot3: 58 points against 61, head-to-head 8-10. It rarely resolves on
   64x64 maps, and children start from nothing. All 18 games between the two ended on length at round 500.
-- **claudebot5** (`ce1e32d`) is a copy of **claudebot3**, not claudebot4. Its hypothesis: a round-500
-  length endgame (a designated grower, when to stop splitting, possibly sonar). A subagent is working on it.
-- Tests: `CB_BOT=claudebot5 ./run_tests.sh` gives 343 passed, 3 skipped at ce1e32d. The harness now reports self-hits per dragon.
+- **claudebot5 is frozen** (`b8ab70d`) and is **the current best bot and submission candidate** (not
+  submitted). Long dragons (10+) may emergency-split while the team has fewer than 32 dragons, and the
+  parent keeps the front. `arena/results/20260924-002358-cb5-length.md`: 66-6, 1st. It beats claudebot3
+  14-4 (7-2 in each colour) and swarm 16-2. Self-hits per dragon 0.219. Sandbox max 44.2M (help, a child's
+  first turn). Designated growers, earlier split stops and sonar were no better (see its VERSION.md).
+- **claudebot6** (`83593ff`) is a copy of claudebot5. Its hypothesis: cut all-blocked deaths in large teams
+  (753 of about 840 long-dragon deaths). A subagent is working on it.
+- Tests: `CB_BOT=claudebot6 ./run_tests.sh` gives 363 passed, 3 skipped at 83593ff. The harness now reports self-hits per dragon.
 - Harness quirk: parallel matches race on each bot's `.unswbc-build` folder, so a bot can start
   half-copied and all its dragons die at round 1. Use `--jobs 6` or fewer, and look for round-1 mass deaths.
 
@@ -77,13 +82,15 @@ Local runs otherwise use `/usr/bin/python3` (3.10), so keep the code 3.10-compat
 
 ## Next steps, in order
 
-1. Finish claudebot5 (length endgame), run the cb5-length tournament, and promote or reject it.
+1. Finish claudebot6 (all-blocked deaths), run the cb6-blocked tournament, and promote or reject it.
 2. Then: the teammate head-on pairs, longest-dragon awareness for round 500 (sonar), crowd survival
    against swarm, and fixing the harness build race.
 3. Before any submission: a sandbox pricing pass on the three biggest maps and the user's go-ahead
    (`unswbc auth set` is needed first).
 
 ## Conventions and gotchas
+
+- Git: pull (with `--no-rebase`), commit and push each time a version changes. Never stage `bot/` or `parv1.md`.
 
 - Directions are ints N=0,E=1,S=2,W=3; tile index `y*w+x`; slot `idx*4+d`. Vacate convention: a tile with
   `vacate_after == v` is blocked at step `t` iff `v >= t`; t=1 is this turn's move; own tail is blocked at t=1
