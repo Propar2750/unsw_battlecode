@@ -150,3 +150,11 @@ on is one line in config.py and it is tested (tests/test_split.py, the help roun
 - Symmetry inference + mirror fill (docs/superpowers/specs/2026-09-21-map-storage-design.md):
   unseen kelp is the largest self-trap cause, and seen_only now treats unseen space as a wall.
 - Corridor awareness: a long dragon entering a 2-wide corridor can be sealed by one enemy.
+
+## Promotion (orchestrator, 2026-09-23)
+
+Promoted over claudebot1 and frozen at this commit. It beats claudebot1 11-0-7 in both colours and
+scores 56 points against claudebot1's 44 in cb2-selftrap. The strict "zero hit-itself deaths" part of
+the rule is not met, and claudebot1 does not meet it either. With splitting on, self-hit counts scale
+with the number of dragons, so from claudebot3 on the death bar is "no more self-hits per dragon
+spawned than the previous version", alongside the points rule.

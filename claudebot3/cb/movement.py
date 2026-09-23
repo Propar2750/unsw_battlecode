@@ -1,0 +1,396 @@
+"""The single owner of move legality and safety.
+
+Everything that can kill a dragon by moving is decided here and nowhere else:
+kelp, unlinked portals, any segment still present when we arrive (own tail included),
+another head on the destination, head-on risk from a neighbouring head, sprint
+affordability, and dead-end pockets (flood fill): for this turn's step (trap_rank) and
+for the end of a planned path, with the body we would have there (after_path).
+
+Time convention: t = 1 is the step decided this turn; t = k is the k-th step along a
+planned path (or the k-th step of a sprint). A tile holding a segment with
+vacate_after == v is blocked at step t iff v >= t.
+
+Eating: our tail does not advance on a step that eats a pearl, so every own segment
+stays one step longer per pearl eaten before step t. With `eaten` pearls on the path
+so far, an own segment is blocked at step t iff v + eaten >= t. Other dragons may eat
+too, but we cannot know, so their vacate times are used as reconstructed.
+"""
+from .dragons import UNKNOWN_VACATE, hidden_segments
+from .geometry import DIRS, opposite
+from .world import EDGE_PORTAL, WorldMap
+
+BLOCKED, RISKY, SAFE = 0, 1, 2
+
+
+class Occupancy:
+    """Answers blocked_at(idx, t, eaten) from the merged vacate tables, and knows where heads are.
+
+    `vacate` is the merged table (own segments override visible/remembered ones);
+    `own` holds only our own segments, whose vacate times shift by the pearls we eat;
+    `now` is the current round, so planners can tell which spawns land before they arrive;
+    `remembered` are tiles outside the window whose segment is only remembered (their
+    short vacate time is a guess, so the survival flood does not trust it); `visible`
+    is this turn's window, so a portal step onto an unseen tile can be flagged;
+    `seen_only` makes the survival flood stop at tiles never seen (see flood).
+    """
+    __slots__ = ("vacate", "own", "head_tiles", "risky_tiles", "now", "remembered", "visible",
+                 "seen_only")
+
+    def __init__(self, vacate: dict[int, int], head_tiles: set[int], risky_tiles: set[int],
+                 own: dict[int, int] | None = None, now: int = 0, remembered: set[int] | None = None,
+                 visible: set[int] | None = None, seen_only: bool = False):
+        self.vacate = vacate
+        self.own = own if own is not None else {}
+        self.head_tiles = head_tiles
+        self.risky_tiles = risky_tiles
+        self.now = now
+        self.remembered = remembered if remembered is not None else set()
+        self.visible = visible if visible is not None else set()
+        self.seen_only = seen_only
+
+    def blocked_at(self, idx: int, t: int, eaten: int = 0) -> bool:
+        """Whether a segment is still on idx when we would step onto it as step t,
+        having eaten `eaten` pearls on steps 1..t-1 (delays our own body only)."""
+        v = self.vacate.get(idx)
+        if v is None:
+            return False
+        if eaten and idx in self.own:
+            return v + eaten >= t
+        return v >= t
+
+
+def pearl_at(world: WorldMap, idx: int, rnd: int) -> int:
+    """1 if stepping onto idx in round rnd would (probably) eat a pearl, else 0.
+
+    A pearl seen there, or a spawn attempt scheduled at or before rnd that we have not
+    looked at since (the attempt fails only if the tile is occupied at the tick). Tiles
+    never seen are 0: unexplored space is not assumed to be food.
+    """
+    if world.pearl[idx]:
+        return 1
+    ns = world.next_spawn[idx]
+    return 1 if 0 < ns <= rnd and world.last_seen[idx] < ns else 0
+
+
+def build_occupancy(world: WorldMap, snap, dragons: dict, vacate: dict[int, int], own_vacate: dict[int, int],
+                    stale_turns: int, seen_only: bool = False) -> Occupancy:
+    """Merges what we see, what we remember, and our exact own body into one Occupancy.
+
+    - visible segments use the reconstructed vacate times
+    - a tile just outside the window that a visible segment's facing points at holds the
+      next segment (dragons.hidden_segments) and blocks like a visible one
+    - our own segments (also the ones outside the window) use the exact table
+    - remembered segments just outside the window, seen within `stale_turns`, block for
+      a couple of steps for pathing (a body rarely clears that fast) and are listed in
+      `remembered`, which the survival flood treats as blocked (we cannot see them)
+    - head tiles of every other dragon are recorded, and every tile a foreign head could
+      step onto next is `risky` (a head-on collision kills both dragons). Dragons move in
+      id order, so a teammate with a lower id has already moved this round: its head is
+      blocked but its neighbours are not risky (it sees our head and will not enter it
+      next round). Enemies and higher-id teammates move after us, so their neighbours are
+      risky; the lower-id dragon is the one that yields, which breaks ties between two
+      dragons running the same code.
+    - `seen_only` is passed through to the Occupancy (the survival flood's frontier rule).
+    """
+    merged = dict(vacate)
+    now = snap.round
+    visible = set(snap.visible)
+    for idx, v in hidden_segments(dragons, vacate, visible, snap.my_id, world.nbr, world.w, world.h).items():
+        if merged.get(idx, 0) < v:
+            merged[idx] = v
+    merged.update(own_vacate)
+    occ, occ_seen = world.occ, world.occ_seen
+    remembered = set()
+    if stale_turns > 0:
+        # cheap scan of the recently seen ring: only tiles seen in the last `stale_turns` rounds
+        for idx in _recent_ring(world, snap, stale_turns):
+            if idx in visible or idx in merged:
+                continue
+            if occ[idx] and now - occ_seen[idx] <= stale_turns:
+                merged[idx] = 2
+                remembered.add(idx)
+    head_tiles = set()
+    risky = set()
+    my_id = snap.my_id
+    for dv in dragons.values():
+        if dv.dragon_id == my_id or dv.head is None:
+            continue
+        head_tiles.add(dv.head)
+        merged[dv.head] = max(merged.get(dv.head, 0), UNKNOWN_VACATE if not dv.complete else merged.get(dv.head, 1))
+        if dv.is_mine and dv.dragon_id < my_id:
+            continue
+        base = dv.head * 4
+        for d in DIRS:
+            dest = world.nbr[base + d]
+            if dest >= 0:
+                risky.add(dest)
+    return Occupancy(merged, head_tiles, risky, own_vacate, now, remembered, visible, seen_only)
+
+
+def _recent_ring(world: WorldMap, snap, stale_turns: int):
+    """Tiles within stale_turns of the window edge (Chebyshev radius 3 + stale_turns), excluding the window."""
+    from .geometry import window_indices
+    r = 3 + stale_turns
+    return window_indices(snap.head, r, world.w, world.h)
+
+
+def classify_step(world: WorldMap, occ: Occupancy, from_idx: int, d: int, t: int) -> tuple[int, int]:
+    """(status, destination) for stepping from from_idx in direction d as step t.
+
+    BLOCKED: kelp, an unlinked portal, a segment still there at t, or another head.
+    RISKY:   free, but a foreign head could move onto it as well (head-on), or the step
+             crosses a portal whose far side is outside this turn's window (occ.visible),
+             so nothing is known about what stands there.
+    SAFE:    free and no head next to it.
+    Destination is -1 when BLOCKED by an edge.
+    """
+    slot = from_idx * 4 + (d & 3)
+    dest = world.nbr[slot]
+    if dest < 0:
+        return BLOCKED, -1
+    if dest in occ.head_tiles or occ.blocked_at(dest, t):
+        return BLOCKED, dest
+    if dest in occ.risky_tiles or blind_step(world, occ, from_idx, d):
+        return RISKY, dest
+    return SAFE, dest
+
+
+def blind_step(world: WorldMap, occ: Occupancy, from_idx: int, d: int) -> bool:
+    """Whether stepping d from from_idx crosses a linked portal onto a tile outside this
+    turn's window (occ.visible), so a head standing there cannot be seen. Such a step is
+    never SAFE (see classify_step) and the strategy takes it only when nothing SAFE is
+    left. With an empty occ.visible (hand-built occupancies) nothing is blind."""
+    slot = from_idx * 4 + (d & 3)
+    if world.edge[slot] != EDGE_PORTAL or not occ.visible:
+        return False
+    dest = world.nbr[slot]
+    return dest >= 0 and dest not in occ.visible
+
+
+def first_steps(world: WorldMap, occ: Occupancy, head: int) -> list[tuple[int, int, int]]:
+    """All four directions as (status, direction, destination), for the step decided this turn."""
+    out = []
+    for d in DIRS:
+        status, dest = classify_step(world, occ, head, d, 1)
+        out.append((status, d, dest))
+    return out
+
+
+def sprint_affordable(length: int, steps: int) -> bool:
+    """n steps cost n - 1 segments and the dragon must keep at least 2, so length - (n - 1) >= 2."""
+    return steps >= 1 and length - (steps - 1) >= 2
+
+
+def flood(world: WorldMap, occ: Occupancy, start: int, t0: int, need: int, cap: int,
+          want: int | None = None, budget=None, report_open: bool = False):
+    """Time-aware, eating-aware flood fill from `start` (which we occupy at step t0).
+
+    Returns (count, room, want_slack):
+      count       reachable tiles, start included
+      room        those that hold no pearl when we would arrive. A pearl tile is not
+                  room: eating it freezes our tail, so it buys no free move; a region
+                  carpeted with pearls counts as nothing
+      want_slack  -1 if tile `want` (typically our own tail) was not reached, else the
+                  number of steps to spare when we entered it after it became free
+                  (0: entered the very step it frees up; k: k more pearls could be eaten
+                  on the way and it would still be free)
+    Respects vacate times; pearls on the flooded tiles count as eaten, present ones and
+    spawns that land before arrival (see pearl_at), and each one delays our own segments
+    by a step, so a start with a pearl (t0 >= 1 means we step onto it) already holds the
+    tail in place for a turn. Tiles a foreign head can step onto next (occ.risky_tiles)
+    and tiles whose segment is only remembered (occ.remembered) are treated as blocked:
+    a pocket whose only exit an enemy can seal, or that leads through an unseen body,
+    is no room.
+    With occ.seen_only, a tile never seen (world.last_seen < 0) is counted but not
+    expanded: its edges are unknown (unseen kelp is optimistic "open" everywhere else),
+    so room behind the edge of what we have seen does not make a pocket safe (default
+    vs claudebot1 round 298: a portal led into an unseen kelp room full of pearls; the
+    flood saw open space and we died there 14 turns later). Our own tail is always seen.
+    Stops early once `room` reaches `need` or `cap` nodes were expanded.
+    A start that is itself blocked still counts as 1 (we are standing on it).
+    report_open: return (count, room, want_slack, open) instead, where `open` is True
+    when the fill stopped at `cap` with tiles still queued, i.e. it never found the
+    region's boundary (not when it stopped at `need`, ran dry, or ran out of budget).
+    budget: an optional budget.Budget; after 16 expanded nodes the fill also stops as
+    soon as budget.over_soft() is true (checked every 16 nodes), which undercounts.
+
+    Written for the judge's pricing (~0.5k points per bytecode, ~4k per call; this loop
+    runs up to 4 * cap times per candidate): Occupancy.blocked_at and pearl_at are
+    inlined with the same rules, and the tiles never entered (risky, remembered) are
+    pre-seeded into `dist` so one membership test skips them and reached tiles alike.
+    """
+    nbr = world.nbr
+    pearl, next_spawn, last_seen = world.pearl, world.next_spawn, world.last_seen
+    vacate = occ.vacate
+    own = occ.own
+    now = occ.now
+    seen_only = occ.seen_only
+    dist = dict.fromkeys(occ.risky_tiles, 0)
+    if occ.remembered:
+        dist.update(dict.fromkeys(occ.remembered, 0))
+    dist[start] = t0
+    e0 = pearl_at(world, start, now + t0 - 1) if t0 >= 1 else 0
+    eaten = {start: e0}
+    queue = [start]
+    push = queue.append
+    qi = 0
+    count = 1
+    room = 1 - e0
+    want_slack = 0 if start == want else -1
+    limit = max(need, 1)
+    while qi < len(queue) and room < limit and qi < cap:
+        if budget is not None and qi >= 16 and not qi & 15 and budget.over_soft():
+            break
+        cur = queue[qi]
+        qi += 1
+        t = dist[cur] + 1
+        e = eaten[cur]
+        rnd = now + t - 1       # the round in which step t happens
+        base = cur * 4
+        for nxt in nbr[base:base + 4]:
+            if nxt < 0 or nxt in dist:
+                continue
+            if nxt in vacate:
+                v = vacate[nxt]
+                if e and nxt in own:
+                    v += e
+                if v >= t:
+                    continue
+            dist[nxt] = t
+            if pearl[nxt]:
+                p = 1
+            else:
+                ns = next_spawn[nxt]
+                p = 1 if 0 < ns <= rnd and last_seen[nxt] < ns else 0
+            eaten[nxt] = e + p
+            count += 1
+            room += 1 - p
+            if seen_only and last_seen[nxt] < 0:
+                if room >= limit:
+                    break
+                continue        # counted, but its edges are unknown: the fill stops here
+            push(nxt)
+            if nxt == want:
+                v = own.get(want)
+                want_slack = max(want_slack, (t - (v + e) - 1) if v is not None else t)
+            if room >= limit:
+                break
+    if report_open:
+        return count, room, want_slack, room < limit and qi >= cap and qi < len(queue)
+    return count, room, want_slack
+
+
+def reachable_area(world: WorldMap, occ: Occupancy, start: int, t0: int, need: int, cap: int,
+                   want: int | None = None, want_slack: int = 0) -> tuple[int, bool]:
+    """(count, want_reached) from `flood`: the reachable tile count (the fill stops once
+    the pearl-free room reaches `need`) and whether `want` was entered with at least
+    `want_slack` steps to spare. See `flood` for every rule."""
+    count, _, slack = flood(world, occ, start, t0, need, cap, want)
+    return count, slack >= want_slack
+
+
+def trap_rank(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: int, cap: int,
+              own_tail: int | None, tail_slack: int = 0, budget=None) -> tuple[bool, int, int, int]:
+    """How survivable moving onto `dest` this turn is: (safe, tail_slack_reached, room, count).
+
+    Safe if the pearl-free room reachable from dest is at least length + margin, or if
+    our own tail is reachable with `tail_slack` steps to spare (following the tail is
+    survivable while nothing else interferes and we eat at most `tail_slack` more pearls
+    than the flood already counted), or if the flood expanded `cap` tiles and still had
+    more queued: the region is bigger than we are willing to measure, so it is not a
+    pocket. Without that last rule a dragon longer than about cap - margin could never
+    be safe in a region with pearls (room stays below need however big the region), and
+    it would fall back to local moves every turn and eat itself to death (help vs greedy:
+    73 turns "all-trapped", length 114 -> 187, then hit itself).
+    A pearl on `dest` keeps the tail in place for a turn, so a pocket whose only exit is
+    the tail's tile is NOT safe when dest holds a pearl; and a sealed region carpeted
+    with pearls is not room, however large.
+    tail_slack_reached is -1 when the tail was not reached at all; the remaining fields
+    rank unsafe options (see strategy._best_local).
+    """
+    need = max(2, length + margin)
+    count, room, slack, is_open = flood(world, occ, dest, 1, need, cap, own_tail, budget, True)
+    return (room >= need or slack >= tail_slack or is_open), slack, room, count
+
+
+def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, path: list[int],
+               margin: int, cap: int, tail_slack: int = 0, budget=None) -> tuple[bool, int, int, int]:
+    """How survivable it is to have followed `path` (tiles, start excluded, the last one
+    is where the head ends): trap_rank's (safe, tail_slack_reached, room, count), judged
+    from the end of the path with the body we would have then.
+
+    The one-step trap check only asks whether the first step has room; a path into a
+    pocket full of pearls passes it and then grows us until the pocket cannot hold us
+    (schooltime vs hunter: four deaths in one kelp classroom). This asks the question
+    again where the path ends:
+      - pearls on the path (present, or spawning before we pass: pearl_at) are eaten, so
+        the length becomes length + eaten and the body is the path reversed followed by
+        the front of `body` (our segments, head first), cut to that length
+      - every other segment has moved on len(path) turns: its vacate time drops by that
+        much, and those that reach 0 are gone; unknown times stay unknown
+      - heads have moved, but we do not know where, so no tile is `risky`; remembered
+        tiles stay blocked; occ.now advances by len(path)
+    Safe (as trap_rank) if the pearl-free room from the end is at least the new length
+    + margin, or the new tail is reachable with `tail_slack` steps to spare, or the
+    flood hit `cap` with tiles still queued.
+
+    Edge cases: an empty path judges the head where it stands (t0 = 0, nothing eaten);
+    a `body` shorter than `length` (we have not seen all of ourselves) keeps what is
+    known, the tail is then unknown and only room can make the end safe; a path longer
+    than the body leaves only path tiles; budget as in flood.
+    """
+    k = len(path)
+    now = occ.now
+    eaten = 0
+    for i, idx in enumerate(path):
+        eaten += pearl_at(world, idx, now + i)
+    new_len = length + eaten
+    segs = path[::-1] + body[:max(0, new_len - k)] if k else list(body)
+    segs = segs[:new_len]
+    own = {idx: new_len - i for i, idx in enumerate(segs)}
+    vac = {}
+    own_old = occ.own
+    for idx, v in occ.vacate.items():
+        if idx in own_old:
+            continue
+        if v >= UNKNOWN_VACATE:
+            vac[idx] = v
+        elif v > k:
+            vac[idx] = v - k
+    vac.update(own)
+    tail = segs[-1] if len(segs) == new_len and segs else None
+    end = path[-1] if k else (body[0] if body else -1)
+    if end < 0:
+        return False, -1, 0, 0
+    future = Occupancy(vac, occ.head_tiles, set(), own, now + k, occ.remembered, occ.visible,
+                       occ.seen_only)
+    need = max(2, new_len + margin)
+    count, room, slack, is_open = flood(world, future, end, 0, need, cap, tail, budget, True)
+    return (room >= need or slack >= tail_slack or is_open), slack, room, count
+
+
+def trap_safe(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: int, cap: int,
+              own_tail: int | None, tail_slack: int = 0) -> tuple[bool, int]:
+    """(safe, count) from `trap_rank`, for callers that only need the verdict."""
+    safe, _, _, count = trap_rank(world, occ, dest, length, margin, cap, own_tail, tail_slack)
+    return safe, count
+
+
+def fallback_direction(steps: list[tuple[int, int, int]], facing: int,
+                       head_tiles: set[int] | None = None) -> int:
+    """The least bad direction when planning failed: SAFE before RISKY before BLOCKED,
+    keep facing when tied, and never the reverse unless everything else is blocked
+    (a RISKY sideways step beats a SAFE reverse: reversing squeezes into our own neck).
+    Among BLOCKED steps (all fatal) a foreign head beats a body segment beats kelp or
+    an unlinked portal: a head-on takes the enemy down with us, and kelp takes nobody."""
+    best, best_key = facing, (-1, -1, -1, -1)
+    back = opposite(facing)
+    heads = head_tiles or ()
+    for status, d, dest in steps:
+        if status == BLOCKED:
+            key = (0, 2 if dest in heads else 1 if dest >= 0 else 0, 0, 1 if d == facing else 0)
+        else:
+            key = (1 if d == back else 2, 0, status, 1 if d == facing else 0)
+        if key > best_key:
+            best, best_key = d, key
+    return best
