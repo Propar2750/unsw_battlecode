@@ -11,6 +11,7 @@ import time
 _PROCESS_START_NS = time.perf_counter_ns()   # the judge charges imports and setup to the first turn
 
 # cb's modules, each after every cb module it imports.
+# symmetry is left out: strategy.Brain imports it on a process's second turn.
 _CB_MODULES = ("config", "geometry", "budget", "protocol", "world", "vision", "dragons", "movement",
                "pathing", "targets", "split", "actions", "strategy")
 

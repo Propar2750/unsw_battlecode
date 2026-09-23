@@ -216,3 +216,49 @@ def test_render_markdown_sandbox_section():
     md = render_markdown(summarize(recs), {"timestamp": "x", "sandbox": True})
     assert "## Sandbox CPU points" in md
     assert "max CPU pts/turn" in md
+
+
+# ---------------------------------------------------------------- dragon counts
+
+def test_parse_counts_distinct_dragons_per_team_from_verbose_lines():
+    text = (
+        "round 0: bot 0 (team A) stdout:\n"
+        "MOVE S\n"
+        "round 0: bot 1 (team B) stdout:\n"
+        "round 1: bot 0 (team A) stdout:\n"
+        "round 1: bot 2 (team A) stdout:\n"          # a split child
+        "round 1: bot 2 (team A) died: hit itself\n"
+        "round 2: bot 3 (team B) died: hit another dragon\n"   # died before any output line
+        "team A wins after 3 rounds (by elimination) (0.1s)\n"
+    )
+    assert parse_result(text)["dragons"] == {"A": 2, "B": 2}
+    assert parse_result("")["dragons"] == {"A": 0, "B": 0}
+
+
+def test_build_command_is_always_verbose():
+    sched = build_schedule(["x", "y"], ["m1"])
+    assert "-v" in build_command(sched[0], sandbox=False, replay_path=None)
+    cmd = build_command(sched[0], sandbox=True, replay_path=None)
+    assert cmd.count("-v") == 1 and "--sandbox" in cmd
+
+
+def test_summarize_and_render_dragons_and_self_hits_per_dragon():
+    recs = _records()
+    recs[0]["dragons"] = {"cb": 3, "mb": 1}
+    recs[1]["dragons"] = {"mb": 4, "cb": 5}
+    s = summarize(recs)
+    assert s["dragons"] == {"cb": 8, "mb": 5}
+    md = render_markdown(s, {"timestamp": "x"})
+    assert "## Dragons" in md
+    assert "| mb | 5 | 1 | 0.200 |" in md and "| cb | 8 | 0 | 0.000 |" in md
+    assert "## Dragons" not in render_markdown(summarize(_records()), {"timestamp": "x"})
+
+
+def test_self_play_dragons_keep_both_sides():
+    from arena.tournament import _fill_from_parsed
+    rec = {"botA": "solo", "botB": "solo", "returncode": 0}
+    parsed = parse_result("round 0: bot 0 (team A) stdout:\nround 0: bot 1 (team B) stdout:\n"
+                          "round 0: bot 2 (team B) stdout:\ndraw after 1 rounds (x) (0.0s)\n")
+    _fill_from_parsed(rec, parsed, "")
+    assert rec["dragons"] == {"solo (A)": 1, "solo (B)": 2}
+    assert summarize([dict(_rec(0, "m", "solo", "solo", "draw"), dragons=rec["dragons"])])["dragons"] == {"solo": 3}

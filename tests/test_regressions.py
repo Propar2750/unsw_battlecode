@@ -455,15 +455,42 @@ def test_schooltime_hunter_r72_does_not_walk_into_the_pearl_classroom():
 # pearls; the flood treated its unseen edges as open. With the flood stopping at tiles
 # never seen, north is a pocket and we stay out.
 
+def _no_mirror(**kw):
+    """A Config without symmetry mirror fill (claudebot4+), for tests about unseen tiles."""
+    if "mirror_fill" in Config._FIELDS:
+        kw["mirror_fill"] = False
+    return Config(**kw)
+
+
 def test_default_r296_unseen_room_behind_a_portal_is_not_room():
-    brain, world, snap, decision, occ = replayed("default_claudebot1_A_r296.json.gz")
+    brain, world, snap, decision, occ = replayed("default_claudebot1_A_r296.json.gz", _no_mirror())
     assert snap.round == 296 and occ.seen_only
     assert area_of(brain, world, snap, occ, g.N)[0] is False
     # (claudebot3 splits here instead of moving: also not a step north)
     assert getattr(decision.action, "dirs", None) != [g.N]
-    loose = Config(flood_seen_only=False)
+    loose = _no_mirror(flood_seen_only=False)
     b2, w2, s2, d2, o2 = replayed("default_claudebot1_A_r296.json.gz", loose)
     assert area_of(b2, w2, s2, o2, g.N)[0] is True          # the old, optimistic verdict
+
+
+# The same turn with symmetry mirror fill (claudebot4): by round 296 the dragon has
+# inferred default.map's 180-degree symmetry, so the room north is no longer unseen: its
+# kelp is known from the mirror image, correctly, and the flood measures it (24 pearl-free
+# tiles, as many as a length-16 dragon needs) instead of stopping at its edge.
+
+def test_default_r296_mirror_fill_knows_the_room_behind_the_portal():
+    if "mirror_fill" not in Config._FIELDS:
+        import pytest
+        pytest.skip("no mirror fill before claudebot4")
+    brain, world, snap, decision, occ = replayed("default_claudebot1_A_r296.json.gz")
+    assert world.sym.resolved == g.SYM_ROT and world.sym.timing_confirmed
+    truth = parse_map(str(ROOT / "maps" / "default.map"))
+    wrong = [(i, d) for i in range(world.n) for d in g.DIRS
+             if world.edge[i * 4 + d] and world.edge[i * 4 + d] != truth.edge_at(i % world.w, i // world.w, d)[0] + 1]
+    assert wrong == []
+    assert sum(world.mirrored) > 100
+    safe, _, room, _ = area_of(brain, world, snap, occ, g.N)
+    assert safe and room >= snap.length + brain.cfg.trap_fill_margin
 
 
 # help.map, claudebot1 (A) vs greedy, round 100 (died round 150, hit itself). Length 95

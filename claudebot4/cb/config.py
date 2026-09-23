@@ -40,6 +40,13 @@ class Config:
     trap_tail_slack: int = 1           # "tail reachable" needs this many spare steps (pearls we could still eat)
     occupancy_stale_turns: int = 3     # remembered (unseen) segments older than this are ignored
     flood_seen_only: bool = True       # survival flood counts never-seen tiles but does not expand them
+                                       # (tiles mirror-filled from a seen one count as seen)
+    # --- symmetry inference and mirror fill (cb/symmetry.py; claudebot4/VERSION.md) ---
+    mirror_fill: bool = True           # infer the map's symmetry and mirror static data into the world
+    mirror_timing: bool = False        # ... and pending spawn rounds, once timing confirms the symmetry
+                                       # (off: 58 of 72 dev games with it, 60 without; VERSION.md)
+    sym_timing_matches: int = 6        # distinct equal-countdown tile pairs timing needs to decide
+    mirror_fill_per_turn: int = 30     # tiles seen before the symmetry resolved, mirrored per turn
     # Split instead of dying when every step is fatal (split.emergency_split). Off in
     # claudebot2 (it won 62 of 72 test games instead of 39 with a cap of 8); on from
     # claudebot3. See claudebot3/VERSION.md for the cap sweep.

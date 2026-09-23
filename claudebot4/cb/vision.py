@@ -3,7 +3,10 @@
 `observe_turn(turn, world)` (from a protocol.Turn, what main.py uses) and
 `observe(ct, game, world)` (from the official helper's objects) convert the 7x7 window
 into plain ints, write the static and dynamic layers of the WorldMap, and return a
-Snapshot of this turn. Everything downstream works on the Snapshot and the WorldMap,
+Snapshot of this turn. When the world carries a symmetry.SymmetryTracker (world.sym),
+it is updated at the end of every observation, and a tile whose static data was only
+inferred from its mirror is checked against what is seen (WorldMap.confirm_tile_edges).
+Everything downstream works on the Snapshot and the WorldMap,
 never on protocol or helper types, so every other module can be unit-tested without them.
 """
 from .geometry import LETTER_TO_DIR
@@ -140,10 +143,16 @@ def _read_lines(world: WorldMap, now: int, my_team: str, body_lines, tile_lines,
     world.observe_tiles(visible, now, nums[2::4], nums[3::4], part_at)
 
     edge_known = world.edge
+    mirrored = world.mirrored
     horizontal = vertical = None
+    confirm = None
     for i, idx in enumerate(visible):
         base = idx * 4
         if EDGE_UNKNOWN not in edge_known[base:base + 4]:
+            if mirrored[idx]:
+                # inferred from the mirror, now in view: checked after this loop (rare)
+                confirm = confirm or []
+                confirm.append((i, idx))
             continue
         if horizontal is None:
             horizontal = " ".join(edge_lines[:_SIZE + 1]).split()
@@ -156,6 +165,17 @@ def _read_lines(world: WorldMap, now: int, my_team: str, body_lines, tile_lines,
         else:
             pids = _NO_PIDS
         world.set_tile_edges(idx, kinds, pids)
+    if confirm:
+        horizontal = " ".join(edge_lines[:_SIZE + 1]).split()
+        vertical = " ".join(edge_lines[_SIZE + 1:]).split()
+        for i, idx in confirm:
+            west = i + i // _SIZE
+            texts = (horizontal[i], vertical[west + 1], horizontal[i + _SIZE], vertical[west])
+            kinds = list(map(_TEXT_KIND.get, texts, _PORTAL4))
+            pids = [-1 if k != EDGE_PORTAL else int(t) for k, t in zip(kinds, texts)]
+            world.confirm_tile_edges(idx, kinds, pids)
+    if world.sym is not None:
+        world.sym.update(now, visible)
     return parts, visible
 
 
@@ -191,11 +211,17 @@ def _observe_tiles(ct, game, world: WorldMap) -> Snapshot:
         world.observe_tile(idx, now, tile.has_pearl(), tile.get_pearl_time(), part_at.get(idx, 0))
         base = idx * 4
         edges = tile._edges  # (N, E, S, W) in helper order; avoids 4 method calls per tile
+        if world.mirrored[idx]:
+            kinds = [_EDGE_KIND.get(e.edge_type.value, EDGE_UNKNOWN) for e in edges]
+            world.confirm_tile_edges(idx, kinds, [e.portal_id for e in edges])
+            continue
         for d in range(4):
             if edge_known[base + d] == EDGE_UNKNOWN:
                 e = edges[d]
                 kind = _EDGE_KIND.get(e.edge_type.value, EDGE_UNKNOWN)
                 if kind != EDGE_UNKNOWN:
                     set_edge(idx, d, kind, e.portal_id)
+    if world.sym is not None:
+        world.sym.update(now, visible)
 
     return _snapshot(ct, game, world, now, my_id, my_team, parts, visible)

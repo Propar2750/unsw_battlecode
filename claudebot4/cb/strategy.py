@@ -54,9 +54,17 @@ class Brain:
         self.last_moves: list[int] = []
         self.last_split = 0
         self.split_round = None     # round of our last split (see decide); None before the first turn
+        # symmetry inference and mirror fill (symmetry.py), attached from this process's
+        # second turn on: the first turn already pays for start-up and imports (every child
+        # starts one), and world.fresh keeps what the first turn saw until the tracker reads it
+        self.sym_wanted = cfg.mirror_fill and world.sym is None
+        self.turns = 0
 
     def decide(self, snap, budget: Budget) -> Decision:
         cfg, world = self.cfg, self.world
+        self.turns += 1
+        if self.sym_wanted and self.turns >= 2:
+            self._attach_symmetry()
         dragons, vacate = reconstruct(snap)
         self.body.update(snap, dragons, self.last_moves, self.last_split)
         self.last_moves, self.last_split = [], 0
@@ -129,6 +137,16 @@ class Brain:
         safe_open = [x for x in open_steps if x[1] in safe_dirs]
         reason = "wander" if not targets else "targets-trap"
         return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing, need)]), reason, steps=steps, areas=areas))
+
+    def _attach_symmetry(self) -> None:
+        """Gives the world its symmetry.SymmetryTracker, which vision updates from the next
+        observation on. Imported here, not at the top: the import is charged to the turn
+        that runs it, and this keeps it off a process's first turn."""
+        from .symmetry import SymmetryTracker
+        cfg = self.cfg
+        self.world.sym = SymmetryTracker(self.world, cfg.sym_timing_matches, cfg.mirror_timing,
+                                         cfg.mirror_fill_per_turn)
+        self.sym_wanted = False
 
     def _best_local(self, open_steps, areas, facing, need: int = 0) -> int:
         """The most survivable of open_steps, from areas[d] = (tail reached, pearl-free

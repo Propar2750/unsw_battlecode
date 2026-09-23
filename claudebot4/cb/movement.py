@@ -217,6 +217,10 @@ def flood(world: WorldMap, occ: Occupancy, start: int, t0: int, need: int, cap: 
     so room behind the edge of what we have seen does not make a pocket safe (default
     vs claudebot1 round 298: a portal led into an unseen kelp room full of pearls; the
     flood saw open space and we died there 14 turns later). Our own tail is always seen.
+    A tile whose static data is known from its mirror image (world.mirrored, see
+    symmetry.py) counts as seen here: the rule is about unknown edges, and its edges are
+    known. Its dynamic data (pearls, bodies) is as unknown as that of any tile seen long
+    ago, which the flood already expands.
     Stops early once `room` reaches `need` or `cap` nodes were expanded.
     A start that is itself blocked still counts as 1 (we are standing on it).
     report_open: return (count, room, want_slack, open) instead, where `open` is True
@@ -232,6 +236,7 @@ def flood(world: WorldMap, occ: Occupancy, start: int, t0: int, need: int, cap: 
     """
     nbr = world.nbr
     pearl, next_spawn, last_seen = world.pearl, world.next_spawn, world.last_seen
+    mirrored = world.mirrored
     vacate = occ.vacate
     own = occ.own
     now = occ.now
@@ -276,7 +281,7 @@ def flood(world: WorldMap, occ: Occupancy, start: int, t0: int, need: int, cap: 
             eaten[nxt] = e + p
             count += 1
             room += 1 - p
-            if seen_only and last_seen[nxt] < 0:
+            if seen_only and last_seen[nxt] < 0 and not mirrored[nxt]:
                 if room >= limit:
                     break
                 continue        # counted, but its edges are unknown: the fill stops here

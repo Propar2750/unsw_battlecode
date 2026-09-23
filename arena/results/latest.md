@@ -1,11 +1,11 @@
-# Tournament 20260923-205339 cb3-split
+# Tournament 20260923-224825 cb4-mirror
 
-- bots: claudebot3, claudebot2, swarm, hunter, greedy, mybot
+- bots: claudebot4, claudebot3, swarm, hunter, greedy
 - maps: Colosseum, arena, big_empty, default, default_small, help, queen_of_spades, schooltime, trophy
 - repeats: 1
-- matches: 270
+- matches: 180
 - errors: 0
-- wall time: 195.7s
+- wall time: 324.1s
 
 ## Leaderboard
 
@@ -13,49 +13,58 @@ win = 1, draw = 0.5. Points as A/B show colour dependence.
 
 | # | bot | played | wins | draws | losses | points | win rate | pts as A | pts as B |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | claudebot3 | 90 | 87 | 0 | 3 | 87 | 96.7% | 43 | 44 |
-| 2 | swarm | 90 | 68 | 0 | 22 | 68 | 75.6% | 35 | 33 |
-| 3 | claudebot2 | 90 | 45 | 0 | 45 | 45 | 50.0% | 24 | 21 |
-| 4 | hunter | 90 | 41 | 0 | 49 | 41 | 45.6% | 20 | 21 |
-| 5 | greedy | 90 | 22 | 0 | 68 | 22 | 24.4% | 12 | 10 |
-| 6 | mybot | 90 | 7 | 0 | 83 | 7 | 7.8% | 3 | 4 |
+| 1 | claudebot3 | 72 | 61 | 0 | 11 | 61 | 84.7% | 31 | 30 |
+| 2 | claudebot4 | 72 | 58 | 0 | 14 | 58 | 80.6% | 31 | 27 |
+| 3 | swarm | 72 | 40 | 0 | 32 | 40 | 55.6% | 21 | 19 |
+| 4 | hunter | 72 | 16 | 0 | 56 | 16 | 22.2% | 8 | 8 |
+| 5 | greedy | 72 | 5 | 0 | 67 | 5 | 6.9% | 2 | 3 |
 
 ## Head to head
 
 row vs column: wins-draws-losses (points).
 
-| bot \ vs | claudebot3 | swarm | claudebot2 | hunter | greedy | mybot |
-|---|---|---|---|---|---|---|
-| claudebot3 | - | 16-0-2 (16) | 18-0-0 (18) | 18-0-0 (18) | 17-0-1 (17) | 18-0-0 (18) |
-| swarm | 2-0-16 (2) | - | 14-0-4 (14) | 16-0-2 (16) | 18-0-0 (18) | 18-0-0 (18) |
-| claudebot2 | 0-0-18 (0) | 4-0-14 (4) | - | 10-0-8 (10) | 14-0-4 (14) | 17-0-1 (17) |
-| hunter | 0-0-18 (0) | 2-0-16 (2) | 8-0-10 (8) | - | 14-0-4 (14) | 17-0-1 (17) |
-| greedy | 1-0-17 (1) | 0-0-18 (0) | 4-0-14 (4) | 4-0-14 (4) | - | 13-0-5 (13) |
-| mybot | 0-0-18 (0) | 0-0-18 (0) | 1-0-17 (1) | 1-0-17 (1) | 5-0-13 (5) | - |
+| bot \ vs | claudebot3 | claudebot4 | swarm | hunter | greedy |
+|---|---|---|---|---|---|
+| claudebot3 | - | 10-0-8 (10) | 16-0-2 (16) | 18-0-0 (18) | 17-0-1 (17) |
+| claudebot4 | 8-0-10 (8) | - | 14-0-4 (14) | 18-0-0 (18) | 18-0-0 (18) |
+| swarm | 2-0-16 (2) | 4-0-14 (4) | - | 16-0-2 (16) | 18-0-0 (18) |
+| hunter | 0-0-18 (0) | 0-0-18 (0) | 2-0-16 (2) | - | 14-0-4 (14) |
+| greedy | 1-0-17 (1) | 0-0-18 (0) | 0-0-18 (0) | 4-0-14 (4) | - |
 
 ## Per map
 
 points / games played.
 
-| map | claudebot3 | swarm | claudebot2 | hunter | greedy | mybot |
-|---|---|---|---|---|---|---|
-| Colosseum | 9/10 | 9/10 | 4/10 | 6/10 | 2/10 | 0/10 |
-| arena | 10/10 | 8/10 | 5/10 | 3/10 | 3/10 | 1/10 |
-| big_empty | 10/10 | 8/10 | 6/10 | 4/10 | 2/10 | 0/10 |
-| default | 9/10 | 5/10 | 6/10 | 5/10 | 4/10 | 1/10 |
-| default_small | 10/10 | 8/10 | 5/10 | 4/10 | 1/10 | 2/10 |
-| help | 10/10 | 8/10 | 2/10 | 4/10 | 6/10 | 0/10 |
-| queen_of_spades | 10/10 | 6/10 | 6/10 | 5/10 | 2/10 | 1/10 |
-| schooltime | 9/10 | 9/10 | 6/10 | 4/10 | 1/10 | 1/10 |
-| trophy | 10/10 | 7/10 | 5/10 | 6/10 | 1/10 | 1/10 |
+| map | claudebot3 | claudebot4 | swarm | hunter | greedy |
+|---|---|---|---|---|---|
+| Colosseum | 7/8 | 4/8 | 7/8 | 2/8 | 0/8 |
+| arena | 7/8 | 7/8 | 4/8 | 1/8 | 1/8 |
+| big_empty | 8/8 | 6/8 | 4/8 | 2/8 | 0/8 |
+| default | 6/8 | 7/8 | 3/8 | 2/8 | 2/8 |
+| default_small | 7/8 | 7/8 | 4/8 | 2/8 | 0/8 |
+| help | 7/8 | 6/8 | 5/8 | 0/8 | 2/8 |
+| queen_of_spades | 6/8 | 8/8 | 3/8 | 3/8 | 0/8 |
+| schooltime | 5/8 | 7/8 | 6/8 | 2/8 | 0/8 |
+| trophy | 8/8 | 6/8 | 4/8 | 2/8 | 0/8 |
 
 ## Deaths by reason
 
 | bot | hit a wall | hit another dragon | hit itself | lost a head-to-head | total |
 |---|---|---|---|---|---|
-| claudebot3 | 0 | 1287 | 967 | 328 | 2582 |
-| swarm | 3091 | 5918 | 997 | 3468 | 13474 |
-| claudebot2 | 0 | 36 | 92 | 37 | 165 |
-| hunter | 77 | 132 | 142 | 50 | 401 |
-| greedy | 45 | 32 | 108 | 20 | 205 |
-| mybot | 41 | 21 | 155 | 13 | 230 |
+| claudebot3 | 0 | 1703 | 1101 | 655 | 3459 |
+| claudebot4 | 0 | 1745 | 1166 | 656 | 3567 |
+| swarm | 3267 | 7467 | 1322 | 4328 | 16384 |
+| hunter | 69 | 123 | 117 | 52 | 361 |
+| greedy | 37 | 33 | 90 | 25 | 185 |
+
+## Dragons
+
+dragons fielded (split children included) and "hit itself" deaths per dragon.
+
+| bot | dragons | hit itself | self-hits per dragon |
+|---|---|---|---|
+| claudebot3 | 4193 | 1101 | 0.263 |
+| claudebot4 | 4334 | 1166 | 0.269 |
+| swarm | 19601 | 1322 | 0.067 |
+| hunter | 446 | 117 | 0.262 |
+| greedy | 192 | 90 | 0.469 |

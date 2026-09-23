@@ -77,8 +77,11 @@ def parse_result(text: str) -> dict:
     Keys: ``winner`` ("A", "B", "draw" or None when no result line was found),
     ``rounds``, ``reason``, ``elapsed`` (engine-reported seconds), ``deaths``
     (list of {round, bot, team, reason}), ``points`` ({"A": [...], "B": [...]}
-    from ``--sandbox -v`` output) and ``events`` (other per-bot notices such as
-    "exceeded CPU limit").  Never raises on garbage input.
+    from ``--sandbox -v`` output), ``events`` (other per-bot notices such as
+    "exceeded CPU limit") and ``dragons`` ({"A": n, "B": n}: distinct bot ids that
+    appear in any per-bot line; with ``-v`` every dragon that ever took a turn prints
+    one, so this is the number of dragons each team fielded, split children included).
+    Never raises on garbage input.
     """
     out: dict = {
         "winner": None,
@@ -88,7 +91,9 @@ def parse_result(text: str) -> dict:
         "deaths": [],
         "points": {"A": [], "B": []},
         "events": [],
+        "dragons": {"A": 0, "B": 0},
     }
+    ids: dict = {"A": set(), "B": set()}
     for raw in (text or "").splitlines():
         line = raw.strip()
         if not line or line.startswith("running round"):
@@ -101,6 +106,7 @@ def parse_result(text: str) -> dict:
         if not ev:
             continue
         rnd, bot, team, what = int(ev["round"]), int(ev["bot"]), ev["team"], ev["what"].strip()
+        ids[team].add(bot)
         dm = _DEATH_RE.match(what)
         if dm:
             out["deaths"].append({"round": rnd, "bot": bot, "team": team, "reason": dm["reason"]})
@@ -112,6 +118,7 @@ def parse_result(text: str) -> dict:
         if what.startswith(_IGNORED_EVENTS):
             continue
         out["events"].append({"round": rnd, "bot": bot, "team": team, "text": what})
+    out["dragons"] = {team: len(v) for team, v in ids.items()}
     return out
 
 
@@ -170,13 +177,15 @@ def build_command(match: dict, *, sandbox: bool, replay_path: Path | None) -> li
     # botA/botB are display names; pathA/pathB (when present) are the project directories.
     path_a = match.get("pathA", match["botA"])
     path_b = match.get("pathB", match["botB"])
-    cmd = [UNSWBC, "run", str(MAPS_DIR / f"{match['map']}.map"), path_a, path_b]
+    # -v always: its per-dragon lines are how dragons are counted (parse_result); it
+    # does not slow a match down measurably.
+    cmd = [UNSWBC, "run", "-v", str(MAPS_DIR / f"{match['map']}.map"), path_a, path_b]
     if replay_path is None:
         cmd.append("--no-replay")
     else:
         cmd += ["-o", str(replay_path)]
     if sandbox:
-        cmd += ["--sandbox", "-v"]
+        cmd.append("--sandbox")
     return cmd
 
 
@@ -204,6 +213,7 @@ def run_match(match: dict, *, sandbox: bool = False, replay_path: Path | None = 
         "deaths": [],
         "events": [],
         "points": {},
+        "dragons": {},
         "error": None,
         "returncode": None,
         "replay": str(replay_path) if replay_path else None,
@@ -235,6 +245,11 @@ def _fill_from_parsed(record: dict, parsed: dict, text: str) -> dict:
     match = {"botA": record["botA"], "botB": record["botB"]}
     record["deaths"] = [dict(d, bot_name=_team_bot(match, d["team"])) for d in parsed["deaths"]]
     record["events"] = [dict(e, bot_name=_team_bot(match, e["team"])) for e in parsed["events"]]
+    dragons = parsed.get("dragons") or {}
+    if record["botA"] == record["botB"]:
+        record["dragons"] = {f"{record['botA']} ({team})": n for team, n in dragons.items() if n}
+    else:
+        record["dragons"] = {_team_bot(match, team): n for team, n in dragons.items() if n}
     record["points"] = {
         _team_bot(match, team): _points_stats(vals)
         for team, vals in parsed["points"].items() if vals
@@ -356,6 +371,7 @@ def summarize(records: list[dict]) -> dict:
     per_map = {m: {b: {"points": 0.0, "played": 0} for b in bots} for m in maps}
     deaths = {b: {} for b in bots}
     events = {b: {} for b in bots}
+    dragons = {b: 0 for b in bots}
     sandbox = {b: {"max": None, "mean": None, "turns": 0, "_weighted": 0.0} for b in bots}
     errors = []
 
@@ -370,6 +386,10 @@ def summarize(records: list[dict]) -> dict:
             name = e.get("bot_name") or _team_bot(r, e.get("team"))
             if name in events:
                 events[name][e["text"]] = events[name].get(e["text"], 0) + 1
+        for name, n in (r.get("dragons") or {}).items():
+            base = name.split(" (")[0]
+            if base in dragons:
+                dragons[base] += n
         for name, st in (r.get("points") or {}).items():
             base = name.split(" (")[0]
             if base not in sandbox:
@@ -407,6 +427,7 @@ def summarize(records: list[dict]) -> dict:
         "per_map": per_map,
         "deaths": deaths,
         "events": events,
+        "dragons": dragons,
         "sandbox": sandbox if has_sandbox else {},
         "matches": len(records),
         "errors": errors,
@@ -497,6 +518,17 @@ def render_markdown(summary: dict, meta: dict | None = None) -> str:
         parts.append("## Deaths by reason\n\n" + _table(["bot"] + reasons + ["total"], rows))
     else:
         parts.append("## Deaths by reason\n\nNo deaths recorded.")
+
+    dragons = summary.get("dragons") or {}
+    if any(dragons.values()):
+        rows = []
+        for b in bots:
+            n = dragons.get(b, 0)
+            hits = summary["deaths"][b].get("hit itself", 0)
+            rows.append([b, n, hits, f"{hits / n:.3f}" if n else "-"])
+        parts.append("## Dragons\n\ndragons fielded (split children included) and \"hit itself\" "
+                     "deaths per dragon.\n\n"
+                     + _table(["bot", "dragons", "hit itself", "self-hits per dragon"], rows))
 
     notices = sorted({t for e in summary.get("events", {}).values() for t in e})
     if notices:
