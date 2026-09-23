@@ -222,3 +222,10 @@ greedy, mybot; all 9 maps, both colours, 270 games, 0 errors):
   all-blocked dragons under length 4 that cannot split. The per-dragon rate is down.
 - **Unseen kelp.** Symmetry inference and mirror fill (from claudebot2's list) are still
   open; so are cheaper floods.
+
+## Promotion (orchestrator, 2026-09-23)
+
+Promoted over claudebot2 and frozen at 7fe99c4. It meets every part of the bar: 87 points against 45,
+18-0 head to head (9-0 in each colour), self-hits per dragon 0.263 against 0.379, no wall,
+no-valid-action or timeout deaths, and 16-2 against swarm. It is the current submission candidate
+(not submitted: that waits for the user's go-ahead).
