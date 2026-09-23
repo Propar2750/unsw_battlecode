@@ -44,9 +44,12 @@ that owns every legality edge case, every public function documenting and testin
   head on purpose. `arena/results/20260923-205339-cb3-split.md`: 87-0-3, 1st of 6. It beats claudebot2 18-0
   and swarm 16-2. Sandbox max 42.9M (a child's first turn).
   How games are won: elimination first; at round 500 the longest single dragon, then total length.
-- **claudebot4** (`8ee080c`) is a copy of claudebot3. Its hypothesis: symmetry inference and mirror fill
-  of static map data. A subagent is working on it (uncommitted edits).
-- Tests: `CB_BOT=claudebot4 ./run_tests.sh` gives 339 passed, 1 skipped at 8ee080c.
+- **claudebot4** (`e4b2253`) is a negative result, not promoted. Symmetry inference and mirror fill work
+  (0 wrong edges) but lose to claudebot3: 58 points against 61, head-to-head 8-10. It rarely resolves on
+  64x64 maps, and children start from nothing. All 18 games between the two ended on length at round 500.
+- **claudebot5** (`ce1e32d`) is a copy of **claudebot3**, not claudebot4. Its hypothesis: a round-500
+  length endgame (a designated grower, when to stop splitting, possibly sonar). A subagent is working on it.
+- Tests: `CB_BOT=claudebot5 ./run_tests.sh` gives 343 passed, 3 skipped at ce1e32d. The harness now reports self-hits per dragon.
 - Harness quirk: parallel matches race on each bot's `.unswbc-build` folder, so a bot can start
   half-copied and all its dragons die at round 1. Use `--jobs 6` or fewer, and look for round-1 mass deaths.
 
@@ -55,7 +58,7 @@ that owns every legality edge case, every public function documenting and testin
 1. Swarm on small crowded maps (Colosseum, arena): claudebot3 still loses some games by elimination.
 2. Round-500 length: no dragon knows whether it is our longest. Sonar could carry lengths.
 3. 18 teammate head-on pairs remain in 90 games (not from the fallback; possibly blind portal steps).
-4. Unseen kelp causes self-traps (claudebot4, in progress).
+4. Unseen kelp: mirror fill did not help (claudebot4). Next try: mirrored kelp as information only, and symmetry sent to children by sonar.
 5. On help, coiled spawns die at round 0 unless they split (the emergency split now saves some).
 
 ## How to run things
@@ -74,7 +77,7 @@ Local runs otherwise use `/usr/bin/python3` (3.10), so keep the code 3.10-compat
 
 ## Next steps, in order
 
-1. Finish claudebot4 (mirror fill), run the cb4-mirror tournament, and promote or reject it.
+1. Finish claudebot5 (length endgame), run the cb5-length tournament, and promote or reject it.
 2. Then: the teammate head-on pairs, longest-dragon awareness for round 500 (sonar), crowd survival
    against swarm, and fixing the harness build race.
 3. Before any submission: a sandbox pricing pass on the three biggest maps and the user's go-ahead
