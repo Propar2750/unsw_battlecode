@@ -106,6 +106,52 @@ def reconstruct(snap: Snapshot) -> tuple[dict[int, DragonView], dict[int, int]]:
     return dragons, vacate
 
 
+def hidden_segments(dragons: dict[int, DragonView], vacate: dict[int, int], visible,
+                    my_id: int, nbr: list[int] | None, w: int, h: int) -> dict[int, int]:
+    """Tiles outside the window that certainly hold a segment, with their vacate times.
+
+    A visible body segment's facing points at the next segment towards its head, so when
+    that tile is outside the window (`visible`) it is occupied even though we cannot see
+    it: by the next segment or by the head itself. Such a tile vacates one turn after the
+    segment pointing at it when that one's time is known (vacate + 1), else never
+    (UNKNOWN_VACATE). Only the one tile per visible run is known; the rest of the body
+    beyond it stays unknown, and so does anything behind a run's rearmost segment.
+    (arena vs greedy, round 28: an enemy body left the window westwards, the flood took
+    the hidden tile for an open corridor, and we walked into a dead end.)
+
+    Edge cases: our own dragon (`my_id`) is skipped, OwnBody tracks it exactly; a facing
+    across a linked portal follows `nbr` (the next segment is on the far side), and across
+    an unlinked portal (nbr < 0) nothing is inferred; without `nbr` the geometric wrapped
+    neighbour is used; a pointed-at tile that is visible or holds a visible part of the
+    same dragon adds nothing; an empty `visible` (hand-built snapshots) infers nothing.
+    When two segments point at the same hidden tile the larger time wins.
+    """
+    out: dict[int, int] = {}
+    if not visible:
+        return out
+    vis = visible if isinstance(visible, (set, frozenset)) else set(visible)
+    for dv in dragons.values():
+        if dv.dragon_id == my_id:
+            continue
+        parts = dv.parts
+        for idx, p in parts.items():
+            if p.is_head:
+                continue
+            if nbr is not None:
+                dest = nbr[idx * 4 + (p.facing & 3)]
+                if dest < 0:
+                    continue
+            else:
+                dest = step(idx, p.facing, w, h)
+            if dest in vis or dest in parts:
+                continue
+            v = vacate.get(idx, UNKNOWN_VACATE)
+            v = UNKNOWN_VACATE if v >= UNKNOWN_VACATE else v + 1
+            if out.get(dest, 0) < v:
+                out[dest] = v
+    return out
+
+
 class OwnBody:
     """Exact list of our segments, head first, maintained from our own moves.
 

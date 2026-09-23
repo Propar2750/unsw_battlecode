@@ -100,3 +100,46 @@ def bfs(world: WorldMap, occ: Occupancy, start: int, max_nodes: int, allowed_fir
             first[nxt] = f
             push(nxt)
     return BfsResult(start, dist, first, queue, False)
+
+
+def path_to(world: WorldMap, res: BfsResult, idx: int) -> list[int] | None:
+    """The tiles of a shortest path from res.start to `idx` as the BFS found it,
+    start excluded, `idx` last (so len(path) == res.dist[idx] - res.dist[start]).
+
+    Walks back from idx: a predecessor is a neighbour one step closer to the start with
+    the same first direction. Every edge is two-way (a portal links both ends, kelp blocks
+    both sides), so the tiles that can step onto a tile are exactly the ones it can step
+    onto, and world.nbr serves both ways. Blocking depends only on the tile entered and
+    the step number, so any such predecessor chain is a path the BFS could have taken;
+    the pearls eaten along it may differ from the BFS's own choice.
+
+    Edge cases: idx == res.start gives []; an idx the BFS never reached gives None; a
+    broken chain (a result not produced by bfs over this world) gives None.
+    """
+    dist, first = res.dist, res.first
+    d = dist.get(idx)
+    if d is None:
+        return None
+    if idx == res.start:
+        return []
+    d0 = dist[res.start]
+    f = first.get(idx)
+    nbr = world.nbr
+    path = [idx]
+    cur = idx
+    while d > d0 + 1:
+        base = cur * 4
+        prev = -1
+        for q in nbr[base:base + 4]:
+            if q >= 0 and dist.get(q) == d - 1 and first.get(q) == f and q != res.start:
+                prev = q
+                break
+        if prev < 0:
+            return None
+        path.append(prev)
+        cur = prev
+        d -= 1
+    if f is None or nbr[res.start * 4 + f] != cur:
+        return None
+    path.reverse()
+    return path

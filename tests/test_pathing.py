@@ -170,3 +170,36 @@ def test_bfs_stops_on_the_search_budget_after_min_nodes():
     assert some.exhausted and 4 < len(some.order) < len(full.order)
     assert some.order == full.order[:len(some.order)]     # a prefix of the same search
     assert not fresh.exhausted and fresh.order == full.order
+
+
+# ------------------------------------------------------------------ path_to
+
+def test_path_to_returns_the_tiles_after_the_start_ending_at_the_target():
+    from cb.pathing import path_to
+    world = WorldMap(W, H)
+    start = I(2, 2)
+    res = bfs(world, EMPTY, start, 10_000)
+    path = path_to(world, res, I(5, 4))
+    assert len(path) == res.dist[I(5, 4)] == 5 and path[-1] == I(5, 4)
+    assert path[0] == world.nbr[start * 4 + res.first[I(5, 4)]]
+    prev = start
+    for idx in path:                       # every step is to a neighbour
+        assert idx in world.nbr[prev * 4:prev * 4 + 4]
+        prev = idx
+    assert path_to(world, res, start) == []
+
+
+def test_path_to_an_unreached_tile_is_none_and_it_follows_portals():
+    from cb.pathing import path_to
+    world = WorldMap(W, H)
+    start = I(2, 2)
+    world.set_edge(I(2, 2), g.N, EDGE_PORTAL, 5)
+    world.set_edge(I(8, 8), g.S, EDGE_PORTAL, 5)          # N of (2,2) leads out of (8,8)'s south side
+    res = bfs(world, EMPTY, start, 10_000, allowed_first=[g.N])
+    target = I(8, 10)
+    assert res.first[target] == g.N
+    path = path_to(world, res, target)
+    assert path is not None and path[0] == world.nbr[start * 4 + g.N] and path[-1] == target
+    assert len(path) == res.dist[target]
+    small = bfs(world, EMPTY, start, 2)
+    assert path_to(world, small, I(6, 6)) is None

@@ -244,3 +244,44 @@ def make_game(board: Board, round_num: int = 1) -> FakeGame:
     game = FakeGame(board.w, board.h, round_num)
     helper.game = game    # Position.add_dir needs it, if anything calls it
     return game
+
+
+def replay_fixture(path, cfg=None):
+    """Replays a recorded match for one dragon (tests/fixtures/*.json.gz, see
+    tests/fixtures/README) through a fresh Brain, round by round, and returns
+    (brain, world, snap, decision) for the fixture's last round.
+
+    Every earlier round is decided (so the world map and memory are built exactly as
+    the bot builds them), but the action the recorded dragon really took is what the
+    brain is told it did, so its own-body tracking follows the recorded game even where
+    this version would have chosen differently.
+    """
+    import gzip
+    import json
+    from cb import protocol
+    from cb.budget import Budget
+    from cb.config import Config
+    from cb.geometry import LETTER_TO_DIR
+    from cb.strategy import Brain
+    from cb.vision import observe_turn
+    from cb.world import WorldMap
+    with gzip.open(path, "rt") as f:
+        fx = json.load(f)
+    lines = iter(fx["input"].splitlines(keepends=True))
+    read = lambda: next(lines, "")
+    turn = protocol.init(read)
+    world = WorldMap(turn.width, turn.height)
+    brain = Brain(cfg or Config(), world)
+    actions = {int(r): a for r, a in fx["actions"].items()}
+    snap = decision = None
+    while protocol.update(turn, read):
+        snap = observe_turn(turn, world)
+        decision = brain.decide(snap, Budget(10**15, 10**15))
+        if snap.round >= fx["round"]:
+            break
+        act = actions.get(snap.round, "")
+        if act.startswith("MOVE"):
+            brain.last_moves, brain.last_split = [LETTER_TO_DIR[c] for c in act.split()[1]], 0
+        elif act.startswith("SPLIT"):
+            brain.last_moves, brain.last_split = [], int(act.split()[1])
+    return brain, world, snap, decision

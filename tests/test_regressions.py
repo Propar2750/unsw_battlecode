@@ -357,3 +357,124 @@ def test_fallback_never_reverses_while_a_risky_sideways_step_exists():
     steps = [(RISKY, g.N, 5), (BLOCKED, g.E, -1), (BLOCKED, g.S, 9), (SAFE, g.W, 7)]
     assert fallback_direction(steps, g.E) == g.N
     assert fallback_direction(steps, g.W) == g.W
+
+
+# ======================================================================================
+# claudebot2: self-trap ("hit itself") deaths from the refbot smoke tournament and the
+# claudebot2 development runs. Each test replays the recorded match (tests/fixtures,
+# tests/fakes.replay_fixture) up to the round where the wrong decision was made.
+
+FIXTURES = ROOT / "tests" / "fixtures"
+
+
+def replayed(name, cfg=None):
+    from tests.fakes import replay_fixture
+    brain, world, snap, decision = replay_fixture(FIXTURES / name, cfg)
+    dragons, vac = reconstruct(snap)
+    occ = build_occupancy(world, snap, dragons, vac, brain.body.vacate_table(),
+                          brain.cfg.occupancy_stale_turns, brain.cfg.flood_seen_only)
+    return brain, world, snap, decision, occ
+
+
+def area_of(brain, world, snap, occ, d):
+    """trap_rank of stepping d this turn, with the brain's own settings."""
+    cfg = brain.cfg
+    dest = world.nbr[snap.head * 4 + d]
+    margin = cfg.trap_fill_margin + int(snap.length * cfg.trap_fill_ratio)
+    own_tail = brain.body.tail() if brain.body.complete else None
+    return trap_rank(world, occ, dest, snap.length, margin, cfg.trap_fill_cap, own_tail, cfg.trap_tail_slack)
+
+
+# arena.map, claudebot1 (A) vs greedy, round 28 (died round 32, hit itself). The enemy
+# body left the window westwards: its segment (1,1) faces W, so (0,1) holds the next
+# one, but (0,1) was out of view and the flood took it for an open way round to our
+# tail. We went W along the kelp-lined top row into a dead end.
+
+def test_arena_greedy_r28_hidden_segment_blocks_the_way_west():
+    brain, world, snap, decision, occ = replayed("arena_greedy_A_r28.json.gz")
+    hidden = g.idx_of(0, 1, world.w)
+    assert snap.round == 28 and hidden not in snap.visible
+    assert occ.blocked_at(hidden, 1) and occ.vacate[hidden] == UNKNOWN_VACATE
+    assert area_of(brain, world, snap, occ, g.W)[0] is False
+    assert decision.action.dirs != [g.W]
+
+
+# schooltime.map, hunter vs claudebot1 (B), round 180 (died round 181, hit itself).
+# Every step was a pocket: N and S had one pearl-free tile each and nothing behind it,
+# E had 23 reachable tiles, all pearls (room 0). The fallback ranked room first, went N
+# and was walled in the next turn; 23 tiles are 23 turns alive.
+
+def test_schooltime_hunter_r180_trapped_ranking_takes_the_most_tiles():
+    brain, world, snap, decision, occ = replayed("schooltime_hunter_B_r180.json.gz")
+    assert decision.reason == "all-trapped"
+    tail, room, count = decision.areas[g.E]
+    assert room == 0 and count > 20 and decision.areas[g.N][2] == 1
+    assert decision.action.dirs == [g.E]
+
+
+# schooltime.map, claudebot1 (A) vs hunter, round 72 (died round 90, hit itself). East
+# was a kelp classroom carpeted with pearls whose far wall we had not seen. Every
+# direction had the room we needed; east only "more" because the fill passed more
+# pearls to get it. We went in, ate every step and filled the room with ourselves.
+
+def test_schooltime_hunter_r72_does_not_walk_into_the_pearl_classroom():
+    brain, world, snap, decision, occ = replayed("schooltime_hunter_A_r72.json.gz")
+    assert snap.round == 72
+    e_room, e_count = decision.areas[g.E][1:]
+    assert decision.action.dirs != [g.E]
+    d = decision.action.dirs[0]
+    assert decision.areas[d][2] - decision.areas[d][1] < e_count - e_room   # fewer pearls
+
+
+# default.map, claudebot2 dev build (A) vs claudebot1, round 296 (died round 312, hit
+# itself). North led through a portal into a small kelp room we had never seen, full of
+# pearls; the flood treated its unseen edges as open. With the flood stopping at tiles
+# never seen, north is a pocket and we stay out.
+
+def test_default_r296_unseen_room_behind_a_portal_is_not_room():
+    brain, world, snap, decision, occ = replayed("default_claudebot1_A_r296.json.gz")
+    assert snap.round == 296 and occ.seen_only
+    assert area_of(brain, world, snap, occ, g.N)[0] is False
+    assert decision.action.dirs != [g.N]
+    loose = Config(flood_seen_only=False)
+    b2, w2, s2, d2, o2 = replayed("default_claudebot1_A_r296.json.gz", loose)
+    assert area_of(b2, w2, s2, o2, g.N)[0] is True          # the old, optimistic verdict
+
+
+# help.map, claudebot1 (A) vs greedy, round 100 (died round 150, hit itself). Length 95
+# in a field where every tile holds a pearl: the capped flood (140 tiles) could never
+# find length + margin pearl-free tiles, so every step was "trapped" for 47 turns and
+# the fallback ate its way into its own coils. A flood that hits its cap with tiles
+# still queued is open space, not a pocket.
+
+def test_help_greedy_r100_long_dragon_in_open_pearl_field_is_not_trapped():
+    brain, world, snap, decision, occ = replayed("help_greedy_A_r100.json.gz")
+    assert snap.length > 90 and decision.reason == "target"
+    d = decision.action.dirs[0]
+    safe, slack, room, count = area_of(brain, world, snap, occ, d)
+    assert safe and room < snap.length and count > brain.cfg.trap_fill_cap
+
+
+# help.map round 0: dragon 10 (and 11, its mirror) spawns coiled round its head; every
+# step is into its own body and it died at round 0 ("hit itself"). A split moves nothing.
+# (cfg.emergency_split is off in claudebot2's shipped config, see config.py.)
+
+def test_help_round_0_coiled_spawn_splits_instead_of_dying():
+    from cb.actions import Split
+    board = Board(parse_map(str(ROOT / "maps" / "help.map")))
+    world = WorldMap(board.w, board.h)
+    brain = Brain(Config(emergency_split=True), world)
+    ct = FakeController(board, 10)
+    snap = observe(ct, make_game(board, 0), world)
+    assert snap.length == 9 and all(s == BLOCKED for s, _, _ in first_steps(world, brain_occ(brain, world, snap), snap.head))
+    decision = brain.decide(snap, Budget(10**12, 10**12))
+    assert decision.reason == "emergency-split" and isinstance(decision.action, Split)
+    k = decision.action.count
+    assert 2 <= k <= snap.length - 2
+    freed = brain.body.segments[snap.length - k]          # the child's tail, free once it moves
+    assert freed in [world.nbr[snap.head * 4 + d] for d in g.DIRS]
+    # the parent's own-body tracking drops the child's segments next turn
+    assert brain.last_split == k and brain.last_moves == []
+    no_split = Brain(Config(emergency_split=False), WorldMap(board.w, board.h))
+    snap0 = observe(ct, make_game(board, 0), no_split.world)
+    assert no_split.decide(snap0, Budget(10**12, 10**12)).reason == "all-blocked"

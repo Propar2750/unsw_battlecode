@@ -172,3 +172,27 @@ def test_last_moves_feed_own_body_tracking_across_turns():
     # the tracked neck is the only blocked first step (west): the rest of the arena is open
     statuses = {d: s for s, d, _ in third.steps}
     assert statuses[g.W] == BLOCKED and statuses[g.N] != BLOCKED and statuses[g.S] != BLOCKED
+
+
+# ------------------------------------------------------------------ _best_local
+
+def test_best_local_ranks_tail_then_capped_count_then_status_then_pearls():
+    from cb.movement import RISKY, SAFE
+    brain = Brain(Config(), WorldMap(11, 11))
+    pick = brain._best_local
+    N, E, S, W = g.N, g.E, g.S, g.W
+    steps = [(SAFE, N, 1), (RISKY, E, 2), (SAFE, S, 3)]
+    # reaching the tail beats any count
+    assert pick(steps, {N: (0, 5, 40), E: (1, 1, 2), S: (0, 0, 0)}, N, need=20) == E
+    # a bigger pocket beats SAFE status and pearl-free room (pearls or not, tiles are turns)
+    assert pick(steps, {N: (0, 1, 1), E: (0, 0, 12), S: (0, 1, 1)}, N, need=20) == E
+    # counts capped at need tie: SAFE beats RISKY
+    assert pick(steps, {N: (0, 20, 30), E: (0, 20, 90), S: (0, 20, 25)}, E, need=20) == S
+    # room full everywhere: the fewest pearls passed wins (count - room), then facing
+    assert pick(steps, {N: (0, 20, 30), E: (0, 20, 21), S: (0, 20, 25)}, E, need=20) == S
+    assert pick(steps, {N: (0, 20, 25), E: (0, 20, 21), S: (0, 20, 25)}, S, need=20) == S
+    # room short of need: the larger count, then facing
+    assert pick([(SAFE, N, 1), (SAFE, S, 3)], {N: (0, 9, 30), S: (0, 9, 25)}, S, need=20) == N
+    # missing areas count as nothing; no steps keeps facing
+    assert pick([(SAFE, N, 1), (SAFE, S, 3)], {S: (0, 1, 1)}, N, need=20) == S
+    assert pick([], {}, W, need=20) == W

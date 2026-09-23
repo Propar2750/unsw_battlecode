@@ -1,0 +1,8 @@
+Recorded engine input for one dragon of a real match, for regression tests.
+
+Each *.json.gz holds {"match", "bot", "round", "input", "actions"}: "input" is every
+line the engine sent that dragon's process, from the init block up to and including
+round `round`; "actions" maps each earlier round to the MOVE/SPLIT line that dragon
+really sent. tests/fakes.replay_fixture feeds the input to a fresh Brain round by
+round, tells it the recorded action after each round, and returns the state and the
+decision at `round`. The file names say map, opponent, our colour and round.

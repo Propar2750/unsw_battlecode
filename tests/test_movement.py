@@ -310,3 +310,112 @@ def test_flood_stops_on_the_soft_budget_after_16_nodes():
     fresh = flood(world, EMPTY, start, 0, 10_000, 10_000, budget=Budget(10**15, 10**15))
     assert full[0] == W * H and fresh == full
     assert 16 < cut[0] < full[0]            # 16 nodes expanded, their neighbours counted
+
+
+# ------------------------------------------------- flood(report_open) and trap_rank
+
+def test_flood_reports_open_only_when_the_cap_stopped_it_with_tiles_still_queued():
+    from cb.budget import Budget
+    from cb.movement import flood
+    world = WorldMap(W, H)
+    start = I(0, 0)
+    assert flood(world, EMPTY, start, 0, 10_000, 30, report_open=True)[3] is True       # cap
+    assert flood(world, EMPTY, start, 0, 10, 10_000, report_open=True)[3] is False      # need
+    assert flood(world, EMPTY, start, 0, 10_000, 10_000, report_open=True)[3] is False  # ran dry
+    cut = flood(world, EMPTY, start, 0, 10_000, 10_000, budget=Budget(0, 10**15), report_open=True)
+    assert cut[3] is False                                                              # budget
+    assert flood(world, EMPTY, start, 0, 10_000, 30) == flood(world, EMPTY, start, 0, 10_000, 30,
+                                                            report_open=True)[:3]
+
+
+def test_long_dragon_in_a_pearl_field_is_safe_once_the_flood_hits_its_cap():
+    # help vs greedy: need (length + margin) above what a capped flood can count in a pearl
+    # field made every step "trapped" for 73 turns
+    from cb.movement import trap_rank
+    world = WorldMap(W, H)
+    for i in range(0, W * H, 2):
+        world.pearl[i] = 1                     # every other tile has a pearl
+    safe, slack, room, count = trap_rank(world, EMPTY, I(5, 5), 200, 4, 40, None)
+    assert safe and room < 204 and slack == -1
+    # the same flood that runs dry before the cap is a pocket: not safe
+    small = WorldMap(W, H)
+    for d in (g.N, g.E, g.S, g.W):
+        small.set_edge(I(5, 5), d, EDGE_KELP)
+    assert trap_rank(small, EMPTY, I(5, 5), 200, 4, 40, None)[0] is False
+
+
+# ------------------------------------------------------------------ after_path
+
+def test_after_path_judges_the_end_of_the_path_with_the_grown_body():
+    from cb.movement import after_path
+    world = WorldMap(W, H)
+    # a kelp box x 7..9, y 4..6 whose only door is (7,5)'s west side; pearls fill it
+    for x in range(7, 10):
+        world.set_edge(I(x, 4), g.N, EDGE_KELP)
+        world.set_edge(I(x, 6), g.S, EDGE_KELP)
+    for y in range(4, 7):
+        world.set_edge(I(9, y), g.E, EDGE_KELP)
+        if y != 5:
+            world.set_edge(I(7, y), g.W, EDGE_KELP)
+    body = [I(4, 5), I(3, 5), I(2, 5)]          # head (4,5) facing east, length 3
+    occ = Occupancy({I(4, 5): 3, I(3, 5): 2, I(2, 5): 1}, set(), set(), {I(4, 5): 3, I(3, 5): 2, I(2, 5): 1})
+    path = [I(5, 5), I(6, 5), I(7, 5), I(8, 5)]
+    # without pearls the box plus the corridor behind us is plenty for length 3
+    assert after_path(world, occ, body, 3, path, 4, 140, 1)[0]
+    for x in range(7, 10):
+        for y in range(4, 7):
+            world.pearl[I(x, y)] = 1
+    safe, slack, room, count = after_path(world, occ, body, 3, path, 4, 140, 1)
+    # eating (7,5) and (8,5) makes us 5 long: the body [8,5 7,5 6,5 5,5 4,5] plugs the door
+    assert not safe and slack == -1 and count == 8 and room == 1
+
+
+def test_after_path_with_an_empty_path_judges_where_we_stand_and_unknown_tail():
+    from cb.movement import after_path
+    world = WorldMap(W, H)
+    body = [I(4, 5), I(3, 5), I(2, 5)]
+    occ = Occupancy({I(4, 5): 3, I(3, 5): 2, I(2, 5): 1}, set(), set(), {I(4, 5): 3, I(3, 5): 2, I(2, 5): 1})
+    assert after_path(world, occ, body, 3, [], 4, 140, 1)[0]
+    # a partial body (true length 9, 3 known): tail unknown, only room decides
+    safe, slack, room, count = after_path(world, occ, body, 9, [I(5, 5)], 4, 140, 1)
+    assert safe and slack == -1 and room >= 13
+
+
+def test_after_path_ages_other_segments_and_forgets_risky_tiles():
+    from cb.movement import after_path, flood
+    world = WorldMap(W, H)
+    for y in range(H):
+        world.set_edge(I(0, y), g.W, EDGE_KELP)       # cut the wrap: x runs 0..11 as a strip
+    wall = [I(6, y) for y in range(H)]
+    body = [I(5, 5), I(4, 5)]
+    own = {I(5, 5): 2, I(4, 5): 1}
+    # an enemy wall on x = 6 that clears in 2 turns: from (5,4) right now it blocks at t = 1
+    occ = Occupancy({**own, **{i: 2 for i in wall}}, set(), set(), dict(own))
+    assert flood(world, occ, I(5, 4), 1, 10_000, 10_000)[0] == W * H   # reached later, in time
+    now_count = after_path(world, occ, body, 2, [], 10_000, 10_000, 10_000)[3]
+    later = after_path(world, occ, body, 2, [I(5, 4), I(5, 3)], 10_000, 10_000, 10_000)
+    assert later[3] == W * H and now_count == W * H
+    # an unknown vacate time never ages: the strip east of the wall stays out of reach
+    occ = Occupancy({**own, **{i: UNKNOWN_VACATE for i in wall}}, set(), set(), dict(own))
+    assert after_path(world, occ, body, 2, [I(5, 4), I(5, 3)], 10_000, 10_000, 10_000)[3] == 6 * H
+    # risky tiles (a head's neighbours now) do not block at the end of a path
+    occ = Occupancy(dict(own), set(), set(wall), dict(own))
+    assert flood(world, occ, I(5, 4), 1, 10_000, 10_000)[0] == 6 * H
+    assert after_path(world, occ, body, 2, [I(5, 4)], 10_000, 10_000, 10_000)[3] == W * H
+
+
+def test_seen_only_flood_counts_unseen_tiles_but_does_not_expand_them():
+    from cb.movement import flood
+    world = WorldMap(W, H)
+    for x in range(3, 8):                      # a seen strip y = 5, x 3..7
+        world.last_seen[I(x, 5)] = 1
+    loose = Occupancy({}, set(), set())
+    strict = Occupancy({}, set(), set(), seen_only=True)
+    assert flood(world, loose, I(5, 5), 1, 10_000, 10_000)[0] == W * H
+    # the strip (5) plus its unseen neighbours: (2,5), (8,5) and the 10 above and below
+    count, room, _ = flood(world, strict, I(5, 5), 1, 10_000, 10_000)
+    assert count == 5 + 2 + 10 and room == count
+    # an unseen start is still expanded: we stand on it
+    assert flood(world, strict, I(0, 0), 1, 10_000, 10_000)[0] == 5
+    # the pocket check stops early all the same once room reaches need
+    assert flood(world, strict, I(5, 5), 1, 4, 10_000)[1] == 4

@@ -34,10 +34,19 @@ class Config:
     # --- search sizes ---
     bfs_max_nodes: int = 900           # nodes expanded by the target BFS (the budget usually stops it first)
     bfs_min_nodes: int = 48            # nodes the BFS always expands, even over budget
-    trap_fill_margin: int = 4          # reachable area must be >= length + margin
+    trap_fill_margin: int = 8          # reachable area must be >= length + margin
+    trap_fill_ratio: float = 0.0       # ... + int(length * ratio)
     trap_fill_cap: int = 140           # never flood more nodes than this per candidate
     trap_tail_slack: int = 1           # "tail reachable" needs this many spare steps (pearls we could still eat)
     occupancy_stale_turns: int = 3     # remembered (unseen) segments older than this are ignored
+    flood_seen_only: bool = True       # survival flood counts never-seen tiles but does not expand them
+    # Split instead of dying when every step is fatal (split.emergency_split). Off in
+    # claudebot2: it won 62 of 72 test games (refbots + claudebot1) instead of 39, but the extra dragons it
+    # makes raise the death count (hit itself 175 instead of 79); left to claudebot3,
+    # the splitting iteration. See VERSION.md.
+    emergency_split: bool = False
+    emergency_split_max_units: int = 8  # ... and only while the team has fewer dragons than this
+    target_checks: int = 3             # best targets whose path end is trap-checked (movement.after_path); 0 = off
 
     # --- target values ---
     value_visible_pearl: float = 1.0

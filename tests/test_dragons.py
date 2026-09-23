@@ -102,3 +102,76 @@ def test_own_body_rebuilds_after_inconsistency():
     body2 = OwnBody(w, h)
     body2.update(s, reconstruct(s)[0], [], 0)
     assert body2.segments[0] == g.idx_of(5, 5, w) and len(body2.segments) == 4 and not body2.complete
+
+
+# ------------------------------------------------------------ hidden_segments
+
+def _window(head, w=12, h=12):
+    return set(g.window_indices(head, 3, w, h))
+
+
+def test_hidden_segment_is_the_tile_a_run_points_at_outside_the_window():
+    from cb.dragons import hidden_segments
+    w = 12
+    head = g.idx_of(5, 5, w)
+    # enemy run (2,3) -> (3,3) -> (3,2), heading north out of the window (y 2..8) to (3,1);
+    # its rear (2,3) sits on the window's west edge, so its tail and vacate times are unknown
+    run = [Part(g.idx_of(2, 3, w), 7, False, False, g.E), Part(g.idx_of(3, 3, w), 7, False, False, g.N),
+           Part(g.idx_of(3, 2, w), 7, False, False, g.N)]
+    parts = run + [Part(head, 0, True, True, g.E), Part(g.idx_of(4, 5, w), 0, True, False, g.E)]
+    snap = Snapshot(1, 0, "A", 2, 1, 64, g.E, head, parts, sorted(_window(head)), [], w, 12)
+    dragons, vac = reconstruct(snap)
+    assert vac[g.idx_of(3, 2, w)] == UNKNOWN_VACATE
+    out = hidden_segments(dragons, vac, _window(head), 0, None, w, 12)
+    assert out == {g.idx_of(3, 1, w): UNKNOWN_VACATE}
+
+
+def test_hidden_segment_after_a_known_tail_vacates_one_turn_after_the_last_visible_one():
+    from cb.dragons import hidden_segments
+    w = 12
+    head = g.idx_of(5, 5, w)
+    # tail (4,4) has all four neighbours in view, the run points north out of the window at (4,1)
+    run = [Part(g.idx_of(4, 4, w), 7, False, False, g.N), Part(g.idx_of(4, 3, w), 7, False, False, g.N),
+           Part(g.idx_of(4, 2, w), 7, False, False, g.N)]
+    parts = run + [Part(head, 0, True, True, g.E), Part(g.idx_of(4, 5, w), 0, True, False, g.E)]
+    snap = Snapshot(1, 0, "A", 2, 1, 64, g.E, head, parts, sorted(_window(head)), [], w, 12)
+    dragons, vac = reconstruct(snap)
+    assert vac[g.idx_of(4, 4, w)] == 1 and vac[g.idx_of(4, 2, w)] == 3
+    assert hidden_segments(dragons, vac, _window(head), 0, None, w, 12) == {g.idx_of(4, 1, w): 4}
+
+
+def test_hidden_segments_skip_our_own_dragon_visible_tiles_and_an_empty_window():
+    from cb.dragons import hidden_segments
+    w = 12
+    head = g.idx_of(5, 5, w)
+    mine = [Part(head, 0, True, True, g.E), Part(g.idx_of(4, 5, w), 0, True, False, g.E),
+            Part(g.idx_of(3, 5, w), 0, True, False, g.E)]
+    inside = [Part(g.idx_of(6, 7, w), 4, False, False, g.E)]     # points at (7,7): visible
+    snap = snap_with(mine + inside, w=w)
+    dragons, vac = reconstruct(snap)
+    assert hidden_segments(dragons, vac, _window(head), 0, None, w, 12) == {}
+    edge = [Part(g.idx_of(8, 5, w), 4, False, False, g.E)]       # points at (9,5): hidden
+    dragons, vac = reconstruct(snap_with(mine + edge, w=w))      # no window given: (8,5) is its tail
+    assert vac[g.idx_of(8, 5, w)] == 1
+    assert hidden_segments(dragons, vac, set(), 0, None, w, 12) == {}
+    assert hidden_segments(dragons, vac, _window(head), 4, None, w, 12) == {}   # as if it were us
+    assert hidden_segments(dragons, vac, _window(head), 0, None, w, 12) == {g.idx_of(9, 5, w): 2}
+
+
+def test_hidden_segment_follows_a_linked_portal_and_skips_an_unlinked_one():
+    from cb.dragons import hidden_segments
+    from cb.world import EDGE_PORTAL, WorldMap
+    w = 12
+    head = g.idx_of(5, 5, w)
+    world = WorldMap(w, 12)
+    seg = g.idx_of(8, 5, w)                      # on the window's east edge, facing east
+    world.set_edge(seg, g.E, EDGE_PORTAL, 3)     # far end not seen yet: unlinked
+    parts = [Part(seg, 4, False, False, g.E), Part(head, 0, True, True, g.E)]
+    snap = snap_with(parts, w=w, length=1)
+    dragons, vac = reconstruct(snap)
+    assert world.nbr[seg * 4 + g.E] < 0
+    assert hidden_segments(dragons, vac, _window(head), 0, world.nbr, w, 12) == {}
+    world.set_edge(g.idx_of(1, 10, w), g.W, EDGE_PORTAL, 3)     # the partner: (1,10)'s west side
+    far = world.nbr[seg * 4 + g.E]
+    assert far >= 0 and far not in _window(head) and far != g.idx_of(9, 5, w)
+    assert hidden_segments(dragons, vac, _window(head), 0, world.nbr, w, 12) == {far: 2}
