@@ -1,5 +1,7 @@
 """Test doubles: a .map parser, a board model, and a fake helper Controller/Game that
-serve real helper.Tile objects for a 7x7 window, exactly as the engine would.
+serve a 7x7 window exactly as the engine would: as the protocol's text lines inside a
+real helper.Vision (ct.vision, which cb.vision reads directly), and as the real
+helper.Tile objects that helper.Vision parses from those lines (ct.get_tiles()).
 
 Only the window *contents* are simulated (tiles, edges, pearls, dragon parts);
 there is no physics. Tests move dragons by editing `Board.dragons` directly.
@@ -142,6 +144,37 @@ class Board:
         return tiles
 
 
+    def protocol_lines(self, hx: int, hy: int) -> tuple[list[str], list[str], list[str]]:
+        """The window around (hx, hy) as the engine sends it: (tile lines, dragon part
+        lines, edge lines), in the formats helper.update reads."""
+        size = 2 * VISION + 1
+        coords = [((hx + dx) % self.w, (hy + dy) % self.h)
+                  for dy in range(-VISION, VISION + 1) for dx in range(-VISION, VISION + 1)]
+        tile_lines = [f"{x} {y} {1 if (x, y) in self.pearls else 0} {self.pearl_time(x, y)}\n"
+                      for x, y in coords]
+        parts = self.parts()
+        body_lines = []
+        for x, y in coords:
+            p = parts.get((x, y))
+            if p is not None:
+                body_lines.append(f"{p.team.value} {p.dragon_id} {x} {y} {p.dir.value} "
+                                  f"{1 if p.is_dragon_head else 0}\n")
+
+        def text(x, y, d):
+            kind, pid = self.m.edge_at(x, y, d)
+            return "." if kind == 0 else "w" if kind == 1 else str(pid)
+
+        edge_lines = []
+        for r in range(size + 1):          # horizontal: north side of each row, then south of the last
+            row = [coords[min(r, size - 1) * size + c] for c in range(size)]
+            edge_lines.append(" ".join(text(x, y, 0 if r < size else 2) for x, y in row) + "\n")
+        for r in range(size):              # vertical: west side of each column, then east of the last
+            row = [coords[r * size + min(c, size - 1)] for c in range(size + 1)]
+            edge_lines.append(" ".join(text(x, y, 3 if c < size else 1)
+                                       for c, (x, y) in enumerate(row)) + "\n")
+        return tile_lines, body_lines, edge_lines
+
+
 class FakeGame:
     def __init__(self, w: int, h: int, round_num: int = 1, unit_limit: int = 64):
         self.width, self.height = w, h
@@ -192,9 +225,16 @@ class FakeController:
         x, y = self._coords()[0]
         return Position(x, y)
 
-    def get_tiles(self):
+    @property
+    def vision(self):
+        """A real helper.Vision over the protocol lines of this turn's window."""
         x, y = self._coords()[0]
-        return self.board.window(x, y)
+        head = DragonPart(Position(x, y), self.dragon_id, self.team, self.get_dir(), True)
+        return helper.Vision(*self.board.protocol_lines(x, y), head,
+                             FakeGame(self.board.w, self.board.h))
+
+    def get_tiles(self):
+        return self.vision.get_tiles()
 
     def get_sonar_messages(self):
         return list(self.sonar)

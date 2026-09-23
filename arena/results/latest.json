@@ -1,8 +1,12 @@
 {
   "meta": {
-    "timestamp": "20260923-152428",
-    "tag": "v1-vs-starter",
+    "timestamp": "20260923-184054",
+    "tag": "cpu-after",
     "bots": [
+      "claudebot1",
+      "mybot"
+    ],
+    "bot_paths": [
       "claudebot1",
       "mybot"
     ],
@@ -18,11 +22,11 @@
       "trophy"
     ],
     "repeats": 1,
-    "jobs": 10,
+    "jobs": 8,
     "sandbox": false,
     "replays": null,
     "timeout": 600.0,
-    "wall_seconds": 3.1,
+    "wall_seconds": 2.8,
     "unswbc": "/home/propar/.local/bin/unswbc",
     "python": "/data/College/Competitions/unsw_battlecode/.venv/bin/python"
   },
@@ -49,19 +53,19 @@
     "leaderboard": {
       "claudebot1": {
         "played": 18,
-        "wins": 17,
+        "wins": 18,
         "draws": 0,
-        "losses": 1,
-        "points": 17.0,
-        "win_rate": 0.944
+        "losses": 0,
+        "points": 18.0,
+        "win_rate": 1.0
       },
       "mybot": {
         "played": 18,
-        "wins": 1,
+        "wins": 0,
         "draws": 0,
-        "losses": 17,
-        "points": 1.0,
-        "win_rate": 0.056
+        "losses": 18,
+        "points": 0.0,
+        "win_rate": 0.0
       }
     },
     "by_colour": {
@@ -76,21 +80,21 @@
         },
         "B": {
           "played": 9,
-          "wins": 8,
+          "wins": 9,
           "draws": 0,
-          "losses": 1,
-          "points": 8.0,
-          "win_rate": 0.889
+          "losses": 0,
+          "points": 9.0,
+          "win_rate": 1.0
         }
       },
       "mybot": {
         "A": {
           "played": 9,
-          "wins": 1,
+          "wins": 0,
           "draws": 0,
-          "losses": 8,
-          "points": 1.0,
-          "win_rate": 0.111
+          "losses": 9,
+          "points": 0.0,
+          "win_rate": 0.0
         },
         "B": {
           "played": 9,
@@ -106,21 +110,21 @@
       "claudebot1": {
         "mybot": {
           "played": 18,
-          "wins": 17,
+          "wins": 18,
           "draws": 0,
-          "losses": 1,
-          "points": 17.0,
-          "win_rate": 0.944
+          "losses": 0,
+          "points": 18.0,
+          "win_rate": 1.0
         }
       },
       "mybot": {
         "claudebot1": {
           "played": 18,
-          "wins": 1,
+          "wins": 0,
           "draws": 0,
-          "losses": 17,
-          "points": 1.0,
-          "win_rate": 0.056
+          "losses": 18,
+          "points": 0.0,
+          "win_rate": 0.0
         }
       }
     },
@@ -187,11 +191,11 @@
       },
       "queen_of_spades": {
         "claudebot1": {
-          "points": 1.0,
+          "points": 2.0,
           "played": 2
         },
         "mybot": {
-          "points": 1.0,
+          "points": 0.0,
           "played": 2
         }
       },
@@ -218,15 +222,14 @@
     },
     "deaths": {
       "claudebot1": {
-        "hit itself": 10,
-        "hit another dragon": 2,
-        "lost a head-to-head": 3
+        "hit itself": 7,
+        "hit another dragon": 1
       },
       "mybot": {
-        "hit itself": 33,
-        "hit another dragon": 2,
+        "hit itself": 31,
+        "hit another dragon": 3,
         "hit a wall": 9,
-        "lost a head-to-head": 1
+        "lost a head-to-head": 4
       }
     },
     "events": {
@@ -244,6 +247,8 @@
       "botA": "claudebot1",
       "botB": "mybot",
       "repeat": 1,
+      "pathA": "claudebot1",
+      "pathB": "mybot",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -256,8 +261,8 @@
       "winner_bot": "claudebot1",
       "rounds": 30,
       "reason": "by elimination",
-      "elapsed": 0.1,
-      "duration": 0.74,
+      "elapsed": 0.0,
+      "duration": 0.69,
       "deaths": [
         {
           "round": 29,
@@ -272,7 +277,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:28"
+      "started": "2026-09-23T18:40:54"
     },
     {
       "index": 1,
@@ -280,6 +285,8 @@
       "botA": "mybot",
       "botB": "claudebot1",
       "repeat": 1,
+      "pathA": "mybot",
+      "pathB": "claudebot1",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -293,7 +300,7 @@
       "rounds": 103,
       "reason": "by elimination",
       "elapsed": 0.2,
-      "duration": 0.7,
+      "duration": 0.71,
       "deaths": [
         {
           "round": 102,
@@ -308,7 +315,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:28"
+      "started": "2026-09-23T18:40:54"
     },
     {
       "index": 2,
@@ -316,6 +323,8 @@
       "botA": "claudebot1",
       "botB": "mybot",
       "repeat": 1,
+      "pathA": "claudebot1",
+      "pathB": "mybot",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -329,7 +338,7 @@
       "rounds": 50,
       "reason": "by elimination",
       "elapsed": 0.1,
-      "duration": 0.79,
+      "duration": 0.69,
       "deaths": [
         {
           "round": 49,
@@ -344,7 +353,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:28"
+      "started": "2026-09-23T18:40:54"
     },
     {
       "index": 3,
@@ -352,6 +361,8 @@
       "botA": "mybot",
       "botB": "claudebot1",
       "repeat": 1,
+      "pathA": "mybot",
+      "pathB": "claudebot1",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -365,7 +376,7 @@
       "rounds": 42,
       "reason": "by elimination",
       "elapsed": 0.1,
-      "duration": 0.76,
+      "duration": 0.71,
       "deaths": [
         {
           "round": 41,
@@ -380,7 +391,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:28"
+      "started": "2026-09-23T18:40:54"
     },
     {
       "index": 4,
@@ -388,6 +399,8 @@
       "botA": "claudebot1",
       "botB": "mybot",
       "repeat": 1,
+      "pathA": "claudebot1",
+      "pathB": "mybot",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -400,8 +413,8 @@
       "winner_bot": "claudebot1",
       "rounds": 143,
       "reason": "by elimination",
-      "elapsed": 1.2,
-      "duration": 1.93,
+      "elapsed": 1.0,
+      "duration": 1.6,
       "deaths": [
         {
           "round": 142,
@@ -430,7 +443,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:28"
+      "started": "2026-09-23T18:40:54"
     },
     {
       "index": 5,
@@ -438,6 +451,8 @@
       "botA": "mybot",
       "botB": "claudebot1",
       "repeat": 1,
+      "pathA": "mybot",
+      "pathB": "claudebot1",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -450,8 +465,8 @@
       "winner_bot": "claudebot1",
       "rounds": 143,
       "reason": "by elimination",
-      "elapsed": 1.2,
-      "duration": 1.82,
+      "elapsed": 1.0,
+      "duration": 1.56,
       "deaths": [
         {
           "round": 142,
@@ -480,7 +495,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:28"
+      "started": "2026-09-23T18:40:54"
     },
     {
       "index": 6,
@@ -488,6 +503,8 @@
       "botA": "claudebot1",
       "botB": "mybot",
       "repeat": 1,
+      "pathA": "claudebot1",
+      "pathB": "mybot",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -498,51 +515,44 @@
       ],
       "winner": "A",
       "winner_bot": "claudebot1",
-      "rounds": 388,
+      "rounds": 162,
       "reason": "by elimination",
-      "elapsed": 2.5,
-      "duration": 3.11,
+      "elapsed": 1.2,
+      "duration": 1.89,
       "deaths": [
         {
-          "round": 153,
-          "bot": 7,
-          "team": "B",
-          "reason": "hit a wall",
-          "bot_name": "mybot"
-        },
-        {
-          "round": 161,
+          "round": 66,
           "bot": 1,
           "team": "B",
           "reason": "hit a wall",
           "bot_name": "mybot"
         },
         {
-          "round": 197,
-          "bot": 0,
-          "team": "A",
-          "reason": "hit itself",
-          "bot_name": "claudebot1"
-        },
-        {
-          "round": 235,
-          "bot": 5,
+          "round": 124,
+          "bot": 3,
           "team": "B",
           "reason": "hit a wall",
           "bot_name": "mybot"
         },
         {
-          "round": 285,
-          "bot": 4,
+          "round": 129,
+          "bot": 2,
           "team": "A",
           "reason": "hit itself",
           "bot_name": "claudebot1"
         },
         {
-          "round": 387,
-          "bot": 3,
+          "round": 135,
+          "bot": 5,
           "team": "B",
           "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 161,
+          "bot": 7,
+          "team": "B",
+          "reason": "hit a wall",
           "bot_name": "mybot"
         }
       ],
@@ -551,7 +561,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:28"
+      "started": "2026-09-23T18:40:54"
     },
     {
       "index": 7,
@@ -559,6 +569,8 @@
       "botA": "mybot",
       "botB": "claudebot1",
       "repeat": 1,
+      "pathA": "mybot",
+      "pathB": "claudebot1",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -569,10 +581,10 @@
       ],
       "winner": "B",
       "winner_bot": "claudebot1",
-      "rounds": 419,
+      "rounds": 262,
       "reason": "by elimination",
-      "elapsed": 2.2,
-      "duration": 2.88,
+      "elapsed": 1.8,
+      "duration": 2.41,
       "deaths": [
         {
           "round": 32,
@@ -590,35 +602,21 @@
         },
         {
           "round": 203,
-          "bot": 1,
-          "team": "B",
-          "reason": "hit another dragon",
-          "bot_name": "claudebot1"
-        },
-        {
-          "round": 232,
           "bot": 7,
           "team": "B",
           "reason": "hit itself",
           "bot_name": "claudebot1"
         },
         {
-          "round": 235,
-          "bot": 3,
-          "team": "B",
-          "reason": "hit itself",
-          "bot_name": "claudebot1"
-        },
-        {
-          "round": 269,
-          "bot": 2,
+          "round": 258,
+          "bot": 4,
           "team": "A",
           "reason": "hit itself",
           "bot_name": "mybot"
         },
         {
-          "round": 418,
-          "bot": 4,
+          "round": 261,
+          "bot": 2,
           "team": "A",
           "reason": "hit itself",
           "bot_name": "mybot"
@@ -629,7 +627,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:28"
+      "started": "2026-09-23T18:40:54"
     },
     {
       "index": 8,
@@ -637,6 +635,8 @@
       "botA": "claudebot1",
       "botB": "mybot",
       "repeat": 1,
+      "pathA": "claudebot1",
+      "pathB": "mybot",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -649,8 +649,8 @@
       "winner_bot": "claudebot1",
       "rounds": 65,
       "reason": "by elimination",
-      "elapsed": 0.2,
-      "duration": 0.86,
+      "elapsed": 0.1,
+      "duration": 0.52,
       "deaths": [
         {
           "round": 59,
@@ -672,7 +672,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:28"
+      "started": "2026-09-23T18:40:55"
     },
     {
       "index": 9,
@@ -680,6 +680,8 @@
       "botA": "mybot",
       "botB": "claudebot1",
       "repeat": 1,
+      "pathA": "mybot",
+      "pathB": "claudebot1",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -693,7 +695,7 @@
       "rounds": 69,
       "reason": "by elimination",
       "elapsed": 0.2,
-      "duration": 0.86,
+      "duration": 0.5,
       "deaths": [
         {
           "round": 47,
@@ -715,7 +717,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:28"
+      "started": "2026-09-23T18:40:55"
     },
     {
       "index": 10,
@@ -723,6 +725,8 @@
       "botA": "claudebot1",
       "botB": "mybot",
       "repeat": 1,
+      "pathA": "claudebot1",
+      "pathB": "mybot",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -735,8 +739,8 @@
       "winner_bot": "claudebot1",
       "rounds": 58,
       "reason": "by elimination",
-      "elapsed": 0.9,
-      "duration": 1.21,
+      "elapsed": 0.6,
+      "duration": 1.03,
       "deaths": [
         {
           "round": 0,
@@ -793,7 +797,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:29"
+      "started": "2026-09-23T18:40:55"
     },
     {
       "index": 11,
@@ -801,6 +805,8 @@
       "botA": "mybot",
       "botB": "claudebot1",
       "repeat": 1,
+      "pathA": "mybot",
+      "pathB": "claudebot1",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -813,8 +819,8 @@
       "winner_bot": "claudebot1",
       "rounds": 64,
       "reason": "by elimination",
-      "elapsed": 0.9,
-      "duration": 1.36,
+      "elapsed": 0.7,
+      "duration": 1.11,
       "deaths": [
         {
           "round": 0,
@@ -871,7 +877,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:29"
+      "started": "2026-09-23T18:40:55"
     },
     {
       "index": 12,
@@ -879,6 +885,8 @@
       "botA": "claudebot1",
       "botB": "mybot",
       "repeat": 1,
+      "pathA": "claudebot1",
+      "pathB": "mybot",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -891,19 +899,19 @@
       "winner_bot": "claudebot1",
       "rounds": 500,
       "reason": "on length",
-      "elapsed": 1.4,
-      "duration": 1.83,
+      "elapsed": 1.2,
+      "duration": 1.58,
       "deaths": [
         {
-          "round": 370,
+          "round": 148,
           "bot": 3,
           "team": "B",
           "reason": "hit itself",
           "bot_name": "mybot"
         },
         {
-          "round": 428,
-          "bot": 2,
+          "round": 472,
+          "bot": 0,
           "team": "A",
           "reason": "hit another dragon",
           "bot_name": "claudebot1"
@@ -914,7 +922,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:29"
+      "started": "2026-09-23T18:40:55"
     },
     {
       "index": 13,
@@ -922,6 +930,8 @@
       "botA": "mybot",
       "botB": "claudebot1",
       "repeat": 1,
+      "pathA": "mybot",
+      "pathB": "claudebot1",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -930,26 +940,26 @@
         "claudebot1",
         "--no-replay"
       ],
-      "winner": "A",
-      "winner_bot": "mybot",
-      "rounds": 118,
+      "winner": "B",
+      "winner_bot": "claudebot1",
+      "rounds": 76,
       "reason": "by elimination",
-      "elapsed": 0.5,
-      "duration": 0.9,
+      "elapsed": 0.2,
+      "duration": 0.54,
       "deaths": [
         {
-          "round": 117,
-          "bot": 3,
-          "team": "B",
+          "round": 75,
+          "bot": 2,
+          "team": "A",
           "reason": "lost a head-to-head",
-          "bot_name": "claudebot1"
+          "bot_name": "mybot"
         },
         {
-          "round": 117,
-          "bot": 1,
-          "team": "B",
+          "round": 75,
+          "bot": 0,
+          "team": "A",
           "reason": "lost a head-to-head",
-          "bot_name": "claudebot1"
+          "bot_name": "mybot"
         }
       ],
       "events": [],
@@ -957,7 +967,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:29"
+      "started": "2026-09-23T18:40:55"
     },
     {
       "index": 14,
@@ -965,6 +975,8 @@
       "botA": "claudebot1",
       "botB": "mybot",
       "repeat": 1,
+      "pathA": "claudebot1",
+      "pathB": "mybot",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -977,8 +989,8 @@
       "winner_bot": "claudebot1",
       "rounds": 213,
       "reason": "by elimination",
-      "elapsed": 0.8,
-      "duration": 1.35,
+      "elapsed": 0.6,
+      "duration": 0.95,
       "deaths": [
         {
           "round": 90,
@@ -1021,7 +1033,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:29"
+      "started": "2026-09-23T18:40:55"
     },
     {
       "index": 15,
@@ -1029,6 +1041,8 @@
       "botA": "mybot",
       "botB": "claudebot1",
       "repeat": 1,
+      "pathA": "mybot",
+      "pathB": "claudebot1",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -1041,8 +1055,8 @@
       "winner_bot": "claudebot1",
       "rounds": 115,
       "reason": "by elimination",
-      "elapsed": 0.6,
-      "duration": 1.09,
+      "elapsed": 0.5,
+      "duration": 0.8,
       "deaths": [
         {
           "round": 49,
@@ -1078,7 +1092,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:29"
+      "started": "2026-09-23T18:40:55"
     },
     {
       "index": 16,
@@ -1086,6 +1100,8 @@
       "botA": "claudebot1",
       "botB": "mybot",
       "repeat": 1,
+      "pathA": "claudebot1",
+      "pathB": "mybot",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -1096,30 +1112,23 @@
       ],
       "winner": "A",
       "winner_bot": "claudebot1",
-      "rounds": 317,
+      "rounds": 268,
       "reason": "by elimination",
       "elapsed": 0.6,
-      "duration": 0.92,
+      "duration": 0.97,
       "deaths": [
         {
-          "round": 130,
+          "round": 132,
           "bot": 3,
           "team": "B",
-          "reason": "lost a head-to-head",
+          "reason": "hit itself",
           "bot_name": "mybot"
         },
         {
-          "round": 130,
-          "bot": 2,
-          "team": "A",
-          "reason": "lost a head-to-head",
-          "bot_name": "claudebot1"
-        },
-        {
-          "round": 316,
+          "round": 267,
           "bot": 1,
           "team": "B",
-          "reason": "hit itself",
+          "reason": "hit another dragon",
           "bot_name": "mybot"
         }
       ],
@@ -1128,7 +1137,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:30"
+      "started": "2026-09-23T18:40:56"
     },
     {
       "index": 17,
@@ -1136,6 +1145,8 @@
       "botA": "mybot",
       "botB": "claudebot1",
       "repeat": 1,
+      "pathA": "mybot",
+      "pathB": "claudebot1",
       "command": [
         "/home/propar/.local/bin/unswbc",
         "run",
@@ -1146,30 +1157,23 @@
       ],
       "winner": "B",
       "winner_bot": "claudebot1",
-      "rounds": 153,
+      "rounds": 72,
       "reason": "by elimination",
-      "elapsed": 0.3,
-      "duration": 0.6,
+      "elapsed": 0.2,
+      "duration": 0.56,
       "deaths": [
         {
-          "round": 84,
-          "bot": 3,
-          "team": "B",
-          "reason": "hit itself",
-          "bot_name": "claudebot1"
-        },
-        {
-          "round": 89,
+          "round": 71,
           "bot": 2,
           "team": "A",
-          "reason": "hit itself",
+          "reason": "lost a head-to-head",
           "bot_name": "mybot"
         },
         {
-          "round": 152,
+          "round": 71,
           "bot": 0,
           "team": "A",
-          "reason": "hit itself",
+          "reason": "lost a head-to-head",
           "bot_name": "mybot"
         }
       ],
@@ -1178,7 +1182,7 @@
       "error": null,
       "returncode": 0,
       "replay": null,
-      "started": "2026-09-23T15:24:30"
+      "started": "2026-09-23T18:40:56"
     }
   ]
 }

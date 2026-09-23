@@ -1,66 +1,138 @@
-"""claudebot entry point. Wires the official helper to the cb package.
+"""claudebot entry point. Wires the engine's protocol (cb.protocol) to the cb package.
+
+cb.protocol reads stdin in place of the official helper, whose import alone costs ~12M
+points in the judge; the helper stays in this folder as the reference the tests use.
 
 Any exception in the decision pipeline is caught and an emergency move that uses only
-the helper is emitted, because a turn with no action is death.
+the raw protocol lines is emitted, because a turn with no action is death.
 """
-import sys
+import time
 
-import helper as unswbc
-from helper import Direction, EdgeType
+_PROCESS_START_NS = time.perf_counter_ns()   # the judge charges imports and setup to the first turn
 
+# cb's modules, each after every cb module it imports.
+_CB_MODULES = ("config", "geometry", "budget", "protocol", "world", "vision", "dragons", "movement",
+               "pathing", "targets", "split", "actions", "strategy")
+
+
+def _preload_compiled(package: str, names: tuple) -> None:
+    """Loads a package's modules straight from their .pyc files, when the bot runs compiled.
+
+    The judge (and `unswbc run --sandbox`) runs `compileall -b` and deletes the sources,
+    so /bot/cb holds only .pyc files. importlib's finder and loader are Python code that
+    costs ~0.7M points per module in the judge, about 9M over cb; reading a .pyc and
+    exec'ing its code object costs a fraction of that. With `names` in dependency order
+    every import inside cb is then a sys.modules hit. The modules are ordinary modules
+    (same code, same globals) minus __spec__/__loader__, which cb never reads.
+
+    Does nothing when the sources are present (local runs, tests) or a .pyc is missing;
+    whatever is not preloaded is imported normally by the import statements below.
+    """
+    import marshal
+    import sys
+    root = (__file__.rpartition("/")[0] or ".") + "/" + package
+    if package in sys.modules:
+        return
+    try:
+        with open(root + "/__init__.pyc", "rb") as f:
+            init_data = f.read()
+    except OSError:
+        return
+    pkg = type(sys)(package)
+    pkg.__file__ = root + "/__init__.pyc"
+    pkg.__path__ = [root]
+    pkg.__package__ = package
+    sys.modules[package] = pkg
+    exec(marshal.loads(memoryview(init_data)[16:]), pkg.__dict__)
+    for name in names:
+        full = package + "." + name
+        if full in sys.modules:
+            continue
+        path = root + "/" + name + ".pyc"
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            return
+        mod = type(sys)(full)
+        mod.__file__ = path
+        mod.__package__ = package
+        sys.modules[full] = mod
+        try:
+            exec(marshal.loads(memoryview(data)[16:]), mod.__dict__)
+        except BaseException:
+            del sys.modules[full]
+            raise
+        setattr(pkg, name, mod)
+
+
+_preload_compiled("cb", _CB_MODULES)
+
+from cb import protocol
 from cb.budget import Budget
 from cb.config import Config
-from cb.geometry import DIR_LETTERS
 from cb.strategy import Brain
-from cb.vision import observe
+from cb.vision import observe_turn
 from cb.world import WorldMap
 
-_DIR_ENUM = {"N": Direction.NORTH, "E": Direction.EAST, "S": Direction.SOUTH, "W": Direction.WEST}
+_STEPS = ((0, -1), (1, 0), (0, 1), (-1, 0))   # N, E, S, W as (dx, dy)
 
 
-def emergency_move(ct) -> None:
-    """Helper-only fallback: first neighbouring tile with no kelp and no dragon, else keep facing."""
+def emergency_move(turn) -> None:
+    """Protocol-only fallback: the first of N, E, S, W whose edge from the head is not kelp
+    and whose neighbouring tile holds no dragon part, else keep facing."""
     try:
-        here = ct.get_position()
-        tile = ct.get_tile(here)
-        for direction in Direction.get_direction_list():
-            if tile is not None and tile.get_edge(direction).get_edge_type() == EdgeType.KELP:
+        size = protocol.VISION_SIZE
+        centre = len(turn.tile_lines) // 2
+        horizontal = " ".join(turn.edge_lines[:size + 1]).split()
+        vertical = " ".join(turn.edge_lines[size + 1:]).split()
+        west = centre + centre // size
+        edges = (horizontal[centre], vertical[west + 1], horizontal[centre + size], vertical[west])
+        taken = set()
+        for line in turn.body_lines:
+            fields = line.split()
+            taken.add((int(fields[2]), int(fields[3])))
+        for d, (dx, dy) in enumerate(_STEPS):
+            if edges[d] == "w":
                 continue
-            ahead = ct.get_tile(here.add_dir(direction))
-            if ahead is not None and ahead.get_dragon() is not None:
+            if ((turn.head_x + dx) % turn.width, (turn.head_y + dy) % turn.height) in taken:
                 continue
-            ct.make_move(direction)
+            print("MOVE " + "NESW"[d])
             return
-        ct.make_move(ct.get_dir())
+        print("MOVE " + turn.facing)
     except Exception:
         print("MOVE N")
 
 
 def main() -> None:
-    ct, game = unswbc.init()
+    turn = protocol.init()
     cfg = Config()
-    w, h = game.get_map_size()
-    world = WorldMap(w, h)
+    world = WorldMap(turn.width, turn.height)
     brain = Brain(cfg, world)
-    budget = Budget(cfg.budget_soft_ns, cfg.budget_hard_ns)
+    budget = Budget(cfg.budget_soft_ns, cfg.budget_hard_ns, cfg.budget_search_ns)
+    first_turn = True
     errors_logged = 0
 
-    while unswbc.update(ct, game):
-        budget.start()
+    while protocol.update(turn):
+        if first_turn:
+            budget.start(_PROCESS_START_NS, cfg.budget_first_turn_credit_ns)
+            first_turn = False
+        else:
+            budget.start()
         try:
-            snap = observe(ct, game, world)
+            snap = observe_turn(turn, world)
             decision = brain.decide(snap, budget)
             print(decision.action.to_line())
             if cfg.indicator:
-                ct.set_indicator_string(f"{decision.reason} {decision.action!r}")
+                print(f"INDICATOR {decision.reason} {decision.action!r}")
             if cfg.debug_log:
-                ct.output_log(decision.reason, repr(decision.action), repr(decision.target))
+                print("LOG", decision.reason, repr(decision.action), repr(decision.target))
         except Exception as exc:  # noqa: BLE001 - a crash is a death; keep playing
-            emergency_move(ct)
+            emergency_move(turn)
             if errors_logged < 3:
                 errors_logged += 1
-                ct.output_log("ERROR", type(exc).__name__, str(exc)[:80])
-        unswbc.end_turn()
+                print("LOG", "ERROR", type(exc).__name__, str(exc)[:80])
+        protocol.end_turn()
 
 
 if __name__ == "__main__":

@@ -1,9 +1,10 @@
-"""The only module that reads the official helper's objects.
+"""The only module that reads the game's view of this turn.
 
-`observe(ct, game, world)` converts the 7x7 window into plain ints, writes the
-static and dynamic layers of the WorldMap, and returns a Snapshot of this turn.
-Everything downstream works on the Snapshot and the WorldMap, never on helper types,
-so every other module can be unit-tested without the helper.
+`observe_turn(turn, world)` (from a protocol.Turn, what main.py uses) and
+`observe(ct, game, world)` (from the official helper's objects) convert the 7x7 window
+into plain ints, write the static and dynamic layers of the WorldMap, and return a
+Snapshot of this turn. Everything downstream works on the Snapshot and the WorldMap,
+never on protocol or helper types, so every other module can be unit-tested without them.
 """
 from .geometry import LETTER_TO_DIR
 from .world import EDGE_KELP, EDGE_OPEN, EDGE_PORTAL, EDGE_UNKNOWN, WorldMap, pack_part
@@ -57,14 +58,110 @@ def _edge_kind(edge) -> int:
         return EDGE_UNKNOWN
 
 
+# protocol edge text -> world edge kind; any other text is a portal id
+_TEXT_KIND = {".": EDGE_OPEN, "w": EDGE_KELP}
+_PORTAL4 = (EDGE_PORTAL,) * 4
+_NO_PIDS = (-1,) * 4
+_SIZE = 7   # the window is 7x7 (helper.Constants.VISION_SIZE)
+
+
+def observe_turn(turn, world: WorldMap) -> Snapshot:
+    """Reads this turn's window from a protocol.Turn (the raw protocol lines main.py
+    reads without the official helper) into `world` and returns the Snapshot.
+    Same result as observe() on the helper objects built from the same input."""
+    now = turn.round
+    parts, visible = _read_lines(world, now, turn.team, turn.body_lines, turn.tile_lines,
+                                 turn.edge_lines)
+    return Snapshot(now, turn.dragon_id, turn.team, turn.length, turn.unit_count, turn.unit_limit,
+                    LETTER_TO_DIR.get(turn.facing, 0), turn.head_y * world.w + turn.head_x,
+                    parts, visible, list(turn.sonar), world.w, world.h)
+
+
 def observe(ct, game, world: WorldMap) -> Snapshot:
-    """Reads this turn's window into `world` and returns the Snapshot.
+    """Reads this turn's window from the official helper's objects into `world` and
+    returns the Snapshot.
 
     Edge cases: a tile whose helper object is malformed is skipped rather than fatal;
     edges already known are not re-written (the map is static); a window larger than
     the map (tiny maps) simply observes the same tile more than once.
+
+    The window is read from the raw protocol lines the helper keeps (ct.vision._tile_lines
+    etc.), the same reader observe_turn uses, rather than from its Tile objects: building
+    49 Tile, Position and Edge objects costs several million points in the judge. A
+    controller without those lines (a test double) goes through the Tile objects; both
+    readers produce the same Snapshot and the same writes into `world`.
     """
-    w, h = world.w, world.h
+    vision = getattr(ct, "vision", None)
+    if not getattr(vision, "_tile_lines", None):
+        return _observe_tiles(ct, game, world)
+    now = game.get_round_num()
+    my_id = ct.get_id()
+    my_team = ct.get_team().value
+    parts, visible = _read_lines(world, now, my_team, vision._body_lines, vision._tile_lines,
+                                 vision._edge_lines)
+    return _snapshot(ct, game, world, now, my_id, my_team, parts, visible)
+
+
+def _snapshot(ct, game, world: WorldMap, now: int, my_id: int, my_team: str, parts: list,
+              visible: list) -> Snapshot:
+    hp = ct.get_position()
+    head = hp.y * world.w + hp.x
+    return Snapshot(now, my_id, my_team, ct.get_length(), ct.get_unit_count(),
+                    game.get_unit_limit(), LETTER_TO_DIR.get(ct.get_dir().value, 0), head,
+                    parts, visible, ct.get_sonar_messages(), world.w, world.h)
+
+
+def _read_lines(world: WorldMap, now: int, my_team: str, body_lines, tile_lines,
+                edge_lines) -> tuple[list, list]:
+    """Parses the window's protocol lines into `world`; returns (parts, visible).
+
+    Formats: tiles "x y hasPearl pearlIn" row by row from the top left; dragon parts
+    "team id x y facing isHead"; 8 rows of 7 horizontal edges (the north side of each
+    row, then the south side of the last), then 7 rows of 8 vertical edges (the west
+    side of each column, then the east side of the last), each "." open, "w" kelp or a
+    portal id. Parts are listed in window order, as the Tile reader lists them.
+    """
+    w = world.w
+    part_by_idx: dict[int, Part] = {}
+    part_at: dict[int, int] = {}
+    for line in body_lines:
+        team, dragon_id, x, y, facing, is_head = line.split()
+        idx = int(y) * w + int(x)
+        dragon_id = int(dragon_id)
+        is_mine = team == my_team
+        is_head = is_head == "1"
+        facing = LETTER_TO_DIR.get(facing, 0)
+        part_by_idx[idx] = Part(idx, dragon_id, is_mine, is_head, facing)
+        part_at[idx] = pack_part(is_mine, is_head, facing, dragon_id)
+
+    nums = list(map(int, " ".join(tile_lines).split()))
+    visible = [y * w + x for x, y in zip(nums[0::4], nums[1::4])]
+    parts = [part_by_idx[idx] for idx in visible if idx in part_by_idx] if part_by_idx else []
+    world.observe_tiles(visible, now, nums[2::4], nums[3::4], part_at)
+
+    edge_known = world.edge
+    horizontal = vertical = None
+    for i, idx in enumerate(visible):
+        base = idx * 4
+        if EDGE_UNKNOWN not in edge_known[base:base + 4]:
+            continue
+        if horizontal is None:
+            horizontal = " ".join(edge_lines[:_SIZE + 1]).split()
+            vertical = " ".join(edge_lines[_SIZE + 1:]).split()
+        west = i + i // _SIZE
+        texts = (horizontal[i], vertical[west + 1], horizontal[i + _SIZE], vertical[west])
+        kinds = list(map(_TEXT_KIND.get, texts, _PORTAL4))
+        if EDGE_PORTAL in kinds:
+            pids = [-1 if k != EDGE_PORTAL else int(t) for k, t in zip(kinds, texts)]
+        else:
+            pids = _NO_PIDS
+        world.set_tile_edges(idx, kinds, pids)
+    return parts, visible
+
+
+def _observe_tiles(ct, game, world: WorldMap) -> Snapshot:
+    """observe() from the helper's Tile objects (ct.get_tiles())."""
+    w = world.w
     now = game.get_round_num()
     my_id = ct.get_id()
     my_team = ct.get_team().value
@@ -101,8 +198,4 @@ def observe(ct, game, world: WorldMap) -> Snapshot:
                 if kind != EDGE_UNKNOWN:
                     set_edge(idx, d, kind, e.portal_id)
 
-    hp = ct.get_position()
-    head = hp.y * w + hp.x
-    return Snapshot(now, my_id, my_team, ct.get_length(), ct.get_unit_count(),
-                    game.get_unit_limit(), LETTER_TO_DIR.get(ct.get_dir().value, 0), head,
-                    parts, visible, ct.get_sonar_messages(), w, h)
+    return _snapshot(ct, game, world, now, my_id, my_team, parts, visible)

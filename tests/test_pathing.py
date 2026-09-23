@@ -155,3 +155,18 @@ def test_max_nodes_zero_gives_empty_order():
     res = bfs(world, EMPTY, start, 0)
     assert res.order == []
     assert res.dist == {start: 0} and res.first == {}
+
+
+def test_bfs_stops_on_the_search_budget_after_min_nodes():
+    from cb.budget import Budget
+    world = WorldMap(W, H)
+    start = I(0, 0)
+    spent = Budget(10**15, 10**15, search_ns=0)          # already over the search threshold
+    full = bfs(world, EMPTY, start, 10_000)
+    none = bfs(world, EMPTY, start, 10_000, budget=spent, min_nodes=0)
+    some = bfs(world, EMPTY, start, 10_000, budget=spent, min_nodes=20)
+    fresh = bfs(world, EMPTY, start, 10_000, budget=Budget(10**15, 10**15), min_nodes=0)
+    assert none.exhausted and len(none.order) == 4        # only the first ring was reached
+    assert some.exhausted and 4 < len(some.order) < len(full.order)
+    assert some.order == full.order[:len(some.order)]     # a prefix of the same search
+    assert not fresh.exhausted and fresh.order == full.order

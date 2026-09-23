@@ -52,16 +52,17 @@ def part_id(packed: int) -> int:
 class WorldMap:
     __slots__ = ("w", "h", "n", "edge", "portal_id", "nbr", "spawns",
                  "last_seen", "pearl", "next_spawn", "occ", "occ_seen",
-                 "portals", "seen_tiles", "_geo")
+                 "portals", "seen_tiles")
 
     def __init__(self, w: int, h: int):
         check_size(w, h)
         self.w, self.h = w, h
         n = self.n = w * h
-        self._geo = build_step_table(w, h)
+        # Every table is built with C-level list operations only: in the judge a Python
+        # loop iteration costs ~1.5k points and these tables hold 4n = 16384 slots on 64x64.
+        self.nbr = build_step_table(w, h)
         self.edge = [EDGE_UNKNOWN] * (4 * n)
         self.portal_id = [-1] * (4 * n)
-        self.nbr = list(self._geo)
         self.spawns = [SPAWN_UNKNOWN] * n
         self.last_seen = [-1] * n
         self.pearl = [0] * n
@@ -72,6 +73,10 @@ class WorldMap:
         self.seen_tiles = 0
 
     # ------------------------------------------------------------------ static
+
+    def _geo_step(self, slot: int) -> int:
+        """The geometric neighbour across a slot's edge, ignoring kelp and portals."""
+        return step(slot >> 2, slot & 3, self.w, self.h)
 
     def set_edge(self, idx: int, d: int, kind: int, pid: int = -1) -> None:
         """Records one physical edge on both of its slots and updates nbr accordingly.
@@ -86,7 +91,7 @@ class WorldMap:
         slot = idx * 4 + d
         if self.edge[slot] != EDGE_UNKNOWN:
             return
-        idx2 = self._geo[slot]
+        idx2 = self._geo_step(slot)
         slot2 = idx2 * 4 + opposite(d)
         self.edge[slot] = self.edge[slot2] = kind
         if kind == EDGE_KELP:
@@ -117,8 +122,8 @@ class WorldMap:
         a_slot, c_slot = ends[0], ends[1]
         # a_slot is on tile A facing d0 (N or W); its partner across the edge is B facing opposite
         d0 = a_slot & 3
-        A, B = a_slot >> 2, self._geo[a_slot]
-        C, D = c_slot >> 2, self._geo[c_slot]
+        A, B = a_slot >> 2, self._geo_step(a_slot)
+        C, D = c_slot >> 2, self._geo_step(c_slot)
         d1 = c_slot & 3
         if d0 != d1:
             # orientation mismatch: not allowed by the rules; refuse to link and treat as blocked
@@ -131,6 +136,28 @@ class WorldMap:
         self.nbr[D * 4 + back] = A
         self.nbr[C * 4 + d0] = B
         self.nbr[B * 4 + back] = C
+
+    def set_tile_edges(self, idx: int, kinds, pids) -> None:
+        """set_edge for all four sides of one tile: kinds and pids are indexed by direction.
+
+        Same result as set_edge(idx, d, kinds[d], pids[d]) for d in N, E, S, W, with the
+        common open edge written inline (a call costs ~4k points in the judge). While a
+        slot's edge is unknown its nbr entry is still the geometric neighbour, so that
+        is where the edge's other slot lives.
+        """
+        if idx < 0 or idx >= self.n:
+            return
+        edge, nbr = self.edge, self.nbr
+        base = idx * 4
+        for d in DIRS:
+            slot = base + d
+            if edge[slot] != EDGE_UNKNOWN:
+                continue
+            kind = kinds[d]
+            if kind == EDGE_OPEN:
+                edge[slot] = edge[nbr[slot] * 4 + ((d + 2) & 3)] = EDGE_OPEN
+            elif kind != EDGE_UNKNOWN:
+                self.set_edge(idx, d, kind, pids[d])
 
     def set_spawns(self, idx: int, pearl_in: int) -> None:
         """Records whether a tile can ever spawn pearls, from its countdown (-1 means never)."""
@@ -154,6 +181,34 @@ class WorldMap:
             self.next_spawn[idx] = now + pearl_in
         self.occ[idx] = packed_part
         self.occ_seen[idx] = now
+
+    def observe_tiles(self, idxs, now: int, pearls, pearl_ins, parts: dict) -> None:
+        """observe_tile for a whole window: idxs, pearls (truthy) and pearl_ins are
+        parallel sequences, parts maps a tile index to its packed part (absent: 0).
+        Same result as calling observe_tile on each tile in order, written inline."""
+        n = self.n
+        last_seen, pearl, spawns = self.last_seen, self.pearl, self.spawns
+        next_spawn, occ, occ_seen = self.next_spawn, self.occ, self.occ_seen
+        parts_get = parts.get
+        new = 0
+        for idx, has_pearl, pearl_in in zip(idxs, pearls, pearl_ins):
+            if idx < 0 or idx >= n:
+                continue
+            if last_seen[idx] < 0:
+                new += 1
+            last_seen[idx] = now
+            pearl[idx] = 1 if has_pearl else 0
+            if pearl_in < 0:
+                if spawns[idx] == SPAWN_UNKNOWN:
+                    spawns[idx] = SPAWN_NEVER
+                next_spawn[idx] = -1
+            else:
+                if spawns[idx] == SPAWN_UNKNOWN:
+                    spawns[idx] = SPAWN_YES
+                next_spawn[idx] = now + pearl_in
+            occ[idx] = parts_get(idx, 0)
+            occ_seen[idx] = now
+        self.seen_tiles += new
 
     def probable_pearl(self, idx: int, now: int) -> bool:
         """Whether a pearl is probably on the tile now, from memory alone.

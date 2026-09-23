@@ -5,7 +5,6 @@ Conventions used by every other module:
   - directions  N=0, E=1, S=2, W=3 (clockwise), so opposite is (d + 2) & 3
   - slot        slot = idx * 4 + d addresses the edge on side d of tile idx
 """
-
 N, E, S, W = 0, 1, 2, 3
 DIRS = (N, E, S, W)
 DX = (0, 1, 0, -1)
@@ -89,14 +88,29 @@ def direction_towards(a: int, b: int, w: int, h: int) -> int | None:
 
 
 def build_step_table(w: int, h: int) -> list[int]:
-    """slot -> geometric neighbour index, for every tile and direction. Length 4*w*h."""
+    """slot -> geometric neighbour index, for every tile and direction. Length 4*w*h.
+
+    Equal to [step(idx, d, w, h) for idx in range(n) for d in DIRS], but built from
+    slices of one list of tile ids: in the judge a Python loop iteration costs ~1.5k
+    points, so the per-slot loop cost ~130M points on 64x64 (more than a whole turn),
+    while this costs a few million. Every entry shares the int objects of `ids`.
+    """
     check_size(w, h)
     n = w * h
+    ids = list(range(n))
     table = [0] * (4 * n)
-    for idx in range(n):
-        base = idx * 4
-        for d in DIRS:
-            table[base + d] = step(idx, d, w, h)
+    # north: idx - w, wrapping the top row to the bottom one; south: idx + w
+    table[N:4 * w:4] = ids[n - w:]
+    table[4 * w + N::4] = ids[:n - w]
+    table[S:4 * (n - w):4] = ids[w:]
+    table[4 * (n - w) + S::4] = ids[:w]
+    # east: idx + 1 and west: idx - 1, then fix the ends of every row (one wrap per row)
+    table[E:4 * (n - 1):4] = ids[1:]
+    table[4 + W::4] = ids[:n - 1]
+    for base in range(0, n, w):
+        last = base + w - 1
+        table[4 * last + E] = ids[base]
+        table[4 * base + W] = ids[last]
     return table
 
 

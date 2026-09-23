@@ -18,13 +18,22 @@ class Config:
     indicator: bool = False        # INDICATOR text on the dragon
 
     # --- budget (points in the judge, 1 point = 1 ns of perf_counter) ---
-    # The helper's parse costs ~5M points and the first turn ~17M; the judge
-    # kills a dragon at 100M. These are soft limits checked between phases.
-    budget_soft_ns: int = 45_000_000   # stop searching after this much
-    budget_hard_ns: int = 70_000_000   # emit the fallback immediately
+    # The judge kills a dragon at 100M points per turn, first turn included. Our
+    # targets are < 35M on a steady turn and < 45M on the first. The clock runs from
+    # just after the helper's round parse; the parse and the end_turn flush add ~5M
+    # outside it. Python in the judge costs ~1.5k points per loop iteration, so a BFS
+    # node costs ~20-30k points: these limits, not bfs_max_nodes, bound the search on
+    # big maps. Locally the clock is wall time and they never trip.
+    budget_search_ns: int = 16_000_000  # BFS stops expanding after this much
+    budget_soft_ns: int = 24_000_000    # skip target scoring, take a safe local move
+    budget_hard_ns: int = 30_000_000    # emit the fallback immediately
+    # The first turn's clock starts at process start (imports and setup are charged to
+    # it), with this much extra allowed on top of every threshold.
+    budget_first_turn_credit_ns: int = 10_000_000
 
     # --- search sizes ---
-    bfs_max_nodes: int = 900           # nodes expanded by the target BFS
+    bfs_max_nodes: int = 900           # nodes expanded by the target BFS (the budget usually stops it first)
+    bfs_min_nodes: int = 48            # nodes the BFS always expands, even over budget
     trap_fill_margin: int = 4          # reachable area must be >= length + margin
     trap_fill_cap: int = 140           # never flood more nodes than this per candidate
     trap_tail_slack: int = 1           # "tail reachable" needs this many spare steps (pearls we could still eat)

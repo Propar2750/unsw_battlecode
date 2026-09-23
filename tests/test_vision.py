@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from cb import geometry as g
 from cb.vision import observe
 from cb.world import EDGE_KELP, EDGE_OPEN, NBR_BLOCKED, SPAWN_NEVER, SPAWN_YES, WorldMap, part_is_head, part_is_mine
@@ -64,3 +66,51 @@ def test_observe_repeated_turns_only_write_edges_once():
     game.round_num = 2
     observe(ct, game, world)
     assert world.nbr == before
+
+
+class _TilesOnly(FakeController):
+    """The same window served only as Board.window's Tile objects (no protocol lines)."""
+    vision = None
+
+    def get_tiles(self):
+        x, y = self._coords()[0]
+        return self.board.window(x, y)
+
+
+def _world_state(world):
+    return (world.edge, world.portal_id, world.nbr, world.spawns, world.last_seen, world.pearl,
+            world.next_spawn, world.occ, world.occ_seen, world.portals, world.seen_tiles)
+
+
+def _snap_state(snap):
+    return (snap.round, snap.my_id, snap.my_team, snap.length, snap.unit_count, snap.unit_limit,
+            snap.facing, snap.head, snap.visible, snap.sonar, snap.w, snap.h,
+            [(p.idx, p.dragon_id, p.is_mine, p.is_head, p.facing) for p in snap.parts])
+
+
+@pytest.mark.parametrize("map_name", ["arena", "default", "queen_of_spades", "trophy", "help"])
+def test_line_reader_matches_the_tile_reader(map_name):
+    """observe() reads the helper's raw lines; it must write exactly what the Tile-object
+    reader writes, over several turns and head positions (portals and wrap included)."""
+    from cb.vision import _observe_tiles
+    m = parse_map(str(ROOT / "maps" / f"{map_name}.map"))
+    board = Board(m)
+    for x, y in [(1, 1), (m.w // 2, m.h // 2), (m.w - 2, 3)]:
+        board.pearls.add((x, y))
+    worlds = [WorldMap(m.w, m.h) for _ in range(3)]
+    ids = sorted(board.dragons)
+    for rnd, (hx, hy) in enumerate([(0, 0), (m.w // 2, m.h // 2), (m.w - 1, m.h - 1), (3, m.h - 2)], start=1):
+        for did in ids:
+            team, coords = board.dragons[did]
+            dx, dy = coords[0][0] - hx, coords[0][1] - hy
+            board.dragons[did] = (team, [((cx - dx) % m.w, (cy - dy) % m.h) for cx, cy in coords])
+            hx, hy = (hx + 5) % m.w, (hy + 2) % m.h
+        for did in ids:
+            game = make_game(board, round_num=rnd)
+            snaps = [observe(FakeController(board, did), game, worlds[0]),
+                     _observe_tiles(FakeController(board, did), game, worlds[1]),
+                     _observe_tiles(_TilesOnly(board, did), game, worlds[2])]
+            assert _snap_state(snaps[0]) == _snap_state(snaps[1]) == _snap_state(snaps[2])
+            assert _world_state(worlds[0]) == _world_state(worlds[1]) == _world_state(worlds[2])
+    if map_name == "queen_of_spades":
+        assert worlds[0].portals       # the portal path was exercised

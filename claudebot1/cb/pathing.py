@@ -24,7 +24,7 @@ class BfsResult:
 
 
 def bfs(world: WorldMap, occ: Occupancy, start: int, max_nodes: int, allowed_first=None,
-        t0: int = 0) -> BfsResult:
+        t0: int = 0, budget=None, min_nodes: int = 0) -> BfsResult:
     """BFS from `start`, expanding at most `max_nodes` tiles.
 
     allowed_first: iterable of directions permitted for the first step (None = all).
@@ -34,17 +34,27 @@ def bfs(world: WorldMap, occ: Occupancy, start: int, max_nodes: int, allowed_fir
     movement.Occupancy.blocked_at); the start tile eats only if t0 >= 1.
     Unknown edges are optimistic (open), so unexplored space is reachable.
     max_nodes <= 0 returns an empty result.
+    budget: an optional budget.Budget; once `min_nodes` tiles have been expanded the
+    search also stops (exhausted) as soon as budget.over_search() is true, checked
+    every 16 expansions. Without a budget only max_nodes bounds the search.
+
+    Occupancy.blocked_at and pearl_at are inlined in the loop (same rules, see their
+    docstrings): a function call costs ~4k points in the judge and this loop runs up
+    to 4 * max_nodes times per turn.
     """
     if max_nodes <= 0:
         return BfsResult(start, {start: t0}, {}, [], True)
     nbr = world.nbr
+    pearl, next_spawn, last_seen = world.pearl, world.next_spawn, world.last_seen
     now = occ.now
     blocked_at = occ.blocked_at
+    vacate = occ.vacate
+    own = occ.own
     dist = {start: t0}
     eaten = {start: pearl_at(world, start, now + t0 - 1) if t0 >= 1 else 0}
     first = {}
-    order = []
-    queue = []
+    queue = []              # reached tiles in BFS order, start excluded: also the result's `order`
+    push = queue.append
     base = start * 4
     e0 = eaten[start]
     allowed = DIRS if allowed_first is None else tuple(allowed_first)
@@ -56,26 +66,37 @@ def bfs(world: WorldMap, occ: Occupancy, start: int, max_nodes: int, allowed_fir
         eaten[nxt] = e0 + pearl_at(world, nxt, now + t0)
         first[nxt] = d
         queue.append(nxt)
-        order.append(nxt)
     qi = 0
     expanded = 0
+    check_from = min_nodes if budget is not None else max_nodes
     while qi < len(queue):
         if expanded >= max_nodes:
-            return BfsResult(start, dist, first, order, True)
+            return BfsResult(start, dist, first, queue, True)
+        if expanded >= check_from and not expanded & 15 and budget.over_search():
+            return BfsResult(start, dist, first, queue, True)
         cur = queue[qi]
         qi += 1
         expanded += 1
         t = dist[cur] + 1
         e = eaten[cur]
         f = first[cur]
+        rnd = now + t - 1       # the round in which step t happens
         base = cur * 4
-        for d in DIRS:
-            nxt = nbr[base + d]
-            if nxt < 0 or nxt in dist or blocked_at(nxt, t, e):
+        for nxt in nbr[base:base + 4]:
+            if nxt < 0 or nxt in dist:
                 continue
+            if nxt in vacate:
+                v = vacate[nxt]
+                if e and nxt in own:
+                    v += e
+                if v >= t:
+                    continue
             dist[nxt] = t
-            eaten[nxt] = e + pearl_at(world, nxt, now + t - 1)
+            if pearl[nxt]:
+                eaten[nxt] = e + 1
+            else:
+                ns = next_spawn[nxt]
+                eaten[nxt] = e + 1 if 0 < ns <= rnd and last_seen[nxt] < ns else e
             first[nxt] = f
-            queue.append(nxt)
-            order.append(nxt)
-    return BfsResult(start, dist, first, order, False)
+            push(nxt)
+    return BfsResult(start, dist, first, queue, False)

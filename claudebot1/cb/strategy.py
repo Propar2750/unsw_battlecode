@@ -62,7 +62,7 @@ class Brain:
         own_tail = self.body.tail() if self.body.complete else None
         for s, d, dest in open_steps:
             ok, slack, room, count = trap_rank(world, occ, dest, snap.length, cfg.trap_fill_margin,
-                                               cfg.trap_fill_cap, own_tail, cfg.trap_tail_slack)
+                                               cfg.trap_fill_cap, own_tail, cfg.trap_tail_slack, budget)
             areas[d] = (1 if slack >= 0 else 0, room, count)
             if ok:
                 safe_dirs.append(d)
@@ -79,10 +79,11 @@ class Brain:
         # (queen_of_spades round 117: both of our dragons died on the far side of one.)
         first_dirs = [d for d in safe_dirs if status_by_dir[d] == SAFE] or safe_dirs
         enemy_heads = [dv.head for dv in dragons.values() if not dv.is_mine and dv.head is not None]
-        res = bfs(world, occ, snap.head, cfg.bfs_max_nodes, allowed_first=first_dirs)
+        res = bfs(world, occ, snap.head, cfg.bfs_max_nodes, allowed_first=first_dirs,
+                  budget=budget, min_nodes=cfg.bfs_min_nodes)
         if budget.over_soft():
             return self._commit(Decision(Move([self._best_local([x for x in open_steps if x[1] in safe_dirs], areas, snap.facing)]), "budget-soft", steps=steps, areas=areas))
-        targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir)
+        targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir, limit=1)
         if targets:
             best = targets[0]
             return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))

@@ -172,7 +172,7 @@ def sprint_affordable(length: int, steps: int) -> bool:
 
 
 def flood(world: WorldMap, occ: Occupancy, start: int, t0: int, need: int, cap: int,
-          want: int | None = None) -> tuple[int, int, int]:
+          want: int | None = None, budget=None) -> tuple[int, int, int]:
     """Time-aware, eating-aware flood fill from `start` (which we occupy at step t0).
 
     Returns (count, room, want_slack):
@@ -192,35 +192,58 @@ def flood(world: WorldMap, occ: Occupancy, start: int, t0: int, need: int, cap: 
     a pocket whose only exit an enemy can seal, or that leads through an unseen body,
     is no room. Stops early once `room` reaches `need` or `cap` nodes were expanded.
     A start that is itself blocked still counts as 1 (we are standing on it).
+    budget: an optional budget.Budget; after 16 expanded nodes the fill also stops as
+    soon as budget.over_soft() is true (checked every 16 nodes), which undercounts.
+
+    Written for the judge's pricing (~0.5k points per bytecode, ~4k per call; this loop
+    runs up to 4 * cap times per candidate): Occupancy.blocked_at and pearl_at are
+    inlined with the same rules, and the tiles never entered (risky, remembered) are
+    pre-seeded into `dist` so one membership test skips them and reached tiles alike.
     """
     nbr = world.nbr
-    blocked_at = occ.blocked_at
+    pearl, next_spawn, last_seen = world.pearl, world.next_spawn, world.last_seen
+    vacate = occ.vacate
     own = occ.own
-    risky = occ.risky_tiles | occ.remembered if occ.remembered else occ.risky_tiles
     now = occ.now
-    dist = {start: t0}
+    dist = dict.fromkeys(occ.risky_tiles, 0)
+    if occ.remembered:
+        dist.update(dict.fromkeys(occ.remembered, 0))
+    dist[start] = t0
     e0 = pearl_at(world, start, now + t0 - 1) if t0 >= 1 else 0
     eaten = {start: e0}
     queue = [start]
+    push = queue.append
     qi = 0
     count = 1
     room = 1 - e0
     want_slack = 0 if start == want else -1
     limit = max(need, 1)
     while qi < len(queue) and room < limit and qi < cap:
+        if budget is not None and qi >= 16 and not qi & 15 and budget.over_soft():
+            break
         cur = queue[qi]
         qi += 1
         t = dist[cur] + 1
         e = eaten[cur]
+        rnd = now + t - 1       # the round in which step t happens
         base = cur * 4
-        for d in DIRS:
-            nxt = nbr[base + d]
-            if nxt < 0 or nxt in dist or nxt in risky or blocked_at(nxt, t, e):
+        for nxt in nbr[base:base + 4]:
+            if nxt < 0 or nxt in dist:
                 continue
+            if nxt in vacate:
+                v = vacate[nxt]
+                if e and nxt in own:
+                    v += e
+                if v >= t:
+                    continue
             dist[nxt] = t
-            p = pearl_at(world, nxt, now + t - 1)
+            if pearl[nxt]:
+                p = 1
+            else:
+                ns = next_spawn[nxt]
+                p = 1 if 0 < ns <= rnd and last_seen[nxt] < ns else 0
             eaten[nxt] = e + p
-            queue.append(nxt)
+            push(nxt)
             count += 1
             room += 1 - p
             if nxt == want:
@@ -241,7 +264,7 @@ def reachable_area(world: WorldMap, occ: Occupancy, start: int, t0: int, need: i
 
 
 def trap_rank(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: int, cap: int,
-              own_tail: int | None, tail_slack: int = 0) -> tuple[bool, int, int, int]:
+              own_tail: int | None, tail_slack: int = 0, budget=None) -> tuple[bool, int, int, int]:
     """How survivable moving onto `dest` this turn is: (safe, tail_slack_reached, room, count).
 
     Safe if the pearl-free room reachable from dest is at least length + margin, or if
@@ -255,7 +278,7 @@ def trap_rank(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: i
     not, then more room, then more reachable tiles.
     """
     need = max(2, length + margin)
-    count, room, slack = flood(world, occ, dest, 1, need, cap, own_tail)
+    count, room, slack = flood(world, occ, dest, 1, need, cap, own_tail, budget)
     return (room >= need or slack >= tail_slack), slack, room, count
 
 

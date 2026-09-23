@@ -298,3 +298,15 @@ def test_remembered_occupancy_outside_window_blocks_briefly_and_stale_does_not()
     # memory is ignored entirely when stale_turns is 0
     occ0 = build_occupancy(world, snap, dragons, vac, {}, 0)
     assert not occ0.blocked_at(recent, 1)
+
+
+def test_flood_stops_on_the_soft_budget_after_16_nodes():
+    from cb.budget import Budget
+    from cb.movement import flood
+    world = WorldMap(W, H)
+    start = I(0, 0)
+    full = flood(world, EMPTY, start, 0, 10_000, 10_000)
+    cut = flood(world, EMPTY, start, 0, 10_000, 10_000, budget=Budget(0, 10**15))
+    fresh = flood(world, EMPTY, start, 0, 10_000, 10_000, budget=Budget(10**15, 10**15))
+    assert full[0] == W * H and fresh == full
+    assert 16 < cut[0] < full[0]            # 16 nodes expanded, their neighbours counted
