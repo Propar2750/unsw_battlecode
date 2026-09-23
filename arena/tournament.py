@@ -551,7 +551,8 @@ def match_env() -> dict:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("bots", nargs="+", help="bot project directories at the repo root")
+    ap.add_argument("bots", nargs="+",
+                    help="bot project directories, relative to the repo root (e.g. mybot, arena/refbots/greedy)")
     ap.add_argument("--maps", default="all", help="'all' or comma-separated map names (default all)")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=8)
@@ -583,14 +584,15 @@ def main(argv: list[str] | None = None) -> int:
     maps = resolve_maps(args.maps)
     tag = re.sub(r"[^A-Za-z0-9_.-]+", "-", args.tag).strip("-")
     timestamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    schedule = build_schedule(args.bots, maps, args.repeats)
+    names = display_names(args.bots)
+    schedule = build_schedule(names, maps, args.repeats, paths=dict(zip(names, args.bots)))
 
     replay_dir = None
     if args.replays:
         replay_dir = RESULTS_DIR / (timestamp + (f"-{tag}" if tag else "") + "-replays")
         replay_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"{len(schedule)} matches: bots={args.bots} maps={maps} repeats={args.repeats} "
+    print(f"{len(schedule)} matches: bots={names} maps={maps} repeats={args.repeats} "
           f"jobs={args.jobs} sandbox={args.sandbox}")
     t0 = time.monotonic()
     records = run_schedule(schedule, jobs=args.jobs, sandbox=args.sandbox, replay_dir=replay_dir,
@@ -598,7 +600,7 @@ def main(argv: list[str] | None = None) -> int:
     wall = time.monotonic() - t0
     summary = summarize(records)
     meta = {
-        "timestamp": timestamp, "tag": tag, "bots": args.bots, "maps": maps, "repeats": args.repeats,
+        "timestamp": timestamp, "tag": tag, "bots": names, "bot_paths": args.bots, "maps": maps, "repeats": args.repeats,
         "jobs": args.jobs, "sandbox": args.sandbox, "replays": str(replay_dir) if replay_dir else None,
         "timeout": args.timeout, "wall_seconds": round(wall, 1), "unswbc": UNSWBC,
         "python": match_env().get("UNSWBC_PYTHON"),

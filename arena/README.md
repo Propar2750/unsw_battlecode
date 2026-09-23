@@ -29,7 +29,7 @@ env -u PYTHONPATH .venv/bin/python arena/tournament.py claudebot1
 
 | option | default | meaning |
 |---|---|---|
-| `BOT ...` | | bot project directories at the repo root (`mybot`, `claudebot1`, ...). One bot plays itself. |
+| `BOT ...` | | bot project directories relative to the repo root (`mybot`, `claudebot1`, `arena/refbots/greedy`, ...). The leaderboard uses the folder name. One bot plays itself. |
 | `--maps` | `all` | `all` or comma-separated names from `maps/` (with or without `.map`) |
 | `--repeats` | 1 | times each (map, colour order) pairing is played |
 | `--jobs` | 8 | matches run concurrently (each match spawns its own bot processes) |
@@ -42,6 +42,9 @@ The harness sets `UNSWBC_PYTHON` to `<repo>/.venv/bin/python` (CPython 3.13, lik
 judge) unless it is already set, and strips `PYTHONPATH`. It always exits 0 unless
 the arguments are wrong (missing bot directory or map), so scripts can go on to read
 the results even when our bot loses.
+
+Reference sparring bots (`greedy`, `hunter`, `swarm`) live in `arena/refbots/`; see
+`arena/refbots/README.md`.
 
 ## Output
 
@@ -66,7 +69,9 @@ Small, engine-free functions so the pieces can be tested without `unswbc`:
 
 - `parse_result(text) -> dict`: winner, rounds, reason, elapsed, deaths, points, events
   from one match's output. Garbage input gives `winner=None`, never an exception.
-- `build_schedule(bots, maps, repeats) -> list[dict]`: the match list.
+- `display_names(bot_paths) -> list[str]`: leaderboard names (folder basenames, full paths on a clash).
+- `build_schedule(bots, maps, repeats, paths=None) -> list[dict]`: the match list; `paths`
+  maps a display name to its directory, stored per match as `pathA`/`pathB`.
 - `run_match(match, ...) -> dict`: runs `unswbc run` once; errors become `record["error"]`.
 - `summarize(records) -> dict`: leaderboard, by-colour, head-to-head, per-map, deaths,
   sandbox, errors.

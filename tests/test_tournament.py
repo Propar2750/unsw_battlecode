@@ -1,5 +1,7 @@
 """Engine-free tests for the tournament harness (arena/tournament.py)."""
-from arena.tournament import build_schedule, parse_result, render_markdown, summarize
+from arena.tournament import (
+    build_command, build_schedule, display_names, parse_result, render_markdown, summarize,
+)
 
 
 # ---------------------------------------------------------------- parse_result
@@ -92,6 +94,33 @@ def test_schedule_single_bot_plays_itself_once_per_map():
     sched = build_schedule(["solo"], ["m1", "m2"], repeats=1)
     assert len(sched) == 2
     assert all(m["botA"] == m["botB"] == "solo" for m in sched)
+
+
+def test_display_names_are_folder_basenames():
+    assert display_names(["claudebot1", "arena/refbots/greedy", "arena/refbots/hunter/"]) == [
+        "claudebot1", "greedy", "hunter"]
+
+
+def test_display_names_keep_full_paths_when_basenames_clash():
+    assert display_names(["mybot", "old/mybot", "arena/refbots/swarm"]) == [
+        "mybot", "old/mybot", "swarm"]
+
+
+def test_schedule_with_paths_passes_directories_to_unswbc():
+    paths = {"greedy": "arena/refbots/greedy", "mybot": "mybot"}
+    sched = build_schedule(["greedy", "mybot"], ["m1"], paths=paths)
+    assert [(m["botA"], m["pathA"], m["botB"], m["pathB"]) for m in sched] == [
+        ("greedy", "arena/refbots/greedy", "mybot", "mybot"),
+        ("mybot", "mybot", "greedy", "arena/refbots/greedy"),
+    ]
+    cmd = build_command(sched[0], sandbox=False, replay_path=None)
+    assert cmd[-3:] == ["arena/refbots/greedy", "mybot", "--no-replay"]
+
+
+def test_schedule_without_paths_uses_names_as_directories():
+    sched = build_schedule(["x", "y"], ["m1"])
+    assert all("pathA" not in m and "pathB" not in m for m in sched)
+    assert build_command(sched[0], sandbox=False, replay_path=None)[-3:] == ["x", "y", "--no-replay"]
 
 
 # ---------------------------------------------------------------- summarize / render
