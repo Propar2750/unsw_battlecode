@@ -2,7 +2,7 @@ import helper as unswbc
 from helper import Direction, EdgeType
 import collections
 
-class SabalBot:
+class Bot:
     def get_safe_directions(self, ct: unswbc.Controller) -> list[Direction]:
         """Returns valid directions avoiding kelp and known dragon segments."""
         safe = []
@@ -186,7 +186,7 @@ class SabalBot:
 
 
 def main() -> None:
-    bot = SabalBot()
+    bot = Bot()
     ct, game = unswbc.init()
 
     while unswbc.update(ct, game):
