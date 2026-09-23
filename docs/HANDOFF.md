@@ -38,17 +38,25 @@ that owns every legality edge case, every public function documenting and testin
   claudebot1 11-0-7 and came 2nd of 6 in `arena/results/20260923-193312-cb2-selftrap.md`
   (swarm 83-0-7, claudebot2 56-0-34, hunter 54-0-36, claudebot1 43-2-45). It still loses to swarm 4-14.
   Self-hits: 85 against claudebot1's 97. Its emergency split is implemented but off.
-- **claudebot3** (`48b232c`) is a copy of claudebot2. Its hypothesis: a real splitting policy.
-  A subagent is working on it (uncommitted edits). Check claudebot3/VERSION.md and `git status`.
-- Tests: `CB_BOT=claudebot3 ./run_tests.sh` gives 294 passed at 48b232c.
+- **claudebot3 is frozen** (`7fe99c4`) and is **the current best bot and submission candidate** (not submitted).
+  It splits a 2-segment child from length 4 to 24 while the team has fewer than 16 dragons and before
+  round 400, and it has an emergency split. It learns its whole body and never moves into a teammate's
+  head on purpose. `arena/results/20260923-205339-cb3-split.md`: 87-0-3, 1st of 6. It beats claudebot2 18-0
+  and swarm 16-2. Sandbox max 42.9M (a child's first turn).
+  How games are won: elimination first; at round 500 the longest single dragon, then total length.
+- **claudebot4** (`8ee080c`) is a copy of claudebot3. Its hypothesis: symmetry inference and mirror fill
+  of static map data. A subagent is working on it (uncommitted edits).
+- Tests: `CB_BOT=claudebot4 ./run_tests.sh` gives 339 passed, 1 skipped at 8ee080c.
+- Harness quirk: parallel matches race on each bot's `.unswbc-build` folder, so a bot can start
+  half-copied and all its dragons die at round 1. Use `--jobs 6` or fewer, and look for round-1 mass deaths.
 
 ## Known problems
 
-1. Self-trap deaths: reduced in claudebot2. The main remaining cause is unseen kelp (symmetry mirror fill would help), plus corridor cut-offs.
-2. No splitting: swarm wins by numbers (claudebot3, in progress).
-3. Under judge pricing, long late-game dragons trip the soft budget (516 of about 1,300 turns fell
-   back to a local move on big_empty). The next lever is cheaper floods.
-4. On help, one dragon per team dies at round 0 ("hit itself"); mybot does too. Probably the map.
+1. Swarm on small crowded maps (Colosseum, arena): claudebot3 still loses some games by elimination.
+2. Round-500 length: no dragon knows whether it is our longest. Sonar could carry lengths.
+3. 18 teammate head-on pairs remain in 90 games (not from the fallback; possibly blind portal steps).
+4. Unseen kelp causes self-traps (claudebot4, in progress).
+5. On help, coiled spawns die at round 0 unless they split (the emergency split now saves some).
 
 ## How to run things
 
@@ -66,12 +74,11 @@ Local runs otherwise use `/usr/bin/python3` (3.10), so keep the code 3.10-compat
 
 ## Next steps, in order
 
-1. Finish claudebot3 (splitting), run the cb3-split tournament, record the results, and promote or reject it.
-2. claudebot4: symmetry mirror fill of static map data (unseen kelp was the biggest self-trap cause).
-3. Then cheaper floods under judge pricing, symmetry inference and mirror fill
-   (`docs/superpowers/specs/2026-09-21-map-storage-design.md`), opponent modelling, and sonar.
-4. Before any submission: a sandbox pricing pass on the three biggest maps, zero
-   hit-wall / no-valid-action / hit-itself / timeout deaths, and the user's go-ahead.
+1. Finish claudebot4 (mirror fill), run the cb4-mirror tournament, and promote or reject it.
+2. Then: the teammate head-on pairs, longest-dragon awareness for round 500 (sonar), crowd survival
+   against swarm, and fixing the harness build race.
+3. Before any submission: a sandbox pricing pass on the three biggest maps and the user's go-ahead
+   (`unswbc auth set` is needed first).
 
 ## Conventions and gotchas
 
