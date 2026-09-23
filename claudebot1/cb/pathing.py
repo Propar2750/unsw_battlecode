@@ -5,7 +5,7 @@ taken from the start, so any module can turn a chosen target into this turn's mo
 without a second search. Portals and wrap-around are already inside nbr.
 """
 from .geometry import DIRS
-from .movement import Occupancy
+from .movement import Occupancy, pearl_at
 from .world import WorldMap
 
 
@@ -29,22 +29,29 @@ def bfs(world: WorldMap, occ: Occupancy, start: int, max_nodes: int, allowed_fir
 
     allowed_first: iterable of directions permitted for the first step (None = all).
     A tile is entered at step t = dist and must not be blocked at t (see movement).
+    Pearls along the path (present, or spawning before we arrive: movement.pearl_at)
+    count as eaten, which delays our own segments by one step each (see
+    movement.Occupancy.blocked_at); the start tile eats only if t0 >= 1.
     Unknown edges are optimistic (open), so unexplored space is reachable.
     max_nodes <= 0 returns an empty result.
     """
     nbr = world.nbr
+    now = occ.now
     blocked_at = occ.blocked_at
     dist = {start: t0}
+    eaten = {start: pearl_at(world, start, now + t0 - 1) if t0 >= 1 else 0}
     first = {}
     order = []
     queue = []
     base = start * 4
+    e0 = eaten[start]
     allowed = DIRS if allowed_first is None else tuple(allowed_first)
     for d in allowed:
         nxt = nbr[base + d]
-        if nxt < 0 or nxt in dist or blocked_at(nxt, t0 + 1):
+        if nxt < 0 or nxt in dist or blocked_at(nxt, t0 + 1, e0):
             continue
         dist[nxt] = t0 + 1
+        eaten[nxt] = e0 + pearl_at(world, nxt, now + t0)
         first[nxt] = d
         queue.append(nxt)
         order.append(nxt)
@@ -57,13 +64,15 @@ def bfs(world: WorldMap, occ: Occupancy, start: int, max_nodes: int, allowed_fir
         qi += 1
         expanded += 1
         t = dist[cur] + 1
+        e = eaten[cur]
         f = first[cur]
         base = cur * 4
         for d in DIRS:
             nxt = nbr[base + d]
-            if nxt < 0 or nxt in dist or blocked_at(nxt, t):
+            if nxt < 0 or nxt in dist or blocked_at(nxt, t, e):
                 continue
             dist[nxt] = t
+            eaten[nxt] = e + pearl_at(world, nxt, now + t - 1)
             first[nxt] = f
             queue.append(nxt)
             order.append(nxt)

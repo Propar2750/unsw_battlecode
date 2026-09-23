@@ -24,6 +24,7 @@ class Config:
     bfs_max_nodes: int = 900           # nodes expanded by the target BFS
     trap_fill_margin: int = 4          # reachable area must be >= length + margin
     trap_fill_cap: int = 140           # never flood more nodes than this per candidate
+    trap_tail_slack: int = 1           # "tail reachable" needs this many spare steps (pearls we could still eat)
     occupancy_stale_turns: int = 3     # remembered (unseen) segments older than this are ignored
 
     # --- target values ---

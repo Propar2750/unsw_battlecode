@@ -12,7 +12,7 @@ from .config import Config
 from .dragons import OwnBody, reconstruct
 from .geometry import DIRS, opposite
 from .movement import (BLOCKED, RISKY, SAFE, build_occupancy, fallback_direction, first_steps,
-                       trap_safe)
+                       trap_rank)
 from .pathing import bfs
 from .split import choose_split
 from .targets import score_targets
@@ -35,7 +35,7 @@ class Brain:
     def __init__(self, cfg: Config, world: WorldMap):
         self.cfg = cfg
         self.world = world
-        self.body = OwnBody(world.w, world.h)
+        self.body = OwnBody(world.w, world.h, world.nbr)
         self.last_moves: list[int] = []
         self.last_split = 0
 
@@ -49,7 +49,7 @@ class Brain:
         open_steps = [(s, d, dest) for s, d, dest in steps if s != BLOCKED]
 
         if not open_steps:
-            return self._commit(Decision(Move([fallback_direction(steps, snap.facing)]), "all-blocked", steps=steps))
+            return self._commit(Decision(Move([fallback_direction(steps, snap.facing, occ.head_tiles)]), "all-blocked", steps=steps))
 
         split = choose_split(snap, cfg)
         if split:
@@ -61,8 +61,9 @@ class Brain:
         safe_dirs = []
         own_tail = self.body.tail() if self.body.complete else None
         for s, d, dest in open_steps:
-            ok, area = trap_safe(world, occ, dest, snap.length, cfg.trap_fill_margin, cfg.trap_fill_cap, own_tail)
-            areas[d] = area
+            ok, slack, room, count = trap_rank(world, occ, dest, snap.length, cfg.trap_fill_margin,
+                                               cfg.trap_fill_cap, own_tail, cfg.trap_tail_slack)
+            areas[d] = (1 if slack >= 0 else 0, room, count)
             if ok:
                 safe_dirs.append(d)
         if budget.over_hard():
@@ -84,10 +85,11 @@ class Brain:
         return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing)]), "wander", steps=steps, areas=areas))
 
     def _best_local(self, open_steps, areas, facing) -> int:
-        """SAFE over RISKY, then the roomiest, then keep facing."""
+        """SAFE over RISKY, then areas[d] = (tail reached, pearl-free room, reachable tiles)
+        from trap_rank, then keep facing."""
         best, key = None, None
         for s, d, _ in open_steps:
-            k = (s, areas.get(d, 0), 1 if d == facing else 0)
+            k = (s, areas.get(d, (0, 0, 0)), 1 if d == facing else 0)
             if key is None or k > key:
                 best, key = d, k
         return best if best is not None else facing

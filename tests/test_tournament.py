@@ -1,0 +1,189 @@
+"""Engine-free tests for the tournament harness (arena/tournament.py)."""
+from arena.tournament import build_schedule, parse_result, render_markdown, summarize
+
+
+# ---------------------------------------------------------------- parse_result
+
+def test_parse_team_a_wins_by_elimination():
+    text = (
+        "loaded python vs python\n"
+        "running round 0\nrunning round 1\n"
+        "round 68: bot 0 (team A) died: hit itself\n"
+        "team A wins after 69 rounds (by elimination) (0.1s)\n"
+        "skipped writing replay\n"
+    )
+    r = parse_result(text)
+    assert r["winner"] == "A"
+    assert r["rounds"] == 69
+    assert r["reason"] == "by elimination"
+    assert r["elapsed"] == 0.1
+    assert r["deaths"] == [{"round": 68, "bot": 0, "team": "A", "reason": "hit itself"}]
+
+
+def test_parse_team_b_wins_after_500_rounds():
+    r = parse_result("team B wins after 500 rounds (longest living dragon) (2.3s)\n")
+    assert r["winner"] == "B"
+    assert r["rounds"] == 500
+    assert r["reason"] == "longest living dragon"
+    assert r["elapsed"] == 2.3
+    assert r["deaths"] == []
+
+
+def test_parse_draw_with_two_deaths():
+    text = (
+        "round 18: bot 0 (team A) died: lost a head-to-head\n"
+        "round 18: bot 1 (team B) died: lost a head-to-head\n"
+        "draw after 19 rounds (both teams eliminated) (0.0s)\n"
+    )
+    r = parse_result(text)
+    assert r["winner"] == "draw"
+    assert r["rounds"] == 19
+    assert r["reason"] == "both teams eliminated"
+    assert [d["team"] for d in r["deaths"]] == ["A", "B"]
+    assert [d["bot"] for d in r["deaths"]] == [0, 1]
+    assert all(d["reason"] == "lost a head-to-head" for d in r["deaths"])
+
+
+def test_parse_sandbox_verbose_points_and_events():
+    text = (
+        "loaded python vs python in the judge's sandbox\n"
+        "round 0: bot 0 (team A) exceeded CPU limit\n"
+        "round 0: bot 0 (team A) died: no valid action\n"
+        "round 0: bot 1 (team B) stdout:\n"
+        "LOG Moving in S\n"
+        "MOVE S\n"
+        "\n"
+        "round 0: bot 1 (team B) points 17143846 memory 21561344\n"
+        "round 1: bot 1 (team B) points 100 memory 21561344\n"
+        "team B wins after 1 rounds (by elimination) (0.9s)\n"
+    )
+    r = parse_result(text)
+    assert r["winner"] == "B" and r["rounds"] == 1
+    assert r["points"] == {"A": [], "B": [17143846, 100]}
+    assert r["deaths"] == [{"round": 0, "bot": 0, "team": "A", "reason": "no valid action"}]
+    assert r["events"] == [{"round": 0, "bot": 0, "team": "A", "text": "exceeded CPU limit"}]
+
+
+def test_parse_garbage_gives_no_winner():
+    r = parse_result("Traceback (most recent call last):\n  boom\nround: nonsense\n")
+    assert r["winner"] is None
+    assert r["rounds"] is None
+    assert r["deaths"] == [] and r["events"] == []
+    assert parse_result("")["winner"] is None
+
+
+# ---------------------------------------------------------------- build_schedule
+
+def test_schedule_both_colours_and_pair_count():
+    bots = ["x", "y", "z"]
+    maps = ["m1", "m2"]
+    sched = build_schedule(bots, maps, repeats=2)
+    # 3 unordered pairs x 2 colours x 2 maps x 2 repeats
+    assert len(sched) == 3 * 2 * 2 * 2
+    orders = {(m["botA"], m["botB"]) for m in sched}
+    assert orders == {("x", "y"), ("y", "x"), ("x", "z"), ("z", "x"), ("y", "z"), ("z", "y")}
+    assert {m["map"] for m in sched} == {"m1", "m2"}
+    assert {m["repeat"] for m in sched} == {1, 2}
+    assert [m["index"] for m in sched] == list(range(len(sched)))
+    assert all(m["botA"] != m["botB"] for m in sched)
+
+
+def test_schedule_single_bot_plays_itself_once_per_map():
+    sched = build_schedule(["solo"], ["m1", "m2"], repeats=1)
+    assert len(sched) == 2
+    assert all(m["botA"] == m["botB"] == "solo" for m in sched)
+
+
+# ---------------------------------------------------------------- summarize / render
+
+def _rec(idx, map_name, a, b, winner, rounds=100, reason="by elimination", deaths=(), error=None, points=None):
+    winner_bot = None if winner in (None, "draw") else {"A": a, "B": b}[winner]
+    return {
+        "index": idx, "map": map_name, "botA": a, "botB": b, "repeat": 1,
+        "winner": winner, "winner_bot": winner_bot, "rounds": rounds, "reason": reason,
+        "deaths": [dict(d, bot_name={"A": a, "B": b}[d["team"]]) for d in deaths],
+        "events": [], "points": points or {}, "error": error, "duration": 1.0, "elapsed": 0.5,
+    }
+
+
+def test_summarize_and_render_events():
+    rec = _rec(0, "arena", "cb", "mb", "B")
+    rec["events"] = [{"round": 0, "bot": 0, "team": "A", "text": "exceeded CPU limit", "bot_name": "cb"}]
+    s = summarize([rec])
+    assert s["events"] == {"cb": {"exceeded CPU limit": 1}, "mb": {}}
+    md = render_markdown(s, {"timestamp": "x"})
+    assert "## Other notices" in md and "| cb | 1 |" in md
+    assert "## Other notices" not in render_markdown(summarize(_records()), {"timestamp": "x"})
+
+
+def _records():
+    return [
+        _rec(0, "arena", "cb", "mb", "A", deaths=[{"round": 5, "bot": 1, "team": "B", "reason": "hit wall"}]),
+        _rec(1, "arena", "mb", "cb", "B", deaths=[{"round": 9, "bot": 0, "team": "A", "reason": "hit itself"}]),
+        _rec(2, "big", "cb", "mb", "draw", reason="both teams eliminated",
+             deaths=[{"round": 3, "bot": 0, "team": "A", "reason": "lost a head-to-head"},
+                     {"round": 3, "bot": 1, "team": "B", "reason": "lost a head-to-head"}]),
+        _rec(3, "big", "mb", "cb", "A", deaths=[{"round": 7, "bot": 1, "team": "B", "reason": "no valid action"}]),
+        _rec(4, "big", "cb", "mb", None, error="timeout after 600s"),
+    ]
+
+
+def test_summarize_leaderboard_and_head_to_head():
+    s = summarize(_records())
+    assert s["ranking"] == ["cb", "mb"]
+    cb, mb = s["leaderboard"]["cb"], s["leaderboard"]["mb"]
+    assert (cb["played"], cb["wins"], cb["draws"], cb["losses"], cb["points"]) == (4, 2, 1, 1, 2.5)
+    assert (mb["played"], mb["wins"], mb["draws"], mb["losses"], mb["points"]) == (4, 1, 1, 2, 1.5)
+    assert cb["win_rate"] == 0.5
+    assert s["head_to_head"]["cb"]["mb"]["points"] == 2.5
+    assert s["head_to_head"]["mb"]["cb"]["wins"] == 1
+    assert s["by_colour"]["cb"]["A"]["points"] == 1.5  # win + draw as A
+    assert s["by_colour"]["cb"]["B"]["points"] == 1.0
+    assert s["matches"] == 5
+    assert len(s["errors"]) == 1 and s["errors"][0]["error"] == "timeout after 600s"
+
+
+def test_summarize_per_map_and_deaths():
+    s = summarize(_records())
+    assert s["per_map"]["arena"]["cb"] == {"points": 2.0, "played": 2}
+    assert s["per_map"]["big"]["mb"] == {"points": 1.5, "played": 2}
+    assert s["deaths"]["cb"] == {"lost a head-to-head": 1, "no valid action": 1}
+    assert s["deaths"]["mb"] == {"hit wall": 1, "hit itself": 1, "lost a head-to-head": 1}
+    assert s["sandbox"] == {}
+
+
+def test_summarize_sandbox_points():
+    recs = [
+        _rec(0, "arena", "cb", "mb", "A", points={"cb": {"max": 10, "mean": 5.0, "turns": 2},
+                                                  "mb": {"max": 7, "mean": 7.0, "turns": 1}}),
+        _rec(1, "arena", "mb", "cb", "B", points={"cb": {"max": 20, "mean": 10.0, "turns": 2}}),
+    ]
+    s = summarize(recs)
+    assert s["sandbox"]["cb"] == {"max": 20, "mean": 7.5, "turns": 4}
+    assert s["sandbox"]["mb"] == {"max": 7, "mean": 7.0, "turns": 1}
+
+
+def test_summarize_self_play_counts_both_sides():
+    s = summarize([_rec(0, "arena", "solo", "solo", "A"), _rec(1, "arena", "solo", "solo", "draw")])
+    lb = s["leaderboard"]["solo"]
+    assert (lb["played"], lb["wins"], lb["draws"], lb["losses"], lb["points"]) == (4, 1, 2, 1, 2.0)
+    assert s["head_to_head"] == {"solo": {}}
+
+
+def test_render_markdown_contains_all_tables():
+    s = summarize(_records())
+    md = render_markdown(s, {"timestamp": "20260101-000000", "tag": "t", "repeats": 1, "sandbox": False})
+    for heading in ("## Leaderboard", "## Head to head", "## Per map", "## Deaths by reason", "## Errors"):
+        assert heading in md
+    assert "| 1 | cb | 4 | 2 | 1 | 1 | 2.5 | 50.0% |" in md
+    assert "| arena | 2/2 | 0/2 |" in md
+    assert "hit wall" in md and "no valid action" in md
+    assert "timeout after 600s" in md
+    assert "## Sandbox CPU points" not in md
+
+
+def test_render_markdown_sandbox_section():
+    recs = [_rec(0, "arena", "cb", "mb", "A", points={"cb": {"max": 10, "mean": 5.0, "turns": 2}})]
+    md = render_markdown(summarize(recs), {"timestamp": "x", "sandbox": True})
+    assert "## Sandbox CPU points" in md
+    assert "max CPU pts/turn" in md

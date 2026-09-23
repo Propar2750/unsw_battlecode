@@ -11,11 +11,14 @@ UNKNOWN_VACATE (treated as never vacating by the planner, which is the safe choi
 Timing convention (see movement.py): my step number t (t = 1 is the move I decide
 this turn) can enter a tile only if vacate_after[tile] < t. Since every other dragon
 takes exactly one turn between two of mine, and the self-collision check runs before
-my own tail advances, the same rule holds for my own body.
+my own tail advances, the same rule holds for my own body, with one twist that the
+planner must apply: a step that eats a pearl does not advance my tail, so every own
+segment stays one step longer per pearl eaten (movement.Occupancy.blocked_at).
 
 OwnBody keeps our exact segment list (head first) across turns, which the window
 cannot show once we are long. It is rebuilt from the window when the history is
-inconsistent (process restart or a split child).
+inconsistent (process restart or a split child). Its vacate table is exact even when
+only a prefix of the body is known, because the true length is always reported.
 """
 from .geometry import DIRS, opposite, step
 from .vision import Part, Snapshot
@@ -43,8 +46,15 @@ def reconstruct(snap: Snapshot) -> tuple[dict[int, DragonView], dict[int, int]]:
     Returns (dragons by id, vacate_after by tile index). Tiles without a segment are
     absent from vacate_after. Malformed input (two parts on one tile, a facing that
     points off the visible chain) degrades to UNKNOWN_VACATE for the affected parts.
+
+    A run's rearmost segment is only a confirmed tail when all four of its neighbours
+    are inside the window (snap.visible): a segment on the window's edge may continue
+    out of view, so its whole run keeps UNKNOWN_VACATE. Parts that are not themselves
+    in snap.visible (hand-built snapshots in unit tests; never a real turn, where every
+    part comes from the window) are taken at face value.
     """
     w, h = snap.w, snap.h
+    vis = set(snap.visible) if snap.visible else None
     dragons: dict[int, DragonView] = {}
     for p in snap.parts:
         dv = dragons.get(p.dragon_id)
@@ -69,6 +79,10 @@ def reconstruct(snap: Snapshot) -> tuple[dict[int, DragonView], dict[int, int]]:
             # the visible run's end, which we cannot bound. Keep everything unknown.
             continue
         tail = tails[0]
+        if vis is not None and tail in vis and any(step(tail, d, w, h) not in vis for d in DIRS):
+            # the rearmost visible segment sits on the window edge: the real tail may be
+            # further back, so nothing about this dragon's vacate times is known
+            continue
         dv.tail = tail
         chain = []
         cur = tail
@@ -93,13 +107,27 @@ def reconstruct(snap: Snapshot) -> tuple[dict[int, DragonView], dict[int, int]]:
 
 
 class OwnBody:
-    """Exact list of our segments, head first, maintained from our own moves."""
-    __slots__ = ("segments", "complete", "w", "h")
+    """Exact list of our segments, head first, maintained from our own moves.
 
-    def __init__(self, w: int, h: int):
+    `nbr` (optional, WorldMap.nbr) makes the predicted head follow portals; without it
+    a portal step mismatches the observed head and the body is rebuilt from the window.
+    """
+    __slots__ = ("segments", "complete", "length", "w", "h", "nbr")
+
+    def __init__(self, w: int, h: int, nbr: list[int] | None = None):
         self.w, self.h = w, h
+        self.nbr = nbr
         self.segments: list[int] = []
         self.complete = False
+        self.length = 0          # true length as reported by the engine
+
+    def _step(self, idx: int, d: int) -> int:
+        """Where our head lands stepping d from idx: through a linked portal if nbr knows one."""
+        if self.nbr is not None:
+            dest = self.nbr[idx * 4 + (d & 3)]
+            if dest >= 0:
+                return dest
+        return step(idx, d, self.w, self.h)
 
     def _rebuild_from_view(self, snap: Snapshot, dragons: dict[int, DragonView]) -> None:
         """Fallback after a restart or split: use whatever of us is visible."""
@@ -140,7 +168,7 @@ class OwnBody:
             if split_off:
                 segs = segs[:max(1, len(segs) - split_off)]
             for d in moves_made:
-                segs.insert(0, step(segs[0], d, self.w, self.h))
+                segs.insert(0, self._step(segs[0], d))
             # length now tells us how many to keep (eating kept the tail, sprinting cut it)
             segs = segs[:snap.length] if len(segs) >= snap.length else segs
             self.segments = segs
@@ -148,12 +176,18 @@ class OwnBody:
             self._rebuild_from_view(snap, dragons)
         else:
             self.complete = True
+        self.length = snap.length
         # portals: the head appears somewhere else; the window-based rebuild handles it above.
 
     def tail(self) -> int | None:
         return self.segments[-1] if self.segments else None
 
     def vacate_table(self) -> dict[int, int]:
-        """vacate_after for our own segments: tail = 1, ..., head = len."""
-        n = len(self.segments)
+        """vacate_after for our known segments: head = true length, ..., tail = 1.
+
+        Uses the engine-reported length, so a partially known body (only the first k
+        segments) still gets exact times: the k-th known segment is length - k + 1,
+        never 1, because the real tail lies further back.
+        """
+        n = max(self.length, len(self.segments))
         return {idx: n - i for i, idx in enumerate(self.segments)}
