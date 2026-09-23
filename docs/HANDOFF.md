@@ -33,15 +33,19 @@ that owns every legality edge case, every public function documenting and testin
   claudebot1 36-2-34, greedy 21-2-49, mybot 6-0-66.
 - **claudebot1's weakness:** 76 of 123 deaths are "hit itself". It boxes itself in on crowded boards,
   never splits, and goes 1-17 vs swarm.
-- **claudebot2** (`968e94b`) is a copy of claudebot1. Its hypothesis: diagnose and fix the self-trap
-  deaths. A subagent is working on it (uncommitted edits in claudebot2/ and tests/). Check
-  claudebot2/VERSION.md and `git status` to see how far it got.
-- Tests: `./run_tests.sh` gives 269 passed at 968e94b.
+- **claudebot2 is frozen** (`48b232c`). Its survival flood counts only seen tiles; it also handles hidden
+  segments, floods that hit their cap, and a survival check at the end of each planned path. It beats
+  claudebot1 11-0-7 and came 2nd of 6 in `arena/results/20260923-193312-cb2-selftrap.md`
+  (swarm 83-0-7, claudebot2 56-0-34, hunter 54-0-36, claudebot1 43-2-45). It still loses to swarm 4-14.
+  Self-hits: 85 against claudebot1's 97. Its emergency split is implemented but off.
+- **claudebot3** (`48b232c`) is a copy of claudebot2. Its hypothesis: a real splitting policy.
+  A subagent is working on it (uncommitted edits). Check claudebot3/VERSION.md and `git status`.
+- Tests: `CB_BOT=claudebot3 ./run_tests.sh` gives 294 passed at 48b232c.
 
 ## Known problems
 
-1. Self-trap deaths (claudebot2, in progress).
-2. No splitting: swarm wins by numbers. This is next (claudebot3), ahead of symmetry inference.
+1. Self-trap deaths: reduced in claudebot2. The main remaining cause is unseen kelp (symmetry mirror fill would help), plus corridor cut-offs.
+2. No splitting: swarm wins by numbers (claudebot3, in progress).
 3. Under judge pricing, long late-game dragons trip the soft budget (516 of about 1,300 turns fell
    back to a local move on big_empty). The next lever is cheaper floods.
 4. On help, one dragon per team dies at round 0 ("hit itself"); mybot does too. Probably the map.
@@ -62,8 +66,8 @@ Local runs otherwise use `/usr/bin/python3` (3.10), so keep the code 3.10-compat
 
 ## Next steps, in order
 
-1. Finish claudebot2 (self-traps), run the cb2-selftrap tournament, and record the results in VERSION.md.
-2. claudebot3: splitting policy (swarm is the benchmark).
+1. Finish claudebot3 (splitting), run the cb3-split tournament, record the results, and promote or reject it.
+2. claudebot4: symmetry mirror fill of static map data (unseen kelp was the biggest self-trap cause).
 3. Then cheaper floods under judge pricing, symmetry inference and mirror fill
    (`docs/superpowers/specs/2026-09-21-map-storage-design.md`), opponent modelling, and sonar.
 4. Before any submission: a sandbox pricing pass on the three biggest maps, zero
