@@ -1,0 +1,159 @@
+"""Per-turn reconstruction of every dragon in view, plus exact tracking of our own body.
+
+From the Snapshot's parts we rebuild chains: a body segment's facing points at the
+next segment towards the head, so following facings from a tail reaches the head.
+The output is a `vacate_after` table: for a tile holding a segment, the number of my
+turns after which that segment will have moved on, assuming its dragon neither eats
+nor dies. A tail is 1, the segment before it 2, and so on. A head, and any segment
+whose distance from the tail is unknown because the chain leaves the window, gets
+UNKNOWN_VACATE (treated as never vacating by the planner, which is the safe choice).
+
+Timing convention (see movement.py): my step number t (t = 1 is the move I decide
+this turn) can enter a tile only if vacate_after[tile] < t. Since every other dragon
+takes exactly one turn between two of mine, and the self-collision check runs before
+my own tail advances, the same rule holds for my own body.
+
+OwnBody keeps our exact segment list (head first) across turns, which the window
+cannot show once we are long. It is rebuilt from the window when the history is
+inconsistent (process restart or a split child).
+"""
+from .geometry import DIRS, opposite, step
+from .vision import Part, Snapshot
+
+UNKNOWN_VACATE = 1 << 20
+
+
+class DragonView:
+    """What we know about one dragon this turn."""
+    __slots__ = ("dragon_id", "is_mine", "parts", "head", "tail", "chain", "complete")
+
+    def __init__(self, dragon_id: int, is_mine: bool):
+        self.dragon_id = dragon_id
+        self.is_mine = is_mine
+        self.parts: dict[int, Part] = {}
+        self.head: int | None = None
+        self.tail: int | None = None
+        self.chain: list[int] = []     # tail first, head last, only the visible run from the tail
+        self.complete = False          # chain reaches from the tail to the head with nothing missing
+
+
+def reconstruct(snap: Snapshot) -> tuple[dict[int, DragonView], dict[int, int]]:
+    """Groups visible parts by dragon and computes vacate times.
+
+    Returns (dragons by id, vacate_after by tile index). Tiles without a segment are
+    absent from vacate_after. Malformed input (two parts on one tile, a facing that
+    points off the visible chain) degrades to UNKNOWN_VACATE for the affected parts.
+    """
+    w, h = snap.w, snap.h
+    dragons: dict[int, DragonView] = {}
+    for p in snap.parts:
+        dv = dragons.get(p.dragon_id)
+        if dv is None:
+            dv = dragons[p.dragon_id] = DragonView(p.dragon_id, p.is_mine)
+        dv.parts[p.idx] = p
+        if p.is_head:
+            dv.head = p.idx
+
+    vacate: dict[int, int] = {}
+    for dv in dragons.values():
+        pointed_at = set()
+        for idx, p in dv.parts.items():
+            if not p.is_head:
+                pointed_at.add(step(idx, p.facing, w, h))
+        tails = [idx for idx, p in dv.parts.items() if not p.is_head and idx not in pointed_at]
+        for idx in dv.parts:
+            vacate[idx] = UNKNOWN_VACATE
+        if len(tails) != 1:
+            # The tail is outside the window (or the input is malformed): the only thing
+            # we know is that no visible segment vacates sooner than its distance from
+            # the visible run's end, which we cannot bound. Keep everything unknown.
+            continue
+        tail = tails[0]
+        dv.tail = tail
+        chain = []
+        cur = tail
+        seen = set()
+        while cur in dv.parts and cur not in seen:
+            seen.add(cur)
+            chain.append(cur)
+            p = dv.parts[cur]
+            if p.is_head:
+                break
+            cur = step(cur, p.facing, w, h)
+        dv.chain = chain
+        dv.complete = bool(chain) and dv.parts[chain[-1]].is_head
+        # The head vacates its tile the moment it moves, which is after the rest; if the
+        # chain is complete, the head's tile is freed when the tail catches up: after len(chain) turns.
+        for k, idx in enumerate(chain, start=1):
+            vacate[idx] = k
+        if not dv.complete and chain:
+            # visible run does not reach the head; the run's vacate times are still right
+            pass
+    return dragons, vacate
+
+
+class OwnBody:
+    """Exact list of our segments, head first, maintained from our own moves."""
+    __slots__ = ("segments", "complete", "w", "h")
+
+    def __init__(self, w: int, h: int):
+        self.w, self.h = w, h
+        self.segments: list[int] = []
+        self.complete = False
+
+    def _rebuild_from_view(self, snap: Snapshot, dragons: dict[int, DragonView]) -> None:
+        """Fallback after a restart or split: use whatever of us is visible."""
+        dv = dragons.get(snap.my_id)
+        if dv is None or dv.head is None:
+            self.segments = [snap.head]
+            self.complete = snap.length == 1
+            return
+        if dv.complete:
+            self.segments = list(reversed(dv.chain))
+            self.complete = len(self.segments) == snap.length
+            if not self.complete:
+                self.segments = self.segments[:snap.length]
+            return
+        # Follow the chain backwards from the head as far as it is visible.
+        segs = [dv.head]
+        back = {}
+        for idx, p in dv.parts.items():
+            if not p.is_head:
+                back[step(idx, p.facing, self.w, self.h)] = idx
+        cur = dv.head
+        while cur in back and len(segs) < snap.length:
+            cur = back[cur]
+            segs.append(cur)
+        self.segments = segs
+        self.complete = len(segs) == snap.length
+
+    def update(self, snap: Snapshot, dragons: dict[int, DragonView], moves_made: list[int], split_off: int) -> None:
+        """Advances the body by the steps we sent last turn, then reconciles with the window.
+
+        moves_made: directions of last turn's MOVE (empty on the first turn or after a split).
+        split_off: segments removed from the tail by last turn's SPLIT (0 if none).
+        If the predicted head disagrees with the observed head (portal, restart, or the
+        first turn) the body is rebuilt from the window instead.
+        """
+        if self.segments and (moves_made or split_off):
+            segs = self.segments
+            if split_off:
+                segs = segs[:max(1, len(segs) - split_off)]
+            for d in moves_made:
+                segs.insert(0, step(segs[0], d, self.w, self.h))
+            # length now tells us how many to keep (eating kept the tail, sprinting cut it)
+            segs = segs[:snap.length] if len(segs) >= snap.length else segs
+            self.segments = segs
+        if not self.segments or self.segments[0] != snap.head or len(self.segments) != snap.length:
+            self._rebuild_from_view(snap, dragons)
+        else:
+            self.complete = True
+        # portals: the head appears somewhere else; the window-based rebuild handles it above.
+
+    def tail(self) -> int | None:
+        return self.segments[-1] if self.segments else None
+
+    def vacate_table(self) -> dict[int, int]:
+        """vacate_after for our own segments: tail = 1, ..., head = len."""
+        n = len(self.segments)
+        return {idx: n - i for i, idx in enumerate(self.segments)}
