@@ -1,0 +1,577 @@
+{
+  "meta": {
+    "timestamp": "20260923-204720",
+    "tag": "cb3-sandbox",
+    "bots": [
+      "claudebot3",
+      "mybot"
+    ],
+    "bot_paths": [
+      "claudebot3",
+      "mybot"
+    ],
+    "maps": [
+      "big_empty",
+      "help"
+    ],
+    "repeats": 1,
+    "jobs": 4,
+    "sandbox": true,
+    "replays": null,
+    "timeout": 600.0,
+    "wall_seconds": 16.2,
+    "unswbc": "/home/propar/.local/bin/unswbc",
+    "python": "/data/College/Competitions/unsw_battlecode/.venv/bin/python"
+  },
+  "summary": {
+    "bots": [
+      "claudebot3",
+      "mybot"
+    ],
+    "maps": [
+      "big_empty",
+      "help"
+    ],
+    "ranking": [
+      "claudebot3",
+      "mybot"
+    ],
+    "leaderboard": {
+      "claudebot3": {
+        "played": 4,
+        "wins": 4,
+        "draws": 0,
+        "losses": 0,
+        "points": 4.0,
+        "win_rate": 1.0
+      },
+      "mybot": {
+        "played": 4,
+        "wins": 0,
+        "draws": 0,
+        "losses": 4,
+        "points": 0.0,
+        "win_rate": 0.0
+      }
+    },
+    "by_colour": {
+      "claudebot3": {
+        "A": {
+          "played": 2,
+          "wins": 2,
+          "draws": 0,
+          "losses": 0,
+          "points": 2.0,
+          "win_rate": 1.0
+        },
+        "B": {
+          "played": 2,
+          "wins": 2,
+          "draws": 0,
+          "losses": 0,
+          "points": 2.0,
+          "win_rate": 1.0
+        }
+      },
+      "mybot": {
+        "A": {
+          "played": 2,
+          "wins": 0,
+          "draws": 0,
+          "losses": 2,
+          "points": 0.0,
+          "win_rate": 0.0
+        },
+        "B": {
+          "played": 2,
+          "wins": 0,
+          "draws": 0,
+          "losses": 2,
+          "points": 0.0,
+          "win_rate": 0.0
+        }
+      }
+    },
+    "head_to_head": {
+      "claudebot3": {
+        "mybot": {
+          "played": 4,
+          "wins": 4,
+          "draws": 0,
+          "losses": 0,
+          "points": 4.0,
+          "win_rate": 1.0
+        }
+      },
+      "mybot": {
+        "claudebot3": {
+          "played": 4,
+          "wins": 0,
+          "draws": 0,
+          "losses": 4,
+          "points": 0.0,
+          "win_rate": 0.0
+        }
+      }
+    },
+    "per_map": {
+      "big_empty": {
+        "claudebot3": {
+          "points": 2.0,
+          "played": 2
+        },
+        "mybot": {
+          "points": 0.0,
+          "played": 2
+        }
+      },
+      "help": {
+        "claudebot3": {
+          "points": 2.0,
+          "played": 2
+        },
+        "mybot": {
+          "points": 0.0,
+          "played": 2
+        }
+      }
+    },
+    "deaths": {
+      "claudebot3": {
+        "hit another dragon": 6,
+        "hit itself": 9
+      },
+      "mybot": {
+        "hit itself": 17,
+        "hit another dragon": 1
+      }
+    },
+    "events": {
+      "claudebot3": {},
+      "mybot": {}
+    },
+    "sandbox": {
+      "claudebot3": {
+        "max": 41570772,
+        "mean": 27509614.4,
+        "turns": 8151
+      },
+      "mybot": {
+        "max": 17898709,
+        "mean": 5395161.6,
+        "turns": 1367
+      }
+    },
+    "matches": 4,
+    "errors": []
+  },
+  "records": [
+    {
+      "index": 0,
+      "map": "big_empty",
+      "botA": "claudebot3",
+      "botB": "mybot",
+      "repeat": 1,
+      "pathA": "claudebot3",
+      "pathB": "mybot",
+      "command": [
+        "/home/propar/.local/bin/unswbc",
+        "run",
+        "/data/College/Competitions/unsw_battlecode/maps/big_empty.map",
+        "claudebot3",
+        "mybot",
+        "--no-replay",
+        "--sandbox",
+        "-v"
+      ],
+      "winner": "A",
+      "winner_bot": "claudebot3",
+      "rounds": 156,
+      "reason": "by elimination",
+      "elapsed": 10.1,
+      "duration": 11.99,
+      "deaths": [
+        {
+          "round": 101,
+          "bot": 16,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 109,
+          "bot": 5,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 124,
+          "bot": 1,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 155,
+          "bot": 3,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        }
+      ],
+      "events": [],
+      "points": {
+        "claudebot3": {
+          "max": 39089152,
+          "mean": 26685683.5,
+          "turns": 2299
+        },
+        "mybot": {
+          "max": 17427559,
+          "mean": 5304810.4,
+          "turns": 391
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-23T20:47:20"
+    },
+    {
+      "index": 1,
+      "map": "big_empty",
+      "botA": "mybot",
+      "botB": "claudebot3",
+      "repeat": 1,
+      "pathA": "mybot",
+      "pathB": "claudebot3",
+      "command": [
+        "/home/propar/.local/bin/unswbc",
+        "run",
+        "/data/College/Competitions/unsw_battlecode/maps/big_empty.map",
+        "mybot",
+        "claudebot3",
+        "--no-replay",
+        "--sandbox",
+        "-v"
+      ],
+      "winner": "B",
+      "winner_bot": "claudebot3",
+      "rounds": 275,
+      "reason": "by elimination",
+      "elapsed": 14.1,
+      "duration": 16.17,
+      "deaths": [
+        {
+          "round": 129,
+          "bot": 4,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 142,
+          "bot": 0,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 194,
+          "bot": 7,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 223,
+          "bot": 3,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 239,
+          "bot": 11,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 240,
+          "bot": 13,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 264,
+          "bot": 1,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 271,
+          "bot": 15,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 274,
+          "bot": 2,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        }
+      ],
+      "events": [],
+      "points": {
+        "mybot": {
+          "max": 17427751,
+          "mean": 5237063.0,
+          "turns": 548
+        },
+        "claudebot3": {
+          "max": 38929222,
+          "mean": 27070839.2,
+          "turns": 4002
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-23T20:47:20"
+    },
+    {
+      "index": 2,
+      "map": "help",
+      "botA": "claudebot3",
+      "botB": "mybot",
+      "repeat": 1,
+      "pathA": "claudebot3",
+      "pathB": "mybot",
+      "command": [
+        "/home/propar/.local/bin/unswbc",
+        "run",
+        "/data/College/Competitions/unsw_battlecode/maps/help.map",
+        "claudebot3",
+        "mybot",
+        "--no-replay",
+        "--sandbox",
+        "-v"
+      ],
+      "winner": "A",
+      "winner_bot": "claudebot3",
+      "rounds": 58,
+      "reason": "by elimination",
+      "elapsed": 8.2,
+      "duration": 10.25,
+      "deaths": [
+        {
+          "round": 0,
+          "bot": 11,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 1,
+          "bot": 10,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 22,
+          "bot": 3,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 32,
+          "bot": 1,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 45,
+          "bot": 7,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 56,
+          "bot": 6,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 57,
+          "bot": 5,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 57,
+          "bot": 9,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        }
+      ],
+      "events": [],
+      "points": {
+        "claudebot3": {
+          "max": 39465085,
+          "mean": 29780873.8,
+          "turns": 899
+        },
+        "mybot": {
+          "max": 17775545,
+          "mean": 5672572.7,
+          "turns": 219
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-23T20:47:20"
+    },
+    {
+      "index": 3,
+      "map": "help",
+      "botA": "mybot",
+      "botB": "claudebot3",
+      "repeat": 1,
+      "pathA": "mybot",
+      "pathB": "claudebot3",
+      "command": [
+        "/home/propar/.local/bin/unswbc",
+        "run",
+        "/data/College/Competitions/unsw_battlecode/maps/help.map",
+        "mybot",
+        "claudebot3",
+        "--no-replay",
+        "--sandbox",
+        "-v"
+      ],
+      "winner": "B",
+      "winner_bot": "claudebot3",
+      "rounds": 62,
+      "reason": "by elimination",
+      "elapsed": 8.3,
+      "duration": 10.42,
+      "deaths": [
+        {
+          "round": 0,
+          "bot": 10,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 1,
+          "bot": 11,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 3,
+          "bot": 6,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 17,
+          "bot": 21,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 40,
+          "bot": 4,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 42,
+          "bot": 0,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 42,
+          "bot": 18,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 53,
+          "bot": 22,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 55,
+          "bot": 20,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 57,
+          "bot": 2,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        },
+        {
+          "round": 59,
+          "bot": 25,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot3"
+        },
+        {
+          "round": 61,
+          "bot": 8,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "mybot"
+        }
+      ],
+      "events": [],
+      "points": {
+        "mybot": {
+          "max": 17898709,
+          "mean": 5688043.4,
+          "turns": 209
+        },
+        "claudebot3": {
+          "max": 41570772,
+          "mean": 29200816.6,
+          "turns": 951
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-23T20:47:20"
+    }
+  ]
+}

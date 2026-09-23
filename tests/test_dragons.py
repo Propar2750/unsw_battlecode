@@ -104,6 +104,33 @@ def test_own_body_rebuilds_after_inconsistency():
     assert body2.segments[0] == g.idx_of(5, 5, w) and len(body2.segments) == 4 and not body2.complete
 
 
+def test_long_own_body_becomes_complete_by_following_it():
+    """claudebot3: a partial body is a prefix of the true one and stays one when advanced,
+    so a dragon longer than its window learns its tail after `length` moves (before, it
+    was rebuilt from the window every turn and never became complete)."""
+    import pytest
+    w, h = 20, 12
+    body = OwnBody(w, h)
+    if "prefix" not in (OwnBody.update.__doc__ or ""):
+        pytest.skip("this bot rebuilds a partial body from the window every turn")
+    n = 9
+    for t in range(n + 1):
+        parts = straight_dragon(5 + t, 5, 4, w, 0, True)     # only head + 3 are visible
+        s = snap_with(parts, w=w, h=h, length=n)
+        body.update(s, reconstruct(s)[0], [g.E] if t else [], 0)
+        assert len(body.segments) == min(4 + t, n) and body.complete == (t >= n - 4)
+    assert body.complete and body.segments == [g.idx_of(5 + n - i, 5, w) for i in range(n)]
+    assert body.tail() == g.idx_of(6, 5, w)
+    # a split then keeps the front of the known body
+    s = snap_with(straight_dragon(5 + n, 5, 4, w, 0, True), w=w, h=h, length=6)
+    body.update(s, reconstruct(s)[0], [], 3)
+    assert body.complete and body.segments == [g.idx_of(5 + n - i, 5, w) for i in range(6)]
+    # a prediction that disagrees with the head is rebuilt from the window
+    s = snap_with(straight_dragon(2, 2, 4, w, 0, True), w=w, h=h, length=6)
+    body.update(s, reconstruct(s)[0], [g.N], 0)
+    assert body.segments[0] == g.idx_of(2, 2, w) and len(body.segments) == 4 and not body.complete
+
+
 # ------------------------------------------------------------ hidden_segments
 
 def _window(head, w=12, h=12):

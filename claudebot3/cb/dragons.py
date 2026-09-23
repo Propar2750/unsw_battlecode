@@ -208,20 +208,35 @@ class OwnBody:
         split_off: segments removed from the tail by last turn's SPLIT (0 if none).
         If the predicted head disagrees with the observed head (portal, restart, or the
         first turn) the body is rebuilt from the window instead.
+
+        A partly known body (a long dragon whose rear has never been in view) is a prefix
+        of the true body, and stays one when advanced: each move adds the new head in
+        front, eating keeps the rear, and the list is cut to the reported length. So the
+        prediction is kept whenever its head matches, and replaced by the window's chain
+        only when that one is longer; a body that has been followed for `length` moves
+        is then complete even though the window never showed all of it. (Before
+        claudebot3 a partial body was rebuilt from the window every turn and so never
+        became complete: a long dragon never knew its own tail.) After a split the child
+        took the rear `split_off` segments of the true body (of the previous length), so
+        a partial list only loses what lies beyond length - split_off.
         """
+        predicted = None
         if self.segments and (moves_made or split_off):
             segs = self.segments
             if split_off:
-                segs = segs[:max(1, len(segs) - split_off)]
+                segs = segs[:max(1, max(self.length, len(segs)) - split_off)]
             for d in moves_made:
                 segs.insert(0, self._step(segs[0], d))
-            # length now tells us how many to keep (eating kept the tail, sprinting cut it)
-            segs = segs[:snap.length] if len(segs) >= snap.length else segs
-            self.segments = segs
-        if not self.segments or self.segments[0] != snap.head or len(self.segments) != snap.length:
-            self._rebuild_from_view(snap, dragons)
+            predicted = segs[:snap.length]
+        if predicted and predicted[0] == snap.head:
+            self.segments = predicted
+            if len(predicted) < snap.length:
+                self._rebuild_from_view(snap, dragons)
+                if len(self.segments) < len(predicted):
+                    self.segments = predicted
         else:
-            self.complete = True
+            self._rebuild_from_view(snap, dragons)
+        self.complete = len(self.segments) == snap.length
         self.length = snap.length
         # portals: the head appears somewhere else; the window-based rebuild handles it above.
 

@@ -41,11 +41,22 @@ class Config:
     occupancy_stale_turns: int = 3     # remembered (unseen) segments older than this are ignored
     flood_seen_only: bool = True       # survival flood counts never-seen tiles but does not expand them
     # Split instead of dying when every step is fatal (split.emergency_split). Off in
-    # claudebot2: it won 62 of 72 test games (refbots + claudebot1) instead of 39, but the extra dragons it
-    # makes raise the death count (hit itself 175 instead of 79); left to claudebot3,
-    # the splitting iteration. See VERSION.md.
-    emergency_split: bool = False
+    # claudebot2 (it won 62 of 72 test games instead of 39 with a cap of 8); on from
+    # claudebot3. See claudebot3/VERSION.md for the cap sweep.
+    emergency_split: bool = True
     emergency_split_max_units: int = 8  # ... and only while the team has fewer dragons than this
+
+    # --- voluntary splits (split.choose_split; values from the sweeps in claudebot3/VERSION.md) ---
+    split_voluntary: bool = True
+    split_min_length: int = 4          # a dragon at least this long may split ...
+    split_max_length: int = 24         # ... and no longer than this (a longer one keeps growing for the tiebreak)
+    split_child_length: int = 2        # segments the child takes ...
+    split_child_ratio: float = 0.0     # ... or int(length * ratio) if larger (capped at length // 2)
+    split_max_units: int = 16          # only while the team has fewer dragons than this
+    split_stop_round: int = 400        # no voluntary split from this round on (length tiebreak)
+    split_cooldown: int = 5            # rounds between two splits of one dragon (a new child waits too)
+    split_child_margin: int = 4        # the child's first step needs room for k + this
+    split_child_exits: int = 1         # safe, survivable first steps the child must have
     target_checks: int = 3             # best targets whose path end is trap-checked (movement.after_path); 0 = off
 
     # --- target values ---

@@ -216,6 +216,30 @@ def test_all_blocked_fallback_prefers_a_foreign_head_over_own_body_over_kelp():
     assert fallback_direction(steps, g.N) == g.E
 
 
+# claudebot3 vs claudebot2 (arena, default, help): all 50 of our head-to-head deaths in 18
+# games were two of our own dragons dying together: an all-blocked teammate took the
+# "foreign head" in front of it, which was a teammate's. A teammate head now ranks last.
+
+def test_all_blocked_fallback_never_prefers_a_teammate_head():
+    import inspect
+    import pytest
+    if "team_heads" not in inspect.signature(fallback_direction).parameters:
+        pytest.skip("this bot's fallback does not know teammate heads")
+    steps = [(BLOCKED, g.N, -1), (BLOCKED, g.E, 7), (BLOCKED, g.S, 9), (BLOCKED, g.W, 11)]
+    # 9 a teammate head, 11 an enemy head: the enemy head, then the body segment, then kelp
+    assert fallback_direction(steps, g.S, head_tiles={9, 11}, team_heads={9}) == g.W
+    assert fallback_direction(steps, g.S, head_tiles={9}, team_heads={9}) == g.E
+    only = [(BLOCKED, g.N, -1), (BLOCKED, g.E, 9), (BLOCKED, g.S, -1), (BLOCKED, g.W, -1)]
+    assert fallback_direction(only, g.E, head_tiles={9}, team_heads={9}) != g.E   # kelp beats a teammate
+    # build_occupancy lists teammate heads apart from enemy heads
+    m = MapData(12, 12)
+    m.dragons.append((0, [(5, 5), (4, 5), (3, 5)]))
+    m.dragons.append((0, [(7, 5), (8, 5), (9, 5)]))     # teammate, id 1
+    m.dragons.append((1, [(5, 7), (4, 7), (3, 7)]))     # enemy, id 2
+    world, snap, occ, body = occupancy_from_board(Board(m))
+    assert occ.team_heads == {I(7, 5)} and occ.head_tiles == {I(7, 5), I(5, 7)}
+
+
 # --------------------------------------------------------------------------------------
 # trophy.map, round 116: a portal step whose far side was out of view landed on an enemy.
 
@@ -435,7 +459,8 @@ def test_default_r296_unseen_room_behind_a_portal_is_not_room():
     brain, world, snap, decision, occ = replayed("default_claudebot1_A_r296.json.gz")
     assert snap.round == 296 and occ.seen_only
     assert area_of(brain, world, snap, occ, g.N)[0] is False
-    assert decision.action.dirs != [g.N]
+    # (claudebot3 splits here instead of moving: also not a step north)
+    assert getattr(decision.action, "dirs", None) != [g.N]
     loose = Config(flood_seen_only=False)
     b2, w2, s2, d2, o2 = replayed("default_claudebot1_A_r296.json.gz", loose)
     assert area_of(b2, w2, s2, o2, g.N)[0] is True          # the old, optimistic verdict

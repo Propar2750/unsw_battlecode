@@ -9,6 +9,9 @@ length we would have then (movement.after_path); if none of the checked targets 
 the most survivable safe step is taken ("targets-trap"). When the budget is past soft,
 the best target is taken unchecked.
 
+A voluntary split (split.choose_split) is considered once the trap check has run: it
+needs a survivable step for the parent and a viable child, and replaces the move.
+
 When every first step is fatal, a split (split.emergency_split) keeps the head where it
 is for a turn instead ("emergency-split", while cfg.emergency_split and the team has
 fewer than cfg.emergency_split_max_units dragons); otherwise the least bad step is
@@ -50,6 +53,7 @@ class Brain:
         self.body = OwnBody(world.w, world.h, world.nbr)
         self.last_moves: list[int] = []
         self.last_split = 0
+        self.split_round = None     # round of our last split (see decide); None before the first turn
 
     def decide(self, snap, budget: Budget) -> Decision:
         cfg, world = self.cfg, self.world
@@ -67,13 +71,9 @@ class Brain:
                 k = emergency_split(snap, self.body.segments, [dest for _, _, dest in steps])
             if k:
                 self.last_split = k
+                self.split_round = snap.round
                 return Decision(Split(k), "emergency-split", steps=steps)
-            return self._commit(Decision(Move([fallback_direction(steps, snap.facing, occ.head_tiles)]), "all-blocked", steps=steps))
-
-        split = choose_split(snap, cfg)
-        if split:
-            self.last_split = split
-            return Decision(Split(split), "split")
+            return self._commit(Decision(Move([fallback_direction(steps, snap.facing, occ.head_tiles, occ.team_heads)]), "all-blocked", steps=steps))
 
         # trap check per open step
         areas = {}
@@ -89,6 +89,16 @@ class Brain:
                 safe_dirs.append(d)
         if budget.over_hard():
             return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need)]), "budget-hard", steps=steps, areas=areas))
+        if self.split_round is None:
+            # a dragon of the opening may split at once; a new process (a split child, or a
+            # restart) waits cfg.split_cooldown rounds first
+            self.split_round = snap.round - (cfg.split_cooldown if snap.round == 0 else 0)
+        split = choose_split(world, occ, snap, self.body.segments, cfg, snap.round - self.split_round,
+                             bool(safe_dirs), budget)
+        if split:
+            self.last_split = split
+            self.split_round = snap.round
+            return Decision(Split(split), "split", steps=steps, areas=areas)
         if not safe_dirs:
             # every direction is a pocket: take the roomiest and hope it opens
             return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need)]), "all-trapped", steps=steps, areas=areas))

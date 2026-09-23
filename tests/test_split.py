@@ -1,7 +1,12 @@
-"""split.py: the split policy (voluntary: never yet) and the emergency split."""
+"""split.py: the split policy (voluntary splits from claudebot3 on) and the emergency split."""
+import pytest
+
 from cb import geometry as g
+from cb import split as split_mod
 from cb.split import choose_split, emergency_split
 from cb.vision import Snapshot
+
+VOLUNTARY = hasattr(split_mod, "child_length")     # claudebot3 on
 
 W = H = 12
 
@@ -19,6 +24,7 @@ COIL = [I(5, 5), I(5, 6), I(6, 6), I(6, 5), I(6, 4), I(5, 4), I(4, 4), I(4, 5), 
 COIL_NEIGHBOURS = [I(5, 4), I(6, 5), I(5, 6), I(4, 5)]     # N, E, S, W of the head
 
 
+@pytest.mark.skipif(VOLUNTARY, reason="this bot has a voluntary split policy (tests/test_split_policy.py)")
 def test_voluntary_split_is_still_never():
     assert choose_split(snap(20), None) == 0
 

@@ -5,6 +5,9 @@ kelp, unlinked portals, any segment still present when we arrive (own tail inclu
 another head on the destination, head-on risk from a neighbouring head, sprint
 affordability, and dead-end pockets (flood fill): for this turn's step (trap_rank) and
 for the end of a planned path, with the body we would have there (after_path).
+Splits too: whether a SPLIT is legal (split_legal) and whether the child it creates
+has a survivable first step (child_occupancy, split_child_viable); split.py decides
+when to split, this module decides whether a split is safe.
 
 Time convention: t = 1 is the step decided this turn; t = k is the k-th step along a
 planned path (or the k-th step of a sprint). A tile holding a segment with
@@ -31,14 +34,17 @@ class Occupancy:
     `remembered` are tiles outside the window whose segment is only remembered (their
     short vacate time is a guess, so the survival flood does not trust it); `visible`
     is this turn's window, so a portal step onto an unseen tile can be flagged;
-    `seen_only` makes the survival flood stop at tiles never seen (see flood).
+    `seen_only` makes the survival flood stop at tiles never seen (see flood);
+    `team_heads` are the head tiles (a subset of head_tiles) of our own other dragons,
+    so the all-blocked fallback never trades a head-on with a teammate.
     """
     __slots__ = ("vacate", "own", "head_tiles", "risky_tiles", "now", "remembered", "visible",
-                 "seen_only")
+                 "seen_only", "team_heads")
 
     def __init__(self, vacate: dict[int, int], head_tiles: set[int], risky_tiles: set[int],
                  own: dict[int, int] | None = None, now: int = 0, remembered: set[int] | None = None,
-                 visible: set[int] | None = None, seen_only: bool = False):
+                 visible: set[int] | None = None, seen_only: bool = False,
+                 team_heads: set[int] | None = None):
         self.vacate = vacate
         self.own = own if own is not None else {}
         self.head_tiles = head_tiles
@@ -47,6 +53,7 @@ class Occupancy:
         self.remembered = remembered if remembered is not None else set()
         self.visible = visible if visible is not None else set()
         self.seen_only = seen_only
+        self.team_heads = team_heads if team_heads is not None else set()
 
     def blocked_at(self, idx: int, t: int, eaten: int = 0) -> bool:
         """Whether a segment is still on idx when we would step onto it as step t,
@@ -91,6 +98,7 @@ def build_occupancy(world: WorldMap, snap, dragons: dict, vacate: dict[int, int]
       risky; the lower-id dragon is the one that yields, which breaks ties between two
       dragons running the same code.
     - `seen_only` is passed through to the Occupancy (the survival flood's frontier rule).
+    - `team_heads`: the head tiles of our other dragons (see fallback_direction).
     """
     merged = dict(vacate)
     now = snap.round
@@ -110,12 +118,15 @@ def build_occupancy(world: WorldMap, snap, dragons: dict, vacate: dict[int, int]
                 merged[idx] = 2
                 remembered.add(idx)
     head_tiles = set()
+    team_heads = set()
     risky = set()
     my_id = snap.my_id
     for dv in dragons.values():
         if dv.dragon_id == my_id or dv.head is None:
             continue
         head_tiles.add(dv.head)
+        if dv.is_mine:
+            team_heads.add(dv.head)
         merged[dv.head] = max(merged.get(dv.head, 0), UNKNOWN_VACATE if not dv.complete else merged.get(dv.head, 1))
         if dv.is_mine and dv.dragon_id < my_id:
             continue
@@ -124,7 +135,7 @@ def build_occupancy(world: WorldMap, snap, dragons: dict, vacate: dict[int, int]
             dest = world.nbr[base + d]
             if dest >= 0:
                 risky.add(dest)
-    return Occupancy(merged, head_tiles, risky, own_vacate, now, remembered, visible, seen_only)
+    return Occupancy(merged, head_tiles, risky, own_vacate, now, remembered, visible, seen_only, team_heads)
 
 
 def _recent_ring(world: WorldMap, snap, stale_turns: int):
@@ -369,6 +380,82 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
     return (room >= need or slack >= tail_slack or is_open), slack, room, count
 
 
+def split_legal(length: int, k: int, unit_count: int, unit_limit: int) -> bool:
+    """Whether `SPLIT k` is legal (documentation/official/splitting.md): the child keeps
+    k >= 2 segments, the parent keeps length - k >= 2, and the team has fewer than
+    unit_limit living dragons. An illegal split kills the parent ("no valid action"), so
+    every SPLIT the bot emits must pass this. unit_count is the engine's UNIT_COUNT for
+    this turn (it already includes children split off earlier this round)."""
+    return k >= 2 and length - k >= 2 and unit_count < unit_limit
+
+
+def child_occupancy(occ: Occupancy, segments: list[int], k: int) -> Occupancy:
+    """The Occupancy the child of `SPLIT k` will face on its first move, seen from here.
+
+    segments: our whole body, head first (len == our length). The child is the rear k
+    segments reversed: its head is our tail segments[-1], its tail is segments[-k]. It
+    moves later this same round (it gets the highest id), so, as for any step t = 1:
+      - child segment j (0 = its head) is its own, vacate k - j (its tail frees at t = 2)
+      - the parent (segments[:P], P = length - k) does not move this round: segment i
+        vacates P - i (its new tail is blocked at t = 1 and free at t = 2); its head is
+        a head tile (blocked)
+      - every other tile keeps occ's vacate time; occ's own segments are replaced by
+        the two tables above
+      - risky tiles stay as they are: enemy (and higher-id teammate) heads can still move
+        next to the child before it moves. The parent is a lower id than the child and
+        has already acted, so its neighbours are not risky for the child.
+    Edge cases: k outside [2, len(segments) - 2] or a body shorter than k + 2 returns
+    None (no legal child to judge).
+    """
+    n = len(segments)
+    if k < 2 or n - k < 2:
+        return None
+    p = n - k
+    own_old = occ.own
+    vac = {idx: v for idx, v in occ.vacate.items() if idx not in own_old}
+    for i in range(p):
+        vac[segments[i]] = p - i
+    child = {}
+    for j in range(k):
+        child[segments[n - 1 - j]] = k - j
+    vac.update(child)
+    heads = set(occ.head_tiles)
+    heads.add(segments[0])
+    return Occupancy(vac, heads, occ.risky_tiles, child, occ.now, occ.remembered, occ.visible,
+                     occ.seen_only)
+
+
+def split_child_viable(world: WorldMap, occ: Occupancy, segments: list[int], k: int, margin: int,
+                       cap: int, tail_slack: int = 0, exits: int = 1, budget=None) -> bool:
+    """Whether the child of `SPLIT k` would spawn with at least `exits` first steps that
+    are SAFE (no kelp, no segment, no head, no foreign head next to it; see classify_step)
+    and survivable (trap_rank with the child's length k, its tail segments[-k], and
+    child_occupancy). A split must never create an immediately trapped child.
+
+    Edge cases: an illegal k (see child_occupancy) or an empty body is False; exits <= 0
+    is True whenever k is legal (the caller opted out of the check); the child's reverse
+    step is its own neck and is always BLOCKED; a portal step onto a tile outside this
+    turn's window is RISKY, so never counted.
+    """
+    cocc = child_occupancy(occ, segments, k)
+    if cocc is None:
+        return False
+    if exits <= 0:
+        return True
+    head = segments[-1]
+    tail = segments[-k]
+    good = 0
+    for d in DIRS:
+        status, dest = classify_step(world, cocc, head, d, 1)
+        if status != SAFE:
+            continue
+        if trap_rank(world, cocc, dest, k, margin, cap, tail, tail_slack, budget)[0]:
+            good += 1
+            if good >= exits:
+                return True
+    return False
+
+
 def trap_safe(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: int, cap: int,
               own_tail: int | None, tail_slack: int = 0) -> tuple[bool, int]:
     """(safe, count) from `trap_rank`, for callers that only need the verdict."""
@@ -377,18 +464,28 @@ def trap_safe(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: i
 
 
 def fallback_direction(steps: list[tuple[int, int, int]], facing: int,
-                       head_tiles: set[int] | None = None) -> int:
+                       head_tiles: set[int] | None = None, team_heads: set[int] | None = None) -> int:
     """The least bad direction when planning failed: SAFE before RISKY before BLOCKED,
     keep facing when tied, and never the reverse unless everything else is blocked
     (a RISKY sideways step beats a SAFE reverse: reversing squeezes into our own neck).
-    Among BLOCKED steps (all fatal) a foreign head beats a body segment beats kelp or
-    an unlinked portal: a head-on takes the enemy down with us, and kelp takes nobody."""
+    Among BLOCKED steps (all fatal) an enemy head beats a body segment beats kelp or
+    an unlinked portal beats a teammate's head: a head-on takes the enemy down with us,
+    kelp takes nobody, and a head-on with a teammate (a head in `team_heads`) kills two
+    of our own dragons. (claudebot3 vs claudebot2: every one of our 50 head-to-head
+    deaths in 18 games was a teammate pair, until teammate heads ranked last.)"""
     best, best_key = facing, (-1, -1, -1, -1)
     back = opposite(facing)
     heads = head_tiles or ()
+    team = team_heads or ()
     for status, d, dest in steps:
         if status == BLOCKED:
-            key = (0, 2 if dest in heads else 1 if dest >= 0 else 0, 0, 1 if d == facing else 0)
+            if dest in team:
+                rank = 0
+            elif dest in heads:
+                rank = 3
+            else:
+                rank = 2 if dest >= 0 else 1
+            key = (0, rank, 0, 1 if d == facing else 0)
         else:
             key = (1 if d == back else 2, 0, status, 1 if d == facing else 0)
         if key > best_key:
