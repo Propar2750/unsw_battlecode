@@ -17,7 +17,16 @@ The parent keeps the bulk, so the longest dragon stays long; the children are ch
 extra lives that grow and later split in turn.
 
 Emergency split (emergency_split): when every step this turn is fatal, split instead,
-so the parent lives through the turn and the child carries on.
+so the parent lives through the turn and the child carries on. emergency_allowed says
+when: a small team (claudebot3's rule), or, from claudebot5 on, a long dragon whatever
+the team size (up to cfg.emergency_split_long_max_units). A long dragon keeps the bulk
+of its body as the parent (keep_front), because at round 500 only the longest living
+dragon counts and a dead one counts for nothing.
+
+What a dragon can know here: its own length, the round, the team's dragon count and its
+own body. It cannot know whether it is the team's longest (no dragon sees more than its
+7x7 window, and sonar reaches whoever its ray hits), so the length rule is a threshold
+every process applies alone, not a designated champion.
 """
 from .movement import split_child_viable, split_legal
 
@@ -79,7 +88,33 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
     return k
 
 
-def emergency_split(snap, segments: list[int], neighbours) -> int:
+def emergency_allowed(snap, cfg) -> bool:
+    """Whether the emergency split may be used this turn (strategy asks before calling
+    emergency_split). True when cfg.emergency_split is on, the team is below
+    snap.unit_limit (a split at the limit is illegal and kills us), and either the team
+    has fewer than cfg.emergency_split_max_units dragons or we are at least
+    cfg.emergency_split_long_length long and the team has fewer than
+    cfg.emergency_split_long_max_units dragons.
+
+    Why the length exemption (claudebot5/VERSION.md, "Measurements"): claudebot3 kept the
+    team cap of 8 for every dragon, so in the late game (7-10 dragons) a long dragon with
+    every step fatal simply died. 785 of the deaths of dragons of length >= 10 in 45
+    measured games were such "all-blocked" turns with 8 or more dragons, 121 of them the
+    team's longest. A split keeps most of that length alive for the round-500 tiebreak.
+
+    Edge cases: emergency_split_long_length <= 0 disables the exemption (claudebot3's
+    rule); a dragon shorter than 4 gets True here but emergency_split still returns 0
+    (no legal split); unit_count == unit_limit - 1 is allowed (the split is legal).
+    """
+    if not cfg.emergency_split or snap.unit_count >= snap.unit_limit:
+        return False
+    if snap.unit_count < cfg.emergency_split_max_units:
+        return True
+    long_len = cfg.emergency_split_long_length
+    return 0 < long_len <= snap.length and snap.unit_count < cfg.emergency_split_long_max_units
+
+
+def emergency_split(snap, segments: list[int], neighbours, keep_front: bool = False) -> int:
     """How many rear segments to split off when every step this turn is fatal, or 0.
 
     A split moves nothing, so the parent survives the turn; the child (the rear segments
@@ -92,6 +127,13 @@ def emergency_split(snap, segments: list[int], neighbours) -> int:
     (largest min(j, length - j)), then the smaller j. With no such segment (walled in by
     kelp or other dragons) the rear half is split off: the parent still lives this turn
     and the child keeps half of our length alive whatever happens next.
+
+    keep_front (strategy sets it for a dragon at least cfg.emergency_split_long_length
+    long): among the candidate j the largest wins instead, so the parent keeps the bulk
+    of the body. For the round-500 tiebreak the longest piece is what counts, and the
+    parent is the piece that knows the map and its whole body; a long child starts a new
+    process with an empty map and does not know its own body for length moves. The
+    fallback (no candidate) is unchanged: the rear half.
 
     Edge cases (0 = no split possible, the caller dies anyway): length < 4 (child and
     parent both need 2); snap.unit_count >= snap.unit_limit (the split would be illegal
@@ -108,7 +150,7 @@ def emergency_split(snap, segments: list[int], neighbours) -> int:
     best_j, best_key = 0, None
     for j in range(2, min(len(segments), length - 1)):
         if segments[j] in near:
-            key = (min(j, length - j), -j)
+            key = (j,) if keep_front else (min(j, length - j), -j)
             if best_key is None or key > best_key:
                 best_j, best_key = j, key
     k = length - best_j if best_j else length // 2

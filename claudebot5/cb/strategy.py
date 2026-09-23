@@ -13,8 +13,8 @@ A voluntary split (split.choose_split) is considered once the trap check has run
 needs a survivable step for the parent and a viable child, and replaces the move.
 
 When every first step is fatal, a split (split.emergency_split) keeps the head where it
-is for a turn instead ("emergency-split", while cfg.emergency_split and the team has
-fewer than cfg.emergency_split_max_units dragons); otherwise the least bad step is
+is for a turn instead ("emergency-split", when split.emergency_allowed: a small team,
+or a long dragon whatever the team size); otherwise the least bad step is
 taken ("all-blocked"). When every step is open but a pocket ("all-trapped"), the step
 with the most turns left is taken (_best_local).
 
@@ -29,7 +29,7 @@ from .geometry import DIRS, opposite
 from .movement import (BLOCKED, RISKY, SAFE, after_path, build_occupancy, fallback_direction,
                        first_steps, trap_rank)
 from .pathing import bfs, path_to
-from .split import choose_split, emergency_split
+from .split import choose_split, emergency_allowed, emergency_split
 from .targets import score_targets
 from .world import WorldMap
 
@@ -67,8 +67,10 @@ class Brain:
 
         if not open_steps:
             k = 0
-            if cfg.emergency_split and snap.unit_count < cfg.emergency_split_max_units:
-                k = emergency_split(snap, self.body.segments, [dest for _, _, dest in steps])
+            if emergency_allowed(snap, cfg):
+                long_len = cfg.emergency_split_long_length
+                k = emergency_split(snap, self.body.segments, [dest for _, _, dest in steps],
+                                    cfg.emergency_keep_front and 0 < long_len <= snap.length)
             if k:
                 self.last_split = k
                 self.split_round = snap.round

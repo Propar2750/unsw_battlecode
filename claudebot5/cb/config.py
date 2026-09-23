@@ -44,7 +44,10 @@ class Config:
     # claudebot2 (it won 62 of 72 test games instead of 39 with a cap of 8); on from
     # claudebot3. See claudebot3/VERSION.md for the cap sweep.
     emergency_split: bool = True
-    emergency_split_max_units: int = 8  # ... and only while the team has fewer dragons than this
+    emergency_split_max_units: int = 8  # ... and only while the team has fewer dragons than this,
+    emergency_split_long_length: int = 10  # ... or we are at least this long (0: no exemption; claudebot5)
+    emergency_split_long_max_units: int = 32  # ... while the team has fewer dragons than this
+    emergency_keep_front: bool = True  # a dragon that long keeps the bulk as the parent (split.emergency_split)
 
     # --- voluntary splits (split.choose_split; values from the sweeps in claudebot3/VERSION.md) ---
     split_voluntary: bool = True
