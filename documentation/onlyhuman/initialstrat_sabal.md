@@ -91,6 +91,10 @@ in portal generation it is writen, that it will follow the same orientation, so 
 Important:
 Sometimes there is a chance that the kepl portal is of a little big size, so a snake of assume lenth 2 can enter and safely leave with lenth 6/7 from the prison(ex 3*3 prison with portal in between), so we have to mark each portal differently
 
+Also it might be you enter a portal, and it is actually a prison of size n*n, sometimes it would be better to enter with size of 2 and then gain the size meanwhile camoing the portal so that any snake entering doesnt overcrowd it, having the prison to yourself might be really useful, as youb can enter with a length of 2 then leave with a large length
+
+One thing observed in games, most of the strat with portal involves splitting instantenously
+
 ### pearls
 now each pearl has a countdown timer, after the countdown reaches zero it will try to spawn pearl, it is successful only if the block is empty that tile, (pearl generation happens before any movement)
 
@@ -106,7 +110,7 @@ Use of sonar is kind of difficult, you can use when you see your teammate in vis
 Currently most of the players have the smae statergy,
 - try to not kill yourself or your own teammate (by head to head collision)
 - as soon as you can split into 2, to increase the number of snake count, after some condition(either number of snakes or rounds), try to maximize length
-
+- as soon as snakes enter portal, most of the snakes decides to split, 
 -  SPRINT ATTACK: try to kill your opponent of length greater than you, using sprint power, simply collide head to head using sprint
 
 
@@ -115,13 +119,17 @@ Currently most of the players have the smae statergy,
 #### First Read all the things above, most of the statergy is discussed there, here are some random strat things
 
 - Basic safety, try to not hit yourself or your friend snake, try to avoid enemy of smaller lenght as they might attempt sprint attack on you, basic dodging mauever techniques discussed in movement section
+- ranking enemy snakes as threat to us and have a defense mechanism for us
 - pearl grabbing is an important thing, because of the countdown you can calculate each pearly you can get to, your friends or your enemies, discussed in pearl grabbing 
-
 - Try to maximize number of snakes at the start, and the upper limit can be a function of grid size/ number of snakes
 - larger length snakes can be used to kill oppponents without killing self - split into size of k when you see your enemy close to you, then the k size snake can sprint and kill enemy snake, here k can be a function of enemy closeness, (amount of ) 
 - one important feature for snakes, any enemy snake you can see, can see you as well, that means there is a chance if you are a long snake the enemy snake might use sprint attack to kill you, so you can calculate danger of each snake, which will be a function of the snake size, and its closeness, a snake of size greater than you might not prefer to attack you
-
 - self loop making to confuse enemies for some turn, then genocide
+
+### defense
+weight enemy snakes in the vision with danger level, it can be a function of their length and chances of them sprint attacking on you to kill you, the more the length the less chance for it to sprint onto you, its reachability to you also matter, it might not necessary be able to sprint attack you, so if there is very high chance of you as a large snake getting sprint attack its better to split/ manuever in order to save yourself.
+
+You can  manuaver away from it, so that it cannot sprint attack you in one turn but here make sure you dont get into a new danger position which is close to another enemy snake, in splitting you simply make a new snake and teleprot to your head, so that tail might be safe and you survive that turn, but randomly splitting to reach your tail is very bad, because it might be possible there is a random enemy which can kill you next turn, so both possibilities need to weightaged and applied.
 
 ### pearl grabbing
 dues to countdown of each block on its own, you can actually make a map of pearl generation, with which you can get at which turn any tile is going to have a pearl generated
