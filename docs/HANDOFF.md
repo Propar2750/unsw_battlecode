@@ -22,24 +22,18 @@ that owns every legality edge case, every public function documenting and testin
 6. Game rules you must not get wrong: `documentation/official/execution-order.md`, `movement.md`,
    `death.md`, `timeouts.md` (100M CPU points per turn in the judge, first turn included).
 
-## Current state (updated 2026-09-24, afternoon)
+## Current state (updated 2026-09-24, night)
 
-- **claudebot7 is frozen** (`b16a28a`) and is **the current best bot and submission candidate** (not submitted).
-  It is claudebot6 plus: lab/robust's portal bug fixes, lab/hunt's head-on trades (a dragon of length <= 4
-  steps onto an adjacent enemy head with >= max(4, len+1) visible segments), lab/crowd's survival-flood
-  changes (calm heads on maps <= 400 tiles, body slack, blind-portal fallback, child exits), and lab/maze's
-  huge-dragon emergency split. Every feature has a config switch; see claudebot7/VERSION.md.
-  Bench: 143-51 vs claudebot6, 176-18 vs swarm; sandbox max 44.3M.
-- **Evaluation is the bench now.** `arena/bench/` = 9 standard + 22 genmaps + the same generators with seeds
-  1-3 (97 maps, 194 games per pairing, ~8 min at `--jobs 22`). Games are deterministic, but any change
-  makes them diverge, so 18-game runs carry +-3 games of noise and misled several labs; the bench is +-7 on
-  194. Research write-ups of every lab are in `docs/lab-notes/` (grow was neutral and not merged).
-- Refbots: greedy, hunter, swarm, plus trader (short head-hunters; the only new one that tests us), grower
-  and blocker (weak). See arena/refbots/README.md.
-- Harness: each match plays private bot copies (no build race); `arena/unswbc_lengths.py` wraps unswbc and
-  reports final longest/total/alive/peak per side (Games table); `--mapdir`; stderr/LOG ERROR events.
-  `arena/variant.py SRC DST key=value ...` makes config variants for sweeps (put them in `lab/`, git-ignored).
-  Result `.json` files are no longer committed (too large); `.md` summaries are.
+- **claudebot9** (final of this push) = claudebot8 + an 8-slot unit reserve for long dragons' emergency
+  splits (104-90 vs claudebot8 on the bench, 61-1 vs swarm). **claudebot8** (`7d0ceab`) = claudebot7 + a trade
+  gate (no trades with < 3 dragons or > 2 enemy heads in view) + emergency split always allowed below the
+  unit limit: 141-53 vs claudebot7, 194-0 vs swarm, sandbox max 45.96M points, 22.3MB per dragon.
+- **claudebot7**: claudebot6 + portal fixes, head-on trades, crowd flood changes, huge-dragon emergency split
+  (143-51 vs claudebot6). Lab write-ups: `docs/lab-notes/`.
+- **Evaluation is the bench**: `arena/bench/` (97 maps, 194 games per pairing, ~8 min at `--jobs 22`
+  on an idle machine; 1 SD ~7 games). 18-game runs are coin flips between near-equal builds.
+- Harness: private bot copies per match, final lengths per game (Games table), `--mapdir`,
+  `arena/variant.py` for config sweeps, progress lines flushed. Result `.json` files are not committed.
 
 ## Known problems
 
@@ -64,12 +58,12 @@ Local runs otherwise use `/usr/bin/python3` (3.10), so keep the code 3.10-compat
 
 ## Next steps, in order
 
-1. claudebot8: bench sweeps of split/emergency parameters; crowded-map and coiled-start survival;
-   defence against head-hunters (trader).
-2. Workflow: subagents in lab/<name> copies, time-boxed ~45 min, screened vs the current best only;
-   the orchestrator benches finalists (194 games) and merges winners behind config switches.
-3. Before any submission: a sandbox pricing pass on the three biggest maps and the user's go-ahead
-   (`unswbc auth set` is needed first).
+1. Untested sweeps on claudebot9 (docs/lab-notes/sweep2.md): split_max_units 32, trap_fill_margin 6/10,
+   split_max_length, split_stop_round, split_child_length 3; the reserve size (4/8/16).
+2. selfhit's lead (docs/lab-notes/selfhit.md): target steps judged safe that teammates close 2-6 turns
+   later (84% teammate-blocked); a survival flood that withholds tiles near crowded teammate heads.
+3. Workflow: subagents in lab/<name> copies, time-boxed, screened on the bench vs the current best; they must
+   not leave `until ...; sleep` wait loops behind (check `pgrep -f shell-snapshots` after each report).
 
 ## Conventions and gotchas
 

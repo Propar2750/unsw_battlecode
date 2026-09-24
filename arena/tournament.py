@@ -347,7 +347,7 @@ def _tail(text: str, lines: int = 30) -> str:
 
 
 def run_schedule(schedule: list[dict], *, jobs: int, sandbox: bool, replay_dir: Path | None,
-                 timeout: float, env: dict, progress=print) -> list[dict]:
+                 timeout: float, env: dict, progress=lambda line: print(line, flush=True)) -> list[dict]:
     """Run all matches with a thread pool; records come back in schedule order."""
     records: list[dict | None] = [None] * len(schedule)
     total = len(schedule)
