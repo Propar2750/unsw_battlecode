@@ -131,12 +131,13 @@ def snap(length, unit_count=1, unit_limit=64):
 
 
 def test_huge_dragon_may_split_in_a_full_team():
-    c = Config(emergency_split_huge_length=30)
+    caps = dict(emergency_split_max_units=8, emergency_split_long_max_units=32)  # claudebot7's caps
+    c = Config(emergency_split_huge_length=30, **caps)
     assert emergency_allowed(snap(30, 40), c)
     assert not emergency_allowed(snap(29, 40), c)    # the long rule's team cap (32) applies
     assert emergency_allowed(snap(29, 20), c)
     assert not emergency_allowed(snap(80, 64, 64), c)    # never at the unit limit
-    assert not emergency_allowed(snap(80, 40), Config(emergency_split_huge_length=0))
+    assert not emergency_allowed(snap(80, 40), Config(emergency_split_huge_length=0, **caps))
 
 
 def test_wait_splits_off_two_instead_of_half():
