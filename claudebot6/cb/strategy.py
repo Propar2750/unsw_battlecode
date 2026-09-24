@@ -26,8 +26,8 @@ from .budget import Budget
 from .config import Config
 from .dragons import OwnBody, reconstruct
 from .geometry import DIRS, opposite
-from .movement import (BLOCKED, RISKY, SAFE, after_path, build_occupancy, fallback_direction,
-                       first_steps, trap_rank)
+from .movement import (BLOCKED, RISKY, SAFE, after_path, build_occupancy, closes_teammate,
+                       fallback_direction, first_steps, pearl_at, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_split
 from .targets import score_targets
@@ -105,6 +105,14 @@ class Brain:
             # every direction is a pocket: take the roomiest and hope it opens
             return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need)]), "all-trapped", steps=steps, areas=areas))
 
+        if occ.team_heads:
+            # never take a teammate's last exit while we have another survivable step
+            # (movement.closes_teammate; the teammate would find every step fatal)
+            dest_of = {d: dest for _, d, dest in steps}
+            polite = [d for d in safe_dirs
+                      if not closes_teammate(world, occ, dest_of[d], pearl_at(world, dest_of[d], snap.round) > 0)]
+            if polite:
+                safe_dirs = polite
         status_by_dir = {d: s for s, d, _ in steps}
         # A RISKY first step (a head could enter the tile too, or a portal whose far side
         # is unseen) is only taken when no SAFE step survives the trap check: a head-on

@@ -23,6 +23,7 @@ import re
 import shutil
 import statistics
 import subprocess
+import tempfile
 import sys
 import time
 from pathlib import Path
@@ -31,6 +32,11 @@ ROOT = Path(__file__).resolve().parent.parent
 RESULTS_DIR = ROOT / "arena" / "results"
 MAPS_DIR = ROOT / "maps"
 UNSWBC = shutil.which("unswbc") or str(Path.home() / ".local" / "bin" / "unswbc")
+# The Python of the uv tool environment that has `unswbc` installed. When it exists,
+# matches run through arena/unswbc_lengths.py, which is `unswbc` plus a LENGTHS line
+# per team (final longest, total, alive, peak).
+UNSWBC_PY = Path.home() / ".local" / "share" / "uv" / "tools" / "unswbc" / "bin" / "python"
+LENGTHS_WRAPPER = Path(__file__).resolve().parent / "unswbc_lengths.py"
 
 WIN_POINTS = 1.0
 DRAW_POINTS = 0.5
@@ -46,6 +52,8 @@ _RESULT_RE = re.compile(
 _ELAPSED_RE = re.compile(r"\((?P<secs>\d+(?:\.\d+)?)s\)\s*$")
 _EVENT_RE = re.compile(r"^round\s+(?P<round>\d+):\s+bot\s+(?P<bot>\d+)\s+\(team\s+(?P<team>[AB])\)\s+(?P<what>.*)$")
 _DEATH_RE = re.compile(r"^died:\s*(?P<reason>.*?)\s*$")
+_LENGTHS_RE = re.compile(r"^LENGTHS team=(?P<team>[AB]) longest=(?P<longest>\d+) total=(?P<total>\d+) "
+                         r"alive=(?P<alive>\d+) peak=(?P<peak>\d+)")
 _POINTS_RE = re.compile(r"^points\s+(?P<points>\d+)(?:\s+memory\s+(?P<memory>\d+))?\s*$")
 _IGNORED_EVENTS = ("stdout:", "stderr:")
 
@@ -92,11 +100,16 @@ def parse_result(text: str) -> dict:
         "points": {"A": [], "B": []},
         "events": [],
         "dragons": {"A": 0, "B": 0},
+        "lengths": {},
     }
     ids: dict = {"A": set(), "B": set()}
     for raw in (text or "").splitlines():
         line = raw.strip()
         if not line or line.startswith("running round"):
+            continue
+        lm = _LENGTHS_RE.match(line)
+        if lm:
+            out["lengths"][lm["team"]] = {k: int(lm[k]) for k in ("longest", "total", "alive", "peak")}
             continue
         res = _parse_result_line(line)
         if res:
@@ -179,7 +192,8 @@ def build_command(match: dict, *, sandbox: bool, replay_path: Path | None) -> li
     path_b = match.get("pathB", match["botB"])
     # -v always: its per-dragon lines are how dragons are counted (parse_result); it
     # does not slow a match down measurably.
-    cmd = [UNSWBC, "run", "-v", str(MAPS_DIR / f"{match['map']}.map"), path_a, path_b]
+    runner = [str(UNSWBC_PY), str(LENGTHS_WRAPPER)] if UNSWBC_PY.exists() else [UNSWBC]
+    cmd = runner + ["run", "-v", str(MAPS_DIR / f"{match['map']}.map"), path_a, path_b]
     if replay_path is None:
         cmd.append("--no-replay")
     else:
@@ -200,7 +214,26 @@ def run_match(match: dict, *, sandbox: bool = False, replay_path: Path | None = 
     Never raises: crashes, timeouts and missing result lines become
     ``record["error"]`` (a string) with ``winner`` left as None.
     """
-    cmd = build_command(match, sandbox=sandbox, replay_path=replay_path)
+    # Each match plays private copies of its bots: unswbc builds into the project's
+    # `.unswbc-build/`, and parallel matches of one bot raced on that folder.
+    workdir = Path(tempfile.mkdtemp(prefix="arena-"))
+    private = dict(match)
+    for key in ("A", "B"):
+        src = ROOT / match.get(f"path{key}", match[f"bot{key}"])
+        dst = workdir / key / src.name
+        if not dst.parent.exists():
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns(".unswbc-build", "__pycache__"))
+        private[f"path{key}"] = str(dst)
+    try:
+        return _run_match(match, private, sandbox=sandbox, replay_path=replay_path,
+                          timeout=timeout, env=env)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+def _run_match(match: dict, private: dict, *, sandbox: bool, replay_path: Path | None,
+               timeout: float, env: dict | None) -> dict:
+    cmd = build_command(private, sandbox=sandbox, replay_path=replay_path)
     record = dict(match)
     record.update({
         "command": cmd,
@@ -214,6 +247,7 @@ def run_match(match: dict, *, sandbox: bool = False, replay_path: Path | None = 
         "events": [],
         "points": {},
         "dragons": {},
+        "lengths": {},
         "error": None,
         "returncode": None,
         "replay": str(replay_path) if replay_path else None,
@@ -246,6 +280,8 @@ def _fill_from_parsed(record: dict, parsed: dict, text: str) -> dict:
     record["deaths"] = [dict(d, bot_name=_team_bot(match, d["team"])) for d in parsed["deaths"]]
     record["events"] = [dict(e, bot_name=_team_bot(match, e["team"])) for e in parsed["events"]]
     dragons = parsed.get("dragons") or {}
+    lengths = parsed.get("lengths") or {}
+    record["lengths"] = {team: dict(v, bot_name=_team_bot(match, team)) for team, v in lengths.items()}
     if record["botA"] == record["botB"]:
         record["dragons"] = {f"{record['botA']} ({team})": n for team, n in dragons.items() if n}
     else:
@@ -431,7 +467,17 @@ def summarize(records: list[dict]) -> dict:
         "sandbox": sandbox if has_sandbox else {},
         "matches": len(records),
         "errors": errors,
+        "games": [_game_row(r) for r in records],
     }
+
+
+def _game_row(r: dict) -> dict:
+    """One match for the Games table: sides, winner, and each side's final lengths."""
+    ln = r.get("lengths") or {}
+    return {"map": r["map"], "botA": r["botA"], "botB": r["botB"], "repeat": r.get("repeat"),
+            "winner_bot": r.get("winner_bot") or ("draw" if r.get("winner") == "draw" else None),
+            "rounds": r.get("rounds"), "reason": r.get("reason"),
+            "A": ln.get("A"), "B": ln.get("B")}
 
 
 # --------------------------------------------------------------------------
@@ -540,6 +586,16 @@ def render_markdown(summary: dict, meta: dict | None = None) -> str:
         rows = [[b, _dash(summary["sandbox"][b]["max"]), _dash(summary["sandbox"][b]["mean"]),
                  summary["sandbox"][b]["turns"]] for b in bots]
         parts.append("## Sandbox CPU points\n\n" + _table(["bot", "max/turn", "mean/turn", "turns sampled"], rows))
+
+    games = summary.get("games") or []
+    if any(g["A"] or g["B"] for g in games):
+        def fmt(v):
+            return "-" if not v else f"{v['longest']}/{v['total']}/{v['alive']}/{v['peak']}"
+        rows = [[g["map"], g["botA"], g["botB"], _dash(g["winner_bot"]), _dash(g["rounds"]),
+                 _dash(g["reason"]), fmt(g["A"]), fmt(g["B"])] for g in games]
+        parts.append("## Games\n\nlengths at the end as longest/total/alive/peak (peak: the longest "
+                     "any dragon of that side was at any round).\n\n"
+                     + _table(["map", "A", "B", "winner", "rounds", "reason", "A lengths", "B lengths"], rows))
 
     if summary["errors"]:
         rows = [[e["index"], e["map"], e["botA"], e["botB"], e["repeat"], e["error"]] for e in summary["errors"]]

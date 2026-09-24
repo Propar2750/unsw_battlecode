@@ -36,15 +36,22 @@ class Occupancy:
     is this turn's window, so a portal step onto an unseen tile can be flagged;
     `seen_only` makes the survival flood stop at tiles never seen (see flood);
     `team_heads` are the head tiles (a subset of head_tiles) of our own other dragons,
-    so the all-blocked fallback never trades a head-on with a teammate.
+    so the all-blocked fallback never trades a head-on with a teammate;
+    `team_len` maps each of those heads to the number of that teammate's segments in view
+    (a lower bound on its length, see closes_teammate);
+    `contested` are the tiles next to the head of a lower-id teammate: it has already
+    moved this round, so they are free for this turn's step, but it moves again before
+    our next one and may take any of them, so the survival flood does not count on them
+    (see build_occupancy).
     """
     __slots__ = ("vacate", "own", "head_tiles", "risky_tiles", "now", "remembered", "visible",
-                 "seen_only", "team_heads")
+                 "seen_only", "team_heads", "contested", "team_len")
 
     def __init__(self, vacate: dict[int, int], head_tiles: set[int], risky_tiles: set[int],
                  own: dict[int, int] | None = None, now: int = 0, remembered: set[int] | None = None,
                  visible: set[int] | None = None, seen_only: bool = False,
-                 team_heads: set[int] | None = None):
+                 team_heads: set[int] | None = None, contested: set[int] | None = None,
+                 team_len: dict[int, int] | None = None):
         self.vacate = vacate
         self.own = own if own is not None else {}
         self.head_tiles = head_tiles
@@ -54,6 +61,8 @@ class Occupancy:
         self.visible = visible if visible is not None else set()
         self.seen_only = seen_only
         self.team_heads = team_heads if team_heads is not None else set()
+        self.contested = contested if contested is not None else set()
+        self.team_len = team_len if team_len is not None else {}
 
     def blocked_at(self, idx: int, t: int, eaten: int = 0) -> bool:
         """Whether a segment is still on idx when we would step onto it as step t,
@@ -97,8 +106,16 @@ def build_occupancy(world: WorldMap, snap, dragons: dict, vacate: dict[int, int]
       next round). Enemies and higher-id teammates move after us, so their neighbours are
       risky; the lower-id dragon is the one that yields, which breaks ties between two
       dragons running the same code.
+    - `contested`: the tiles next to a lower-id teammate's head. They are not risky for
+      this turn's step, but that teammate moves again before our next step and may take
+      one, and it does not know our plans. The survival flood treats them as blocked,
+      like risky tiles, so every other dragon's next step counts against a pocket, not
+      only the enemies' and the higher-id teammates'. (claudebot6/VERSION.md, "Diagnosis":
+      lower-id teammates were the last to close more of our dragons' pockets than
+      higher-id ones, and the flood did not count on them at all.)
     - `seen_only` is passed through to the Occupancy (the survival flood's frontier rule).
-    - `team_heads`: the head tiles of our other dragons (see fallback_direction).
+    - `team_heads`: the head tiles of our other dragons (see fallback_direction), and
+      `team_len` their visible segment counts (see closes_teammate).
     """
     merged = dict(vacate)
     now = snap.round
@@ -120,6 +137,8 @@ def build_occupancy(world: WorldMap, snap, dragons: dict, vacate: dict[int, int]
     head_tiles = set()
     team_heads = set()
     risky = set()
+    contested = set()
+    team_len = {}
     my_id = snap.my_id
     for dv in dragons.values():
         if dv.dragon_id == my_id or dv.head is None:
@@ -127,15 +146,17 @@ def build_occupancy(world: WorldMap, snap, dragons: dict, vacate: dict[int, int]
         head_tiles.add(dv.head)
         if dv.is_mine:
             team_heads.add(dv.head)
+            team_len[dv.head] = len(dv.parts)
         merged[dv.head] = max(merged.get(dv.head, 0), UNKNOWN_VACATE if not dv.complete else merged.get(dv.head, 1))
-        if dv.is_mine and dv.dragon_id < my_id:
-            continue
         base = dv.head * 4
+        into = contested if dv.is_mine and dv.dragon_id < my_id else risky
         for d in DIRS:
             dest = world.nbr[base + d]
             if dest >= 0:
-                risky.add(dest)
-    return Occupancy(merged, head_tiles, risky, own_vacate, now, remembered, visible, seen_only, team_heads)
+                into.add(dest)
+    contested.discard(snap.head)
+    return Occupancy(merged, head_tiles, risky, own_vacate, now, remembered, visible, seen_only, team_heads,
+                     contested, team_len)
 
 
 def _recent_ring(world: WorldMap, snap, stale_turns: int):
@@ -229,6 +250,7 @@ def flood(world: WorldMap, occ: Occupancy, start: int, t0: int, need: int, cap: 
     runs up to 4 * cap times per candidate): Occupancy.blocked_at and pearl_at are
     inlined with the same rules, and the tiles never entered (risky, remembered) are
     pre-seeded into `dist` so one membership test skips them and reached tiles alike.
+    Tiles in occ.contested (next to a lower-id teammate's head) are blocked like risky ones.
     """
     nbr = world.nbr
     pearl, next_spawn, last_seen = world.pearl, world.next_spawn, world.last_seen
@@ -239,6 +261,8 @@ def flood(world: WorldMap, occ: Occupancy, start: int, t0: int, need: int, cap: 
     dist = dict.fromkeys(occ.risky_tiles, 0)
     if occ.remembered:
         dist.update(dict.fromkeys(occ.remembered, 0))
+    if occ.contested:
+        dist.update(dict.fromkeys(occ.contested, 0))
     dist[start] = t0
     e0 = pearl_at(world, start, now + t0 - 1) if t0 >= 1 else 0
     eaten = {start: e0}
@@ -340,7 +364,7 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
       - every other segment has moved on len(path) turns: its vacate time drops by that
         much, and those that reach 0 are gone; unknown times stay unknown
       - heads have moved, but we do not know where, so no tile is `risky`; remembered
-        tiles stay blocked; occ.now advances by len(path)
+        and contested tiles stay blocked; occ.now advances by len(path)
     Safe (as trap_rank) if the pearl-free room from the end is at least the new length
     + margin, or the new tail is reachable with `tail_slack` steps to spare, or the
     flood hit `cap` with tiles still queued.
@@ -374,7 +398,7 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
     if end < 0:
         return False, -1, 0, 0
     future = Occupancy(vac, occ.head_tiles, set(), own, now + k, occ.remembered, occ.visible,
-                       occ.seen_only)
+                       occ.seen_only, None, occ.contested)
     need = max(2, new_len + margin)
     count, room, slack, is_open = flood(world, future, end, 0, need, cap, tail, budget, True)
     return (room >= need or slack >= tail_slack or is_open), slack, room, count
@@ -403,7 +427,8 @@ def child_occupancy(occ: Occupancy, segments: list[int], k: int) -> Occupancy:
         the two tables above
       - risky tiles stay as they are: enemy (and higher-id teammate) heads can still move
         next to the child before it moves. The parent is a lower id than the child and
-        has already acted, so its neighbours are not risky for the child.
+        has already acted, so its neighbours are not risky for the child; contested
+        tiles (next to lower-id teammates) stay contested.
     Edge cases: k outside [2, len(segments) - 2] or a body shorter than k + 2 returns
     None (no legal child to judge).
     """
@@ -422,7 +447,7 @@ def child_occupancy(occ: Occupancy, segments: list[int], k: int) -> Occupancy:
     heads = set(occ.head_tiles)
     heads.add(segments[0])
     return Occupancy(vac, heads, occ.risky_tiles, child, occ.now, occ.remembered, occ.visible,
-                     occ.seen_only)
+                     occ.seen_only, None, occ.contested)
 
 
 def split_child_viable(world: WorldMap, occ: Occupancy, segments: list[int], k: int, margin: int,
@@ -454,6 +479,87 @@ def split_child_viable(world: WorldMap, occ: Occupancy, segments: list[int], k: 
             if good >= exits:
                 return True
     return False
+
+
+def closes_teammate(world: WorldMap, occ: Occupancy, dest: int, eats: bool = False,
+                    cap: int = 10) -> bool:
+    """Whether moving our head onto `dest` this turn shuts a teammate into a pocket it
+    cannot fit, when leaving `dest` free would not have (claudebot6/VERSION.md, "Diagnosis":
+    most teammate-closed pockets were closed by a teammate stepping into, or next to, the
+    dying dragon's last free tile).
+
+    Checked for every head in occ.team_heads within two steps of `dest` (across edges, so
+    portals count): a small time-aware flood from that head, as the teammate would move,
+    must reach `need` tiles, where need = min(cap, visible length + 1) with the visible
+    length from occ.team_len (at least 2: every dragon is 2 long; a teammate longer than
+    its visible part is judged by the part we see). It is True for the first teammate
+    whose flood falls short of `need` with `dest` blocked (our new head, and our tail kept
+    if `eats`) but reaches it with `dest` free and our tail moving: our step is what
+    closes it.
+
+    Timing, one teammate step t (t = 1 is its next move, after ours): every dragon moves
+    once between two of its steps, so
+      - our own segment with vacate v is gone once we have moved v times: blocked iff
+        v + eats > t (a pearl on `dest` keeps our tail one more step);
+      - any other segment (the teammate's own included) is blocked iff v >= t, as in
+        Occupancy.blocked_at; unknown segments never vacate; other heads are blocked;
+      - kelp and unlinked portals are closed; risky and contested tiles are not
+        counted against the teammate (it may take them).
+
+    Edge cases: dest < 0, no teammates, or none within two steps of dest is False; a
+    teammate already shut in whether or not we take `dest` is not our doing (False).
+    What a dragon can know: only teammates whose head is in its window or memory this
+    turn; a remembered segment is treated like a visible one.
+    Cost: at most one flood of `cap` tiles per nearby teammate head, twice.
+    """
+    if dest < 0 or not occ.team_heads:
+        return False
+    nbr = world.nbr
+    near = set()
+    for a in nbr[dest * 4:dest * 4 + 4]:
+        if a < 0:
+            continue
+        if a in occ.team_heads:
+            near.add(a)
+        for b in nbr[a * 4:a * 4 + 4]:
+            if b >= 0 and b in occ.team_heads:
+                near.add(b)
+    if not near:
+        return False
+    for h in near:
+        need = min(cap, max(2, occ.team_len.get(h, 1)) + 1)
+        if _team_room(nbr, occ, h, dest, eats, need) < need <= _team_room(nbr, occ, h, -1, False, need):
+            return True
+    return False
+
+
+def _team_room(nbr, occ: Occupancy, h: int, blocked: int, eats: bool, need: int) -> int:
+    """Tiles a teammate whose head is on `h` can reach (its head excluded), up to `need`,
+    with `blocked` closed as well; see closes_teammate for the timing rules."""
+    vacate, own, heads = occ.vacate, occ.own, occ.head_tiles
+    shift = 1 if eats else 0
+    dist = {h: 0}
+    queue = [h]
+    qi = 0
+    count = 0
+    while qi < len(queue) and count < need:
+        cur = queue[qi]
+        qi += 1
+        t = dist[cur] + 1
+        for n in nbr[cur * 4:cur * 4 + 4]:
+            if n < 0 or n in dist or n == blocked or n in heads:
+                continue
+            v = vacate.get(n)
+            if v is not None:
+                if n in own:
+                    if v + shift > t:
+                        continue
+                elif v >= t:
+                    continue
+            dist[n] = t
+            queue.append(n)
+            count += 1
+    return count
 
 
 def trap_safe(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: int, cap: int,
