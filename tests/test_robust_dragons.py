@@ -15,7 +15,12 @@ import pytest
 
 from tests.conftest import BOT_DIR
 
-pytestmark = pytest.mark.skipif(re.fullmatch(r"claudebot[1-6]", BOT_DIR.name) is not None,
+import inspect  # noqa: E402
+
+from cb import dragons as _dragons  # noqa: E402
+
+# The fix gives reconstruct a portal-aware neighbour table (`nbr`); bots without it skip.
+pytestmark = pytest.mark.skipif("nbr" not in inspect.signature(_dragons.reconstruct).parameters,
                                 reason="bug fixed after claudebot6 (lab/robust)")
 
 from cb import geometry as g  # noqa: E402

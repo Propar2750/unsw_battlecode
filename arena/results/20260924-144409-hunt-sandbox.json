@@ -1,0 +1,2166 @@
+{
+  "meta": {
+    "timestamp": "20260924-144409",
+    "tag": "hunt-sandbox",
+    "bots": [
+      "hunt",
+      "claudebot6"
+    ],
+    "bot_paths": [
+      "lab/hunt",
+      "claudebot6"
+    ],
+    "maps": [
+      "big_empty",
+      "help",
+      "schooltime"
+    ],
+    "repeats": 1,
+    "mapdir": "/data/College/Competitions/unsw_battlecode/maps",
+    "jobs": 3,
+    "sandbox": true,
+    "replays": null,
+    "timeout": 600.0,
+    "wall_seconds": 804.7,
+    "unswbc": "/home/propar/.local/bin/unswbc",
+    "python": "/data/College/Competitions/unsw_battlecode/.venv/bin/python"
+  },
+  "summary": {
+    "bots": [
+      "hunt",
+      "claudebot6"
+    ],
+    "maps": [
+      "big_empty",
+      "help",
+      "schooltime"
+    ],
+    "ranking": [
+      "hunt",
+      "claudebot6"
+    ],
+    "leaderboard": {
+      "hunt": {
+        "played": 4,
+        "wins": 3,
+        "draws": 0,
+        "losses": 1,
+        "points": 3.0,
+        "win_rate": 0.75
+      },
+      "claudebot6": {
+        "played": 4,
+        "wins": 1,
+        "draws": 0,
+        "losses": 3,
+        "points": 1.0,
+        "win_rate": 0.25
+      }
+    },
+    "by_colour": {
+      "hunt": {
+        "A": {
+          "played": 2,
+          "wins": 2,
+          "draws": 0,
+          "losses": 0,
+          "points": 2.0,
+          "win_rate": 1.0
+        },
+        "B": {
+          "played": 2,
+          "wins": 1,
+          "draws": 0,
+          "losses": 1,
+          "points": 1.0,
+          "win_rate": 0.5
+        }
+      },
+      "claudebot6": {
+        "A": {
+          "played": 2,
+          "wins": 1,
+          "draws": 0,
+          "losses": 1,
+          "points": 1.0,
+          "win_rate": 0.5
+        },
+        "B": {
+          "played": 2,
+          "wins": 0,
+          "draws": 0,
+          "losses": 2,
+          "points": 0.0,
+          "win_rate": 0.0
+        }
+      }
+    },
+    "head_to_head": {
+      "hunt": {
+        "claudebot6": {
+          "played": 4,
+          "wins": 3,
+          "draws": 0,
+          "losses": 1,
+          "points": 3.0,
+          "win_rate": 0.75
+        }
+      },
+      "claudebot6": {
+        "hunt": {
+          "played": 4,
+          "wins": 1,
+          "draws": 0,
+          "losses": 3,
+          "points": 1.0,
+          "win_rate": 0.25
+        }
+      }
+    },
+    "per_map": {
+      "big_empty": {
+        "hunt": {
+          "points": 1.0,
+          "played": 2
+        },
+        "claudebot6": {
+          "points": 1.0,
+          "played": 2
+        }
+      },
+      "help": {
+        "hunt": {
+          "points": 0.0,
+          "played": 0
+        },
+        "claudebot6": {
+          "points": 0.0,
+          "played": 0
+        }
+      },
+      "schooltime": {
+        "hunt": {
+          "points": 2.0,
+          "played": 2
+        },
+        "claudebot6": {
+          "points": 0.0,
+          "played": 2
+        }
+      }
+    },
+    "deaths": {
+      "hunt": {
+        "hit another dragon": 54,
+        "lost a head-to-head": 25,
+        "hit itself": 30
+      },
+      "claudebot6": {
+        "hit another dragon": 50,
+        "lost a head-to-head": 25,
+        "hit itself": 32
+      }
+    },
+    "events": {
+      "hunt": {},
+      "claudebot6": {}
+    },
+    "dragons": {
+      "hunt": 203,
+      "claudebot6": 195
+    },
+    "sandbox": {
+      "hunt": {
+        "max": 43111763,
+        "mean": 25688144.3,
+        "turns": 37955
+      },
+      "claudebot6": {
+        "max": 42605947,
+        "mean": 25744830.6,
+        "turns": 37203
+      }
+    },
+    "matches": 6,
+    "errors": [
+      {
+        "index": 2,
+        "map": "help",
+        "botA": "hunt",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      },
+      {
+        "index": 3,
+        "map": "help",
+        "botA": "claudebot6",
+        "botB": "hunt",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      }
+    ],
+    "games": [
+      {
+        "map": "big_empty",
+        "botA": "hunt",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": "hunt",
+        "rounds": 500,
+        "reason": "on length) (3m29s",
+        "A": {
+          "longest": 69,
+          "total": 763,
+          "alive": 31,
+          "peak": 69,
+          "bot_name": "hunt"
+        },
+        "B": {
+          "longest": 55,
+          "total": 757,
+          "alive": 32,
+          "peak": 62,
+          "bot_name": "claudebot6"
+        }
+      },
+      {
+        "map": "big_empty",
+        "botA": "claudebot6",
+        "botB": "hunt",
+        "repeat": 1,
+        "winner_bot": "claudebot6",
+        "rounds": 500,
+        "reason": "on length) (3m17s",
+        "A": {
+          "longest": 58,
+          "total": 784,
+          "alive": 32,
+          "peak": 61,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 54,
+          "total": 889,
+          "alive": 32,
+          "peak": 63,
+          "bot_name": "hunt"
+        }
+      },
+      {
+        "map": "help",
+        "botA": "hunt",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "help",
+        "botA": "claudebot6",
+        "botB": "hunt",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "schooltime",
+        "botA": "hunt",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": "hunt",
+        "rounds": 500,
+        "reason": "on length) (1m33s",
+        "A": {
+          "longest": 24,
+          "total": 193,
+          "alive": 18,
+          "peak": 26,
+          "bot_name": "hunt"
+        },
+        "B": {
+          "longest": 15,
+          "total": 107,
+          "alive": 12,
+          "peak": 21,
+          "bot_name": "claudebot6"
+        }
+      },
+      {
+        "map": "schooltime",
+        "botA": "claudebot6",
+        "botB": "hunt",
+        "repeat": 1,
+        "winner_bot": "hunt",
+        "rounds": 500,
+        "reason": "on length) (1m29s",
+        "A": {
+          "longest": 54,
+          "total": 169,
+          "alive": 13,
+          "peak": 54,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 64,
+          "total": 191,
+          "alive": 15,
+          "peak": 64,
+          "bot_name": "hunt"
+        }
+      }
+    ]
+  },
+  "records": [
+    {
+      "index": 0,
+      "map": "big_empty",
+      "botA": "hunt",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "lab/hunt",
+      "pathB": "claudebot6",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/big_empty.map",
+        "/tmp/arena-4iovj_3y/A/hunt",
+        "/tmp/arena-4iovj_3y/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "A",
+      "winner_bot": "hunt",
+      "rounds": 500,
+      "reason": "on length) (3m29s",
+      "elapsed": null,
+      "duration": 217.11,
+      "deaths": [
+        {
+          "round": 120,
+          "bot": 17,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 214,
+          "bot": 29,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 236,
+          "bot": 32,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 287,
+          "bot": 54,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 299,
+          "bot": 13,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 299,
+          "bot": 0,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 300,
+          "bot": 20,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 302,
+          "bot": 4,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 304,
+          "bot": 28,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 308,
+          "bot": 3,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 308,
+          "bot": 19,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 315,
+          "bot": 41,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 318,
+          "bot": 55,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 331,
+          "bot": 10,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 333,
+          "bot": 15,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 337,
+          "bot": 44,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 338,
+          "bot": 23,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 339,
+          "bot": 2,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 340,
+          "bot": 21,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 341,
+          "bot": 30,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 341,
+          "bot": 51,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 344,
+          "bot": 57,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 346,
+          "bot": 43,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 351,
+          "bot": 34,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 351,
+          "bot": 49,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 352,
+          "bot": 78,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 353,
+          "bot": 74,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 359,
+          "bot": 62,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 362,
+          "bot": 81,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 363,
+          "bot": 73,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 368,
+          "bot": 88,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 368,
+          "bot": 83,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 371,
+          "bot": 31,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 371,
+          "bot": 37,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 373,
+          "bot": 86,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 377,
+          "bot": 77,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 384,
+          "bot": 11,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 387,
+          "bot": 87,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 388,
+          "bot": 27,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 390,
+          "bot": 75,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 392,
+          "bot": 42,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 395,
+          "bot": 65,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 400,
+          "bot": 84,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 404,
+          "bot": 8,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 406,
+          "bot": 107,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 406,
+          "bot": 68,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 407,
+          "bot": 94,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 409,
+          "bot": 93,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 411,
+          "bot": 16,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 411,
+          "bot": 110,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 412,
+          "bot": 89,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 418,
+          "bot": 47,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 422,
+          "bot": 48,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 422,
+          "bot": 12,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 427,
+          "bot": 114,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 429,
+          "bot": 79,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 431,
+          "bot": 97,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 437,
+          "bot": 5,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 439,
+          "bot": 115,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 439,
+          "bot": 35,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 444,
+          "bot": 18,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 446,
+          "bot": 22,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 448,
+          "bot": 123,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 452,
+          "bot": 122,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 453,
+          "bot": 117,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 458,
+          "bot": 6,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 458,
+          "bot": 70,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 459,
+          "bot": 36,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 460,
+          "bot": 72,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 462,
+          "bot": 119,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 465,
+          "bot": 104,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 470,
+          "bot": 40,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 471,
+          "bot": 1,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 472,
+          "bot": 64,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 472,
+          "bot": 121,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 474,
+          "bot": 38,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 476,
+          "bot": 127,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 483,
+          "bot": 14,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 488,
+          "bot": 80,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 491,
+          "bot": 58,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 492,
+          "bot": 116,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 493,
+          "bot": 61,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 496,
+          "bot": 92,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        }
+      ],
+      "events": [],
+      "points": {
+        "hunt": {
+          "max": 42655927,
+          "mean": 26152335.3,
+          "turns": 11826
+        },
+        "claudebot6": {
+          "max": 42605947,
+          "mean": 26156492.2,
+          "turns": 11296
+        }
+      },
+      "dragons": {
+        "hunt": 75,
+        "claudebot6": 71
+      },
+      "lengths": {
+        "A": {
+          "longest": 69,
+          "total": 763,
+          "alive": 31,
+          "peak": 69,
+          "bot_name": "hunt"
+        },
+        "B": {
+          "longest": 55,
+          "total": 757,
+          "alive": 32,
+          "peak": 62,
+          "bot_name": "claudebot6"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T14:44:09"
+    },
+    {
+      "index": 1,
+      "map": "big_empty",
+      "botA": "claudebot6",
+      "botB": "hunt",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "lab/hunt",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/big_empty.map",
+        "/tmp/arena-c1_g0bnh/A/claudebot6",
+        "/tmp/arena-c1_g0bnh/B/hunt",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "A",
+      "winner_bot": "claudebot6",
+      "rounds": 500,
+      "reason": "on length) (3m17s",
+      "elapsed": null,
+      "duration": 204.34,
+      "deaths": [
+        {
+          "round": 120,
+          "bot": 17,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 214,
+          "bot": 29,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 266,
+          "bot": 34,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 268,
+          "bot": 49,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 277,
+          "bot": 15,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 285,
+          "bot": 3,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 294,
+          "bot": 19,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 294,
+          "bot": 57,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 303,
+          "bot": 52,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 304,
+          "bot": 64,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 306,
+          "bot": 37,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 308,
+          "bot": 35,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 310,
+          "bot": 12,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 310,
+          "bot": 65,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 313,
+          "bot": 24,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 318,
+          "bot": 54,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 324,
+          "bot": 2,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 330,
+          "bot": 46,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 334,
+          "bot": 18,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 337,
+          "bot": 53,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 347,
+          "bot": 8,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 348,
+          "bot": 5,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 349,
+          "bot": 59,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 350,
+          "bot": 82,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 356,
+          "bot": 16,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 356,
+          "bot": 30,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 357,
+          "bot": 40,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 361,
+          "bot": 27,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 364,
+          "bot": 23,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 370,
+          "bot": 67,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 375,
+          "bot": 88,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 377,
+          "bot": 73,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 379,
+          "bot": 9,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 380,
+          "bot": 58,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 386,
+          "bot": 22,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 387,
+          "bot": 21,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 388,
+          "bot": 39,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 388,
+          "bot": 86,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 389,
+          "bot": 62,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 396,
+          "bot": 93,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 408,
+          "bot": 32,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 409,
+          "bot": 31,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 412,
+          "bot": 69,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 413,
+          "bot": 83,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 415,
+          "bot": 77,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 420,
+          "bot": 76,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 427,
+          "bot": 51,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 429,
+          "bot": 41,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 434,
+          "bot": 42,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 437,
+          "bot": 101,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 440,
+          "bot": 107,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 444,
+          "bot": 25,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 445,
+          "bot": 43,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 447,
+          "bot": 84,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 447,
+          "bot": 61,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 451,
+          "bot": 96,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 457,
+          "bot": 50,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 457,
+          "bot": 98,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 459,
+          "bot": 113,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 465,
+          "bot": 4,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 466,
+          "bot": 99,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 468,
+          "bot": 105,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 471,
+          "bot": 33,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 475,
+          "bot": 80,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 480,
+          "bot": 44,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 486,
+          "bot": 74,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 489,
+          "bot": 10,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 490,
+          "bot": 91,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 492,
+          "bot": 1,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 492,
+          "bot": 124,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 499,
+          "bot": 66,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        }
+      ],
+      "events": [],
+      "points": {
+        "claudebot6": {
+          "max": 42345456,
+          "mean": 26131451.1,
+          "turns": 11784
+        },
+        "hunt": {
+          "max": 43111763,
+          "mean": 26236930.5,
+          "turns": 11606
+        }
+      },
+      "dragons": {
+        "claudebot6": 68,
+        "hunt": 66
+      },
+      "lengths": {
+        "A": {
+          "longest": 58,
+          "total": 784,
+          "alive": 32,
+          "peak": 61,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 54,
+          "total": 889,
+          "alive": 32,
+          "peak": 63,
+          "bot_name": "hunt"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T14:44:09"
+    },
+    {
+      "index": 2,
+      "map": "help",
+      "botA": "hunt",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "lab/hunt",
+      "pathB": "claudebot6",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/help.map",
+        "/tmp/arena-6xex6yy2/A/hunt",
+        "/tmp/arena-6xex6yy2/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.17,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T14:44:09",
+      "output_tail": "round 202: bot 494 (team B) stdout:\nSPLIT 8\n\nround 202: bot 494 (team B) points 13341772 memory 22151168\nround 202: bot 496 (team B) stdout:\nMOVE E\n\nround 202: bot 496 (team B) points 25391408 memory 22151168\nround 202: bot 497 (team B) stdout:\nMOVE W\n\nround 202: bot 497 (team B) points 13259972 memory 22151168\nround 202: bot 497 (team B) died: hit another dragon\nround 202: bot 498 (team B) stdout:\nMOVE W\n\nround 202: bot 498 (team B) points 26209290 memory 22151168\nround 202: bot 499 (team B) stdout:\nMOVE N\n\nround 202: bot 499 (team B) points 18166182 memory 22151168\nround 202: bot 500 (team A) stdout:\nMOVE S\n\nround 202: bot 500 (team A) points 37810160 memory 22151168\nround 202: bot 501 (team B) stdout:\nMOVE N\n\nround 202: bot 501 (team B) points 42253709 memory 22151168\n"
+    },
+    {
+      "index": 3,
+      "map": "help",
+      "botA": "claudebot6",
+      "botB": "hunt",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "lab/hunt",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/help.map",
+        "/tmp/arena-69qxv9sm/A/claudebot6",
+        "/tmp/arena-69qxv9sm/B/hunt",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.13,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T14:47:33",
+      "output_tail": "round 217: bot 491 (team B) stdout:\nMOVE S\n\nround 217: bot 491 (team B) points 13930035 memory 22151168\nround 217: bot 492 (team A) stdout:\nMOVE W\n\nround 217: bot 492 (team A) points 26118195 memory 22151168\nround 217: bot 493 (team B) stdout:\nMOVE W\n\nround 217: bot 493 (team B) points 13389895 memory 22151168\nround 217: bot 494 (team A) stdout:\nSPLIT 3\n\nround 217: bot 494 (team A) points 37152826 memory 22151168\nround 217: bot 495 (team B) stdout:\nMOVE N\n\nround 217: bot 495 (team B) points 39397311 memory 22151168\nround 217: bot 496 (team A) stdout:\nMOVE E\n\nround 217: bot 496 (team A) points 40170677 memory 22151168\nround 217: bot 497 (team A) stdout:\nMOVE N\n\nround 217: bot 497 (team A) points 37553681 memory 22151168\nround 217: bot 497 (team A) died: hit another dragon\n"
+    },
+    {
+      "index": 4,
+      "map": "schooltime",
+      "botA": "hunt",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "lab/hunt",
+      "pathB": "claudebot6",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/schooltime.map",
+        "/tmp/arena-272hunvs/A/hunt",
+        "/tmp/arena-272hunvs/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "A",
+      "winner_bot": "hunt",
+      "rounds": 500,
+      "reason": "on length) (1m33s",
+      "elapsed": null,
+      "duration": 99.51,
+      "deaths": [
+        {
+          "round": 183,
+          "bot": 14,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 183,
+          "bot": 31,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 193,
+          "bot": 23,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 212,
+          "bot": 19,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 224,
+          "bot": 26,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 224,
+          "bot": 32,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 235,
+          "bot": 29,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 263,
+          "bot": 16,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 263,
+          "bot": 38,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 267,
+          "bot": 9,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 267,
+          "bot": 4,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 309,
+          "bot": 25,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 309,
+          "bot": 42,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 325,
+          "bot": 36,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 343,
+          "bot": 3,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 343,
+          "bot": 0,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 362,
+          "bot": 1,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 372,
+          "bot": 45,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 373,
+          "bot": 5,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 386,
+          "bot": 28,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 386,
+          "bot": 7,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 401,
+          "bot": 54,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 430,
+          "bot": 11,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 450,
+          "bot": 49,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 450,
+          "bot": 39,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 457,
+          "bot": 52,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 462,
+          "bot": 13,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 466,
+          "bot": 33,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 468,
+          "bot": 40,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 468,
+          "bot": 47,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 483,
+          "bot": 50,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 494,
+          "bot": 57,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 499,
+          "bot": 20,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        }
+      ],
+      "events": [],
+      "points": {
+        "hunt": {
+          "max": 40577848,
+          "mean": 24822386.8,
+          "turns": 7228
+        },
+        "claudebot6": {
+          "max": 38609505,
+          "mean": 25104345.2,
+          "turns": 7280
+        }
+      },
+      "dragons": {
+        "hunt": 31,
+        "claudebot6": 31
+      },
+      "lengths": {
+        "A": {
+          "longest": 24,
+          "total": 193,
+          "alive": 18,
+          "peak": 26,
+          "bot_name": "hunt"
+        },
+        "B": {
+          "longest": 15,
+          "total": 107,
+          "alive": 12,
+          "peak": 21,
+          "bot_name": "claudebot6"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T14:47:46"
+    },
+    {
+      "index": 5,
+      "map": "schooltime",
+      "botA": "claudebot6",
+      "botB": "hunt",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "lab/hunt",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/schooltime.map",
+        "/tmp/arena-17hgn1sm/A/claudebot6",
+        "/tmp/arena-17hgn1sm/B/hunt",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "B",
+      "winner_bot": "hunt",
+      "rounds": 500,
+      "reason": "on length) (1m29s",
+      "elapsed": null,
+      "duration": 96.12,
+      "deaths": [
+        {
+          "round": 75,
+          "bot": 0,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 75,
+          "bot": 12,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 250,
+          "bot": 14,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 270,
+          "bot": 27,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 270,
+          "bot": 20,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 290,
+          "bot": 1,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 290,
+          "bot": 11,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 309,
+          "bot": 10,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 309,
+          "bot": 22,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 323,
+          "bot": 25,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 329,
+          "bot": 41,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 340,
+          "bot": 29,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 340,
+          "bot": 16,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 353,
+          "bot": 31,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 353,
+          "bot": 37,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 358,
+          "bot": 8,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 371,
+          "bot": 21,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 371,
+          "bot": 34,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 375,
+          "bot": 5,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 378,
+          "bot": 2,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 414,
+          "bot": 43,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 416,
+          "bot": 17,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 416,
+          "bot": 46,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 433,
+          "bot": 40,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 433,
+          "bot": 48,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 436,
+          "bot": 4,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 447,
+          "bot": 42,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "hunt"
+        },
+        {
+          "round": 487,
+          "bot": 32,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 499,
+          "bot": 51,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        }
+      ],
+      "events": [],
+      "points": {
+        "claudebot6": {
+          "max": 38468751,
+          "mean": 25080891.8,
+          "turns": 6843
+        },
+        "hunt": {
+          "max": 38509093,
+          "mean": 24920352.7,
+          "turns": 7295
+        }
+      },
+      "dragons": {
+        "claudebot6": 25,
+        "hunt": 31
+      },
+      "lengths": {
+        "A": {
+          "longest": 54,
+          "total": 169,
+          "alive": 13,
+          "peak": 54,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 64,
+          "total": 191,
+          "alive": 15,
+          "peak": 64,
+          "bot_name": "hunt"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T14:49:26"
+    }
+  ]
+}

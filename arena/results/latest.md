@@ -1,12 +1,12 @@
-# Tournament 20260924-113512 robust-vs-cb6-sandbox
+# Tournament 20260924-171539 c7-sandbox
 
-- bots: robust, claudebot6
-- maps: g06_max_open, g07_max_maze, g09_portal_heavy, g20_huge_portal_maze
+- bots: claudebot7, claudebot6
+- maps: big_empty, help, schooltime
 - repeats: 1
-- matches: 8
+- matches: 6
 - errors: 0
 - sandbox: yes
-- wall time: 3383.6s
+- wall time: 1154.2s
 
 ## Leaderboard
 
@@ -14,35 +14,34 @@ win = 1, draw = 0.5. Points as A/B show colour dependence.
 
 | # | bot | played | wins | draws | losses | points | win rate | pts as A | pts as B | max CPU pts/turn | mean CPU pts/turn |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | claudebot6 | 8 | 6 | 0 | 2 | 6 | 75.0% | 4 | 2 | 43680947 | 23705142.0 |
-| 2 | robust | 8 | 2 | 0 | 6 | 2 | 25.0% | 2 | 0 | 44477829 | 23418611.5 |
+| 1 | claudebot7 | 6 | 4 | 0 | 2 | 4 | 66.7% | 2 | 2 | 44283087 | 23742860.9 |
+| 2 | claudebot6 | 6 | 2 | 0 | 4 | 2 | 33.3% | 1 | 1 | 44560286 | 24153174.6 |
 
 ## Head to head
 
 row vs column: wins-draws-losses (points).
 
-| bot \ vs | claudebot6 | robust |
+| bot \ vs | claudebot7 | claudebot6 |
 |---|---|---|
-| claudebot6 | - | 6-0-2 (6) |
-| robust | 2-0-6 (2) | - |
+| claudebot7 | - | 4-0-2 (4) |
+| claudebot6 | 2-0-4 (2) | - |
 
 ## Per map
 
 points / games played.
 
-| map | claudebot6 | robust |
+| map | claudebot7 | claudebot6 |
 |---|---|---|
-| g06_max_open | 1/2 | 1/2 |
-| g07_max_maze | 2/2 | 0/2 |
-| g09_portal_heavy | 1/2 | 1/2 |
-| g20_huge_portal_maze | 2/2 | 0/2 |
+| big_empty | 2/2 | 0/2 |
+| help | 2/2 | 0/2 |
+| schooltime | 0/2 | 2/2 |
 
 ## Deaths by reason
 
 | bot | hit another dragon | hit itself | lost a head-to-head | total |
 |---|---|---|---|---|
-| claudebot6 | 1856 | 843 | 210 | 2909 |
-| robust | 2026 | 932 | 208 | 3166 |
+| claudebot7 | 918 | 435 | 65 | 1418 |
+| claudebot6 | 1030 | 310 | 63 | 1403 |
 
 ## Dragons
 
@@ -50,15 +49,15 @@ dragons fielded (split children included) and "hit itself" deaths per dragon.
 
 | bot | dragons | hit itself | self-hits per dragon |
 |---|---|---|---|
-| claudebot6 | 3129 | 843 | 0.269 |
-| robust | 3410 | 932 | 0.273 |
+| claudebot7 | 1573 | 435 | 0.277 |
+| claudebot6 | 1558 | 310 | 0.199 |
 
 ## Sandbox CPU points
 
 | bot | max/turn | mean/turn | turns sampled |
 |---|---|---|---|
-| claudebot6 | 43680947 | 23705142.0 | 102776 |
-| robust | 44477829 | 23418611.5 | 109622 |
+| claudebot7 | 44283087 | 23742860.9 | 70473 |
+| claudebot6 | 44560286 | 24153174.6 | 68826 |
 
 ## Games
 
@@ -66,11 +65,9 @@ lengths at the end as longest/total/alive/peak (peak: the longest any dragon of 
 
 | map | A | B | winner | rounds | reason | A lengths | B lengths |
 |---|---|---|---|---|---|---|---|
-| g06_max_open | robust | claudebot6 | robust | 500 | on length) (11m35s | 114/1125/32/138 | 107/1134/30/221 |
-| g06_max_open | claudebot6 | robust | claudebot6 | 500 | on length) (11m51s | 135/1097/30/235 | 119/1081/32/192 |
-| g07_max_maze | robust | claudebot6 | claudebot6 | 500 | on length) (10m54s | 78/989/32/135 | 189/976/33/189 |
-| g07_max_maze | claudebot6 | robust | claudebot6 | 500 | on length) (11m28s | 99/897/32/107 | 97/866/32/117 |
-| g09_portal_heavy | robust | claudebot6 | robust | 500 | on length) (23m20s | 40/502/32/62 | 31/202/16/58 |
-| g09_portal_heavy | claudebot6 | robust | claudebot6 | 500 | on length) (22m23s | 39/292/20/55 | 32/402/28/62 |
-| g20_huge_portal_maze | robust | claudebot6 | claudebot6 | 500 | on length) (23m06s | 51/661/33/103 | 77/835/34/96 |
-| g20_huge_portal_maze | claudebot6 | robust | claudebot6 | 500 | on length) (21m42s | 128/878/33/128 | 55/604/30/95 |
+| big_empty | claudebot7 | claudebot6 | claudebot7 | 500 | on length) (4m21s | 71/816/32/71 | 63/736/31/63 |
+| big_empty | claudebot6 | claudebot7 | claudebot7 | 500 | on length) (4m21s | 41/803/32/58 | 52/690/31/53 |
+| help | claudebot7 | claudebot6 | claudebot7 | 500 | on length) (19m03s | 193/1505/34/248 | 71/859/32/159 |
+| help | claudebot6 | claudebot7 | claudebot7 | 500 | on length) (18m46s | 120/896/32/209 | 262/1669/34/262 |
+| schooltime | claudebot7 | claudebot6 | claudebot6 | 500 | on length) (2m36s | 22/155/15/31 | 29/195/20/33 |
+| schooltime | claudebot6 | claudebot7 | claudebot6 | 500 | on length) (2m25s | 24/143/16/24 | 18/128/13/19 |

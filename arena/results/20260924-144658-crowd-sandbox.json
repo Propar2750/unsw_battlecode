@@ -1,0 +1,2215 @@
+{
+  "meta": {
+    "timestamp": "20260924-144658",
+    "tag": "crowd-sandbox",
+    "bots": [
+      "crowd",
+      "claudebot6"
+    ],
+    "bot_paths": [
+      "lab/crowd",
+      "claudebot6"
+    ],
+    "maps": [
+      "big_empty",
+      "help",
+      "schooltime"
+    ],
+    "repeats": 1,
+    "mapdir": "/data/College/Competitions/unsw_battlecode/maps",
+    "jobs": 3,
+    "sandbox": true,
+    "replays": null,
+    "timeout": 600.0,
+    "wall_seconds": 790.8,
+    "unswbc": "/home/propar/.local/bin/unswbc",
+    "python": "/data/College/Competitions/unsw_battlecode/.venv/bin/python"
+  },
+  "summary": {
+    "bots": [
+      "crowd",
+      "claudebot6"
+    ],
+    "maps": [
+      "big_empty",
+      "help",
+      "schooltime"
+    ],
+    "ranking": [
+      "claudebot6",
+      "crowd"
+    ],
+    "leaderboard": {
+      "crowd": {
+        "played": 4,
+        "wins": 2,
+        "draws": 0,
+        "losses": 2,
+        "points": 2.0,
+        "win_rate": 0.5
+      },
+      "claudebot6": {
+        "played": 4,
+        "wins": 2,
+        "draws": 0,
+        "losses": 2,
+        "points": 2.0,
+        "win_rate": 0.5
+      }
+    },
+    "by_colour": {
+      "crowd": {
+        "A": {
+          "played": 2,
+          "wins": 1,
+          "draws": 0,
+          "losses": 1,
+          "points": 1.0,
+          "win_rate": 0.5
+        },
+        "B": {
+          "played": 2,
+          "wins": 1,
+          "draws": 0,
+          "losses": 1,
+          "points": 1.0,
+          "win_rate": 0.5
+        }
+      },
+      "claudebot6": {
+        "A": {
+          "played": 2,
+          "wins": 1,
+          "draws": 0,
+          "losses": 1,
+          "points": 1.0,
+          "win_rate": 0.5
+        },
+        "B": {
+          "played": 2,
+          "wins": 1,
+          "draws": 0,
+          "losses": 1,
+          "points": 1.0,
+          "win_rate": 0.5
+        }
+      }
+    },
+    "head_to_head": {
+      "crowd": {
+        "claudebot6": {
+          "played": 4,
+          "wins": 2,
+          "draws": 0,
+          "losses": 2,
+          "points": 2.0,
+          "win_rate": 0.5
+        }
+      },
+      "claudebot6": {
+        "crowd": {
+          "played": 4,
+          "wins": 2,
+          "draws": 0,
+          "losses": 2,
+          "points": 2.0,
+          "win_rate": 0.5
+        }
+      }
+    },
+    "per_map": {
+      "big_empty": {
+        "crowd": {
+          "points": 2.0,
+          "played": 2
+        },
+        "claudebot6": {
+          "points": 0.0,
+          "played": 2
+        }
+      },
+      "help": {
+        "crowd": {
+          "points": 0.0,
+          "played": 0
+        },
+        "claudebot6": {
+          "points": 0.0,
+          "played": 0
+        }
+      },
+      "schooltime": {
+        "crowd": {
+          "points": 0.0,
+          "played": 2
+        },
+        "claudebot6": {
+          "points": 2.0,
+          "played": 2
+        }
+      }
+    },
+    "deaths": {
+      "crowd": {
+        "hit another dragon": 61,
+        "hit itself": 35,
+        "lost a head-to-head": 13
+      },
+      "claudebot6": {
+        "hit another dragon": 66,
+        "hit itself": 35,
+        "lost a head-to-head": 13
+      }
+    },
+    "events": {
+      "crowd": {},
+      "claudebot6": {}
+    },
+    "dragons": {
+      "crowd": 199,
+      "claudebot6": 201
+    },
+    "sandbox": {
+      "crowd": {
+        "max": 43492093,
+        "mean": 25549299.1,
+        "turns": 37864
+      },
+      "claudebot6": {
+        "max": 43332863,
+        "mean": 25550150.8,
+        "turns": 37870
+      }
+    },
+    "matches": 6,
+    "errors": [
+      {
+        "index": 2,
+        "map": "help",
+        "botA": "crowd",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      },
+      {
+        "index": 3,
+        "map": "help",
+        "botA": "claudebot6",
+        "botB": "crowd",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      }
+    ],
+    "games": [
+      {
+        "map": "big_empty",
+        "botA": "crowd",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": "crowd",
+        "rounds": 500,
+        "reason": "on length) (3m03s",
+        "A": {
+          "longest": 54,
+          "total": 647,
+          "alive": 31,
+          "peak": 60,
+          "bot_name": "crowd"
+        },
+        "B": {
+          "longest": 47,
+          "total": 737,
+          "alive": 31,
+          "peak": 62,
+          "bot_name": "claudebot6"
+        }
+      },
+      {
+        "map": "big_empty",
+        "botA": "claudebot6",
+        "botB": "crowd",
+        "repeat": 1,
+        "winner_bot": "crowd",
+        "rounds": 500,
+        "reason": "on length) (3m03s",
+        "A": {
+          "longest": 53,
+          "total": 727,
+          "alive": 32,
+          "peak": 63,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 59,
+          "total": 660,
+          "alive": 31,
+          "peak": 64,
+          "bot_name": "crowd"
+        }
+      },
+      {
+        "map": "help",
+        "botA": "crowd",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "help",
+        "botA": "claudebot6",
+        "botB": "crowd",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "schooltime",
+        "botA": "crowd",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": "claudebot6",
+        "rounds": 500,
+        "reason": "on length) (1m33s",
+        "A": {
+          "longest": 17,
+          "total": 144,
+          "alive": 15,
+          "peak": 35,
+          "bot_name": "crowd"
+        },
+        "B": {
+          "longest": 27,
+          "total": 162,
+          "alive": 14,
+          "peak": 27,
+          "bot_name": "claudebot6"
+        }
+      },
+      {
+        "map": "schooltime",
+        "botA": "claudebot6",
+        "botB": "crowd",
+        "repeat": 1,
+        "winner_bot": "claudebot6",
+        "rounds": 500,
+        "reason": "on length) (1m37s",
+        "A": {
+          "longest": 63,
+          "total": 186,
+          "alive": 10,
+          "peak": 63,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 22,
+          "total": 177,
+          "alive": 14,
+          "peak": 33,
+          "bot_name": "crowd"
+        }
+      }
+    ]
+  },
+  "records": [
+    {
+      "index": 0,
+      "map": "big_empty",
+      "botA": "crowd",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "lab/crowd",
+      "pathB": "claudebot6",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/big_empty.map",
+        "/tmp/arena-5_a8b7n6/A/crowd",
+        "/tmp/arena-5_a8b7n6/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "A",
+      "winner_bot": "crowd",
+      "rounds": 500,
+      "reason": "on length) (3m03s",
+      "elapsed": null,
+      "duration": 190.38,
+      "deaths": [
+        {
+          "round": 120,
+          "bot": 17,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 167,
+          "bot": 18,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 170,
+          "bot": 14,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 174,
+          "bot": 12,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 221,
+          "bot": 30,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 231,
+          "bot": 23,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 232,
+          "bot": 42,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 250,
+          "bot": 31,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 265,
+          "bot": 22,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 277,
+          "bot": 24,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 304,
+          "bot": 25,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 306,
+          "bot": 11,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 315,
+          "bot": 35,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 316,
+          "bot": 56,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 319,
+          "bot": 15,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 320,
+          "bot": 0,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 320,
+          "bot": 66,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 323,
+          "bot": 36,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 328,
+          "bot": 44,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 332,
+          "bot": 16,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 334,
+          "bot": 29,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 335,
+          "bot": 67,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 336,
+          "bot": 68,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 341,
+          "bot": 83,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 341,
+          "bot": 47,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 342,
+          "bot": 84,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 346,
+          "bot": 8,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 347,
+          "bot": 38,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 357,
+          "bot": 10,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 364,
+          "bot": 89,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 367,
+          "bot": 86,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 371,
+          "bot": 40,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 371,
+          "bot": 7,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 373,
+          "bot": 49,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 375,
+          "bot": 63,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 379,
+          "bot": 43,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 382,
+          "bot": 54,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 390,
+          "bot": 21,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 390,
+          "bot": 39,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 390,
+          "bot": 93,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 394,
+          "bot": 65,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 401,
+          "bot": 45,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 402,
+          "bot": 76,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 402,
+          "bot": 98,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 404,
+          "bot": 102,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 404,
+          "bot": 57,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 411,
+          "bot": 55,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 412,
+          "bot": 71,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 414,
+          "bot": 51,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 414,
+          "bot": 26,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 418,
+          "bot": 90,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 418,
+          "bot": 41,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 424,
+          "bot": 78,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 424,
+          "bot": 108,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 426,
+          "bot": 97,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 440,
+          "bot": 53,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 441,
+          "bot": 73,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 441,
+          "bot": 95,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 442,
+          "bot": 69,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 443,
+          "bot": 119,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 444,
+          "bot": 101,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 445,
+          "bot": 122,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 448,
+          "bot": 77,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 453,
+          "bot": 88,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 453,
+          "bot": 120,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 454,
+          "bot": 113,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 455,
+          "bot": 125,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 457,
+          "bot": 91,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 460,
+          "bot": 9,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 461,
+          "bot": 81,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 462,
+          "bot": 72,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 462,
+          "bot": 74,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 464,
+          "bot": 87,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 464,
+          "bot": 133,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 468,
+          "bot": 27,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 469,
+          "bot": 132,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 472,
+          "bot": 105,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 473,
+          "bot": 85,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 474,
+          "bot": 111,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 478,
+          "bot": 107,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 486,
+          "bot": 20,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 486,
+          "bot": 129,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 488,
+          "bot": 62,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 488,
+          "bot": 144,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 489,
+          "bot": 75,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 490,
+          "bot": 110,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 495,
+          "bot": 137,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 498,
+          "bot": 34,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        }
+      ],
+      "events": [],
+      "points": {
+        "crowd": {
+          "max": 43492093,
+          "mean": 26023089.3,
+          "turns": 11545
+        },
+        "claudebot6": {
+          "max": 43332863,
+          "mean": 25893563.4,
+          "turns": 11821
+        }
+      },
+      "dragons": {
+        "crowd": 73,
+        "claudebot6": 77
+      },
+      "lengths": {
+        "A": {
+          "longest": 54,
+          "total": 647,
+          "alive": 31,
+          "peak": 60,
+          "bot_name": "crowd"
+        },
+        "B": {
+          "longest": 47,
+          "total": 737,
+          "alive": 31,
+          "peak": 62,
+          "bot_name": "claudebot6"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T14:46:58"
+    },
+    {
+      "index": 1,
+      "map": "big_empty",
+      "botA": "claudebot6",
+      "botB": "crowd",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "lab/crowd",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/big_empty.map",
+        "/tmp/arena-7ux3k2yd/A/claudebot6",
+        "/tmp/arena-7ux3k2yd/B/crowd",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "B",
+      "winner_bot": "crowd",
+      "rounds": 500,
+      "reason": "on length) (3m03s",
+      "elapsed": null,
+      "duration": 190.45,
+      "deaths": [
+        {
+          "round": 120,
+          "bot": 17,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 165,
+          "bot": 22,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 228,
+          "bot": 38,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 237,
+          "bot": 1,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 248,
+          "bot": 31,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 249,
+          "bot": 34,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 256,
+          "bot": 39,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 257,
+          "bot": 12,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 261,
+          "bot": 62,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 263,
+          "bot": 41,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 268,
+          "bot": 54,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 269,
+          "bot": 5,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 274,
+          "bot": 9,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 280,
+          "bot": 53,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 285,
+          "bot": 52,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 290,
+          "bot": 18,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 295,
+          "bot": 65,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 295,
+          "bot": 72,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 298,
+          "bot": 11,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 298,
+          "bot": 2,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 299,
+          "bot": 63,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 302,
+          "bot": 76,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 305,
+          "bot": 80,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 306,
+          "bot": 68,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 311,
+          "bot": 30,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 312,
+          "bot": 74,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 312,
+          "bot": 88,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 323,
+          "bot": 24,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 326,
+          "bot": 0,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 333,
+          "bot": 91,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 340,
+          "bot": 64,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 340,
+          "bot": 92,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 342,
+          "bot": 14,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 342,
+          "bot": 58,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 344,
+          "bot": 83,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 347,
+          "bot": 44,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 351,
+          "bot": 47,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 353,
+          "bot": 19,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 356,
+          "bot": 59,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 360,
+          "bot": 29,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 361,
+          "bot": 71,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 363,
+          "bot": 104,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 363,
+          "bot": 4,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 364,
+          "bot": 60,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 377,
+          "bot": 21,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 382,
+          "bot": 103,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 385,
+          "bot": 6,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 386,
+          "bot": 32,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 387,
+          "bot": 35,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 398,
+          "bot": 90,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 405,
+          "bot": 42,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 406,
+          "bot": 69,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 411,
+          "bot": 102,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 419,
+          "bot": 28,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 422,
+          "bot": 82,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 427,
+          "bot": 81,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 428,
+          "bot": 50,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 430,
+          "bot": 99,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 434,
+          "bot": 27,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 436,
+          "bot": 13,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 438,
+          "bot": 48,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 438,
+          "bot": 97,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 444,
+          "bot": 96,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 444,
+          "bot": 123,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 447,
+          "bot": 55,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 449,
+          "bot": 109,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 456,
+          "bot": 37,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 459,
+          "bot": 56,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 459,
+          "bot": 106,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 461,
+          "bot": 10,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 466,
+          "bot": 85,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 467,
+          "bot": 115,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 468,
+          "bot": 111,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 471,
+          "bot": 119,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 475,
+          "bot": 108,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 478,
+          "bot": 70,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 480,
+          "bot": 107,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 483,
+          "bot": 137,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 484,
+          "bot": 125,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 486,
+          "bot": 40,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 486,
+          "bot": 86,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 490,
+          "bot": 61,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 493,
+          "bot": 20,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 496,
+          "bot": 133,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 497,
+          "bot": 23,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        }
+      ],
+      "events": [],
+      "points": {
+        "claudebot6": {
+          "max": 42576019,
+          "mean": 26037545.5,
+          "turns": 12061
+        },
+        "crowd": {
+          "max": 42524798,
+          "mean": 26105020.4,
+          "turns": 12125
+        }
+      },
+      "dragons": {
+        "claudebot6": 76,
+        "crowd": 72
+      },
+      "lengths": {
+        "A": {
+          "longest": 53,
+          "total": 727,
+          "alive": 32,
+          "peak": 63,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 59,
+          "total": 660,
+          "alive": 31,
+          "peak": 64,
+          "bot_name": "crowd"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T14:46:58"
+    },
+    {
+      "index": 2,
+      "map": "help",
+      "botA": "crowd",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "lab/crowd",
+      "pathB": "claudebot6",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/help.map",
+        "/tmp/arena-ps3ehpsr/A/crowd",
+        "/tmp/arena-ps3ehpsr/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.16,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T14:46:58",
+      "output_tail": "round 212: bot 488 (team A) points 18556706 memory 22151168\nround 212: bot 489 (team B) stdout:\nMOVE E\n\nround 212: bot 489 (team B) points 18649927 memory 22151168\nround 212: bot 490 (team A) stdout:\nMOVE W\n\nround 212: bot 490 (team A) points 19163368 memory 22151168\nround 212: bot 491 (team A) stdout:\nMOVE N\n\nround 212: bot 491 (team A) points 15953712 memory 22151168\nround 212: bot 492 (team B) stdout:\nMOVE W\n\nround 212: bot 492 (team B) points 37196079 memory 22151168\nround 212: bot 493 (team B) stdout:\nMOVE S\n\nround 212: bot 493 (team B) points 37284012 memory 22151168\nround 212: bot 494 (team A) stdout:\nMOVE N\n\nround 212: bot 494 (team A) points 36943640 memory 22151168\nround 212: bot 495 (team B) stdout:\nMOVE S\n\nround 212: bot 495 (team B) points 37531942 memory 22151168\n"
+    },
+    {
+      "index": 3,
+      "map": "help",
+      "botA": "claudebot6",
+      "botB": "crowd",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "lab/crowd",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/help.map",
+        "/tmp/arena-w3eiwwug/A/claudebot6",
+        "/tmp/arena-w3eiwwug/B/crowd",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.1,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T14:50:08",
+      "output_tail": "round 321: bot 724 (team A) points 14271450 memory 22151168\nround 321: bot 726 (team A) stdout:\nMOVE N\n\nround 321: bot 726 (team A) points 17116485 memory 22151168\nround 321: bot 727 (team A) stdout:\nMOVE N\n\nround 321: bot 727 (team A) points 15954078 memory 22151168\nround 321: bot 728 (team B) stdout:\nMOVE N\n\nround 321: bot 728 (team B) points 16238581 memory 22151168\nround 321: bot 729 (team B) stdout:\nMOVE S\n\nround 321: bot 729 (team B) points 13374568 memory 22151168\nround 321: bot 730 (team A) stdout:\nMOVE W\n\nround 321: bot 730 (team A) points 26855436 memory 22151168\nround 321: bot 731 (team A) stdout:\nMOVE S\n\nround 321: bot 731 (team A) points 16002527 memory 22151168\nround 321: bot 732 (team B) stdout:\nMOVE N\n\nround 321: bot 732 (team B) points 41374427 memory 22151168\n"
+    },
+    {
+      "index": 4,
+      "map": "schooltime",
+      "botA": "crowd",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "lab/crowd",
+      "pathB": "claudebot6",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/schooltime.map",
+        "/tmp/arena-tex6kfkr/A/crowd",
+        "/tmp/arena-tex6kfkr/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "B",
+      "winner_bot": "claudebot6",
+      "rounds": 500,
+      "reason": "on length) (1m33s",
+      "elapsed": null,
+      "duration": 99.65,
+      "deaths": [
+        {
+          "round": 177,
+          "bot": 18,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 204,
+          "bot": 7,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 210,
+          "bot": 3,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 221,
+          "bot": 2,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 244,
+          "bot": 14,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 275,
+          "bot": 4,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 294,
+          "bot": 36,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 300,
+          "bot": 9,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 301,
+          "bot": 35,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 308,
+          "bot": 29,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 313,
+          "bot": 26,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 318,
+          "bot": 13,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 358,
+          "bot": 43,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 380,
+          "bot": 31,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 400,
+          "bot": 0,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 400,
+          "bot": 39,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 408,
+          "bot": 27,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 419,
+          "bot": 23,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 419,
+          "bot": 38,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 424,
+          "bot": 17,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 442,
+          "bot": 19,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 464,
+          "bot": 28,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 479,
+          "bot": 15,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 482,
+          "bot": 37,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 490,
+          "bot": 50,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 499,
+          "bot": 16,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        }
+      ],
+      "events": [],
+      "points": {
+        "crowd": {
+          "max": 39222398,
+          "mean": 24736276.0,
+          "turns": 7035
+        },
+        "claudebot6": {
+          "max": 38609759,
+          "mean": 24825538.9,
+          "turns": 6995
+        }
+      },
+      "dragons": {
+        "crowd": 30,
+        "claudebot6": 24
+      },
+      "lengths": {
+        "A": {
+          "longest": 17,
+          "total": 144,
+          "alive": 15,
+          "peak": 35,
+          "bot_name": "crowd"
+        },
+        "B": {
+          "longest": 27,
+          "total": 162,
+          "alive": 14,
+          "peak": 27,
+          "bot_name": "claudebot6"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T14:50:08"
+    },
+    {
+      "index": 5,
+      "map": "schooltime",
+      "botA": "claudebot6",
+      "botB": "crowd",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "lab/crowd",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/schooltime.map",
+        "/tmp/arena-6hjo161x/A/claudebot6",
+        "/tmp/arena-6hjo161x/B/crowd",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "A",
+      "winner_bot": "claudebot6",
+      "rounds": 500,
+      "reason": "on length) (1m37s",
+      "elapsed": null,
+      "duration": 103.94,
+      "deaths": [
+        {
+          "round": 155,
+          "bot": 0,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 231,
+          "bot": 31,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 253,
+          "bot": 4,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 253,
+          "bot": 1,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 279,
+          "bot": 15,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 295,
+          "bot": 17,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 319,
+          "bot": 28,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 322,
+          "bot": 23,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 386,
+          "bot": 32,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 390,
+          "bot": 33,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 394,
+          "bot": 41,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 409,
+          "bot": 29,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 426,
+          "bot": 2,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 426,
+          "bot": 12,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 432,
+          "bot": 22,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 437,
+          "bot": 6,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 437,
+          "bot": 25,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 438,
+          "bot": 35,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 457,
+          "bot": 42,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 487,
+          "bot": 24,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 487,
+          "bot": 20,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 487,
+          "bot": 46,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "crowd"
+        },
+        {
+          "round": 488,
+          "bot": 38,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 498,
+          "bot": 34,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        }
+      ],
+      "events": [],
+      "points": {
+        "claudebot6": {
+          "max": 38302044,
+          "mean": 24853841.8,
+          "turns": 6993
+        },
+        "crowd": {
+          "max": 39865909,
+          "mean": 24642969.9,
+          "turns": 7159
+        }
+      },
+      "dragons": {
+        "claudebot6": 24,
+        "crowd": 24
+      },
+      "lengths": {
+        "A": {
+          "longest": 63,
+          "total": 186,
+          "alive": 10,
+          "peak": 63,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 22,
+          "total": 177,
+          "alive": 14,
+          "peak": 33,
+          "bot_name": "crowd"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T14:51:48"
+    }
+  ]
+}

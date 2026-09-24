@@ -16,7 +16,10 @@ import pytest
 
 from tests.conftest import BOT_DIR
 
-pytestmark = pytest.mark.skipif(re.fullmatch(r"claudebot[1-6]", BOT_DIR.name) is not None,
+from cb.config import Config as _Config  # noqa: E402
+
+# Bots without the `avoid_blind_portals` knob (claudebot1-6, labs without the fix) skip.
+pytestmark = pytest.mark.skipif(not hasattr(_Config, "avoid_blind_portals"),
                                 reason="bug fixed after claudebot6 (lab/robust)")
 
 from cb import geometry as g  # noqa: E402

@@ -1,0 +1,1274 @@
+{
+  "meta": {
+    "timestamp": "20260924-171514",
+    "tag": "cpu2-grower",
+    "bots": [
+      "grower",
+      "claudebot6"
+    ],
+    "bot_paths": [
+      "arena/refbots/grower",
+      "claudebot6"
+    ],
+    "maps": [
+      "default",
+      "Colosseum"
+    ],
+    "repeats": 1,
+    "mapdir": "/data/College/Competitions/unsw_battlecode/maps",
+    "jobs": 2,
+    "sandbox": true,
+    "replays": null,
+    "timeout": 600.0,
+    "wall_seconds": 139.9,
+    "unswbc": "/home/propar/.local/bin/unswbc",
+    "python": "/data/College/Competitions/unsw_battlecode/.venv/bin/python"
+  },
+  "summary": {
+    "bots": [
+      "grower",
+      "claudebot6"
+    ],
+    "maps": [
+      "default",
+      "Colosseum"
+    ],
+    "ranking": [
+      "claudebot6",
+      "grower"
+    ],
+    "leaderboard": {
+      "grower": {
+        "played": 4,
+        "wins": 0,
+        "draws": 0,
+        "losses": 4,
+        "points": 0.0,
+        "win_rate": 0.0
+      },
+      "claudebot6": {
+        "played": 4,
+        "wins": 4,
+        "draws": 0,
+        "losses": 0,
+        "points": 4.0,
+        "win_rate": 1.0
+      }
+    },
+    "by_colour": {
+      "grower": {
+        "A": {
+          "played": 2,
+          "wins": 0,
+          "draws": 0,
+          "losses": 2,
+          "points": 0.0,
+          "win_rate": 0.0
+        },
+        "B": {
+          "played": 2,
+          "wins": 0,
+          "draws": 0,
+          "losses": 2,
+          "points": 0.0,
+          "win_rate": 0.0
+        }
+      },
+      "claudebot6": {
+        "A": {
+          "played": 2,
+          "wins": 2,
+          "draws": 0,
+          "losses": 0,
+          "points": 2.0,
+          "win_rate": 1.0
+        },
+        "B": {
+          "played": 2,
+          "wins": 2,
+          "draws": 0,
+          "losses": 0,
+          "points": 2.0,
+          "win_rate": 1.0
+        }
+      }
+    },
+    "head_to_head": {
+      "grower": {
+        "claudebot6": {
+          "played": 4,
+          "wins": 0,
+          "draws": 0,
+          "losses": 4,
+          "points": 0.0,
+          "win_rate": 0.0
+        }
+      },
+      "claudebot6": {
+        "grower": {
+          "played": 4,
+          "wins": 4,
+          "draws": 0,
+          "losses": 0,
+          "points": 4.0,
+          "win_rate": 1.0
+        }
+      }
+    },
+    "per_map": {
+      "default": {
+        "grower": {
+          "points": 0.0,
+          "played": 2
+        },
+        "claudebot6": {
+          "points": 2.0,
+          "played": 2
+        }
+      },
+      "Colosseum": {
+        "grower": {
+          "points": 0.0,
+          "played": 2
+        },
+        "claudebot6": {
+          "points": 2.0,
+          "played": 2
+        }
+      }
+    },
+    "deaths": {
+      "grower": {
+        "hit a wall": 6,
+        "lost a head-to-head": 4,
+        "hit itself": 3,
+        "hit another dragon": 3
+      },
+      "claudebot6": {
+        "hit another dragon": 57,
+        "lost a head-to-head": 22,
+        "hit itself": 11
+      }
+    },
+    "events": {
+      "grower": {},
+      "claudebot6": {}
+    },
+    "dragons": {
+      "grower": 17,
+      "claudebot6": 154
+    },
+    "sandbox": {
+      "grower": {
+        "max": 64158720,
+        "mean": 32945860.6,
+        "turns": 3160
+      },
+      "claudebot6": {
+        "max": 39193963,
+        "mean": 26865651.5,
+        "turns": 17905
+      }
+    },
+    "matches": 4,
+    "errors": [],
+    "games": [
+      {
+        "map": "default",
+        "botA": "grower",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": "claudebot6",
+        "rounds": 306,
+        "reason": "by elimination",
+        "A": {
+          "longest": 17,
+          "total": 17,
+          "alive": 1,
+          "peak": 17,
+          "bot_name": "grower"
+        },
+        "B": {
+          "longest": 11,
+          "total": 105,
+          "alive": 18,
+          "peak": 23,
+          "bot_name": "claudebot6"
+        }
+      },
+      {
+        "map": "default",
+        "botA": "claudebot6",
+        "botB": "grower",
+        "repeat": 1,
+        "winner_bot": "claudebot6",
+        "rounds": 500,
+        "reason": "on length",
+        "A": {
+          "longest": 28,
+          "total": 173,
+          "alive": 14,
+          "peak": 28,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 17,
+          "total": 17,
+          "alive": 1,
+          "peak": 17,
+          "bot_name": "grower"
+        }
+      },
+      {
+        "map": "Colosseum",
+        "botA": "grower",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": "claudebot6",
+        "rounds": 186,
+        "reason": "by elimination) (1m05s",
+        "A": {
+          "longest": 7,
+          "total": 7,
+          "alive": 1,
+          "peak": 10,
+          "bot_name": "grower"
+        },
+        "B": {
+          "longest": 17,
+          "total": 129,
+          "alive": 16,
+          "peak": 23,
+          "bot_name": "claudebot6"
+        }
+      },
+      {
+        "map": "Colosseum",
+        "botA": "claudebot6",
+        "botB": "grower",
+        "repeat": 1,
+        "winner_bot": "claudebot6",
+        "rounds": 201,
+        "reason": "by elimination) (1m12s",
+        "A": {
+          "longest": 16,
+          "total": 121,
+          "alive": 16,
+          "peak": 20,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 9,
+          "total": 9,
+          "alive": 1,
+          "peak": 11,
+          "bot_name": "grower"
+        }
+      }
+    ]
+  },
+  "records": [
+    {
+      "index": 0,
+      "map": "default",
+      "botA": "grower",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "arena/refbots/grower",
+      "pathB": "claudebot6",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/default.map",
+        "/tmp/arena-ohdtymbk/A/grower",
+        "/tmp/arena-ohdtymbk/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "B",
+      "winner_bot": "claudebot6",
+      "rounds": 306,
+      "reason": "by elimination",
+      "elapsed": 28.9,
+      "duration": 32.53,
+      "deaths": [
+        {
+          "round": 159,
+          "bot": 10,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 189,
+          "bot": 16,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 215,
+          "bot": 4,
+          "team": "A",
+          "reason": "hit a wall",
+          "bot_name": "grower"
+        },
+        {
+          "round": 252,
+          "bot": 2,
+          "team": "A",
+          "reason": "hit a wall",
+          "bot_name": "grower"
+        },
+        {
+          "round": 257,
+          "bot": 19,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 258,
+          "bot": 14,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 258,
+          "bot": 0,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "grower"
+        },
+        {
+          "round": 305,
+          "bot": 6,
+          "team": "A",
+          "reason": "hit a wall",
+          "bot_name": "grower"
+        }
+      ],
+      "events": [],
+      "points": {
+        "grower": {
+          "max": 61647468,
+          "mean": 33855491.9,
+          "turns": 1034
+        },
+        "claudebot6": {
+          "max": 37931475,
+          "mean": 27429181.2,
+          "turns": 4773
+        }
+      },
+      "dragons": {
+        "grower": 4,
+        "claudebot6": 22
+      },
+      "lengths": {
+        "A": {
+          "longest": 17,
+          "total": 17,
+          "alive": 1,
+          "peak": 17,
+          "bot_name": "grower"
+        },
+        "B": {
+          "longest": 11,
+          "total": 105,
+          "alive": 18,
+          "peak": 23,
+          "bot_name": "claudebot6"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T17:15:14"
+    },
+    {
+      "index": 1,
+      "map": "default",
+      "botA": "claudebot6",
+      "botB": "grower",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "arena/refbots/grower",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/default.map",
+        "/tmp/arena-n5sv9xll/A/claudebot6",
+        "/tmp/arena-n5sv9xll/B/grower",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "A",
+      "winner_bot": "claudebot6",
+      "rounds": 500,
+      "reason": "on length",
+      "elapsed": 56.1,
+      "duration": 59.61,
+      "deaths": [
+        {
+          "round": 128,
+          "bot": 5,
+          "team": "B",
+          "reason": "hit a wall",
+          "bot_name": "grower"
+        },
+        {
+          "round": 175,
+          "bot": 15,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 178,
+          "bot": 6,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 179,
+          "bot": 20,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 337,
+          "bot": 16,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 352,
+          "bot": 0,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 352,
+          "bot": 14,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 378,
+          "bot": 7,
+          "team": "B",
+          "reason": "hit a wall",
+          "bot_name": "grower"
+        },
+        {
+          "round": 392,
+          "bot": 1,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "grower"
+        },
+        {
+          "round": 394,
+          "bot": 2,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 402,
+          "bot": 11,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 423,
+          "bot": 28,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 440,
+          "bot": 17,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 445,
+          "bot": 25,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 453,
+          "bot": 24,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 453,
+          "bot": 18,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        }
+      ],
+      "events": [],
+      "points": {
+        "claudebot6": {
+          "max": 38586487,
+          "mean": 27487417.6,
+          "turns": 7502
+        },
+        "grower": {
+          "max": 62596060,
+          "mean": 34611438.6,
+          "turns": 1401
+        }
+      },
+      "dragons": {
+        "claudebot6": 27,
+        "grower": 4
+      },
+      "lengths": {
+        "A": {
+          "longest": 28,
+          "total": 173,
+          "alive": 14,
+          "peak": 28,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 17,
+          "total": 17,
+          "alive": 1,
+          "peak": 17,
+          "bot_name": "grower"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T17:15:14"
+    },
+    {
+      "index": 2,
+      "map": "Colosseum",
+      "botA": "grower",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "arena/refbots/grower",
+      "pathB": "claudebot6",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/Colosseum.map",
+        "/tmp/arena-jq9ffsge/A/grower",
+        "/tmp/arena-jq9ffsge/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "B",
+      "winner_bot": "claudebot6",
+      "rounds": 186,
+      "reason": "by elimination) (1m05s",
+      "elapsed": null,
+      "duration": 74.47,
+      "deaths": [
+        {
+          "round": 30,
+          "bot": 13,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 47,
+          "bot": 1,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 47,
+          "bot": 10,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 55,
+          "bot": 17,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 56,
+          "bot": 15,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 84,
+          "bot": 6,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 88,
+          "bot": 20,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 90,
+          "bot": 2,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 96,
+          "bot": 23,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 99,
+          "bot": 4,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 102,
+          "bot": 28,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 105,
+          "bot": 3,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 105,
+          "bot": 14,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 108,
+          "bot": 29,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 115,
+          "bot": 21,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 119,
+          "bot": 31,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 120,
+          "bot": 25,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 122,
+          "bot": 24,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 122,
+          "bot": 11,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 131,
+          "bot": 37,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 139,
+          "bot": 0,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "grower"
+        },
+        {
+          "round": 140,
+          "bot": 7,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 141,
+          "bot": 41,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "grower"
+        },
+        {
+          "round": 141,
+          "bot": 22,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 143,
+          "bot": 12,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "grower"
+        },
+        {
+          "round": 148,
+          "bot": 16,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 151,
+          "bot": 5,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 153,
+          "bot": 30,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 156,
+          "bot": 26,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 156,
+          "bot": 27,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 160,
+          "bot": 32,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 164,
+          "bot": 47,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "grower"
+        },
+        {
+          "round": 169,
+          "bot": 43,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 176,
+          "bot": 34,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 181,
+          "bot": 9,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 182,
+          "bot": 35,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 182,
+          "bot": 51,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 185,
+          "bot": 33,
+          "team": "A",
+          "reason": "hit a wall",
+          "bot_name": "grower"
+        }
+      ],
+      "events": [],
+      "points": {
+        "grower": {
+          "max": 64146100,
+          "mean": 28280012.5,
+          "turns": 333
+        },
+        "claudebot6": {
+          "max": 38761019,
+          "mean": 25442562.5,
+          "turns": 2706
+        }
+      },
+      "dragons": {
+        "grower": 5,
+        "claudebot6": 49
+      },
+      "lengths": {
+        "A": {
+          "longest": 7,
+          "total": 7,
+          "alive": 1,
+          "peak": 10,
+          "bot_name": "grower"
+        },
+        "B": {
+          "longest": 17,
+          "total": 129,
+          "alive": 16,
+          "peak": 23,
+          "bot_name": "claudebot6"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T17:15:46"
+    },
+    {
+      "index": 3,
+      "map": "Colosseum",
+      "botA": "claudebot6",
+      "botB": "grower",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "arena/refbots/grower",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/Colosseum.map",
+        "/tmp/arena-qtfogtb_/A/claudebot6",
+        "/tmp/arena-qtfogtb_/B/grower",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "A",
+      "winner_bot": "claudebot6",
+      "rounds": 201,
+      "reason": "by elimination) (1m12s",
+      "elapsed": null,
+      "duration": 80.12,
+      "deaths": [
+        {
+          "round": 59,
+          "bot": 0,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 71,
+          "bot": 10,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 71,
+          "bot": 14,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 71,
+          "bot": 16,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 75,
+          "bot": 5,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 81,
+          "bot": 3,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 87,
+          "bot": 6,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 87,
+          "bot": 8,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 94,
+          "bot": 18,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 94,
+          "bot": 23,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 95,
+          "bot": 22,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 98,
+          "bot": 12,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 98,
+          "bot": 17,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 107,
+          "bot": 13,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 114,
+          "bot": 27,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 114,
+          "bot": 2,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 118,
+          "bot": 11,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 118,
+          "bot": 29,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 122,
+          "bot": 31,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 130,
+          "bot": 15,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 130,
+          "bot": 37,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 130,
+          "bot": 30,
+          "team": "A",
+          "reason": "lost a head-to-head",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 138,
+          "bot": 7,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "grower"
+        },
+        {
+          "round": 142,
+          "bot": 38,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 144,
+          "bot": 24,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 148,
+          "bot": 26,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 148,
+          "bot": 33,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 151,
+          "bot": 20,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 155,
+          "bot": 32,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 155,
+          "bot": 41,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 156,
+          "bot": 21,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 160,
+          "bot": 43,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 161,
+          "bot": 47,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 164,
+          "bot": 1,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "grower"
+        },
+        {
+          "round": 164,
+          "bot": 34,
+          "team": "B",
+          "reason": "lost a head-to-head",
+          "bot_name": "grower"
+        },
+        {
+          "round": 167,
+          "bot": 4,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 169,
+          "bot": 53,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 171,
+          "bot": 28,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 179,
+          "bot": 46,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 186,
+          "bot": 19,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 189,
+          "bot": 39,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 192,
+          "bot": 48,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 192,
+          "bot": 56,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 200,
+          "bot": 42,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "grower"
+        }
+      ],
+      "events": [],
+      "points": {
+        "claudebot6": {
+          "max": 39193963,
+          "mean": 25667519.4,
+          "turns": 2924
+        },
+        "grower": {
+          "max": 64158720,
+          "mean": 28557324.4,
+          "turns": 392
+        }
+      },
+      "dragons": {
+        "claudebot6": 56,
+        "grower": 4
+      },
+      "lengths": {
+        "A": {
+          "longest": 16,
+          "total": 121,
+          "alive": 16,
+          "peak": 20,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 9,
+          "total": 9,
+          "alive": 1,
+          "peak": 11,
+          "bot_name": "grower"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T17:16:13"
+    }
+  ]
+}

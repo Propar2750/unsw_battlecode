@@ -1,0 +1,552 @@
+{
+  "meta": {
+    "timestamp": "20260924-171231",
+    "tag": "cpu-blocker",
+    "bots": [
+      "blocker",
+      "claudebot6"
+    ],
+    "bot_paths": [
+      "arena/refbots/blocker",
+      "claudebot6"
+    ],
+    "maps": [
+      "default"
+    ],
+    "repeats": 1,
+    "mapdir": "/data/College/Competitions/unsw_battlecode/maps",
+    "jobs": 2,
+    "sandbox": true,
+    "replays": null,
+    "timeout": 600.0,
+    "wall_seconds": 93.5,
+    "unswbc": "/home/propar/.local/bin/unswbc",
+    "python": "/data/College/Competitions/unsw_battlecode/.venv/bin/python"
+  },
+  "summary": {
+    "bots": [
+      "blocker",
+      "claudebot6"
+    ],
+    "maps": [
+      "default"
+    ],
+    "ranking": [
+      "claudebot6",
+      "blocker"
+    ],
+    "leaderboard": {
+      "blocker": {
+        "played": 2,
+        "wins": 0,
+        "draws": 0,
+        "losses": 2,
+        "points": 0.0,
+        "win_rate": 0.0
+      },
+      "claudebot6": {
+        "played": 2,
+        "wins": 2,
+        "draws": 0,
+        "losses": 0,
+        "points": 2.0,
+        "win_rate": 1.0
+      }
+    },
+    "by_colour": {
+      "blocker": {
+        "A": {
+          "played": 1,
+          "wins": 0,
+          "draws": 0,
+          "losses": 1,
+          "points": 0.0,
+          "win_rate": 0.0
+        },
+        "B": {
+          "played": 1,
+          "wins": 0,
+          "draws": 0,
+          "losses": 1,
+          "points": 0.0,
+          "win_rate": 0.0
+        }
+      },
+      "claudebot6": {
+        "A": {
+          "played": 1,
+          "wins": 1,
+          "draws": 0,
+          "losses": 0,
+          "points": 1.0,
+          "win_rate": 1.0
+        },
+        "B": {
+          "played": 1,
+          "wins": 1,
+          "draws": 0,
+          "losses": 0,
+          "points": 1.0,
+          "win_rate": 1.0
+        }
+      }
+    },
+    "head_to_head": {
+      "blocker": {
+        "claudebot6": {
+          "played": 2,
+          "wins": 0,
+          "draws": 0,
+          "losses": 2,
+          "points": 0.0,
+          "win_rate": 0.0
+        }
+      },
+      "claudebot6": {
+        "blocker": {
+          "played": 2,
+          "wins": 2,
+          "draws": 0,
+          "losses": 0,
+          "points": 2.0,
+          "win_rate": 1.0
+        }
+      }
+    },
+    "per_map": {
+      "default": {
+        "blocker": {
+          "points": 0.0,
+          "played": 2
+        },
+        "claudebot6": {
+          "points": 2.0,
+          "played": 2
+        }
+      }
+    },
+    "deaths": {
+      "blocker": {
+        "hit another dragon": 2,
+        "hit itself": 3,
+        "hit a wall": 1
+      },
+      "claudebot6": {
+        "hit another dragon": 13,
+        "hit itself": 11
+      }
+    },
+    "events": {
+      "blocker": {},
+      "claudebot6": {}
+    },
+    "dragons": {
+      "blocker": 8,
+      "claudebot6": 56
+    },
+    "sandbox": {
+      "blocker": {
+        "max": 79525109,
+        "mean": 30905150.2,
+        "turns": 3103
+      },
+      "claudebot6": {
+        "max": 38595044,
+        "mean": 26591633.2,
+        "turns": 14441
+      }
+    },
+    "matches": 2,
+    "errors": [],
+    "games": [
+      {
+        "map": "default",
+        "botA": "blocker",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": "claudebot6",
+        "rounds": 442,
+        "reason": "by elimination) (1m19s",
+        "A": {
+          "longest": 9,
+          "total": 9,
+          "alive": 1,
+          "peak": 17,
+          "bot_name": "blocker"
+        },
+        "B": {
+          "longest": 14,
+          "total": 151,
+          "alive": 17,
+          "peak": 20,
+          "bot_name": "claudebot6"
+        }
+      },
+      {
+        "map": "default",
+        "botA": "claudebot6",
+        "botB": "blocker",
+        "repeat": 1,
+        "winner_bot": "claudebot6",
+        "rounds": 500,
+        "reason": "on length) (1m26s",
+        "A": {
+          "longest": 29,
+          "total": 170,
+          "alive": 15,
+          "peak": 29,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 15,
+          "total": 27,
+          "alive": 2,
+          "peak": 15,
+          "bot_name": "blocker"
+        }
+      }
+    ]
+  },
+  "records": [
+    {
+      "index": 0,
+      "map": "default",
+      "botA": "blocker",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "arena/refbots/blocker",
+      "pathB": "claudebot6",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/default.map",
+        "/tmp/arena-gj35wmy8/A/blocker",
+        "/tmp/arena-gj35wmy8/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "B",
+      "winner_bot": "claudebot6",
+      "rounds": 442,
+      "reason": "by elimination) (1m19s",
+      "elapsed": null,
+      "duration": 87.76,
+      "deaths": [
+        {
+          "round": 170,
+          "bot": 6,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "blocker"
+        },
+        {
+          "round": 176,
+          "bot": 17,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 200,
+          "bot": 7,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 215,
+          "bot": 8,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 300,
+          "bot": 20,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 313,
+          "bot": 0,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "blocker"
+        },
+        {
+          "round": 341,
+          "bot": 18,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 344,
+          "bot": 11,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 383,
+          "bot": 10,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 395,
+          "bot": 21,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 396,
+          "bot": 19,
+          "team": "B",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 400,
+          "bot": 9,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 421,
+          "bot": 2,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "blocker"
+        },
+        {
+          "round": 441,
+          "bot": 4,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "blocker"
+        }
+      ],
+      "events": [],
+      "points": {
+        "blocker": {
+          "max": 79265094,
+          "mean": 30236872.2,
+          "turns": 1349
+        },
+        "claudebot6": {
+          "max": 38595044,
+          "mean": 26982681.7,
+          "turns": 6883
+        }
+      },
+      "dragons": {
+        "blocker": 4,
+        "claudebot6": 27
+      },
+      "lengths": {
+        "A": {
+          "longest": 9,
+          "total": 9,
+          "alive": 1,
+          "peak": 17,
+          "bot_name": "blocker"
+        },
+        "B": {
+          "longest": 14,
+          "total": 151,
+          "alive": 17,
+          "peak": 20,
+          "bot_name": "claudebot6"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T17:12:31"
+    },
+    {
+      "index": 1,
+      "map": "default",
+      "botA": "claudebot6",
+      "botB": "blocker",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "arena/refbots/blocker",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/maps/default.map",
+        "/tmp/arena-a34dizdz/A/claudebot6",
+        "/tmp/arena-a34dizdz/B/blocker",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": "A",
+      "winner_bot": "claudebot6",
+      "rounds": 500,
+      "reason": "on length) (1m26s",
+      "elapsed": null,
+      "duration": 93.38,
+      "deaths": [
+        {
+          "round": 143,
+          "bot": 2,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 166,
+          "bot": 18,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 206,
+          "bot": 11,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 230,
+          "bot": 8,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 236,
+          "bot": 23,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 243,
+          "bot": 20,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 247,
+          "bot": 0,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 267,
+          "bot": 3,
+          "team": "B",
+          "reason": "hit itself",
+          "bot_name": "blocker"
+        },
+        {
+          "round": 275,
+          "bot": 19,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 307,
+          "bot": 25,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 381,
+          "bot": 27,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 388,
+          "bot": 4,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 405,
+          "bot": 14,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 407,
+          "bot": 29,
+          "team": "A",
+          "reason": "hit another dragon",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 477,
+          "bot": 9,
+          "team": "A",
+          "reason": "hit itself",
+          "bot_name": "claudebot6"
+        },
+        {
+          "round": 485,
+          "bot": 1,
+          "team": "B",
+          "reason": "hit a wall",
+          "bot_name": "blocker"
+        }
+      ],
+      "events": [],
+      "points": {
+        "claudebot6": {
+          "max": 37728510,
+          "mean": 26235509.0,
+          "turns": 7558
+        },
+        "blocker": {
+          "max": 79525109,
+          "mean": 31419122.3,
+          "turns": 1754
+        }
+      },
+      "dragons": {
+        "claudebot6": 29,
+        "blocker": 4
+      },
+      "lengths": {
+        "A": {
+          "longest": 29,
+          "total": 170,
+          "alive": 15,
+          "peak": 29,
+          "bot_name": "claudebot6"
+        },
+        "B": {
+          "longest": 15,
+          "total": 27,
+          "alive": 2,
+          "peak": 15,
+          "bot_name": "blocker"
+        }
+      },
+      "error": null,
+      "returncode": 0,
+      "replay": null,
+      "started": "2026-09-24T17:12:31"
+    }
+  ]
+}
