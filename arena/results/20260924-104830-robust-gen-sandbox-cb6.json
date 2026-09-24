@@ -1,0 +1,757 @@
+{
+  "meta": {
+    "timestamp": "20260924-104830",
+    "tag": "robust-gen-sandbox-cb6",
+    "bots": [
+      "claudebot6",
+      "swarm"
+    ],
+    "bot_paths": [
+      "claudebot6",
+      "arena/refbots/swarm"
+    ],
+    "maps": [
+      "g06_max_open",
+      "g07_max_maze",
+      "g09_portal_heavy",
+      "g20_huge_portal_maze",
+      "g14_many_dragons"
+    ],
+    "repeats": 1,
+    "mapdir": "/data/College/Competitions/unsw_battlecode/arena/genmaps",
+    "jobs": 3,
+    "sandbox": true,
+    "replays": null,
+    "timeout": 600.0,
+    "wall_seconds": 2401.3,
+    "unswbc": "/home/propar/.local/bin/unswbc",
+    "python": "/data/College/Competitions/unsw_battlecode/.venv/bin/python"
+  },
+  "summary": {
+    "bots": [
+      "claudebot6",
+      "swarm"
+    ],
+    "maps": [
+      "g06_max_open",
+      "g07_max_maze",
+      "g09_portal_heavy",
+      "g20_huge_portal_maze",
+      "g14_many_dragons"
+    ],
+    "ranking": [
+      "claudebot6",
+      "swarm"
+    ],
+    "leaderboard": {
+      "claudebot6": {
+        "played": 0,
+        "wins": 0,
+        "draws": 0,
+        "losses": 0,
+        "points": 0.0,
+        "win_rate": 0.0
+      },
+      "swarm": {
+        "played": 0,
+        "wins": 0,
+        "draws": 0,
+        "losses": 0,
+        "points": 0.0,
+        "win_rate": 0.0
+      }
+    },
+    "by_colour": {
+      "claudebot6": {
+        "A": {
+          "played": 0,
+          "wins": 0,
+          "draws": 0,
+          "losses": 0,
+          "points": 0.0,
+          "win_rate": 0.0
+        },
+        "B": {
+          "played": 0,
+          "wins": 0,
+          "draws": 0,
+          "losses": 0,
+          "points": 0.0,
+          "win_rate": 0.0
+        }
+      },
+      "swarm": {
+        "A": {
+          "played": 0,
+          "wins": 0,
+          "draws": 0,
+          "losses": 0,
+          "points": 0.0,
+          "win_rate": 0.0
+        },
+        "B": {
+          "played": 0,
+          "wins": 0,
+          "draws": 0,
+          "losses": 0,
+          "points": 0.0,
+          "win_rate": 0.0
+        }
+      }
+    },
+    "head_to_head": {
+      "claudebot6": {
+        "swarm": {
+          "played": 0,
+          "wins": 0,
+          "draws": 0,
+          "losses": 0,
+          "points": 0.0,
+          "win_rate": 0.0
+        }
+      },
+      "swarm": {
+        "claudebot6": {
+          "played": 0,
+          "wins": 0,
+          "draws": 0,
+          "losses": 0,
+          "points": 0.0,
+          "win_rate": 0.0
+        }
+      }
+    },
+    "per_map": {
+      "g06_max_open": {
+        "claudebot6": {
+          "points": 0.0,
+          "played": 0
+        },
+        "swarm": {
+          "points": 0.0,
+          "played": 0
+        }
+      },
+      "g07_max_maze": {
+        "claudebot6": {
+          "points": 0.0,
+          "played": 0
+        },
+        "swarm": {
+          "points": 0.0,
+          "played": 0
+        }
+      },
+      "g09_portal_heavy": {
+        "claudebot6": {
+          "points": 0.0,
+          "played": 0
+        },
+        "swarm": {
+          "points": 0.0,
+          "played": 0
+        }
+      },
+      "g20_huge_portal_maze": {
+        "claudebot6": {
+          "points": 0.0,
+          "played": 0
+        },
+        "swarm": {
+          "points": 0.0,
+          "played": 0
+        }
+      },
+      "g14_many_dragons": {
+        "claudebot6": {
+          "points": 0.0,
+          "played": 0
+        },
+        "swarm": {
+          "points": 0.0,
+          "played": 0
+        }
+      }
+    },
+    "deaths": {
+      "claudebot6": {},
+      "swarm": {}
+    },
+    "events": {
+      "claudebot6": {},
+      "swarm": {}
+    },
+    "dragons": {
+      "claudebot6": 0,
+      "swarm": 0
+    },
+    "sandbox": {},
+    "matches": 10,
+    "errors": [
+      {
+        "index": 0,
+        "map": "g06_max_open",
+        "botA": "claudebot6",
+        "botB": "swarm",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      },
+      {
+        "index": 1,
+        "map": "g06_max_open",
+        "botA": "swarm",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      },
+      {
+        "index": 2,
+        "map": "g07_max_maze",
+        "botA": "claudebot6",
+        "botB": "swarm",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      },
+      {
+        "index": 3,
+        "map": "g07_max_maze",
+        "botA": "swarm",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      },
+      {
+        "index": 4,
+        "map": "g09_portal_heavy",
+        "botA": "claudebot6",
+        "botB": "swarm",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      },
+      {
+        "index": 5,
+        "map": "g09_portal_heavy",
+        "botA": "swarm",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      },
+      {
+        "index": 6,
+        "map": "g20_huge_portal_maze",
+        "botA": "claudebot6",
+        "botB": "swarm",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      },
+      {
+        "index": 7,
+        "map": "g20_huge_portal_maze",
+        "botA": "swarm",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      },
+      {
+        "index": 8,
+        "map": "g14_many_dragons",
+        "botA": "claudebot6",
+        "botB": "swarm",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      },
+      {
+        "index": 9,
+        "map": "g14_many_dragons",
+        "botA": "swarm",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "error": "timeout after 600s"
+      }
+    ],
+    "games": [
+      {
+        "map": "g06_max_open",
+        "botA": "claudebot6",
+        "botB": "swarm",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "g06_max_open",
+        "botA": "swarm",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "g07_max_maze",
+        "botA": "claudebot6",
+        "botB": "swarm",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "g07_max_maze",
+        "botA": "swarm",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "g09_portal_heavy",
+        "botA": "claudebot6",
+        "botB": "swarm",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "g09_portal_heavy",
+        "botA": "swarm",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "g20_huge_portal_maze",
+        "botA": "claudebot6",
+        "botB": "swarm",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "g20_huge_portal_maze",
+        "botA": "swarm",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "g14_many_dragons",
+        "botA": "claudebot6",
+        "botB": "swarm",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      },
+      {
+        "map": "g14_many_dragons",
+        "botA": "swarm",
+        "botB": "claudebot6",
+        "repeat": 1,
+        "winner_bot": null,
+        "rounds": null,
+        "reason": null,
+        "A": null,
+        "B": null
+      }
+    ]
+  },
+  "records": [
+    {
+      "index": 0,
+      "map": "g06_max_open",
+      "botA": "claudebot6",
+      "botB": "swarm",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "arena/refbots/swarm",
+      "mapdir": "/data/College/Competitions/unsw_battlecode/arena/genmaps",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/arena/genmaps/g06_max_open.map",
+        "/tmp/arena-7t4znnzl/A/claudebot6",
+        "/tmp/arena-7t4znnzl/B/swarm",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.27,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T10:48:30",
+      "output_tail": "MOVE E\n\nround 280: bot 586 (team B) points 16260495 memory 21626880\nround 280: bot 587 (team B) stdout:\nMOVE S\n\nround 280: bot 587 (team B) points 10047808 memory 21626880\nround 280: bot 588 (team A) stdout:\nMOVE S\n\nround 280: bot 588 (team A) points 28020446 memory 22151168\nround 280: bot 589 (team B) stdout:\nMOVE S\n\nround 280: bot 589 (team B) points 12610223 memory 21626880\nround 280: bot 590 (team B) stdout:\nMOVE S\n\nround 280: bot 590 (team B) points 11919146 memory 21626880\nround 280: bot 591 (team A) stdout:\nMOVE W\n\nround 280: bot 591 (team A) points 27242328 memory 22151168\nround 280: bot 592 (team B) stdout:\nMOVE N\n\nround 280: bot 592 (team B) points 9739579 memory 21626880\nround 280: bot 594 (team B) stdout:\nMOVE E\n"
+    },
+    {
+      "index": 1,
+      "map": "g06_max_open",
+      "botA": "swarm",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "arena/refbots/swarm",
+      "pathB": "claudebot6",
+      "mapdir": "/data/College/Competitions/unsw_battlecode/arena/genmaps",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/arena/genmaps/g06_max_open.map",
+        "/tmp/arena-3jzegwwm/A/swarm",
+        "/tmp/arena-3jzegwwm/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.32,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T10:48:30",
+      "output_tail": "round 278: bot 615 (team B) points 25582801 memory 22151168\nround 278: bot 616 (team A) stdout:\nMOVE N\n\nround 278: bot 616 (team A) points 15699741 memory 21626880\nround 278: bot 617 (team A) stdout:\nMOVE S\n\nround 278: bot 617 (team A) points 8240687 memory 21626880\nround 278: bot 618 (team B) stdout:\nMOVE S\n\nround 278: bot 618 (team B) points 16805111 memory 22151168\nround 278: bot 619 (team B) stdout:\nMOVE E\n\nround 278: bot 619 (team B) points 26426835 memory 22151168\nround 278: bot 620 (team A) stdout:\nMOVE E\n\nround 278: bot 620 (team A) points 31092920 memory 21561344\nround 278: bot 621 (team A) stdout:\nMOVE N\n\nround 278: bot 621 (team A) points 19199598 memory 21561344\nround 278: bot 622 (team A) stdout:\nMOVE W\n\nround 278: bot 622 (team A) points 25738388 memory 21561344\n"
+    },
+    {
+      "index": 2,
+      "map": "g07_max_maze",
+      "botA": "claudebot6",
+      "botB": "swarm",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "arena/refbots/swarm",
+      "mapdir": "/data/College/Competitions/unsw_battlecode/arena/genmaps",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/arena/genmaps/g07_max_maze.map",
+        "/tmp/arena-95nt324z/A/claudebot6",
+        "/tmp/arena-95nt324z/B/swarm",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.29,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T10:48:30",
+      "output_tail": "\nround 311: bot 598 (team A) points 26466275 memory 22151168\nround 311: bot 599 (team B) stdout:\nSPLIT 2\n\nround 311: bot 599 (team B) points 4228682 memory 21626880\nround 311: bot 602 (team B) stdout:\nMOVE S\n\nround 311: bot 602 (team B) points 12606847 memory 21626880\nround 311: bot 605 (team B) stdout:\nMOVE E\n\nround 311: bot 605 (team B) points 8469639 memory 21626880\nround 311: bot 606 (team B) stdout:\nMOVE N\n\nround 311: bot 606 (team B) points 10629712 memory 21626880\nround 311: bot 607 (team A) stdout:\nMOVE W\n\nround 311: bot 607 (team A) points 13228192 memory 22151168\nround 311: bot 608 (team B) stdout:\nMOVE S\n\nround 311: bot 608 (team B) points 11370060 memory 21626880\nround 311: bot 609 (team B) stdout:\nMOVE E\n\nround 311: bot 609 (team B) points 13536267 memory 21626880"
+    },
+    {
+      "index": 3,
+      "map": "g07_max_maze",
+      "botA": "swarm",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "arena/refbots/swarm",
+      "pathB": "claudebot6",
+      "mapdir": "/data/College/Competitions/unsw_battlecode/arena/genmaps",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/arena/genmaps/g07_max_maze.map",
+        "/tmp/arena-3cuc277g/A/swarm",
+        "/tmp/arena-3cuc277g/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.32,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T10:58:30",
+      "output_tail": "\nround 295: bot 512 (team A) points 9374800 memory 21626880\nround 295: bot 513 (team A) stdout:\nMOVE S\n\nround 295: bot 513 (team A) points 9505319 memory 21626880\nround 295: bot 514 (team A) stdout:\nMOVE N\n\nround 295: bot 514 (team A) points 9991376 memory 21626880\nround 295: bot 515 (team A) stdout:\nMOVE N\n\nround 295: bot 515 (team A) points 12145795 memory 21626880\nround 295: bot 516 (team A) stdout:\nMOVE N\n\nround 295: bot 516 (team A) points 10508297 memory 21626880\nround 295: bot 517 (team A) stdout:\nMOVE W\n\nround 295: bot 517 (team A) points 8855422 memory 21626880\nround 295: bot 518 (team A) stdout:\nMOVE E\n\nround 295: bot 518 (team A) points 14550893 memory 21626880\nround 295: bot 519 (team A) stdout:\nMOVE W\n\nround 295: bot 519 (team A) points 16196434 memory 21626880"
+    },
+    {
+      "index": 4,
+      "map": "g09_portal_heavy",
+      "botA": "claudebot6",
+      "botB": "swarm",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "arena/refbots/swarm",
+      "mapdir": "/data/College/Competitions/unsw_battlecode/arena/genmaps",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/arena/genmaps/g09_portal_heavy.map",
+        "/tmp/arena-nowgd9vr/A/claudebot6",
+        "/tmp/arena-nowgd9vr/B/swarm",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.35,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T10:58:30",
+      "output_tail": "\nround 144: bot 570 (team B) points 8627225 memory 21626880\nround 144: bot 572 (team B) stdout:\nMOVE N\n\nround 144: bot 572 (team B) points 7006744 memory 21626880\nround 144: bot 574 (team B) stdout:\nMOVE E\n\nround 144: bot 574 (team B) points 7106234 memory 21626880\nround 144: bot 575 (team B) stdout:\nMOVE E\n\nround 144: bot 575 (team B) points 14081892 memory 21626880\nround 144: bot 576 (team B) stdout:\nMOVE N\n\nround 144: bot 576 (team B) points 8311495 memory 21626880\nround 144: bot 577 (team B) stdout:\nMOVE S\n\nround 144: bot 577 (team B) points 11766005 memory 21626880\nround 144: bot 578 (team B) stdout:\nMOVE W\n\nround 144: bot 578 (team B) points 7923986 memory 21626880\nround 144: bot 579 (team B) stdout:\nMOVE N\n\nround 144: bot 579 (team B) points 13348705 memory 21626880"
+    },
+    {
+      "index": 5,
+      "map": "g09_portal_heavy",
+      "botA": "swarm",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "arena/refbots/swarm",
+      "pathB": "claudebot6",
+      "mapdir": "/data/College/Competitions/unsw_battlecode/arena/genmaps",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/arena/genmaps/g09_portal_heavy.map",
+        "/tmp/arena-ed8x6mku/A/swarm",
+        "/tmp/arena-ed8x6mku/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.29,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T10:58:30",
+      "output_tail": "\nround 153: bot 578 (team A) points 10138506 memory 21626880\nround 153: bot 579 (team A) stdout:\nMOVE N\n\nround 153: bot 579 (team A) points 9938182 memory 21626880\nround 153: bot 582 (team A) stdout:\nMOVE E\n\nround 153: bot 582 (team A) points 10478259 memory 21626880\nround 153: bot 583 (team A) stdout:\nMOVE N\n\nround 153: bot 583 (team A) points 15281520 memory 21626880\nround 153: bot 584 (team A) stdout:\nMOVE W\n\nround 153: bot 584 (team A) points 16202176 memory 21626880\nround 153: bot 586 (team A) stdout:\nMOVE E\n\nround 153: bot 586 (team A) points 22932043 memory 21561344\nround 153: bot 587 (team A) stdout:\nMOVE N\n\nround 153: bot 587 (team A) points 23474540 memory 21561344\nround 153: bot 588 (team A) stdout:\nMOVE S\n\nround 153: bot 588 (team A) points 23736194 memory 21561344"
+    },
+    {
+      "index": 6,
+      "map": "g20_huge_portal_maze",
+      "botA": "claudebot6",
+      "botB": "swarm",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "arena/refbots/swarm",
+      "mapdir": "/data/College/Competitions/unsw_battlecode/arena/genmaps",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/arena/genmaps/g20_huge_portal_maze.map",
+        "/tmp/arena-11hhnx2t/A/claudebot6",
+        "/tmp/arena-11hhnx2t/B/swarm",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.26,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T11:08:30",
+      "output_tail": "\nround 166: bot 513 (team B) points 10796642 memory 21626880\nround 166: bot 514 (team A) stdout:\nMOVE N\n\nround 166: bot 514 (team A) points 14035407 memory 22020096\nround 166: bot 515 (team B) stdout:\nSPLIT 2\n\nround 166: bot 515 (team B) points 4168511 memory 21626880\nround 166: bot 517 (team B) stdout:\nMOVE N\n\nround 166: bot 517 (team B) points 6013634 memory 21626880\nround 166: bot 518 (team B) stdout:\nMOVE E\n\nround 166: bot 518 (team B) points 6628491 memory 21626880\nround 166: bot 519 (team B) stdout:\nMOVE E\n\nround 166: bot 519 (team B) points 11344828 memory 21626880\nround 166: bot 522 (team B) stdout:\nMOVE E\n\nround 166: bot 522 (team B) points 10064737 memory 21626880\nround 166: bot 523 (team B) stdout:\nMOVE E\n\nround 166: bot 523 (team B) points 11226726 memory 21626880"
+    },
+    {
+      "index": 7,
+      "map": "g20_huge_portal_maze",
+      "botA": "swarm",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "arena/refbots/swarm",
+      "pathB": "claudebot6",
+      "mapdir": "/data/College/Competitions/unsw_battlecode/arena/genmaps",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/arena/genmaps/g20_huge_portal_maze.map",
+        "/tmp/arena-901hc76q/A/swarm",
+        "/tmp/arena-901hc76q/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.27,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T11:08:30",
+      "output_tail": "round 162: bot 542 (team A) stdout:\nMOVE S\n\nround 162: bot 542 (team A) points 9456600 memory 21626880\nround 162: bot 543 (team B) stdout:\nMOVE W\n\nround 162: bot 543 (team B) points 15312289 memory 22020096\nround 162: bot 544 (team B) stdout:\nMOVE E\n\nround 162: bot 544 (team B) points 13276338 memory 22020096\nround 162: bot 545 (team A) stdout:\nMOVE S\n\nround 162: bot 545 (team A) points 12025043 memory 21626880\nround 162: bot 546 (team A) stdout:\nMOVE W\n\nround 162: bot 546 (team A) points 24476002 memory 21561344\nround 162: bot 547 (team A) stdout:\nMOVE N\n\nround 162: bot 547 (team A) points 35856299 memory 21561344\nround 162: bot 548 (team A) stdout:\nMOVE N\n\nround 162: bot 548 (team A) points 18598929 memory 21561344\nround 162: bot 548 (team A) died: hit a wall\n"
+    },
+    {
+      "index": 8,
+      "map": "g14_many_dragons",
+      "botA": "claudebot6",
+      "botB": "swarm",
+      "repeat": 1,
+      "pathA": "claudebot6",
+      "pathB": "arena/refbots/swarm",
+      "mapdir": "/data/College/Competitions/unsw_battlecode/arena/genmaps",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/arena/genmaps/g14_many_dragons.map",
+        "/tmp/arena-96mgpc81/A/claudebot6",
+        "/tmp/arena-96mgpc81/B/swarm",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.23,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T11:08:30",
+      "output_tail": "round 129: bot 575 (team B) stdout:\nMOVE N\n\nround 129: bot 575 (team B) points 7465184 memory 21626880\nround 129: bot 575 (team B) died: hit another dragon\nround 129: bot 578 (team A) stdout:\nMOVE W\n\nround 129: bot 578 (team A) points 14545327 memory 21823488\nround 129: bot 579 (team B) stdout:\nMOVE W\n\nround 129: bot 579 (team B) points 10708027 memory 21626880\nround 129: bot 580 (team B) stdout:\nMOVE N\n\nround 129: bot 580 (team B) points 10264654 memory 21626880\nround 129: bot 581 (team B) stdout:\nMOVE W\n\nround 129: bot 581 (team B) points 7573566 memory 21626880\nround 129: bot 582 (team B) stdout:\nMOVE E\n\nround 129: bot 582 (team B) points 13154861 memory 21626880\nround 129: bot 583 (team B) stdout:\nMOVE N\n\nround 129: bot 583 (team B) points 22835770 memory 21561344\n"
+    },
+    {
+      "index": 9,
+      "map": "g14_many_dragons",
+      "botA": "swarm",
+      "botB": "claudebot6",
+      "repeat": 1,
+      "pathA": "arena/refbots/swarm",
+      "pathB": "claudebot6",
+      "mapdir": "/data/College/Competitions/unsw_battlecode/arena/genmaps",
+      "command": [
+        "/home/propar/.local/share/uv/tools/unswbc/bin/python",
+        "/data/College/Competitions/unsw_battlecode/arena/unswbc_lengths.py",
+        "run",
+        "-v",
+        "/data/College/Competitions/unsw_battlecode/arena/genmaps/g14_many_dragons.map",
+        "/tmp/arena-jmj58n3z/A/swarm",
+        "/tmp/arena-jmj58n3z/B/claudebot6",
+        "--no-replay",
+        "--sandbox"
+      ],
+      "winner": null,
+      "winner_bot": null,
+      "rounds": null,
+      "reason": null,
+      "elapsed": null,
+      "duration": 600.24,
+      "deaths": [],
+      "events": [],
+      "points": {},
+      "dragons": {},
+      "lengths": {},
+      "error": "timeout after 600s",
+      "returncode": null,
+      "replay": null,
+      "started": "2026-09-24T11:18:31",
+      "output_tail": "\nround 142: bot 697 (team A) points 7207310 memory 21626880\nround 142: bot 698 (team A) stdout:\nSPLIT 2\n\nround 142: bot 698 (team A) points 4231258 memory 21626880\nround 142: bot 701 (team A) stdout:\nMOVE E\n\nround 142: bot 701 (team A) points 10498544 memory 21626880\nround 142: bot 702 (team A) stdout:\nMOVE W\n\nround 142: bot 702 (team A) points 6741035 memory 21626880\nround 142: bot 705 (team A) stdout:\nMOVE S\n\nround 142: bot 705 (team A) points 11086845 memory 21626880\nround 142: bot 706 (team A) stdout:\nMOVE N\n\nround 142: bot 706 (team A) points 6926012 memory 21626880\nround 142: bot 707 (team B) stdout:\nMOVE S\n\nround 142: bot 707 (team B) points 15277597 memory 21823488\nround 142: bot 708 (team A) stdout:\nMOVE W\n\nround 142: bot 708 (team A) points 7200671 memory 21626880"
+    }
+  ]
+}

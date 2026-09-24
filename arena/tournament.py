@@ -103,10 +103,29 @@ def parse_result(text: str) -> dict:
         "lengths": {},
     }
     ids: dict = {"A": set(), "B": set()}
+    block = None     # (round, bot, team, "stdout"/"stderr", reported) while inside a -v output block
     for raw in (text or "").splitlines():
         line = raw.strip()
-        if not line or line.startswith("running round"):
+        if not line:
+            block = None
             continue
+        if line.startswith("running round"):
+            continue
+        if block is not None and not _EVENT_RE.match(line):
+            # a line a bot printed: a traceback on stderr, or our bots' `LOG ERROR` line
+            # (main.py prints it when the decision pipeline raised) on stdout
+            rnd, bot, team, kind, reported = block
+            if kind == "stderr" and not reported:
+                out["events"].append({"round": rnd, "bot": bot, "team": team, "text": "stderr output",
+                                      "detail": line[:200]})
+                block = (rnd, bot, team, kind, True)
+            elif kind == "stdout" and line.startswith("LOG ERROR"):
+                words = line.split()
+                out["events"].append({"round": rnd, "bot": bot, "team": team,
+                                      "text": "LOG ERROR " + (words[2] if len(words) > 2 else "?"),
+                                      "detail": line[:200]})
+            continue
+        block = None
         lm = _LENGTHS_RE.match(line)
         if lm:
             out["lengths"][lm["team"]] = {k: int(lm[k]) for k in ("longest", "total", "alive", "peak")}
@@ -129,6 +148,7 @@ def parse_result(text: str) -> dict:
             out["points"][team].append(int(pm["points"]))
             continue
         if what.startswith(_IGNORED_EVENTS):
+            block = (rnd, bot, team, what[:6], False)
             continue
         out["events"].append({"round": rnd, "bot": bot, "team": team, "text": what})
     out["dragons"] = {team: len(v) for team, v in ids.items()}
@@ -193,7 +213,9 @@ def build_command(match: dict, *, sandbox: bool, replay_path: Path | None) -> li
     # -v always: its per-dragon lines are how dragons are counted (parse_result); it
     # does not slow a match down measurably.
     runner = [str(UNSWBC_PY), str(LENGTHS_WRAPPER)] if UNSWBC_PY.exists() else [UNSWBC]
-    cmd = runner + ["run", "-v", str(MAPS_DIR / f"{match['map']}.map"), path_a, path_b]
+    # a match may carry its own map folder ("mapdir", from --mapdir); default maps/
+    mapdir = Path(match.get("mapdir") or MAPS_DIR)
+    cmd = runner + ["run", "-v", str(mapdir / f"{match['map']}.map"), path_a, path_b]
     if replay_path is None:
         cmd.append("--no-replay")
     else:
@@ -609,21 +631,38 @@ def render_markdown(summary: dict, meta: dict | None = None) -> str:
 # --------------------------------------------------------------------------
 
 
-def available_maps() -> list[str]:
-    return sorted(p.stem for p in MAPS_DIR.glob("*.map"))
+def available_maps(mapdir: Path = MAPS_DIR) -> list[str]:
+    return sorted(p.stem for p in Path(mapdir).glob("*.map"))
 
 
-def resolve_maps(spec: str) -> list[str]:
+def resolve_mapdir(spec: str | None) -> Path:
+    """The folder maps are read from: `spec` relative to the repo root (or absolute),
+    default maps/. Exits with a message if it is not a directory."""
+    if not spec:
+        return MAPS_DIR
+    path = Path(spec)
+    if not path.is_absolute():
+        path = ROOT / path
+    if not path.is_dir():
+        raise SystemExit(f"map directory not found: {path}")
+    return path.resolve()
+
+
+def resolve_maps(spec: str, mapdir: Path = MAPS_DIR) -> list[str]:
+    mapdir = Path(mapdir)
     if spec.strip().lower() == "all":
-        return available_maps()
+        names = available_maps(mapdir)
+        if not names:
+            raise SystemExit(f"no .map files in {mapdir}")
+        return names
     names = []
     for raw in spec.split(","):
         name = raw.strip()
         if not name:
             continue
         name = name[:-4] if name.endswith(".map") else name
-        if not (MAPS_DIR / f"{name}.map").exists():
-            raise SystemExit(f"unknown map '{name}'; available: {', '.join(available_maps())}")
+        if not (mapdir / f"{name}.map").exists():
+            raise SystemExit(f"unknown map '{name}'; available: {', '.join(available_maps(mapdir))}")
         names.append(name)
     if not names:
         raise SystemExit("no maps selected")
@@ -642,6 +681,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("bots", nargs="+",
                     help="bot project directories, relative to the repo root (e.g. mybot, arena/refbots/greedy)")
     ap.add_argument("--maps", default="all", help="'all' or comma-separated map names (default all)")
+    ap.add_argument("--mapdir", default=None,
+                    help="folder to read the maps from, relative to the repo root (default maps/), "
+                         "e.g. arena/genmaps")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--sandbox", action="store_true", help="run in the judge's sandbox and collect CPU points")
@@ -669,11 +711,15 @@ def main(argv: list[str] | None = None) -> int:
         if not (ROOT / bot).is_dir():
             print(f"bot directory not found: {ROOT / bot}", file=sys.stderr)
             return 2
-    maps = resolve_maps(args.maps)
+    mapdir = resolve_mapdir(args.mapdir)
+    maps = resolve_maps(args.maps, mapdir)
     tag = re.sub(r"[^A-Za-z0-9_.-]+", "-", args.tag).strip("-")
     timestamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     names = display_names(args.bots)
     schedule = build_schedule(names, maps, args.repeats, paths=dict(zip(names, args.bots)))
+    if mapdir != MAPS_DIR:
+        for m in schedule:
+            m["mapdir"] = str(mapdir)
 
     replay_dir = None
     if args.replays:
@@ -689,7 +735,7 @@ def main(argv: list[str] | None = None) -> int:
     summary = summarize(records)
     meta = {
         "timestamp": timestamp, "tag": tag, "bots": names, "bot_paths": args.bots, "maps": maps, "repeats": args.repeats,
-        "jobs": args.jobs, "sandbox": args.sandbox, "replays": str(replay_dir) if replay_dir else None,
+        "mapdir": str(mapdir), "jobs": args.jobs, "sandbox": args.sandbox, "replays": str(replay_dir) if replay_dir else None,
         "timeout": args.timeout, "wall_seconds": round(wall, 1), "unswbc": UNSWBC,
         "python": match_env().get("UNSWBC_PYTHON"),
     }

@@ -6,3 +6,4 @@ __pycache__/
 # unswbc build output and replays
 .unswbc-build/
 *.replay
+lab/

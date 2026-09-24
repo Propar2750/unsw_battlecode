@@ -8,7 +8,7 @@ in parallel, and writes a leaderboard plus per-match records.
 
 ```
 env -u PYTHONPATH .venv/bin/python arena/tournament.py BOT [BOT ...] \
-    [--maps all|name,name] [--repeats N] [--jobs N] [--sandbox] [--replays] \
+    [--maps all|name,name] [--mapdir DIR] [--repeats N] [--jobs N] [--sandbox] [--replays] \
     [--tag TEXT] [--timeout SECS]
 ```
 
@@ -31,6 +31,7 @@ env -u PYTHONPATH .venv/bin/python arena/tournament.py claudebot1
 |---|---|---|
 | `BOT ...` | | bot project directories relative to the repo root (`mybot`, `claudebot1`, `arena/refbots/greedy`, ...). The leaderboard uses the folder name. One bot plays itself. |
 | `--maps` | `all` | `all` or comma-separated names from `maps/` (with or without `.map`) |
+| `--mapdir` | `maps` | folder the maps are read from (relative to the repo root), e.g. `arena/genmaps` for the generated robustness maps (`arena/genmaps/README.md`) |
 | `--repeats` | 1 | times each (map, colour order) pairing is played |
 | `--jobs` | 8 | matches run concurrently (each match spawns its own bot processes) |
 | `--sandbox` | off | `unswbc run --sandbox -v`: judge's sandbox; collects CPU points per turn |
@@ -53,7 +54,9 @@ Written to `arena/results/`:
 - `<timestamp>[-tag].json`: `meta` (arguments, wall time), `summary` (below) and
   `records`, one per match: `map`, `botA`, `botB`, `repeat`, `winner` (`A`/`B`/`draw`),
   `winner_bot`, `rounds`, `reason`, `deaths` (round, bot index, team, bot name, reason),
-  `events` (other notices, e.g. `exceeded CPU limit`), `points` (sandbox CPU points
+  `events` (other notices, e.g. `exceeded CPU limit`; also `stderr output` once per bot
+  stderr block and `LOG ERROR <exception>` for our bots' caught exceptions, with the
+  line in `detail`), `points` (sandbox CPU points
   max/mean/turns per bot), `duration`, `elapsed`, `error`, `command`, `replay`.
 - `<timestamp>[-tag].md`: leaderboard (played, wins, draws, losses, points with
   win = 1 / draw = 0.5, win rate, points as A and as B), head-to-head table,

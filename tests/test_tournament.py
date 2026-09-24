@@ -262,3 +262,65 @@ def test_self_play_dragons_keep_both_sides():
     _fill_from_parsed(rec, parsed, "")
     assert rec["dragons"] == {"solo (A)": 1, "solo (B)": 2}
     assert summarize([dict(_rec(0, "m", "solo", "solo", "draw"), dragons=rec["dragons"])])["dragons"] == {"solo": 3}
+
+
+# ---------------------------------------------------------------- --mapdir and bot output events
+
+def test_mapdir_defaults_to_maps_and_goes_into_the_command(tmp_path):
+    from arena.tournament import MAPS_DIR, parse_args, resolve_mapdir
+    assert parse_args(["x"]).mapdir is None
+    assert resolve_mapdir(None) == MAPS_DIR
+    sched = build_schedule(["x", "y"], ["m1"])
+    assert build_command(sched[0], sandbox=False, replay_path=None)[-4] == str(MAPS_DIR / "m1.map")
+    sched[0]["mapdir"] = str(tmp_path)
+    assert build_command(sched[0], sandbox=False, replay_path=None)[-4] == str(tmp_path / "m1.map")
+
+
+def test_resolve_maps_reads_the_given_folder(tmp_path):
+    import pytest
+    from arena.tournament import resolve_mapdir, resolve_maps
+    (tmp_path / "b.map").write_text("MAP 10 10\n")
+    (tmp_path / "a.map").write_text("MAP 10 10\n")
+    (tmp_path / "notes.txt").write_text("x")
+    assert resolve_mapdir(str(tmp_path)) == tmp_path.resolve()
+    assert resolve_maps("all", tmp_path) == ["a", "b"]
+    assert resolve_maps("b.map,a", tmp_path) == ["b", "a"]
+    with pytest.raises(SystemExit):
+        resolve_maps("arena", tmp_path)          # a maps/ name, not in this folder
+    with pytest.raises(SystemExit):
+        resolve_mapdir(str(tmp_path / "missing"))
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(SystemExit):
+        resolve_maps("all", empty)
+
+
+def test_resolve_maps_default_is_unchanged():
+    from arena.tournament import available_maps, resolve_maps
+    assert resolve_maps("all") == available_maps()
+    assert "arena" in resolve_maps("all")
+
+
+def test_parse_bot_stderr_and_log_error_become_events():
+    text = (
+        "round 3: bot 2 (team A) stdout:\n"
+        "LOG ERROR KeyError 17\n"
+        "MOVE N\n"
+        "\n"
+        "round 4: bot 1 (team B) stderr:\n"
+        "Traceback (most recent call last):\n"
+        "  File \"main.py\", line 1\n"
+        "ZeroDivisionError: division by zero\n"
+        "\n"
+        "round 4: bot 1 (team B) stdout:\n"
+        "MOVE S\n"
+        "\n"
+        "round 5: bot 1 (team B) died: no valid action\n"
+        "team A wins after 6 rounds (by elimination) (0.1s)\n"
+    )
+    r = parse_result(text)
+    assert r["winner"] == "A"
+    assert r["deaths"] == [{"round": 5, "bot": 1, "team": "B", "reason": "no valid action"}]
+    assert [(e["round"], e["bot"], e["team"], e["text"]) for e in r["events"]] == [
+        (3, 2, "A", "LOG ERROR KeyError"), (4, 1, "B", "stderr output")]
+    assert r["events"][1]["detail"].startswith("Traceback")
