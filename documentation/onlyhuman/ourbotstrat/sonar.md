@@ -52,9 +52,28 @@ Now, one thing in this, we assumed that the snake that entered the portal was ab
 ### Use 3: Checking what lies ahead where you cant see 
 For some turn we can do, lets skip on USE:0, then in one particular direction release a sonar, when you get back the echo, you can know what lies in that direction, but this can not be trusted, as there might be portal present which transfered the sonar to somewhere else, hence we should kind of like skip this for now
 
+### Use 4: Complicated defence mechanism
+This is based on the ability of a snake to make a child of length k, and then command it what should it do
+
+Now lets say a snake get of a large length (say for like 30 lenght (inn reality this number should be a function of map size and other parameters)), now this snake is at a very high risk of either dying or breaking into smaller length in order to survive, so what a thing this snake can do
+
+As we know head can follow tail, but it needs a minimum distance of 1 in between, now what this snake does is make a small snake of size 3/4 separate it out and then the large snake starts following its new tail, such that a loop is formed, now the problem here the head of the large snake is vulnerable to enemies, so what the 3/4 length snake does?
+
+It is ordered by the larger snake to cover its head for each case, basically move just next to the larger snake head, so that not enemy snake can target it
+
+This things sounds really helpful, but would be a pain to implement, because there are a lot of condition to take into factor, the smaller snake and the larger snake will be constant communication using sonar, now the larger snake should be always able to follow its tail, lets assume it is able to make a successful loop, then the smaller snake needs to move around the boundary of the larger snake loop
+
+See a case where another snake might be on the boundary of the large snake loop, so the small snake should move out of the path and be free, such that the large snake gets place to move away and save itself
+
+FOR NOW, skip this USE 4, as it is very complicated and does not feel feasible, as there are a lot of complexities and edge cases to be taken care of, so we should not even consider this as a use case for sonar.
+
+Some so
+
 ## Conclusion
 The best usecase i feel for this sonar is the use 0, use 1, use 2, they are not at all complicated and exponentially increases our utility, the biggest ability that a new snake generated will start at the same memeory level is very helpful
 
-As well as the ability to command what the new snake should do, we can think about more usecsaes for this other than the portal exploration i mentioned, portal exploration is really strong ability
+As well as the ability to command what the new snake should do, we can think about more usecsaes for this other than the portal exploration i mentioned, portal exploration is really strong ability, defence mechanism though very complicated can be really helpful for large open maps (we should think of more such use cases but which are easier to implement)
+
+The point here to highlight is, any snake can make a new child, and command it what to do, thinking about more uses like this can make us unique
 
 We should think of more cases where commanding the child what to do might be useful, as now both snakes which are genreated are at same memory level, hence any snake can be asked to do any task
