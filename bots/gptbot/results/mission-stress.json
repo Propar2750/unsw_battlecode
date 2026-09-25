@@ -1,0 +1,250 @@
+[
+  {
+    "length": 2,
+    "round": 100,
+    "points": 62829871,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 2,
+    "round": 101,
+    "points": 42701410,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 2,
+    "round": 102,
+    "points": 42229020,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 3,
+    "round": 100,
+    "points": 62992154,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 3,
+    "round": 101,
+    "points": 42964251,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 3,
+    "round": 102,
+    "points": 42756054,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 64,
+    "round": 100,
+    "points": 75924712,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 64,
+    "round": 101,
+    "points": 55850051,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE NN"
+  },
+  {
+    "length": 64,
+    "round": 102,
+    "points": 57849494,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE NN"
+  },
+  {
+    "length": 512,
+    "round": 100,
+    "points": 57021422,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 512,
+    "round": 101,
+    "points": 59438403,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 512,
+    "round": 102,
+    "points": 59496727,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 2000,
+    "round": 100,
+    "points": 61140453,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 2000,
+    "round": 101,
+    "points": 69335042,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 2000,
+    "round": 102,
+    "points": 69482672,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 4000,
+    "round": 100,
+    "points": 70315892,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "length": 4000,
+    "round": 101,
+    "points": 78447155,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E"
+  },
+  {
+    "length": 4000,
+    "round": 102,
+    "points": 60404413,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E"
+  },
+  {
+    "case": "historical-food",
+    "length": 3,
+    "round": 0,
+    "points": 63271516,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "case": "historical-food",
+    "length": 3,
+    "round": 1,
+    "points": 42935121,
+    "memory": 21823488,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "case": "historical-food",
+    "length": 3,
+    "round": 2,
+    "points": 33742947,
+    "memory": 21823488,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "case": "historical-food",
+    "length": 3,
+    "round": 3,
+    "points": 33782112,
+    "memory": 21823488,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "case": "historical-food",
+    "length": 3,
+    "round": 4,
+    "points": 33775590,
+    "memory": 21823488,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "case": "historical-food",
+    "length": 3,
+    "round": 5,
+    "points": 42878583,
+    "memory": 21823488,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "case": "historical-food",
+    "length": 3,
+    "round": 6,
+    "points": 42906617,
+    "memory": 21823488,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "case": "historical-food",
+    "length": 3,
+    "round": 7,
+    "points": 42881333,
+    "memory": 21823488,
+    "error": null,
+    "reply": "MOVE W"
+  },
+  {
+    "case": "historical-food",
+    "length": 3,
+    "round": 8,
+    "points": 42973177,
+    "memory": 21823488,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "case": "pearl-funded-attack",
+    "length": 2,
+    "round": 100,
+    "points": 71790504,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE EEE"
+  },
+  {
+    "case": "head-split-attack",
+    "points": 72008155,
+    "memory": 21757952,
+    "error": null,
+    "reply": "SPLIT 9"
+  },
+  {
+    "case": "portal-scout",
+    "points": 61276103,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N"
+  }
+]

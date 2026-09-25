@@ -1,0 +1,110 @@
+[
+  {
+    "round": 0,
+    "points": 36724780,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR target Move(E)\nLOG target Move(E) Target(score=0.081, idx=59, kind=2, dist=1, first=1)",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 1,
+    "points": 23893116,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)\nLOG target Move(N) Target(score=0.089, idx=15, kind=2, dist=4, first=0)",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 2,
+    "points": 23893783,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)\nLOG target Move(N) Target(score=0.079, idx=15, kind=2, dist=3, first=0)",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 3,
+    "points": 24224075,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)\nLOG target Move(N) Target(score=0.112, idx=15, kind=2, dist=2, first=0)",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 4,
+    "points": 24144226,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)\nLOG target Move(N) Target(score=0.110, idx=27, kind=2, dist=1, first=0)",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 5,
+    "points": 22624043,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)\nLOG target Move(N) Target(score=0.158, idx=16, kind=2, dist=1, first=0)",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 6,
+    "points": 23403843,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)\nLOG target Move(N) Target(score=0.183, idx=16, kind=2, dist=2, first=0)",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 7,
+    "points": 23136993,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)\nLOG target Move(W) Target(score=0.250, idx=16, kind=0, dist=3, first=3)",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 8,
+    "points": 22989481,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)\nLOG target Move(N) Target(score=0.333, idx=16, kind=0, dist=2, first=0)",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 3,
+    "units": 1
+  }
+]

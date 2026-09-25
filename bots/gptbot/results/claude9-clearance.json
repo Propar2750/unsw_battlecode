@@ -1,0 +1,453 @@
+{
+  "source_sha256": "59aeaf4aecd24029732f6e9c3c9e65e1a0dba372a29c4272da6aff5e964057a3",
+  "overrides": {
+    "ATTACKS_ENABLED": false,
+    "MIDDLE_SPLIT_BONUS": 24,
+    "TIME_AWARE_FORAGE": false
+  },
+  "matches": [
+    {
+      "map": "arena.map",
+      "side": "A",
+      "opponent": "claudebot9",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 75,
+      "max_points": 69929092,
+      "max_memory": 21889024,
+      "deaths": [
+        "hit a wall",
+        "hit itself",
+        "hit a wall",
+        "hit itself",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit a wall",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "claude9-clearance-arena-claudebot9-A-sandbox.log",
+      "replay": "claude9-clearance-arena-claudebot9-A-sandbox.replay",
+      "metrics": {
+        "A": {
+          "total": 0,
+          "survivors": 0,
+          "peak_observed": 8,
+          "longest_at_start_of_last_turn": 0,
+          "split_commands": 14,
+          "opening_split_commands": 12,
+          "observed_population_by_round": {
+            "0": 1,
+            "10": 2,
+            "25": 6,
+            "50": 1
+          }
+        },
+        "B": {
+          "total": 78,
+          "survivors": 15,
+          "peak_observed": 16,
+          "longest_at_start_of_last_turn": 10,
+          "split_commands": 71,
+          "opening_split_commands": 39,
+          "observed_population_by_round": {
+            "0": 1,
+            "10": 2,
+            "25": 11,
+            "50": 17
+          }
+        }
+      }
+    },
+    {
+      "map": "arena.map",
+      "side": "B",
+      "opponent": "claudebot9",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 74,
+      "max_points": 70402771,
+      "max_memory": 21889024,
+      "deaths": [
+        "lost a head-to-head",
+        "hit itself",
+        "lost a head-to-head",
+        "hit a wall",
+        "hit another dragon",
+        "hit a wall",
+        "hit another dragon",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit itself",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "claude9-clearance-arena-claudebot9-B-sandbox.log",
+      "replay": "claude9-clearance-arena-claudebot9-B-sandbox.replay",
+      "metrics": {
+        "A": {
+          "total": 81,
+          "survivors": 18,
+          "peak_observed": 14,
+          "longest_at_start_of_last_turn": 11,
+          "split_commands": 72,
+          "opening_split_commands": 37,
+          "observed_population_by_round": {
+            "0": 1,
+            "10": 2,
+            "25": 11,
+            "50": 20
+          }
+        },
+        "B": {
+          "total": 0,
+          "survivors": 0,
+          "peak_observed": 7,
+          "longest_at_start_of_last_turn": 0,
+          "split_commands": 14,
+          "opening_split_commands": 13,
+          "observed_population_by_round": {
+            "0": 1,
+            "10": 1,
+            "25": 5,
+            "50": 2
+          }
+        }
+      }
+    },
+    {
+      "map": "default_small.map",
+      "side": "A",
+      "opponent": "claudebot9",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 448,
+      "max_points": 69889866,
+      "max_memory": 21889024,
+      "deaths": [
+        "lost a head-to-head",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit a wall",
+        "lost a head-to-head",
+        "hit itself",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit another dragon",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "claude9-clearance-default_small-claudebot9-A-sandbox.log",
+      "replay": "claude9-clearance-default_small-claudebot9-A-sandbox.replay",
+      "metrics": {
+        "A": {
+          "total": 0,
+          "survivors": 0,
+          "peak_observed": 9,
+          "longest_at_start_of_last_turn": 0,
+          "split_commands": 19,
+          "opening_split_commands": 6,
+          "observed_population_by_round": {
+            "0": 2,
+            "10": 2,
+            "25": 3,
+            "50": 8,
+            "100": 8,
+            "250": 5
+          }
+        },
+        "B": {
+          "total": 112,
+          "survivors": 25,
+          "peak_observed": 15,
+          "longest_at_start_of_last_turn": 13,
+          "split_commands": 112,
+          "opening_split_commands": 4,
+          "observed_population_by_round": {
+            "0": 2,
+            "10": 2,
+            "25": 5,
+            "50": 6,
+            "100": 15,
+            "250": 20
+          }
+        }
+      }
+    },
+    {
+      "map": "default_small.map",
+      "side": "B",
+      "opponent": "claudebot9",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 500,
+      "max_points": 70482336,
+      "max_memory": 21889024,
+      "deaths": [
+        "hit itself",
+        "hit another dragon",
+        "hit itself",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit a wall",
+        "lost a head-to-head",
+        "hit a wall",
+        "lost a head-to-head",
+        "hit another dragon",
+        "lost a head-to-head",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit a wall",
+        "hit a wall",
+        "hit another dragon",
+        "hit itself",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit itself",
+        "lost a head-to-head",
+        "hit a wall",
+        "lost a head-to-head",
+        "hit another dragon",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit another dragon",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "claude9-clearance-default_small-claudebot9-B-sandbox.log",
+      "replay": "claude9-clearance-default_small-claudebot9-B-sandbox.replay",
+      "metrics": {
+        "A": {
+          "total": 103,
+          "survivors": 27,
+          "peak_observed": 11,
+          "longest_at_start_of_last_turn": 9,
+          "split_commands": 143,
+          "opening_split_commands": 4,
+          "observed_population_by_round": {
+            "0": 2,
+            "10": 3,
+            "25": 3,
+            "50": 6,
+            "100": 15,
+            "250": 24,
+            "499": 27
+          }
+        },
+        "B": {
+          "total": 13,
+          "survivors": 4,
+          "peak_observed": 9,
+          "longest_at_start_of_last_turn": 4,
+          "split_commands": 38,
+          "opening_split_commands": 9,
+          "observed_population_by_round": {
+            "0": 2,
+            "10": 2,
+            "25": 6,
+            "50": 10,
+            "100": 11,
+            "250": 10,
+            "499": 4
+          }
+        }
+      }
+    },
+    {
+      "map": "schooltime.map",
+      "side": "A",
+      "opponent": "claudebot9",
+      "sandbox": true,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 500,
+      "max_points": 69670695,
+      "max_memory": 22216704,
+      "deaths": [
+        "hit itself",
+        "hit a wall",
+        "hit another dragon",
+        "hit a wall",
+        "hit itself",
+        "lost a head-to-head",
+        "hit itself",
+        "hit a wall",
+        "hit another dragon",
+        "hit a wall",
+        "hit a wall",
+        "hit another dragon",
+        "hit a wall",
+        "hit another dragon",
+        "hit a wall",
+        "hit a wall",
+        "hit itself",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit a wall",
+        "hit a wall",
+        "hit a wall",
+        "lost a head-to-head",
+        "hit a wall",
+        "hit itself",
+        "lost a head-to-head",
+        "hit a wall",
+        "hit itself",
+        "hit another dragon",
+        "hit a wall",
+        "hit itself",
+        "hit a wall",
+        "hit a wall",
+        "hit another dragon",
+        "hit a wall",
+        "hit a wall",
+        "hit itself",
+        "lost a head-to-head",
+        "hit a wall",
+        "lost a head-to-head",
+        "hit a wall",
+        "hit a wall",
+        "hit a wall"
+      ],
+      "errors": [],
+      "log": "claude9-clearance-schooltime-claudebot9-A-sandbox.log",
+      "replay": "claude9-clearance-schooltime-claudebot9-A-sandbox.replay",
+      "metrics": {
+        "A": {
+          "total": 373,
+          "survivors": 44,
+          "peak_observed": 93,
+          "longest_at_start_of_last_turn": 77,
+          "split_commands": 85,
+          "opening_split_commands": 5,
+          "observed_population_by_round": {
+            "0": 3,
+            "10": 6,
+            "25": 6,
+            "50": 8,
+            "100": 10,
+            "250": 18,
+            "499": 44
+          }
+        },
+        "B": {
+          "total": 211,
+          "survivors": 29,
+          "peak_observed": 25,
+          "longest_at_start_of_last_turn": 23,
+          "split_commands": 52,
+          "opening_split_commands": 5,
+          "observed_population_by_round": {
+            "0": 6,
+            "10": 6,
+            "25": 6,
+            "50": 8,
+            "100": 16,
+            "250": 17,
+            "499": 29
+          }
+        }
+      }
+    },
+    {
+      "map": "schooltime.map",
+      "side": "B",
+      "opponent": "claudebot9",
+      "sandbox": true,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 500,
+      "max_points": 69065681,
+      "max_memory": 22216704,
+      "deaths": [
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit a wall",
+        "hit itself",
+        "hit a wall",
+        "hit itself",
+        "hit itself",
+        "hit a wall",
+        "hit another dragon",
+        "hit a wall",
+        "hit a wall",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "claude9-clearance-schooltime-claudebot9-B-sandbox.log",
+      "replay": "claude9-clearance-schooltime-claudebot9-B-sandbox.replay",
+      "metrics": {
+        "A": {
+          "total": 286,
+          "survivors": 44,
+          "peak_observed": 33,
+          "longest_at_start_of_last_turn": 19,
+          "split_commands": 65,
+          "opening_split_commands": 6,
+          "observed_population_by_round": {
+            "0": 6,
+            "10": 6,
+            "25": 6,
+            "50": 9,
+            "100": 16,
+            "250": 18,
+            "499": 44
+          }
+        },
+        "B": {
+          "total": 84,
+          "survivors": 10,
+          "peak_observed": 27,
+          "longest_at_start_of_last_turn": 26,
+          "split_commands": 21,
+          "opening_split_commands": 4,
+          "observed_population_by_round": {
+            "0": 3,
+            "10": 6,
+            "25": 6,
+            "50": 7,
+            "100": 7,
+            "250": 8,
+            "499": 10
+          }
+        }
+      }
+    }
+  ]
+}

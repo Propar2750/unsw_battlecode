@@ -1,0 +1,49 @@
+[
+  {
+    "map": "queen_of_spades.map",
+    "turns": 4031,
+    "checked_predictions": 3990,
+    "splits": 29,
+    "gambles": 13,
+    "deaths": {
+      "W": 2,
+      "S": 6,
+      "H": 12
+    },
+    "winner": "B",
+    "rounds": 341,
+    "longest": {
+      "A": 0,
+      "B": 10
+    },
+    "total": {
+      "A": 0,
+      "B": 54
+    },
+    "notices": []
+  },
+  {
+    "map": "schooltime.map",
+    "turns": 14021,
+    "checked_predictions": 13835,
+    "splits": 151,
+    "gambles": 31,
+    "deaths": {
+      "W": 15,
+      "H": 68,
+      "S": 6,
+      "O": 13
+    },
+    "winner": "A",
+    "rounds": 500,
+    "longest": {
+      "A": 91,
+      "B": 21
+    },
+    "total": {
+      "A": 303,
+      "B": 186
+    },
+    "notices": []
+  }
+]

@@ -1,0 +1,231 @@
+{
+  "result": {
+    "terminated": true,
+    "endReason": "roundLimit",
+    "winner": "A",
+    "teamA": {
+      "dragonCount": 23,
+      "longestDragon": 26,
+      "totalLength": 113
+    },
+    "teamB": {
+      "dragonCount": 3,
+      "longestDragon": 6,
+      "totalLength": 11
+    }
+  },
+  "counts": {
+    "A": {
+      "turns": 6605,
+      "sprints": 0,
+      "peak_length": 26,
+      "portal_transits": 42,
+      "pearls_eaten": 295,
+      "splits": 84,
+      "deaths_O": 20,
+      "deaths_S": 31,
+      "deaths_H": 12
+    },
+    "B": {
+      "turns": 2432,
+      "sprints": 7,
+      "peak_length": 12,
+      "portal_transits": 3,
+      "pearls_eaten": 47,
+      "splits": 11,
+      "deaths_H": 10
+    }
+  },
+  "largest_losses": {
+    "A": [
+      {
+        "round": 390,
+        "id": 60,
+        "length": 13,
+        "reason": "H"
+      },
+      {
+        "round": 220,
+        "id": 20,
+        "length": 9,
+        "reason": "H"
+      },
+      {
+        "round": 288,
+        "id": 52,
+        "length": 8,
+        "reason": "H"
+      },
+      {
+        "round": 393,
+        "id": 38,
+        "length": 6,
+        "reason": "H"
+      },
+      {
+        "round": 479,
+        "id": 12,
+        "length": 6,
+        "reason": "H"
+      },
+      {
+        "round": 247,
+        "id": 29,
+        "length": 5,
+        "reason": "H"
+      },
+      {
+        "round": 303,
+        "id": 23,
+        "length": 5,
+        "reason": "H"
+      },
+      {
+        "round": 124,
+        "id": 15,
+        "length": 3,
+        "reason": "O"
+      },
+      {
+        "round": 132,
+        "id": 13,
+        "length": 3,
+        "reason": "S"
+      },
+      {
+        "round": 153,
+        "id": 22,
+        "length": 3,
+        "reason": "S"
+      }
+    ],
+    "B": [
+      {
+        "round": 478,
+        "id": 85,
+        "length": 9,
+        "reason": "H"
+      },
+      {
+        "round": 380,
+        "id": 53,
+        "length": 5,
+        "reason": "H"
+      },
+      {
+        "round": 157,
+        "id": 6,
+        "length": 4,
+        "reason": "H"
+      },
+      {
+        "round": 220,
+        "id": 4,
+        "length": 3,
+        "reason": "H"
+      },
+      {
+        "round": 303,
+        "id": 48,
+        "length": 3,
+        "reason": "H"
+      },
+      {
+        "round": 393,
+        "id": 46,
+        "length": 3,
+        "reason": "H"
+      },
+      {
+        "round": 479,
+        "id": 5,
+        "length": 3,
+        "reason": "H"
+      },
+      {
+        "round": 247,
+        "id": 7,
+        "length": 2,
+        "reason": "H"
+      },
+      {
+        "round": 256,
+        "id": 1,
+        "length": 2,
+        "reason": "H"
+      },
+      {
+        "round": 288,
+        "id": 10,
+        "length": 2,
+        "reason": "H"
+      }
+    ]
+  },
+  "initiated_enemy_head_kills": {
+    "A": [
+      {
+        "round": 157,
+        "attacker": 25,
+        "victim": 6,
+        "length": 4
+      },
+      {
+        "round": 380,
+        "attacker": 63,
+        "victim": 53,
+        "length": 5
+      }
+    ],
+    "B": [
+      {
+        "round": 220,
+        "attacker": 4,
+        "victim": 20,
+        "length": 9
+      },
+      {
+        "round": 247,
+        "attacker": 7,
+        "victim": 29,
+        "length": 5
+      },
+      {
+        "round": 256,
+        "attacker": 1,
+        "victim": 31,
+        "length": 3
+      },
+      {
+        "round": 288,
+        "attacker": 10,
+        "victim": 52,
+        "length": 8
+      },
+      {
+        "round": 303,
+        "attacker": 48,
+        "victim": 23,
+        "length": 5
+      },
+      {
+        "round": 393,
+        "attacker": 46,
+        "victim": 38,
+        "length": 6
+      },
+      {
+        "round": 478,
+        "attacker": 85,
+        "victim": 86,
+        "length": 2
+      },
+      {
+        "round": 479,
+        "attacker": 5,
+        "victim": 12,
+        "length": 6
+      }
+    ]
+  }
+}

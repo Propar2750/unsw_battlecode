@@ -1,0 +1,50 @@
+[
+  {
+    "length": 3,
+    "turns": 160,
+    "tiles": 896,
+    "head_tiles": 128,
+    "headings": [
+      80,
+      80,
+      0,
+      0
+    ]
+  },
+  {
+    "length": 12,
+    "turns": 160,
+    "tiles": 896,
+    "head_tiles": 128,
+    "headings": [
+      80,
+      80,
+      0,
+      0
+    ]
+  },
+  {
+    "length": 24,
+    "turns": 160,
+    "tiles": 1024,
+    "head_tiles": 160,
+    "headings": [
+      82,
+      67,
+      5,
+      6
+    ]
+  },
+  {
+    "length": 80,
+    "turns": 160,
+    "tiles": 899,
+    "head_tiles": 160,
+    "headings": [
+      31,
+      41,
+      14,
+      74
+    ]
+  }
+]

@@ -1,0 +1,229 @@
+{
+  "top": [
+    [
+      74,
+      6,
+      "A"
+    ],
+    [
+      66,
+      22,
+      "B"
+    ],
+    [
+      65,
+      35,
+      "A"
+    ],
+    [
+      64,
+      94,
+      "A"
+    ],
+    [
+      57,
+      109,
+      "A"
+    ]
+  ],
+  "long_splits": [
+    {
+      "round": 293,
+      "id": 6,
+      "team": "A",
+      "before": 73,
+      "parent": 11,
+      "child": 62
+    },
+    {
+      "round": 309,
+      "id": 94,
+      "team": "A",
+      "before": 63,
+      "parent": 13,
+      "child": 50
+    },
+    {
+      "round": 334,
+      "id": 30,
+      "team": "A",
+      "before": 53,
+      "parent": 27,
+      "child": 26
+    },
+    {
+      "round": 339,
+      "id": 109,
+      "team": "A",
+      "before": 55,
+      "parent": 15,
+      "child": 40
+    },
+    {
+      "round": 389,
+      "id": 35,
+      "team": "A",
+      "before": 65,
+      "parent": 31,
+      "child": 34
+    }
+  ],
+  "large_self_deaths": [
+    {
+      "id": 145,
+      "length": 37,
+      "last": [
+        {
+          "round": 412,
+          "length": 35,
+          "exits": "NEW",
+          "units": 62,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        },
+        {
+          "round": 413,
+          "length": 35,
+          "exits": "NEW",
+          "units": 63,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "E"
+            ]
+          }
+        },
+        {
+          "round": 414,
+          "length": 36,
+          "exits": "NS",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "S"
+            ]
+          }
+        },
+        {
+          "round": 415,
+          "length": 37,
+          "exits": "S",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "S"
+            ]
+          }
+        },
+        {
+          "round": 416,
+          "length": 37,
+          "exits": "S",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "S"
+            ]
+          }
+        },
+        {
+          "round": 417,
+          "length": 37,
+          "exits": "",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 132,
+      "length": 31,
+      "last": [
+        {
+          "round": 477,
+          "length": 31,
+          "exits": "E",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "E"
+            ]
+          }
+        },
+        {
+          "round": 478,
+          "length": 31,
+          "exits": "N",
+          "units": 63,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        },
+        {
+          "round": 479,
+          "length": 31,
+          "exits": "N",
+          "units": 63,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        },
+        {
+          "round": 480,
+          "length": 31,
+          "exits": "N",
+          "units": 63,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        },
+        {
+          "round": 481,
+          "length": 31,
+          "exits": "N",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        },
+        {
+          "round": 482,
+          "length": 31,
+          "exits": "",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,215 @@
+[
+  {
+    "map": "Colosseum.map",
+    "turns": 982,
+    "checked_predictions": 935,
+    "splits": 36,
+    "gambles": 15,
+    "deaths": {
+      "H": 22,
+      "O": 4,
+      "W": 1
+    },
+    "winner": "B",
+    "rounds": 68,
+    "longest": {
+      "A": 0,
+      "B": 7
+    },
+    "total": {
+      "A": 0,
+      "B": 49
+    },
+    "notices": []
+  },
+  {
+    "map": "arena.map",
+    "turns": 2033,
+    "checked_predictions": 1891,
+    "splits": 140,
+    "gambles": 0,
+    "deaths": {
+      "S": 14,
+      "H": 104,
+      "O": 11,
+      "W": 4
+    },
+    "winner": "B",
+    "rounds": 157,
+    "longest": {
+      "A": 0,
+      "B": 17
+    },
+    "total": {
+      "A": 0,
+      "B": 60
+    },
+    "notices": []
+  },
+  {
+    "map": "big_empty.map",
+    "turns": 19206,
+    "checked_predictions": 18994,
+    "splits": 209,
+    "gambles": 0,
+    "deaths": {
+      "H": 102,
+      "O": 20,
+      "S": 7
+    },
+    "winner": "B",
+    "rounds": 500,
+    "longest": {
+      "A": 44,
+      "B": 85
+    },
+    "total": {
+      "A": 524,
+      "B": 905
+    },
+    "notices": []
+  },
+  {
+    "map": "default.map",
+    "turns": 11080,
+    "checked_predictions": 10911,
+    "splits": 98,
+    "gambles": 80,
+    "deaths": {
+      "O": 17,
+      "H": 44,
+      "S": 8,
+      "W": 7
+    },
+    "winner": "A",
+    "rounds": 500,
+    "longest": {
+      "A": 17,
+      "B": 8
+    },
+    "total": {
+      "A": 171,
+      "B": 36
+    },
+    "notices": []
+  },
+  {
+    "map": "default_small.map",
+    "turns": 4672,
+    "checked_predictions": 4579,
+    "splits": 89,
+    "gambles": 0,
+    "deaths": {
+      "H": 62,
+      "S": 9,
+      "O": 7,
+      "W": 3
+    },
+    "winner": "B",
+    "rounds": 346,
+    "longest": {
+      "A": 0,
+      "B": 11
+    },
+    "total": {
+      "A": 0,
+      "B": 71
+    },
+    "notices": []
+  },
+  {
+    "map": "help.map",
+    "turns": 59004,
+    "checked_predictions": 56804,
+    "splits": 2176,
+    "gambles": 28,
+    "deaths": {
+      "H": 448,
+      "O": 922,
+      "S": 679,
+      "W": 13
+    },
+    "winner": "B",
+    "rounds": 500,
+    "longest": {
+      "A": 52,
+      "B": 75
+    },
+    "total": {
+      "A": 1280,
+      "B": 1353
+    },
+    "notices": []
+  },
+  {
+    "map": "queen_of_spades.map",
+    "turns": 4031,
+    "checked_predictions": 3990,
+    "splits": 29,
+    "gambles": 13,
+    "deaths": {
+      "W": 2,
+      "S": 6,
+      "H": 12
+    },
+    "winner": "B",
+    "rounds": 341,
+    "longest": {
+      "A": 0,
+      "B": 10
+    },
+    "total": {
+      "A": 0,
+      "B": 54
+    },
+    "notices": []
+  },
+  {
+    "map": "schooltime.map",
+    "turns": 13981,
+    "checked_predictions": 13804,
+    "splits": 145,
+    "gambles": 29,
+    "deaths": {
+      "W": 16,
+      "H": 62,
+      "S": 9,
+      "O": 10
+    },
+    "winner": "A",
+    "rounds": 500,
+    "longest": {
+      "A": 91,
+      "B": 17
+    },
+    "total": {
+      "A": 209,
+      "B": 292
+    },
+    "notices": []
+  },
+  {
+    "map": "trophy.map",
+    "turns": 7812,
+    "checked_predictions": 7695,
+    "splits": 106,
+    "gambles": 8,
+    "deaths": {
+      "H": 94,
+      "W": 4,
+      "S": 2,
+      "O": 2
+    },
+    "winner": "B",
+    "rounds": 500,
+    "longest": {
+      "A": 34,
+      "B": 35
+    },
+    "total": {
+      "A": 123,
+      "B": 81
+    },
+    "notices": []
+  }
+]

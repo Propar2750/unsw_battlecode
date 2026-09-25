@@ -1,0 +1,74 @@
+[
+  {
+    "project": "bots/botgemini1",
+    "sha256": "53b4f14e9e1fb1ee3713b27399115fba6b81660f868d96b8f3b15a1215374847",
+    "action": "MOVE W",
+    "points": 22158415
+  },
+  {
+    "project": "bots/claudebots/claudebot1",
+    "sha256": "9f0cba0604be5f8fd0aa8671d45cd5799af7713707ea09955ccf9382338fae85",
+    "action": "MOVE S",
+    "points": 37352647
+  },
+  {
+    "project": "bots/claudebots/claudebot2",
+    "sha256": "7ea4576411a4d46bac6fda9d4e0a74abbb2e2becdc6e7c891367763d26d17901",
+    "action": "MOVE S",
+    "points": 35507515
+  },
+  {
+    "project": "bots/claudebots/claudebot3",
+    "sha256": "135bd7133ee69012b107a298600dc09586cb3e77c3a5baec5bc4df26db90ffe4",
+    "action": "MOVE S",
+    "points": 36237676
+  },
+  {
+    "project": "bots/claudebots/claudebot4",
+    "sha256": "f0974d976668dbcbe5108fe432188b63c0ce05c1e879c835ef02329912512d4b",
+    "action": "MOVE S",
+    "points": 37212087
+  },
+  {
+    "project": "bots/claudebots/claudebot5",
+    "sha256": "2c9022a3742d3bcc6a06f2824ca86a9fcb90b60ed51133958e82ce7ce4868fe4",
+    "action": "MOVE S",
+    "points": 36393913
+  },
+  {
+    "project": "bots/claudebots/claudebot6",
+    "sha256": "d2e3ea7cf69fb72534d2ba2ba54db2532f4c659e10a54350ed61bce04eddf50b",
+    "action": "MOVE S",
+    "points": 36749338
+  },
+  {
+    "project": "bots/claudebots/claudebot7",
+    "sha256": "e90479986852b699acb495e7c70aedceee3545a7f45e5f77a026116e50b8e86a",
+    "action": "MOVE S",
+    "points": 37868730
+  },
+  {
+    "project": "bots/claudebots/claudebot8",
+    "sha256": "33e9421b7787b83b30c0b095e7c40e0cb897c2d8c6e1b456fdbca0252bb6f7e0",
+    "action": "MOVE S",
+    "points": 37898108
+  },
+  {
+    "project": "bots/claudebots/claudebot9",
+    "sha256": "0ebece1ed26d7241321c66801d22aa757d99697247d193fb019f963b41d275c3",
+    "action": "MOVE S",
+    "points": 37933350
+  },
+  {
+    "project": "bots/gptbot",
+    "sha256": "3ccb9b0ad39d3154114645aa02a0679a612c1df8c3878b1e45a92d60a7f88a5d",
+    "action": "MOVE W",
+    "points": 75847949
+  },
+  {
+    "project": "bots/starterbot",
+    "sha256": "003dcf765de5cfd55f8b372dffe5bea61d309655e8e704eca423ddd3bdcf99f8",
+    "action": "LOG Moving in S\nMOVE S",
+    "points": 18188227
+  }
+]

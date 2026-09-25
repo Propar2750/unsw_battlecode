@@ -1,0 +1,1706 @@
+[
+  {
+    "round": 183,
+    "points": 47658366,
+    "memory": 21954560,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 11,
+    "units": 26
+  },
+  {
+    "round": 184,
+    "points": 12438101,
+    "memory": 21954560,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 11,
+    "units": 26
+  },
+  {
+    "round": 185,
+    "points": 11402833,
+    "memory": 21954560,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 11,
+    "units": 24
+  },
+  {
+    "round": 186,
+    "points": 11384701,
+    "memory": 21954560,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 11,
+    "units": 25
+  },
+  {
+    "round": 187,
+    "points": 11278067,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 11,
+    "units": 25
+  },
+  {
+    "round": 188,
+    "points": 11493254,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 11,
+    "units": 26
+  },
+  {
+    "round": 189,
+    "points": 11288318,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 11,
+    "units": 25
+  },
+  {
+    "round": 190,
+    "points": 11402602,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 11,
+    "units": 25
+  },
+  {
+    "round": 191,
+    "points": 11322276,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 11,
+    "units": 25
+  },
+  {
+    "round": 192,
+    "points": 11295818,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 11,
+    "units": 25
+  },
+  {
+    "round": 193,
+    "points": 11121832,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 11,
+    "units": 25
+  },
+  {
+    "round": 194,
+    "points": 11058324,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 11, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 11,
+    "units": 26
+  },
+  {
+    "round": 195,
+    "points": 11156004,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 12, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 12,
+    "units": 26
+  },
+  {
+    "round": 196,
+    "points": 11251850,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 12, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 12,
+    "units": 26
+  },
+  {
+    "round": 197,
+    "points": 11230309,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 12, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 12,
+    "units": 26
+  },
+  {
+    "round": 198,
+    "points": 11169349,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 13,
+    "units": 26
+  },
+  {
+    "round": 199,
+    "points": 11184862,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 13,
+    "units": 26
+  },
+  {
+    "round": 200,
+    "points": 11228013,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 13,
+    "units": 25
+  },
+  {
+    "round": 201,
+    "points": 11213711,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 13,
+    "units": 25
+  },
+  {
+    "round": 202,
+    "points": 11122229,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 13,
+    "units": 25
+  },
+  {
+    "round": 203,
+    "points": 10632080,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 13,
+    "units": 25
+  },
+  {
+    "round": 204,
+    "points": 11652729,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 13,
+    "units": 25
+  },
+  {
+    "round": 205,
+    "points": 11400161,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 13,
+    "units": 24
+  },
+  {
+    "round": 206,
+    "points": 11531520,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 13,
+    "units": 24
+  },
+  {
+    "round": 207,
+    "points": 10849734,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 13,
+    "units": 24
+  },
+  {
+    "round": 208,
+    "points": 11637823,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 13,
+    "units": 25
+  },
+  {
+    "round": 209,
+    "points": 11598030,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 13, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 13,
+    "units": 25
+  },
+  {
+    "round": 210,
+    "points": 11705200,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 14, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 14,
+    "units": 26
+  },
+  {
+    "round": 211,
+    "points": 11752816,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 15, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 15,
+    "units": 25
+  },
+  {
+    "round": 212,
+    "points": 11916585,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 16, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 16,
+    "units": 25
+  },
+  {
+    "round": 213,
+    "points": 11563287,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 17, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 17,
+    "units": 25
+  },
+  {
+    "round": 214,
+    "points": 11487131,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 18, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 18,
+    "units": 25
+  },
+  {
+    "round": 215,
+    "points": 11319911,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 19, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 19,
+    "units": 25
+  },
+  {
+    "round": 216,
+    "points": 11427143,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 20, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 20,
+    "units": 26
+  },
+  {
+    "round": 217,
+    "points": 11206455,
+    "memory": 22020096,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 21, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 21,
+    "units": 26
+  },
+  {
+    "round": 218,
+    "points": 11226523,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 22, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 22,
+    "units": 26
+  },
+  {
+    "round": 219,
+    "points": 11164534,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 23, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 23,
+    "units": 26
+  },
+  {
+    "round": 220,
+    "points": 11345408,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 24, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 24,
+    "units": 26
+  },
+  {
+    "round": 221,
+    "points": 11173440,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 25, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 25,
+    "units": 26
+  },
+  {
+    "round": 222,
+    "points": 11180680,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 26, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 26,
+    "units": 27
+  },
+  {
+    "round": 223,
+    "points": 11203734,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 27, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 27,
+    "units": 28
+  },
+  {
+    "round": 224,
+    "points": 11397721,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 28, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 28,
+    "units": 29
+  },
+  {
+    "round": 225,
+    "points": 11316138,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 29, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 29,
+    "units": 29
+  },
+  {
+    "round": 226,
+    "points": 11280644,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 30, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 30,
+    "units": 29
+  },
+  {
+    "round": 227,
+    "points": 11251459,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 31, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 31,
+    "units": 29
+  },
+  {
+    "round": 228,
+    "points": 11336586,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 32, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 32,
+    "units": 29
+  },
+  {
+    "round": 229,
+    "points": 11187483,
+    "memory": 22085632,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 33, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 33,
+    "units": 29
+  },
+  {
+    "round": 230,
+    "points": 11262951,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 34, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 34,
+    "units": 29
+  },
+  {
+    "round": 231,
+    "points": 11284619,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 35, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 35,
+    "units": 29
+  },
+  {
+    "round": 232,
+    "points": 11587826,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 36, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 36,
+    "units": 30
+  },
+  {
+    "round": 233,
+    "points": 11443350,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 37, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 37,
+    "units": 31
+  },
+  {
+    "round": 234,
+    "points": 10596293,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 38, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 38,
+    "units": 31
+  },
+  {
+    "round": 235,
+    "points": 10713347,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 39, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 39,
+    "units": 31
+  },
+  {
+    "round": 236,
+    "points": 11015629,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 40, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 40,
+    "units": 31
+  },
+  {
+    "round": 237,
+    "points": 10800524,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 41, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 41,
+    "units": 31
+  },
+  {
+    "round": 238,
+    "points": 10785365,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 42, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 42,
+    "units": 31
+  },
+  {
+    "round": 239,
+    "points": 10797025,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 43, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 43,
+    "units": 32
+  },
+  {
+    "round": 240,
+    "points": 11002738,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 44, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 44,
+    "units": 32
+  },
+  {
+    "round": 241,
+    "points": 10763877,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 45, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 45,
+    "units": 32
+  },
+  {
+    "round": 242,
+    "points": 10680627,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 46, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 46,
+    "units": 32
+  },
+  {
+    "round": 243,
+    "points": 10622612,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 47, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 47,
+    "units": 32
+  },
+  {
+    "round": 244,
+    "points": 10711525,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 48, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 48,
+    "units": 32
+  },
+  {
+    "round": 245,
+    "points": 10539058,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 49, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 49,
+    "units": 32
+  },
+  {
+    "round": 246,
+    "points": 10543073,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 50, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 50,
+    "units": 32
+  },
+  {
+    "round": 247,
+    "points": 10475945,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 51, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 51,
+    "units": 32
+  },
+  {
+    "round": 248,
+    "points": 10622708,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 52, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 52,
+    "units": 32
+  },
+  {
+    "round": 249,
+    "points": 10488813,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 53, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 53,
+    "units": 33
+  },
+  {
+    "round": 250,
+    "points": 10454045,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 54, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 54,
+    "units": 34
+  },
+  {
+    "round": 251,
+    "points": 10626051,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 55, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 55,
+    "units": 36
+  },
+  {
+    "round": 252,
+    "points": 10823467,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 56,
+    "units": 36
+  },
+  {
+    "round": 253,
+    "points": 10706505,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 57,
+    "units": 36
+  },
+  {
+    "round": 254,
+    "points": 10919401,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 57,
+    "units": 36
+  },
+  {
+    "round": 255,
+    "points": 11070546,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 36
+  },
+  {
+    "round": 256,
+    "points": 11483356,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 57,
+    "units": 36
+  },
+  {
+    "round": 257,
+    "points": 11095299,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 57,
+    "units": 38
+  },
+  {
+    "round": 258,
+    "points": 10867427,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 38
+  },
+  {
+    "round": 259,
+    "points": 11005887,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 40
+  },
+  {
+    "round": 260,
+    "points": 10984003,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 57,
+    "units": 43
+  },
+  {
+    "round": 261,
+    "points": 10676106,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 41
+  },
+  {
+    "round": 262,
+    "points": 11048648,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 41
+  },
+  {
+    "round": 263,
+    "points": 10959235,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 41
+  },
+  {
+    "round": 264,
+    "points": 11114896,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 41
+  },
+  {
+    "round": 265,
+    "points": 10914773,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 42
+  },
+  {
+    "round": 266,
+    "points": 10936551,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 41
+  },
+  {
+    "round": 267,
+    "points": 10906040,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 42
+  },
+  {
+    "round": 268,
+    "points": 11060032,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 42
+  },
+  {
+    "round": 269,
+    "points": 10870224,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 57,
+    "units": 43
+  },
+  {
+    "round": 270,
+    "points": 10880811,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 43
+  },
+  {
+    "round": 271,
+    "points": 11113080,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 57,
+    "units": 44
+  },
+  {
+    "round": 272,
+    "points": 10902859,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 45
+  },
+  {
+    "round": 273,
+    "points": 10978954,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 57,
+    "units": 44
+  },
+  {
+    "round": 274,
+    "points": 11324593,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 44
+  },
+  {
+    "round": 275,
+    "points": 10808762,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 44
+  },
+  {
+    "round": 276,
+    "points": 10990047,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 57,
+    "units": 45
+  },
+  {
+    "round": 277,
+    "points": 10632668,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 47
+  },
+  {
+    "round": 278,
+    "points": 10775455,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 57,
+    "units": 48
+  },
+  {
+    "round": 279,
+    "points": 11146752,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 47
+  },
+  {
+    "round": 280,
+    "points": 11327958,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 57,
+    "units": 48
+  },
+  {
+    "round": 281,
+    "points": 11381783,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 48
+  },
+  {
+    "round": 282,
+    "points": 11387278,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 49
+  },
+  {
+    "round": 283,
+    "points": 11239663,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 50
+  },
+  {
+    "round": 284,
+    "points": 11408428,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 51
+  },
+  {
+    "round": 285,
+    "points": 10990207,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 57,
+    "units": 51
+  },
+  {
+    "round": 286,
+    "points": 10960885,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 50
+  },
+  {
+    "round": 287,
+    "points": 10920209,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 50
+  },
+  {
+    "round": 288,
+    "points": 11086122,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 53
+  },
+  {
+    "round": 289,
+    "points": 10924788,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 53
+  },
+  {
+    "round": 290,
+    "points": 10882967,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 57
+  },
+  {
+    "round": 291,
+    "points": 10969380,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 53
+  },
+  {
+    "round": 292,
+    "points": 11185363,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 57,
+    "units": 54
+  },
+  {
+    "round": 293,
+    "points": 10935824,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 57,
+    "units": 52
+  },
+  {
+    "round": 294,
+    "points": 11052984,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 52
+  },
+  {
+    "round": 295,
+    "points": 11265661,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 53
+  },
+  {
+    "round": 296,
+    "points": 11616288,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 55
+  },
+  {
+    "round": 297,
+    "points": 11391218,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 53
+  },
+  {
+    "round": 298,
+    "points": 11425929,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 53
+  },
+  {
+    "round": 299,
+    "points": 11309467,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 57,
+    "units": 55
+  },
+  {
+    "round": 300,
+    "points": 11281469,
+    "memory": 22151168,
+    "error": null,
+    "reply": "SPLIT 2\nINDICATOR historical action {'length': 57, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "SPLIT 2"
+    ],
+    "length": 57,
+    "units": 52
+  },
+  {
+    "round": 301,
+    "points": 11171773,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 55, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 55,
+    "units": 51
+  },
+  {
+    "round": 302,
+    "points": 11300346,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 55, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 55,
+    "units": 51
+  },
+  {
+    "round": 303,
+    "points": 10995898,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 55, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 55,
+    "units": 51
+  },
+  {
+    "round": 304,
+    "points": 11090064,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 55, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 55,
+    "units": 50
+  },
+  {
+    "round": 305,
+    "points": 10912534,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 55, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 55,
+    "units": 50
+  },
+  {
+    "round": 306,
+    "points": 10919437,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 55, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 55,
+    "units": 51
+  },
+  {
+    "round": 307,
+    "points": 10852675,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 55, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 55,
+    "units": 51
+  },
+  {
+    "round": 308,
+    "points": 11117917,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 55, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 55,
+    "units": 50
+  },
+  {
+    "round": 309,
+    "points": 10839741,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 56,
+    "units": 51
+  },
+  {
+    "round": 310,
+    "points": 10956653,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 56,
+    "units": 52
+  },
+  {
+    "round": 311,
+    "points": 10844667,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 56,
+    "units": 53
+  },
+  {
+    "round": 312,
+    "points": 11013276,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 56,
+    "units": 54
+  },
+  {
+    "round": 313,
+    "points": 10901479,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 56,
+    "units": 54
+  },
+  {
+    "round": 314,
+    "points": 10871005,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 56,
+    "units": 55
+  },
+  {
+    "round": 315,
+    "points": 10775125,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 56,
+    "units": 55
+  },
+  {
+    "round": 316,
+    "points": 10810024,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 56,
+    "units": 59
+  },
+  {
+    "round": 317,
+    "points": 10557566,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 56,
+    "units": 54
+  },
+  {
+    "round": 318,
+    "points": 10419196,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 56,
+    "units": 56
+  },
+  {
+    "round": 319,
+    "points": 10618385,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 56,
+    "units": 54
+  },
+  {
+    "round": 320,
+    "points": 10995496,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 56,
+    "units": 57
+  },
+  {
+    "round": 321,
+    "points": 10831252,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 56,
+    "units": 55
+  },
+  {
+    "round": 322,
+    "points": 10939344,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 56,
+    "units": 55
+  },
+  {
+    "round": 323,
+    "points": 12043077,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR historical action {'length': 56, 'depth': -1, 'goal': None, 'space': None, 'score': -1000}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 56,
+    "units": 58
+  },
+  {
+    "round": 324,
+    "points": 49434205,
+    "memory": 22151168,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy {'length': 56, 'depth': 1, 'goal': 1681, 'space': (65, 64, -1, 0), 'score': 70.41}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 56,
+    "units": 56
+  }
+]

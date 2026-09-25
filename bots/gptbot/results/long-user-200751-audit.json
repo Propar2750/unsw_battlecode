@@ -1,0 +1,1511 @@
+{
+  "map": "big_empty.map",
+  "side": "B",
+  "winner": "A",
+  "counts": {
+    "turns": 15329,
+    "sprint_commands": 57,
+    "portal_commands": 0,
+    "visible_larger_head_turns": 486,
+    "safe": 15143,
+    "trade": 37,
+    "body": 123,
+    "self": 26
+  },
+  "self_deaths": [
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 297,
+          "id": 30,
+          "length": 14,
+          "units": 25,
+          "head": 1445,
+          "command": "SPLIT 7",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 298,
+          "id": 30,
+          "length": 7,
+          "units": 27,
+          "head": 1445,
+          "command": "SPLIT 3",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 299,
+          "id": 30,
+          "length": 4,
+          "units": 29,
+          "head": 1445,
+          "command": "SPLIT 2",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 300,
+          "id": 30,
+          "length": 2,
+          "units": 31,
+          "head": 1445,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 347,
+          "id": 134,
+          "length": 3,
+          "units": 49,
+          "head": 2154,
+          "command": "MOVE E",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 345,
+          "id": 129,
+          "length": 3,
+          "units": 47,
+          "head": 2413,
+          "command": "MOVE N",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE E",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 346,
+          "id": 129,
+          "length": 3,
+          "units": 48,
+          "head": 2349,
+          "command": "MOVE E",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE E",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 347,
+          "id": 129,
+          "length": 3,
+          "units": 49,
+          "head": 2350,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 348,
+          "id": 129,
+          "length": 3,
+          "units": 50,
+          "head": 2414,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 353,
+          "id": 140,
+          "length": 2,
+          "units": 54,
+          "head": 2603,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 354,
+          "id": 140,
+          "length": 2,
+          "units": 54,
+          "head": 2667,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 355,
+          "id": 140,
+          "length": 2,
+          "units": 53,
+          "head": 2731,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 356,
+          "id": 140,
+          "length": 2,
+          "units": 53,
+          "head": 2795,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 360,
+          "id": 105,
+          "length": 8,
+          "units": 56,
+          "head": 1212,
+          "command": "MOVE W",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 361,
+          "id": 105,
+          "length": 8,
+          "units": 57,
+          "head": 1211,
+          "command": "MOVE W",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 362,
+          "id": 105,
+          "length": 8,
+          "units": 57,
+          "head": 1210,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 363,
+          "id": 105,
+          "length": 8,
+          "units": 57,
+          "head": 1274,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 365,
+          "id": 139,
+          "length": 12,
+          "units": 56,
+          "head": 2994,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 366,
+          "id": 139,
+          "length": 12,
+          "units": 55,
+          "head": 3058,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 367,
+          "id": 139,
+          "length": 12,
+          "units": 55,
+          "head": 3122,
+          "command": "SPLIT 6",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 368,
+          "id": 139,
+          "length": 6,
+          "units": 59,
+          "head": 3122,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 375,
+          "id": 165,
+          "length": 6,
+          "units": 56,
+          "head": 2079,
+          "command": "MOVE N",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 376,
+          "id": 165,
+          "length": 6,
+          "units": 58,
+          "head": 2015,
+          "command": "MOVE W",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 377,
+          "id": 165,
+          "length": 6,
+          "units": 59,
+          "head": 2014,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 378,
+          "id": 165,
+          "length": 6,
+          "units": 58,
+          "head": 2078,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 381,
+          "id": 181,
+          "length": 6,
+          "units": 54,
+          "head": 3329,
+          "command": "MOVE N",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE E"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 382,
+          "id": 181,
+          "length": 6,
+          "units": 55,
+          "head": 3265,
+          "command": "MOVE E",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE E",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 383,
+          "id": 181,
+          "length": 7,
+          "units": 57,
+          "head": 3266,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 384,
+          "id": 181,
+          "length": 7,
+          "units": 56,
+          "head": 3330,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 383,
+          "id": 143,
+          "length": 7,
+          "units": 55,
+          "head": 3694,
+          "command": "MOVE W",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 384,
+          "id": 143,
+          "length": 7,
+          "units": 56,
+          "head": 3693,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 385,
+          "id": 143,
+          "length": 8,
+          "units": 55,
+          "head": 3757,
+          "command": "SPLIT 4",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 386,
+          "id": 143,
+          "length": 4,
+          "units": 57,
+          "head": 3757,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 392,
+          "id": 45,
+          "length": 22,
+          "units": 57,
+          "head": 2998,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 393,
+          "id": 45,
+          "length": 22,
+          "units": 56,
+          "head": 3062,
+          "command": "SPLIT 5",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 394,
+          "id": 45,
+          "length": 17,
+          "units": 58,
+          "head": 3062,
+          "command": "SPLIT 8",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 395,
+          "id": 45,
+          "length": 9,
+          "units": 60,
+          "head": 3062,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 411,
+          "id": 220,
+          "length": 7,
+          "units": 59,
+          "head": 3367,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 412,
+          "id": 220,
+          "length": 7,
+          "units": 60,
+          "head": 3431,
+          "command": "MOVE W",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE W"
+          ],
+          "enemy_head_options": [
+            "MOVE S"
+          ]
+        },
+        {
+          "round": 413,
+          "id": 220,
+          "length": 7,
+          "units": 59,
+          "head": 3430,
+          "command": "MOVE N",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE W"
+          ],
+          "enemy_head_options": [
+            "MOVE S"
+          ]
+        },
+        {
+          "round": 414,
+          "id": 220,
+          "length": 7,
+          "units": 59,
+          "head": 3366,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 416,
+          "id": 199,
+          "length": 9,
+          "units": 58,
+          "head": 2757,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 417,
+          "id": 199,
+          "length": 9,
+          "units": 58,
+          "head": 2821,
+          "command": "MOVE W",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 418,
+          "id": 199,
+          "length": 9,
+          "units": 56,
+          "head": 2820,
+          "command": "MOVE N",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 419,
+          "id": 199,
+          "length": 9,
+          "units": 56,
+          "head": 2756,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 434,
+          "id": 248,
+          "length": 10,
+          "units": 57,
+          "head": 948,
+          "command": "SPLIT 5",
+          "status": "safe",
+          "known_body": false,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 435,
+          "id": 248,
+          "length": 5,
+          "units": 59,
+          "head": 948,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 436,
+          "id": 248,
+          "length": 5,
+          "units": 58,
+          "head": 1012,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 435,
+          "id": 226,
+          "length": 7,
+          "units": 59,
+          "head": 2661,
+          "command": "MOVE N",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 436,
+          "id": 226,
+          "length": 8,
+          "units": 59,
+          "head": 2597,
+          "command": "MOVE W",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 437,
+          "id": 226,
+          "length": 8,
+          "units": 57,
+          "head": 2596,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 438,
+          "id": 226,
+          "length": 9,
+          "units": 59,
+          "head": 2660,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 438,
+          "id": 254,
+          "length": 14,
+          "units": 57,
+          "head": 482,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": false,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 439,
+          "id": 254,
+          "length": 14,
+          "units": 56,
+          "head": 546,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": false,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 440,
+          "id": 254,
+          "length": 14,
+          "units": 56,
+          "head": 610,
+          "command": "SPLIT 7",
+          "status": "safe",
+          "known_body": false,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 441,
+          "id": 254,
+          "length": 7,
+          "units": 58,
+          "head": 610,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 440,
+          "id": 204,
+          "length": 6,
+          "units": 56,
+          "head": 3301,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 441,
+          "id": 204,
+          "length": 6,
+          "units": 58,
+          "head": 3365,
+          "command": "MOVE W",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 442,
+          "id": 204,
+          "length": 6,
+          "units": 56,
+          "head": 3364,
+          "command": "MOVE N",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 443,
+          "id": 204,
+          "length": 6,
+          "units": 57,
+          "head": 3300,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 441,
+          "id": 239,
+          "length": 7,
+          "units": 58,
+          "head": 1688,
+          "command": "MOVE E",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE E",
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 442,
+          "id": 239,
+          "length": 7,
+          "units": 56,
+          "head": 1689,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 443,
+          "id": 239,
+          "length": 7,
+          "units": 57,
+          "head": 1753,
+          "command": "MOVE W",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 444,
+          "id": 239,
+          "length": 7,
+          "units": 56,
+          "head": 1752,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 446,
+          "id": 210,
+          "length": 10,
+          "units": 56,
+          "head": 440,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 447,
+          "id": 210,
+          "length": 10,
+          "units": 54,
+          "head": 504,
+          "command": "SPLIT 7",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 448,
+          "id": 210,
+          "length": 3,
+          "units": 57,
+          "head": 504,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 449,
+          "id": 210,
+          "length": 3,
+          "units": 56,
+          "head": 568,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 447,
+          "id": 257,
+          "length": 8,
+          "units": 55,
+          "head": 230,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 448,
+          "id": 257,
+          "length": 9,
+          "units": 57,
+          "head": 294,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 449,
+          "id": 257,
+          "length": 9,
+          "units": 55,
+          "head": 358,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 450,
+          "id": 257,
+          "length": 9,
+          "units": 56,
+          "head": 422,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 465,
+          "id": 213,
+          "length": 8,
+          "units": 56,
+          "head": 941,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 466,
+          "id": 213,
+          "length": 8,
+          "units": 55,
+          "head": 1005,
+          "command": "SPLIT 4",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 467,
+          "id": 213,
+          "length": 4,
+          "units": 55,
+          "head": 1005,
+          "command": "SPLIT 2",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 468,
+          "id": 213,
+          "length": 2,
+          "units": 57,
+          "head": 1005,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 471,
+          "id": 275,
+          "length": 3,
+          "units": 56,
+          "head": 1641,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 472,
+          "id": 275,
+          "length": 3,
+          "units": 54,
+          "head": 1705,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 473,
+          "id": 275,
+          "length": 3,
+          "units": 55,
+          "head": 1769,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 474,
+          "id": 275,
+          "length": 3,
+          "units": 55,
+          "head": 1833,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 474,
+          "id": 293,
+          "length": 2,
+          "units": 54,
+          "head": 491,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 475,
+          "id": 293,
+          "length": 2,
+          "units": 56,
+          "head": 555,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 476,
+          "id": 293,
+          "length": 2,
+          "units": 56,
+          "head": 619,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 477,
+          "id": 293,
+          "length": 2,
+          "units": 56,
+          "head": 683,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 479,
+          "id": 299,
+          "length": 7,
+          "units": 56,
+          "head": 375,
+          "command": "MOVE E",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE E"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 480,
+          "id": 299,
+          "length": 7,
+          "units": 56,
+          "head": 376,
+          "command": "MOVE N",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 481,
+          "id": 299,
+          "length": 7,
+          "units": 56,
+          "head": 312,
+          "command": "MOVE W",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 482,
+          "id": 299,
+          "length": 7,
+          "units": 57,
+          "head": 311,
+          "command": "MOVE E",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 482,
+          "id": 232,
+          "length": 3,
+          "units": 56,
+          "head": 4087,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 483,
+          "id": 232,
+          "length": 3,
+          "units": 55,
+          "head": 55,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 484,
+          "id": 232,
+          "length": 3,
+          "units": 55,
+          "head": 119,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 485,
+          "id": 232,
+          "length": 3,
+          "units": 55,
+          "head": 183,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 489,
+          "id": 312,
+          "length": 8,
+          "units": 54,
+          "head": 3903,
+          "command": "MOVE N",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE N",
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 490,
+          "id": 312,
+          "length": 8,
+          "units": 55,
+          "head": 3839,
+          "command": "MOVE W",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE W"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 491,
+          "id": 312,
+          "length": 8,
+          "units": 56,
+          "head": 3838,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 492,
+          "id": 312,
+          "length": 8,
+          "units": 56,
+          "head": 3902,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    },
+    {
+      "reason": "S",
+      "history": [
+        {
+          "round": 494,
+          "id": 298,
+          "length": 7,
+          "units": 55,
+          "head": 1045,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 495,
+          "id": 298,
+          "length": 8,
+          "units": 56,
+          "head": 1109,
+          "command": "MOVE S",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [
+            "MOVE S"
+          ],
+          "enemy_head_options": []
+        },
+        {
+          "round": 496,
+          "id": 298,
+          "length": 8,
+          "units": 55,
+          "head": 1173,
+          "command": "SPLIT 4",
+          "status": "safe",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        },
+        {
+          "round": 497,
+          "id": 298,
+          "length": 4,
+          "units": 56,
+          "head": 1173,
+          "command": "MOVE N",
+          "status": "self",
+          "known_body": true,
+          "ordinary_escapes": [],
+          "enemy_head_options": []
+        }
+      ]
+    }
+  ],
+  "missed_attack_samples": [],
+  "final_totals": {
+    "A": 953,
+    "B": 582
+  }
+}

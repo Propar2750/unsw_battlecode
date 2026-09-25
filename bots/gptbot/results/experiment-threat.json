@@ -1,0 +1,162 @@
+{
+  "source_sha256": "c050edf666f285de20f95a624e60dd5c308e00ab8b4db2a8255ba42e4068c55c",
+  "overrides": {
+    "THREAT_SCALE": 0.2
+  },
+  "matches": [
+    {
+      "map": "arena.map",
+      "side": "A",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 62,
+      "max_points": 64116399,
+      "max_memory": 21823488,
+      "deaths": [
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit itself",
+        "lost a head-to-head",
+        "hit itself",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-threat-arena-claudebot6-A-sandbox.log",
+      "replay": "experiment-threat-arena-claudebot6-A-sandbox.replay"
+    },
+    {
+      "map": "arena.map",
+      "side": "B",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 36,
+      "max_points": 63748296,
+      "max_memory": 21823488,
+      "deaths": [
+        "hit another dragon",
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-threat-arena-claudebot6-B-sandbox.log",
+      "replay": "experiment-threat-arena-claudebot6-B-sandbox.replay"
+    },
+    {
+      "map": "default_small.map",
+      "side": "A",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 500,
+      "max_points": 61001297,
+      "max_memory": 21823488,
+      "deaths": [
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-threat-default_small-claudebot6-A-sandbox.log",
+      "replay": "experiment-threat-default_small-claudebot6-A-sandbox.replay"
+    },
+    {
+      "map": "default_small.map",
+      "side": "B",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 500,
+      "max_points": 61325451,
+      "max_memory": 21823488,
+      "deaths": [
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit another dragon",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit another dragon",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit itself",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-threat-default_small-claudebot6-B-sandbox.log",
+      "replay": "experiment-threat-default_small-claudebot6-B-sandbox.replay"
+    },
+    {
+      "map": "schooltime.map",
+      "side": "A",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 500,
+      "max_points": 65163642,
+      "max_memory": 22151168,
+      "deaths": [
+        "hit itself",
+        "hit a wall",
+        "hit itself",
+        "hit itself",
+        "hit a wall"
+      ],
+      "errors": [],
+      "log": "experiment-threat-schooltime-claudebot6-A-sandbox.log",
+      "replay": "experiment-threat-schooltime-claudebot6-A-sandbox.replay"
+    },
+    {
+      "map": "schooltime.map",
+      "side": "B",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 383,
+      "max_points": 65317559,
+      "max_memory": 22085632,
+      "deaths": [
+        "hit a wall",
+        "hit a wall",
+        "hit itself",
+        "hit itself",
+        "hit a wall",
+        "hit itself",
+        "lost a head-to-head",
+        "hit a wall",
+        "hit a wall",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-threat-schooltime-claudebot6-B-sandbox.log",
+      "replay": "experiment-threat-schooltime-claudebot6-B-sandbox.replay"
+    }
+  ]
+}

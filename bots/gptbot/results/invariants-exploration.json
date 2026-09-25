@@ -1,0 +1,49 @@
+[
+  {
+    "map": "arena.map",
+    "turns": 2197,
+    "checked_predictions": 2058,
+    "splits": 138,
+    "gambles": 0,
+    "deaths": {
+      "S": 24,
+      "H": 62,
+      "O": 26,
+      "W": 8
+    },
+    "winner": "A",
+    "rounds": 132,
+    "longest": {
+      "A": 8,
+      "B": 0
+    },
+    "total": {
+      "A": 73,
+      "B": 0
+    },
+    "notices": []
+  },
+  {
+    "map": "big_empty.map",
+    "turns": 28227,
+    "checked_predictions": 27932,
+    "splits": 289,
+    "gambles": 0,
+    "deaths": {
+      "H": 136,
+      "O": 41,
+      "S": 22
+    },
+    "winner": "A",
+    "rounds": 500,
+    "longest": {
+      "A": 50,
+      "B": 25
+    },
+    "total": {
+      "A": 1122,
+      "B": 332
+    },
+    "notices": []
+  }
+]

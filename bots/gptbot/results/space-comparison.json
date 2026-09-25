@@ -1,0 +1,144 @@
+{
+  "source_sha256": "0e2ccfd15d565fa469c14dd056d4eaff2f861340c929d94b5a5408870b7abee9",
+  "matches": [
+    {
+      "map": "Colosseum.map",
+      "side": "A",
+      "opponent": "mybot",
+      "sandbox": true,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 30,
+      "max_points": 59023922,
+      "max_memory": 21757952,
+      "deaths": [],
+      "errors": [],
+      "log": "Colosseum-mybot-A-sandbox.log",
+      "replay": "Colosseum-mybot-A-sandbox.replay"
+    },
+    {
+      "map": "Colosseum.map",
+      "side": "B",
+      "opponent": "mybot",
+      "sandbox": true,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 51,
+      "max_points": 61273839,
+      "max_memory": 21823488,
+      "deaths": [
+        "hit itself",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "Colosseum-mybot-B-sandbox.log",
+      "replay": "Colosseum-mybot-B-sandbox.replay"
+    },
+    {
+      "map": "default.map",
+      "side": "A",
+      "opponent": "mybot",
+      "sandbox": true,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 323,
+      "max_points": 62683224,
+      "max_memory": 22020096,
+      "deaths": [
+        "hit itself",
+        "hit itself"
+      ],
+      "errors": [],
+      "log": "default-mybot-A-sandbox.log",
+      "replay": "default-mybot-A-sandbox.replay"
+    },
+    {
+      "map": "default.map",
+      "side": "B",
+      "opponent": "mybot",
+      "sandbox": true,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 294,
+      "max_points": 62558674,
+      "max_memory": 22020096,
+      "deaths": [
+        "hit another dragon"
+      ],
+      "errors": [],
+      "log": "default-mybot-B-sandbox.log",
+      "replay": "default-mybot-B-sandbox.replay"
+    },
+    {
+      "map": "default_small.map",
+      "side": "A",
+      "opponent": "mybot",
+      "sandbox": true,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 65,
+      "max_points": 59249088,
+      "max_memory": 21757952,
+      "deaths": [],
+      "errors": [],
+      "log": "default_small-mybot-A-sandbox.log",
+      "replay": "default_small-mybot-A-sandbox.replay"
+    },
+    {
+      "map": "default_small.map",
+      "side": "B",
+      "opponent": "mybot",
+      "sandbox": true,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 85,
+      "max_points": 61083057,
+      "max_memory": 21823488,
+      "deaths": [],
+      "errors": [],
+      "log": "default_small-mybot-B-sandbox.log",
+      "replay": "default_small-mybot-B-sandbox.replay"
+    },
+    {
+      "map": "trophy.map",
+      "side": "A",
+      "opponent": "mybot",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 232,
+      "max_points": 61875415,
+      "max_memory": 21889024,
+      "deaths": [
+        "hit another dragon",
+        "hit a wall",
+        "hit itself",
+        "hit another dragon",
+        "hit itself",
+        "hit itself",
+        "hit a wall"
+      ],
+      "errors": [],
+      "log": "trophy-mybot-A-sandbox.log",
+      "replay": "trophy-mybot-A-sandbox.replay"
+    },
+    {
+      "map": "trophy.map",
+      "side": "B",
+      "opponent": "mybot",
+      "sandbox": true,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 213,
+      "max_points": 61899451,
+      "max_memory": 21954560,
+      "deaths": [
+        "hit itself",
+        "hit itself"
+      ],
+      "errors": [],
+      "log": "trophy-mybot-B-sandbox.log",
+      "replay": "trophy-mybot-B-sandbox.replay"
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+[
+  {
+    "round": 0,
+    "points": 54364086,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR safe {'length': 3, 'depth': -1, 'goal': 25, 'space': None, 'score': 0.79}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 1,
+    "points": 33408850,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy {'length': 3, 'depth': 1, 'goal': 27, 'space': (11, 10, -1, 0), 'score': 12.01}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 2,
+    "points": 34277814,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy {'length': 3, 'depth': 1, 'goal': 13, 'space': (11, 10, 1, 0), 'score': 112.0}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 3,
+    "points": 34355978,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy {'length': 3, 'depth': 1, 'goal': 13, 'space': (11, 10, -1, 0), 'score': 12.01}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 4,
+    "points": 34417224,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR economy {'length': 3, 'depth': 1, 'goal': 16, 'space': (11, 10, -1, 0), 'score': 12.01}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 5,
+    "points": 43376971,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy {'length': 3, 'depth': 1, 'goal': 15, 'space': (10, 9, -1, 0), 'score': 10.91}",
+    "historical": [
+      "MOVE E"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 6,
+    "points": 43327342,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy {'length': 3, 'depth': 1, 'goal': 16, 'space': (13, 9, -1, 0), 'score': 11.9}",
+    "historical": [
+      "MOVE S"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 7,
+    "points": 43340779,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR economy {'length': 3, 'depth': 1, 'goal': 16, 'space': (7, 4, 1, 0), 'score': 107.4}",
+    "historical": [
+      "MOVE W"
+    ],
+    "length": 3,
+    "units": 1
+  },
+  {
+    "round": 8,
+    "points": 42927399,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy {'length': 3, 'depth': 1, 'goal': 16, 'space': (9, 5, 1, 0), 'score': 109.5}",
+    "historical": [
+      "MOVE N"
+    ],
+    "length": 3,
+    "units": 1
+  }
+]

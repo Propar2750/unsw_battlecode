@@ -1,0 +1,240 @@
+{
+  "result": {
+    "terminated": true,
+    "endReason": "roundLimit",
+    "winner": "B",
+    "teamA": {
+      "dragonCount": 9,
+      "longestDragon": 11,
+      "totalLength": 35
+    },
+    "teamB": {
+      "dragonCount": 11,
+      "longestDragon": 14,
+      "totalLength": 71
+    }
+  },
+  "counts": {
+    "A": {
+      "turns": 5296,
+      "sprints": 0,
+      "peak_length": 11,
+      "portal_transits": 27,
+      "pearls_eaten": 183,
+      "splits": 70,
+      "deaths_O": 18,
+      "deaths_S": 28,
+      "deaths_H": 17
+    },
+    "B": {
+      "turns": 4770,
+      "sprints": 18,
+      "peak_length": 14,
+      "portal_transits": 16,
+      "pearls_eaten": 177,
+      "splits": 41,
+      "deaths_W": 7,
+      "deaths_S": 11,
+      "deaths_O": 1,
+      "deaths_H": 13
+    }
+  },
+  "largest_losses": {
+    "A": [
+      {
+        "round": 394,
+        "id": 70,
+        "length": 5,
+        "reason": "H"
+      },
+      {
+        "round": 434,
+        "id": 9,
+        "length": 5,
+        "reason": "H"
+      },
+      {
+        "round": 113,
+        "id": 11,
+        "length": 3,
+        "reason": "S"
+      },
+      {
+        "round": 118,
+        "id": 8,
+        "length": 3,
+        "reason": "S"
+      },
+      {
+        "round": 122,
+        "id": 19,
+        "length": 3,
+        "reason": "S"
+      },
+      {
+        "round": 171,
+        "id": 39,
+        "length": 3,
+        "reason": "S"
+      },
+      {
+        "round": 176,
+        "id": 33,
+        "length": 3,
+        "reason": "S"
+      },
+      {
+        "round": 178,
+        "id": 2,
+        "length": 3,
+        "reason": "H"
+      },
+      {
+        "round": 196,
+        "id": 15,
+        "length": 3,
+        "reason": "H"
+      },
+      {
+        "round": 221,
+        "id": 47,
+        "length": 3,
+        "reason": "O"
+      }
+    ],
+    "B": [
+      {
+        "round": 332,
+        "id": 45,
+        "length": 9,
+        "reason": "H"
+      },
+      {
+        "round": 257,
+        "id": 5,
+        "length": 7,
+        "reason": "H"
+      },
+      {
+        "round": 394,
+        "id": 28,
+        "length": 7,
+        "reason": "H"
+      },
+      {
+        "round": 302,
+        "id": 26,
+        "length": 4,
+        "reason": "H"
+      },
+      {
+        "round": 148,
+        "id": 21,
+        "length": 3,
+        "reason": "S"
+      },
+      {
+        "round": 160,
+        "id": 3,
+        "length": 3,
+        "reason": "S"
+      },
+      {
+        "round": 193,
+        "id": 6,
+        "length": 3,
+        "reason": "S"
+      },
+      {
+        "round": 258,
+        "id": 63,
+        "length": 3,
+        "reason": "W"
+      },
+      {
+        "round": 288,
+        "id": 73,
+        "length": 3,
+        "reason": "W"
+      },
+      {
+        "round": 312,
+        "id": 4,
+        "length": 3,
+        "reason": "S"
+      }
+    ]
+  },
+  "initiated_enemy_head_kills": {
+    "A": [
+      {
+        "round": 257,
+        "attacker": 62,
+        "victim": 5,
+        "length": 7
+      },
+      {
+        "round": 302,
+        "attacker": 79,
+        "victim": 26,
+        "length": 4
+      },
+      {
+        "round": 332,
+        "attacker": 64,
+        "victim": 45,
+        "length": 9
+      },
+      {
+        "round": 408,
+        "attacker": 111,
+        "victim": 86,
+        "length": 2
+      }
+    ],
+    "B": [
+      {
+        "round": 196,
+        "attacker": 23,
+        "victim": 15,
+        "length": 3
+      },
+      {
+        "round": 260,
+        "attacker": 56,
+        "victim": 46,
+        "length": 3
+      },
+      {
+        "round": 364,
+        "attacker": 81,
+        "victim": 57,
+        "length": 3
+      },
+      {
+        "round": 394,
+        "attacker": 28,
+        "victim": 70,
+        "length": 5
+      },
+      {
+        "round": 416,
+        "attacker": 108,
+        "victim": 93,
+        "length": 3
+      },
+      {
+        "round": 417,
+        "attacker": 101,
+        "victim": 61,
+        "length": 2
+      },
+      {
+        "round": 434,
+        "attacker": 76,
+        "victim": 9,
+        "length": 5
+      }
+    ]
+  }
+}

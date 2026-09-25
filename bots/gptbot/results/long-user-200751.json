@@ -1,0 +1,401 @@
+{
+  "result": {
+    "terminated": true,
+    "endReason": "roundLimit",
+    "winner": "A",
+    "teamA": {
+      "dragonCount": 53,
+      "longestDragon": 86,
+      "totalLength": 953
+    },
+    "teamB": {
+      "dragonCount": 55,
+      "longestDragon": 29,
+      "totalLength": 582
+    }
+  },
+  "counts": {
+    "A": {
+      "turns": 13006,
+      "sprints": 0,
+      "peak_length": 86,
+      "portal_transits": 0,
+      "splits": 95,
+      "pearls_eaten": 1741,
+      "deaths_H": 38,
+      "deaths_O": 6,
+      "deaths_S": 1
+    },
+    "B": {
+      "turns": 15329,
+      "sprints": 57,
+      "peak_length": 57,
+      "portal_transits": 0,
+      "splits": 239,
+      "pearls_eaten": 1793,
+      "deaths_H": 38,
+      "deaths_O": 123,
+      "deaths_S": 26
+    }
+  },
+  "largest_losses": {
+    "A": [
+      {
+        "round": 309,
+        "id": 8,
+        "length": 56,
+        "reason": "H"
+      },
+      {
+        "round": 228,
+        "id": 4,
+        "length": 55,
+        "reason": "H"
+      },
+      {
+        "round": 451,
+        "id": 113,
+        "length": 50,
+        "reason": "H"
+      },
+      {
+        "round": 382,
+        "id": 60,
+        "length": 49,
+        "reason": "H"
+      },
+      {
+        "round": 301,
+        "id": 40,
+        "length": 39,
+        "reason": "H"
+      },
+      {
+        "round": 372,
+        "id": 20,
+        "length": 35,
+        "reason": "H"
+      },
+      {
+        "round": 322,
+        "id": 19,
+        "length": 34,
+        "reason": "H"
+      },
+      {
+        "round": 426,
+        "id": 106,
+        "length": 34,
+        "reason": "H"
+      },
+      {
+        "round": 347,
+        "id": 47,
+        "length": 32,
+        "reason": "H"
+      },
+      {
+        "round": 323,
+        "id": 97,
+        "length": 27,
+        "reason": "H"
+      }
+    ],
+    "B": [
+      {
+        "round": 228,
+        "id": 26,
+        "length": 53,
+        "reason": "H"
+      },
+      {
+        "round": 293,
+        "id": 33,
+        "length": 50,
+        "reason": "H"
+      },
+      {
+        "round": 250,
+        "id": 38,
+        "length": 48,
+        "reason": "H"
+      },
+      {
+        "round": 425,
+        "id": 91,
+        "length": 27,
+        "reason": "H"
+      },
+      {
+        "round": 489,
+        "id": 95,
+        "length": 21,
+        "reason": "H"
+      },
+      {
+        "round": 323,
+        "id": 1,
+        "length": 17,
+        "reason": "H"
+      },
+      {
+        "round": 395,
+        "id": 110,
+        "length": 13,
+        "reason": "H"
+      },
+      {
+        "round": 447,
+        "id": 192,
+        "length": 11,
+        "reason": "H"
+      },
+      {
+        "round": 364,
+        "id": 73,
+        "length": 10,
+        "reason": "H"
+      },
+      {
+        "round": 372,
+        "id": 153,
+        "length": 9,
+        "reason": "O"
+      }
+    ]
+  },
+  "initiated_enemy_head_kills": {
+    "A": [
+      {
+        "round": 372,
+        "attacker": 109,
+        "victim": 175,
+        "length": 6
+      }
+    ],
+    "B": [
+      {
+        "round": 38,
+        "attacker": 9,
+        "victim": 6,
+        "length": 4
+      },
+      {
+        "round": 51,
+        "attacker": 21,
+        "victim": 0,
+        "length": 6
+      },
+      {
+        "round": 53,
+        "attacker": 13,
+        "victim": 28,
+        "length": 8
+      },
+      {
+        "round": 69,
+        "attacker": 31,
+        "victim": 24,
+        "length": 8
+      },
+      {
+        "round": 72,
+        "attacker": 14,
+        "victim": 23,
+        "length": 8
+      },
+      {
+        "round": 75,
+        "attacker": 5,
+        "victim": 25,
+        "length": 9
+      },
+      {
+        "round": 105,
+        "attacker": 12,
+        "victim": 17,
+        "length": 15
+      },
+      {
+        "round": 162,
+        "attacker": 44,
+        "victim": 46,
+        "length": 25
+      },
+      {
+        "round": 208,
+        "attacker": 49,
+        "victim": 34,
+        "length": 24
+      },
+      {
+        "round": 228,
+        "attacker": 26,
+        "victim": 4,
+        "length": 55
+      },
+      {
+        "round": 234,
+        "attacker": 27,
+        "victim": 37,
+        "length": 26
+      },
+      {
+        "round": 250,
+        "attacker": 38,
+        "victim": 54,
+        "length": 15
+      },
+      {
+        "round": 293,
+        "attacker": 33,
+        "victim": 71,
+        "length": 4
+      },
+      {
+        "round": 301,
+        "attacker": 75,
+        "victim": 40,
+        "length": 39
+      },
+      {
+        "round": 309,
+        "attacker": 86,
+        "victim": 8,
+        "length": 56
+      },
+      {
+        "round": 322,
+        "attacker": 77,
+        "victim": 19,
+        "length": 34
+      },
+      {
+        "round": 323,
+        "attacker": 1,
+        "victim": 97,
+        "length": 27
+      },
+      {
+        "round": 347,
+        "attacker": 127,
+        "victim": 47,
+        "length": 32
+      },
+      {
+        "round": 352,
+        "attacker": 36,
+        "victim": 62,
+        "length": 23
+      },
+      {
+        "round": 357,
+        "attacker": 100,
+        "victim": 66,
+        "length": 18
+      },
+      {
+        "round": 364,
+        "attacker": 73,
+        "victim": 74,
+        "length": 4
+      },
+      {
+        "round": 366,
+        "attacker": 48,
+        "victim": 2,
+        "length": 4
+      },
+      {
+        "round": 372,
+        "attacker": 176,
+        "victim": 20,
+        "length": 35
+      },
+      {
+        "round": 382,
+        "attacker": 148,
+        "victim": 60,
+        "length": 49
+      },
+      {
+        "round": 395,
+        "attacker": 110,
+        "victim": 15,
+        "length": 20
+      },
+      {
+        "round": 425,
+        "attacker": 91,
+        "victim": 206,
+        "length": 15
+      },
+      {
+        "round": 426,
+        "attacker": 179,
+        "victim": 106,
+        "length": 34
+      },
+      {
+        "round": 427,
+        "attacker": 240,
+        "victim": 18,
+        "length": 14
+      },
+      {
+        "round": 429,
+        "attacker": 207,
+        "victim": 52,
+        "length": 12
+      },
+      {
+        "round": 431,
+        "attacker": 241,
+        "victim": 115,
+        "length": 13
+      },
+      {
+        "round": 436,
+        "attacker": 235,
+        "victim": 193,
+        "length": 19
+      },
+      {
+        "round": 447,
+        "attacker": 192,
+        "victim": 197,
+        "length": 21
+      },
+      {
+        "round": 451,
+        "attacker": 269,
+        "victim": 113,
+        "length": 50
+      },
+      {
+        "round": 456,
+        "attacker": 273,
+        "victim": 209,
+        "length": 15
+      },
+      {
+        "round": 466,
+        "attacker": 264,
+        "victim": 122,
+        "length": 16
+      },
+      {
+        "round": 472,
+        "attacker": 261,
+        "victim": 39,
+        "length": 18
+      },
+      {
+        "round": 489,
+        "attacker": 95,
+        "victim": 186,
+        "length": 9
+      }
+    ]
+  }
+}

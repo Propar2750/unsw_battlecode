@@ -5,7 +5,7 @@ Plays every unordered pair of the listed bots on every selected map, in both
 colour orders, ``--repeats`` times each, via ``unswbc run``.  Results go to
 ``arena/results/<timestamp>[-tag].json`` and ``.md`` (plus ``latest.*`` copies).
 
-    env -u PYTHONPATH .venv/bin/python arena/tournament.py claudebot1 mybot \\
+    env -u PYTHONPATH ../.venv/bin/python arena/tournament.py bots/claudebots/claudebot1 bots/starterbot \\
         --maps arena,default_small --jobs 6 --tag smoke
 
 Stdlib only.  The pure functions (``parse_result``, ``build_schedule``,
@@ -672,14 +672,14 @@ def resolve_maps(spec: str, mapdir: Path = MAPS_DIR) -> list[str]:
 def match_env() -> dict:
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)
-    env.setdefault("UNSWBC_PYTHON", str(ROOT / ".venv" / "bin" / "python"))
+    env.setdefault("UNSWBC_PYTHON", sys.executable)
     return env
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("bots", nargs="+",
-                    help="bot project directories, relative to the repo root (e.g. mybot, arena/refbots/greedy)")
+                    help="bot project directories, relative to the repo root (e.g. bots/gptbot, arena/refbots/greedy)")
     ap.add_argument("--maps", default="all", help="'all' or comma-separated map names (default all)")
     ap.add_argument("--mapdir", default=None,
                     help="folder to read the maps from, relative to the repo root (default maps/), "

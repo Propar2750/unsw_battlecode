@@ -1,6 +1,6 @@
 """Puts the bot under test on sys.path.
 
-Set CB_BOT=claudebot3 (a folder name at the repo root) to test a specific version;
+Set CB_BOT=claudebot3 (a folder name under bots/claudebots) to test a specific version;
 the default is the highest-numbered claudebotN folder.
 """
 import os
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def newest_bot_dir() -> Path:
     best, best_n = None, -1
-    for p in ROOT.iterdir():
+    for p in (ROOT / "bots" / "claudebots").iterdir():
         m = re.fullmatch(r"claudebot(\d+)", p.name)
         if m and p.is_dir() and int(m.group(1)) > best_n:
             best, best_n = p, int(m.group(1))
@@ -22,6 +22,9 @@ def newest_bot_dir() -> Path:
     return best
 
 
-BOT_DIR = ROOT / os.environ.get("CB_BOT", newest_bot_dir().name)
+selection = os.environ.get("CB_BOT")
+BOT_DIR = newest_bot_dir() if not selection else Path(selection)
+if not BOT_DIR.is_absolute():
+    BOT_DIR = (ROOT / BOT_DIR) if (ROOT / BOT_DIR).is_dir() else ROOT / "bots" / "claudebots" / BOT_DIR
 sys.path.insert(0, str(BOT_DIR))
 sys.path.insert(0, str(ROOT))

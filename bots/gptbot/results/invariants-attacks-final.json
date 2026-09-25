@@ -1,0 +1,74 @@
+[
+  {
+    "map": "arena.map",
+    "turns": 1361,
+    "checked_predictions": 1270,
+    "splits": 89,
+    "gambles": 0,
+    "deaths": {
+      "H": 58,
+      "O": 12,
+      "S": 8,
+      "W": 1
+    },
+    "winner": "B",
+    "rounds": 88,
+    "longest": {
+      "A": 0,
+      "B": 7
+    },
+    "total": {
+      "A": 0,
+      "B": 55
+    },
+    "notices": []
+  },
+  {
+    "map": "default_small.map",
+    "turns": 6670,
+    "checked_predictions": 6567,
+    "splits": 99,
+    "gambles": 0,
+    "deaths": {
+      "H": 42,
+      "S": 14,
+      "W": 12,
+      "O": 13
+    },
+    "winner": "A",
+    "rounds": 411,
+    "longest": {
+      "A": 11,
+      "B": 0
+    },
+    "total": {
+      "A": 94,
+      "B": 0
+    },
+    "notices": []
+  },
+  {
+    "map": "schooltime.map",
+    "turns": 20139,
+    "checked_predictions": 19919,
+    "splits": 214,
+    "gambles": 0,
+    "deaths": {
+      "S": 15,
+      "W": 60,
+      "H": 66,
+      "O": 12
+    },
+    "winner": "A",
+    "rounds": 500,
+    "longest": {
+      "A": 58,
+      "B": 17
+    },
+    "total": {
+      "A": 463,
+      "B": 38
+    },
+    "notices": []
+  }
+]

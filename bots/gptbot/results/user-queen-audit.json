@@ -1,0 +1,31 @@
+{
+  "map": "queen_of_spades.map",
+  "side": "B",
+  "winner": "A",
+  "counts": {
+    "turns": 2432,
+    "sprint_commands": 7,
+    "portal_commands": 4,
+    "visible_larger_head_turns": 203,
+    "safe": 2421,
+    "attack_scans": 197,
+    "sampled_missed_profitable_routes": 1,
+    "trade": 7,
+    "unknown": 4
+  },
+  "self_deaths": [],
+  "missed_attack_samples": [
+    {
+      "round": 219,
+      "id": 4,
+      "own_length": 4,
+      "enemy_bound": 7,
+      "played": "MOVE W",
+      "available": "MOVE NNE"
+    }
+  ],
+  "final_totals": {
+    "A": 113,
+    "B": 11
+  }
+}

@@ -1,0 +1,393 @@
+[
+  {
+    "round": 0,
+    "points": 36358642,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR target Move(E)",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 1,
+    "points": 23520972,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 2,
+    "points": 23532455,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 3,
+    "points": 23852842,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 4,
+    "points": 23781718,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 5,
+    "points": 22253592,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 6,
+    "points": 23048774,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 7,
+    "points": 22773134,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 8,
+    "points": 22622651,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 9,
+    "points": 24304042,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 10,
+    "points": 12808741,
+    "memory": 21757952,
+    "error": null,
+    "reply": "SPLIT 2\nINDICATOR split Split(2)",
+    "historical": [
+      "SPLIT 2"
+    ]
+  },
+  {
+    "round": 11,
+    "points": 22905493,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 12,
+    "points": 24052722,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR target Move(S)",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 13,
+    "points": 23266733,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)",
+    "historical": [
+      "SPLIT 2"
+    ]
+  },
+  {
+    "round": 14,
+    "points": 23099035,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 15,
+    "points": 26209766,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 16,
+    "points": 15655752,
+    "memory": 21757952,
+    "error": null,
+    "reply": "SPLIT 2\nINDICATOR split Split(2)",
+    "historical": [
+      "SPLIT 2"
+    ]
+  },
+  {
+    "round": 17,
+    "points": 26090044,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 18,
+    "points": 25499621,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR target Move(S)",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 19,
+    "points": 25515603,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)",
+    "historical": [
+      "SPLIT 2"
+    ]
+  },
+  {
+    "round": 20,
+    "points": 26150480,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 21,
+    "points": 25099161,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 22,
+    "points": 24579034,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 23,
+    "points": 25834563,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 24,
+    "points": 25648596,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR target Move(E)",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 25,
+    "points": 26715746,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR target Move(S)",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 26,
+    "points": 26610002,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR target Move(E)",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 27,
+    "points": 27218311,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 28,
+    "points": 26719327,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR target Move(E)",
+    "historical": [
+      "MOVE E",
+      "SONAR 2956464449"
+    ]
+  },
+  {
+    "round": 29,
+    "points": 26336834,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR target Move(S)",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 30,
+    "points": 26902150,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 31,
+    "points": 27421224,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 32,
+    "points": 26862070,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR target Move(E)",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 33,
+    "points": 25088526,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR target Move(E)",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 34,
+    "points": 26515777,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 35,
+    "points": 26504018,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR target Move(N)",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 36,
+    "points": 26339320,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR target Move(W)",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 37,
+    "points": 14267995,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR all-trapped Move(W)",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 38,
+    "points": 14238165,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR all-blocked Move(E)",
+    "historical": [
+      "MOVE N"
+    ]
+  }
+]

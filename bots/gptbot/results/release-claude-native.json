@@ -1,0 +1,121 @@
+{
+  "source_sha256": "6670b268d296c441c2927a40b483d7282cbaa9f4183c10210d8714b3e96f0b39",
+  "matches": [
+    {
+      "map": "arena.map",
+      "side": "A",
+      "opponent": "claudebot1",
+      "sandbox": false,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 49,
+      "max_points": null,
+      "max_memory": null,
+      "deaths": [],
+      "errors": [],
+      "log": "release-claude-native-arena-claudebot1-A-local.log",
+      "replay": "release-claude-native-arena-claudebot1-A-local.replay"
+    },
+    {
+      "map": "arena.map",
+      "side": "B",
+      "opponent": "claudebot1",
+      "sandbox": false,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 53,
+      "max_points": null,
+      "max_memory": null,
+      "deaths": [
+        "hit itself",
+        "hit itself",
+        "hit itself",
+        "hit itself",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "release-claude-native-arena-claudebot1-B-local.log",
+      "replay": "release-claude-native-arena-claudebot1-B-local.replay"
+    },
+    {
+      "map": "default_small.map",
+      "side": "A",
+      "opponent": "claudebot1",
+      "sandbox": false,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 106,
+      "max_points": null,
+      "max_memory": null,
+      "deaths": [
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "release-claude-native-default_small-claudebot1-A-local.log",
+      "replay": "release-claude-native-default_small-claudebot1-A-local.replay"
+    },
+    {
+      "map": "default_small.map",
+      "side": "B",
+      "opponent": "claudebot1",
+      "sandbox": false,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 139,
+      "max_points": null,
+      "max_memory": null,
+      "deaths": [
+        "hit a wall",
+        "hit a wall",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "release-claude-native-default_small-claudebot1-B-local.log",
+      "replay": "release-claude-native-default_small-claudebot1-B-local.replay"
+    },
+    {
+      "map": "trophy.map",
+      "side": "A",
+      "opponent": "claudebot1",
+      "sandbox": false,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 279,
+      "max_points": null,
+      "max_memory": null,
+      "deaths": [
+        "hit another dragon",
+        "hit itself",
+        "hit a wall",
+        "hit a wall",
+        "hit another dragon",
+        "hit a wall",
+        "hit a wall",
+        "hit a wall",
+        "hit a wall",
+        "hit itself",
+        "hit another dragon",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "release-claude-native-trophy-claudebot1-A-local.log",
+      "replay": "release-claude-native-trophy-claudebot1-A-local.replay"
+    },
+    {
+      "map": "trophy.map",
+      "side": "B",
+      "opponent": "claudebot1",
+      "sandbox": false,
+      "outcome": "win",
+      "returncode": 0,
+      "rounds": 62,
+      "max_points": null,
+      "max_memory": null,
+      "deaths": [],
+      "errors": [],
+      "log": "release-claude-native-trophy-claudebot1-B-local.log",
+      "replay": "release-claude-native-trophy-claudebot1-B-local.replay"
+    }
+  ]
+}

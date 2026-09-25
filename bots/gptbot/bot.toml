@@ -1,0 +1,3 @@
+[project]
+language = "py"
+include = ["main.py", "helper.py", "protocol.py", "config.py", "model.py", "mapping.py", "body.py", "physics.py", "search.py", "tactics.py", "population.py", "comms.py", "combat.py", "navigation.py", "routes.py", "pockets.py", "forage.py", "economy.py", "policy.py"]

@@ -1,0 +1,147 @@
+{
+  "source_sha256": "6670b268d296c441c2927a40b483d7282cbaa9f4183c10210d8714b3e96f0b39",
+  "overrides": {
+    "TURN_SECONDS": 0.08
+  },
+  "matches": [
+    {
+      "map": "arena.map",
+      "side": "A",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 67,
+      "max_points": 80350751,
+      "max_memory": 21757952,
+      "deaths": [
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-budget-arena-claudebot6-A-sandbox.log",
+      "replay": "experiment-budget-arena-claudebot6-A-sandbox.replay"
+    },
+    {
+      "map": "arena.map",
+      "side": "B",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 21,
+      "max_points": 79130988,
+      "max_memory": 21757952,
+      "deaths": [
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-budget-arena-claudebot6-B-sandbox.log",
+      "replay": "experiment-budget-arena-claudebot6-B-sandbox.replay"
+    },
+    {
+      "map": "default_small.map",
+      "side": "A",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 324,
+      "max_points": 80751112,
+      "max_memory": 21823488,
+      "deaths": [
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit a wall",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit another dragon",
+        "hit itself",
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-budget-default_small-claudebot6-A-sandbox.log",
+      "replay": "experiment-budget-default_small-claudebot6-A-sandbox.replay"
+    },
+    {
+      "map": "default_small.map",
+      "side": "B",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 457,
+      "max_points": 80941731,
+      "max_memory": 21823488,
+      "deaths": [
+        "hit itself",
+        "hit a wall",
+        "lost a head-to-head",
+        "hit itself",
+        "lost a head-to-head",
+        "hit another dragon"
+      ],
+      "errors": [],
+      "log": "experiment-budget-default_small-claudebot6-B-sandbox.log",
+      "replay": "experiment-budget-default_small-claudebot6-B-sandbox.replay"
+    },
+    {
+      "map": "schooltime.map",
+      "side": "A",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 500,
+      "max_points": 85118702,
+      "max_memory": 22085632,
+      "deaths": [
+        "hit itself",
+        "hit itself",
+        "hit a wall",
+        "hit a wall",
+        "lost a head-to-head",
+        "hit itself",
+        "hit itself",
+        "hit itself",
+        "hit itself",
+        "hit a wall"
+      ],
+      "errors": [],
+      "log": "experiment-budget-schooltime-claudebot6-A-sandbox.log",
+      "replay": "experiment-budget-schooltime-claudebot6-A-sandbox.replay"
+    },
+    {
+      "map": "schooltime.map",
+      "side": "B",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 500,
+      "max_points": 85103392,
+      "max_memory": 22085632,
+      "deaths": [
+        "hit a wall",
+        "lost a head-to-head",
+        "hit itself",
+        "hit a wall",
+        "hit itself",
+        "lost a head-to-head",
+        "hit itself",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-budget-schooltime-claudebot6-B-sandbox.log",
+      "replay": "experiment-budget-schooltime-claudebot6-B-sandbox.replay"
+    }
+  ]
+}

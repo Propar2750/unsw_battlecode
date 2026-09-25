@@ -1,0 +1,149 @@
+{
+  "source_sha256": "f8ff17ed09c6c1ad7387f6bee57b335afc037fbd9bfa1b8c1803f1b641bc83de",
+  "overrides": {},
+  "matches": [
+    {
+      "map": "arena.map",
+      "side": "A",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 40,
+      "max_points": 61592125,
+      "max_memory": 21757952,
+      "deaths": [
+        "hit another dragon",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-localfield-arena-claudebot6-A-sandbox.log",
+      "replay": "experiment-localfield-arena-claudebot6-A-sandbox.replay"
+    },
+    {
+      "map": "arena.map",
+      "side": "B",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 73,
+      "max_points": 64141573,
+      "max_memory": 21757952,
+      "deaths": [
+        "lost a head-to-head",
+        "hit itself",
+        "hit another dragon",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit itself",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-localfield-arena-claudebot6-B-sandbox.log",
+      "replay": "experiment-localfield-arena-claudebot6-B-sandbox.replay"
+    },
+    {
+      "map": "default_small.map",
+      "side": "A",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 500,
+      "max_points": 63289852,
+      "max_memory": 21823488,
+      "deaths": [
+        "lost a head-to-head",
+        "hit another dragon",
+        "hit a wall",
+        "hit a wall",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit another dragon",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-localfield-default_small-claudebot6-A-sandbox.log",
+      "replay": "experiment-localfield-default_small-claudebot6-A-sandbox.replay"
+    },
+    {
+      "map": "default_small.map",
+      "side": "B",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 500,
+      "max_points": 61231212,
+      "max_memory": 21823488,
+      "deaths": [
+        "hit a wall",
+        "hit itself",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "lost a head-to-head",
+        "hit another dragon",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-localfield-default_small-claudebot6-B-sandbox.log",
+      "replay": "experiment-localfield-default_small-claudebot6-B-sandbox.replay"
+    },
+    {
+      "map": "schooltime.map",
+      "side": "A",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 379,
+      "max_points": 64722639,
+      "max_memory": 22085632,
+      "deaths": [
+        "lost a head-to-head",
+        "hit itself",
+        "hit a wall",
+        "hit itself",
+        "hit itself",
+        "hit itself"
+      ],
+      "errors": [],
+      "log": "experiment-localfield-schooltime-claudebot6-A-sandbox.log",
+      "replay": "experiment-localfield-schooltime-claudebot6-A-sandbox.replay"
+    },
+    {
+      "map": "schooltime.map",
+      "side": "B",
+      "opponent": "claudebot6",
+      "sandbox": true,
+      "outcome": "loss",
+      "returncode": 0,
+      "rounds": 500,
+      "max_points": 65342449,
+      "max_memory": 22085632,
+      "deaths": [
+        "hit a wall",
+        "hit itself",
+        "hit a wall",
+        "hit itself",
+        "hit itself",
+        "hit itself",
+        "hit itself",
+        "hit a wall",
+        "hit another dragon",
+        "lost a head-to-head"
+      ],
+      "errors": [],
+      "log": "experiment-localfield-schooltime-claudebot6-B-sandbox.log",
+      "replay": "experiment-localfield-schooltime-claudebot6-B-sandbox.replay"
+    }
+  ]
+}

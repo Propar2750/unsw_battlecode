@@ -1,0 +1,16 @@
+[
+  {
+    "round": 305,
+    "points": 67463313,
+    "memory": 21823488,
+    "error": null,
+    "reply": "MOVE N"
+  },
+  {
+    "round": 306,
+    "points": 70189830,
+    "memory": 21823488,
+    "error": null,
+    "reply": "MOVE N\nLOG PROFILE [('update', 11273097), ('reconcile', 164506), ('ordinary', 640710), ('local_goal_field', 2273463), ('immediate_attacks', 194856), ('Threats', 1768951), ('releases', 193073), ('basic_score', 57359), ('basic_score', 67736), ('score_routes', 26901), ('evaluate_pockets', 29939), ('split_attacks', 16002), ('approach_scores', 28304), ('preflight', 122423)]"
+  }
+]

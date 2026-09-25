@@ -1,0 +1,10 @@
+{
+  "on": {
+    "archive": "mission-final-on-runtime.zip",
+    "sha256": "0d1837553dc8f9d0721d855ea1d9a47b9e6f647cbca61baa3b136857bd26be96"
+  },
+  "off": {
+    "archive": "mission-final-off-runtime.zip",
+    "sha256": "101a887eb60116279151a5073ed6629457af1e9ed51cb032d8d47687dd39324e"
+  }
+}

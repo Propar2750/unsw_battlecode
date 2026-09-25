@@ -41,7 +41,10 @@ def _build_enum_maps() -> None:
 
     # Import here so the module can be tested without the helper's globals.
     # We import the *classes* only — no side-effects.
-    from helper import Direction, Team, EdgeType
+    if __package__:
+        from .helper import Direction, Team, EdgeType
+    else:
+        from helper import Direction, Team, EdgeType
 
     _DIR_MAP = {
         Direction.NORTH: N,

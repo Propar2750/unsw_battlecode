@@ -1,0 +1,31 @@
+{
+  "archive": "dist/gptbot.zip",
+  "bytes": 46411,
+  "sha256": "d90382b3cd7bd83d9f74c9e99f945d8300b9f4ff312e02af802afc7224250f9e",
+  "files": [
+    "bot.toml",
+    "body.py",
+    "combat.py",
+    "comms.py",
+    "config.py",
+    "economy.py",
+    "forage.py",
+    "helper.py",
+    "main.py",
+    "mapping.py",
+    "model.py",
+    "navigation.py",
+    "physics.py",
+    "pockets.py",
+    "policy.py",
+    "population.py",
+    "protocol.py",
+    "routes.py",
+    "search.py",
+    "tactics.py"
+  ],
+  "clean_extraction_build": "passed",
+  "sandbox_match": "passed",
+  "opponent": "same extracted archive (self-play)",
+  "max_points": 63329159
+}

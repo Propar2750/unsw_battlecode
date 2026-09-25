@@ -1,0 +1,515 @@
+{
+  "top": [
+    [
+      75,
+      11,
+      "B"
+    ],
+    [
+      66,
+      62,
+      "B"
+    ],
+    [
+      65,
+      28,
+      "B"
+    ],
+    [
+      65,
+      8,
+      "A"
+    ],
+    [
+      64,
+      24,
+      "A"
+    ]
+  ],
+  "long_splits": [
+    {
+      "round": 250,
+      "id": 14,
+      "team": "B",
+      "before": 54,
+      "parent": 21,
+      "child": 33
+    },
+    {
+      "round": 301,
+      "id": 13,
+      "team": "B",
+      "before": 52,
+      "parent": 26,
+      "child": 26
+    },
+    {
+      "round": 305,
+      "id": 3,
+      "team": "B",
+      "before": 60,
+      "parent": 9,
+      "child": 51
+    },
+    {
+      "round": 310,
+      "id": 8,
+      "team": "A",
+      "before": 65,
+      "parent": 7,
+      "child": 58
+    },
+    {
+      "round": 319,
+      "id": 6,
+      "team": "A",
+      "before": 50,
+      "parent": 37,
+      "child": 13
+    },
+    {
+      "round": 330,
+      "id": 11,
+      "team": "B",
+      "before": 75,
+      "parent": 38,
+      "child": 37
+    },
+    {
+      "round": 331,
+      "id": 28,
+      "team": "B",
+      "before": 65,
+      "parent": 3,
+      "child": 62
+    },
+    {
+      "round": 352,
+      "id": 99,
+      "team": "B",
+      "before": 60,
+      "parent": 43,
+      "child": 17
+    },
+    {
+      "round": 360,
+      "id": 32,
+      "team": "A",
+      "before": 63,
+      "parent": 9,
+      "child": 54
+    },
+    {
+      "round": 375,
+      "id": 137,
+      "team": "A",
+      "before": 55,
+      "parent": 9,
+      "child": 46
+    },
+    {
+      "round": 447,
+      "id": 62,
+      "team": "B",
+      "before": 63,
+      "parent": 29,
+      "child": 34
+    }
+  ],
+  "large_self_deaths": [
+    {
+      "id": 60,
+      "length": 38,
+      "last": [
+        {
+          "round": 367,
+          "length": 38,
+          "exits": "S",
+          "units": 63,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "S"
+            ]
+          }
+        },
+        {
+          "round": 368,
+          "length": 38,
+          "exits": "SW",
+          "units": 62,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "S"
+            ]
+          }
+        },
+        {
+          "round": 369,
+          "length": 38,
+          "exits": "SW",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "W"
+            ]
+          }
+        },
+        {
+          "round": 370,
+          "length": 38,
+          "exits": "NS",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "S"
+            ]
+          }
+        },
+        {
+          "round": 371,
+          "length": 38,
+          "exits": "E",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "E"
+            ]
+          }
+        },
+        {
+          "round": 372,
+          "length": 38,
+          "exits": "",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "length": 30,
+      "last": [
+        {
+          "round": 408,
+          "length": 29,
+          "exits": "ES",
+          "units": 63,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "S"
+            ]
+          }
+        },
+        {
+          "round": 409,
+          "length": 29,
+          "exits": "ESW",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "E"
+            ]
+          }
+        },
+        {
+          "round": 410,
+          "length": 29,
+          "exits": "NE",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        },
+        {
+          "round": 411,
+          "length": 29,
+          "exits": "E",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "E"
+            ]
+          }
+        },
+        {
+          "round": 412,
+          "length": 30,
+          "exits": "S",
+          "units": 63,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "S"
+            ]
+          }
+        },
+        {
+          "round": 413,
+          "length": 30,
+          "exits": "",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 80,
+      "length": 58,
+      "last": [
+        {
+          "round": 415,
+          "length": 59,
+          "exits": "ES",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "E",
+              "S"
+            ]
+          }
+        },
+        {
+          "round": 416,
+          "length": 59,
+          "exits": "SW",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "W",
+              "W",
+              "S"
+            ]
+          }
+        },
+        {
+          "round": 417,
+          "length": 58,
+          "exits": "E",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "E"
+            ]
+          }
+        },
+        {
+          "round": 418,
+          "length": 58,
+          "exits": "E",
+          "units": 63,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "E"
+            ]
+          }
+        },
+        {
+          "round": 419,
+          "length": 58,
+          "exits": "E",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "E"
+            ]
+          }
+        },
+        {
+          "round": 420,
+          "length": 58,
+          "exits": "",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 71,
+      "length": 30,
+      "last": [
+        {
+          "round": 440,
+          "length": 30,
+          "exits": "W",
+          "units": 62,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "W"
+            ]
+          }
+        },
+        {
+          "round": 441,
+          "length": 30,
+          "exits": "W",
+          "units": 63,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "W"
+            ]
+          }
+        },
+        {
+          "round": 442,
+          "length": 30,
+          "exits": "W",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "W"
+            ]
+          }
+        },
+        {
+          "round": 443,
+          "length": 30,
+          "exits": "W",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "W"
+            ]
+          }
+        },
+        {
+          "round": 444,
+          "length": 30,
+          "exits": "W",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "W"
+            ]
+          }
+        },
+        {
+          "round": 445,
+          "length": 30,
+          "exits": "",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 62,
+      "length": 31,
+      "last": [
+        {
+          "round": 493,
+          "length": 31,
+          "exits": "NE",
+          "units": 63,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        },
+        {
+          "round": 494,
+          "length": 32,
+          "exits": "NEW",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "W"
+            ]
+          }
+        },
+        {
+          "round": 495,
+          "length": 32,
+          "exits": "NW",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "W",
+              "N"
+            ]
+          }
+        },
+        {
+          "round": 496,
+          "length": 31,
+          "exits": "E",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "E"
+            ]
+          }
+        },
+        {
+          "round": 497,
+          "length": 31,
+          "exits": "E",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "E"
+            ]
+          }
+        },
+        {
+          "round": 498,
+          "length": 31,
+          "exits": "",
+          "units": 64,
+          "action": {
+            "kind": "move",
+            "steps": [
+              "N"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

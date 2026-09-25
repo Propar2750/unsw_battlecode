@@ -1,0 +1,6868 @@
+{
+  "leader": 63,
+  "leader_trace": [
+    {
+      "round": 261,
+      "id": 63,
+      "length": 43,
+      "exits": "ESW",
+      "units": 19,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 262,
+      "id": 63,
+      "length": 43,
+      "exits": "ESW",
+      "units": 19,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 263,
+      "id": 63,
+      "length": 43,
+      "exits": "ESW",
+      "units": 19,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 264,
+      "id": 63,
+      "length": 44,
+      "exits": "NSW",
+      "units": 19,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 265,
+      "id": 63,
+      "length": 44,
+      "exits": "NSW",
+      "units": 19,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 266,
+      "id": 63,
+      "length": 44,
+      "exits": "NS",
+      "units": 19,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 267,
+      "id": 63,
+      "length": 44,
+      "exits": "ES",
+      "units": 19,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 268,
+      "id": 63,
+      "length": 44,
+      "exits": "ES",
+      "units": 19,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 269,
+      "id": 63,
+      "length": 44,
+      "exits": "ES",
+      "units": 19,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 270,
+      "id": 63,
+      "length": 44,
+      "exits": "ES",
+      "units": 19,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 271,
+      "id": 63,
+      "length": 44,
+      "exits": "ES",
+      "units": 20,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 272,
+      "id": 63,
+      "length": 44,
+      "exits": "ES",
+      "units": 20,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 273,
+      "id": 63,
+      "length": 44,
+      "exits": "ES",
+      "units": 20,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 274,
+      "id": 63,
+      "length": 44,
+      "exits": "ESW",
+      "units": 20,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 275,
+      "id": 63,
+      "length": 44,
+      "exits": "EW",
+      "units": 20,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 276,
+      "id": 63,
+      "length": 44,
+      "exits": "NES",
+      "units": 20,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 277,
+      "id": 63,
+      "length": 44,
+      "exits": "NES",
+      "units": 20,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 278,
+      "id": 63,
+      "length": 44,
+      "exits": "NEW",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 279,
+      "id": 63,
+      "length": 44,
+      "exits": "NEW",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 280,
+      "id": 63,
+      "length": 44,
+      "exits": "NEW",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 281,
+      "id": 63,
+      "length": 44,
+      "exits": "NEW",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 282,
+      "id": 63,
+      "length": 44,
+      "exits": "NES",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 283,
+      "id": 63,
+      "length": 44,
+      "exits": "NES",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 284,
+      "id": 63,
+      "length": 45,
+      "exits": "NES",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 285,
+      "id": 63,
+      "length": 45,
+      "exits": "NES",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 286,
+      "id": 63,
+      "length": 45,
+      "exits": "NES",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 287,
+      "id": 63,
+      "length": 45,
+      "exits": "NEW",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 288,
+      "id": 63,
+      "length": 45,
+      "exits": "NEW",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 289,
+      "id": 63,
+      "length": 45,
+      "exits": "NES",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 290,
+      "id": 63,
+      "length": 46,
+      "exits": "NES",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 291,
+      "id": 63,
+      "length": 46,
+      "exits": "NEW",
+      "units": 22,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 292,
+      "id": 63,
+      "length": 46,
+      "exits": "NEW",
+      "units": 24,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 293,
+      "id": 63,
+      "length": 46,
+      "exits": "NEW",
+      "units": 24,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 294,
+      "id": 63,
+      "length": 47,
+      "exits": "NEW",
+      "units": 24,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 295,
+      "id": 63,
+      "length": 48,
+      "exits": "NEW",
+      "units": 26,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 296,
+      "id": 63,
+      "length": 49,
+      "exits": "NSW",
+      "units": 26,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 297,
+      "id": 63,
+      "length": 50,
+      "exits": "SW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 298,
+      "id": 63,
+      "length": 50,
+      "exits": "NSW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 299,
+      "id": 63,
+      "length": 50,
+      "exits": "NW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 300,
+      "id": 63,
+      "length": 50,
+      "exits": "NEW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 301,
+      "id": 63,
+      "length": 50,
+      "exits": "NEW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 302,
+      "id": 63,
+      "length": 50,
+      "exits": "NSW",
+      "units": 26,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 303,
+      "id": 63,
+      "length": 51,
+      "exits": "NSW",
+      "units": 26,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 304,
+      "id": 63,
+      "length": 51,
+      "exits": "NEW",
+      "units": 26,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 305,
+      "id": 63,
+      "length": 51,
+      "exits": "NE",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 306,
+      "id": 63,
+      "length": 51,
+      "exits": "NE",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 307,
+      "id": 63,
+      "length": 51,
+      "exits": "NEW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 308,
+      "id": 63,
+      "length": 51,
+      "exits": "NW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 309,
+      "id": 63,
+      "length": 51,
+      "exits": "NW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 310,
+      "id": 63,
+      "length": 51,
+      "exits": "NSW",
+      "units": 26,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 311,
+      "id": 63,
+      "length": 51,
+      "exits": "SW",
+      "units": 26,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 312,
+      "id": 63,
+      "length": 51,
+      "exits": "SW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 313,
+      "id": 63,
+      "length": 51,
+      "exits": "ESW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 314,
+      "id": 63,
+      "length": 51,
+      "exits": "ESW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 315,
+      "id": 63,
+      "length": 51,
+      "exits": "ESW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 316,
+      "id": 63,
+      "length": 51,
+      "exits": "ESW",
+      "units": 27,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 317,
+      "id": 63,
+      "length": 52,
+      "exits": "ESW",
+      "units": 28,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 318,
+      "id": 63,
+      "length": 52,
+      "exits": "ESW",
+      "units": 28,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 319,
+      "id": 63,
+      "length": 52,
+      "exits": "ESW",
+      "units": 29,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 320,
+      "id": 63,
+      "length": 52,
+      "exits": "EW",
+      "units": 29,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 321,
+      "id": 63,
+      "length": 52,
+      "exits": "NW",
+      "units": 29,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 322,
+      "id": 63,
+      "length": 52,
+      "exits": "NW",
+      "units": 30,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 323,
+      "id": 63,
+      "length": 52,
+      "exits": "NSW",
+      "units": 29,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 324,
+      "id": 63,
+      "length": 52,
+      "exits": "SW",
+      "units": 29,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 325,
+      "id": 63,
+      "length": 52,
+      "exits": "SW",
+      "units": 30,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 326,
+      "id": 63,
+      "length": 52,
+      "exits": "SW",
+      "units": 29,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 327,
+      "id": 63,
+      "length": 53,
+      "exits": "W",
+      "units": 29,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 328,
+      "id": 63,
+      "length": 53,
+      "exits": "SW",
+      "units": 29,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 329,
+      "id": 63,
+      "length": 53,
+      "exits": "ESW",
+      "units": 29,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 330,
+      "id": 63,
+      "length": 53,
+      "exits": "ES",
+      "units": 30,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 331,
+      "id": 63,
+      "length": 53,
+      "exits": "NES",
+      "units": 30,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 332,
+      "id": 63,
+      "length": 53,
+      "exits": "NES",
+      "units": 31,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 333,
+      "id": 63,
+      "length": 53,
+      "exits": "NES",
+      "units": 32,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 334,
+      "id": 63,
+      "length": 53,
+      "exits": "ESW",
+      "units": 32,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 335,
+      "id": 63,
+      "length": 54,
+      "exits": "ESW",
+      "units": 32,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 336,
+      "id": 63,
+      "length": 55,
+      "exits": "NES",
+      "units": 32,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 337,
+      "id": 63,
+      "length": 55,
+      "exits": "NE",
+      "units": 32,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 338,
+      "id": 63,
+      "length": 55,
+      "exits": "NE",
+      "units": 33,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 339,
+      "id": 63,
+      "length": 55,
+      "exits": "NEW",
+      "units": 34,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 340,
+      "id": 63,
+      "length": 56,
+      "exits": "NEW",
+      "units": 35,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 341,
+      "id": 63,
+      "length": 56,
+      "exits": "NES",
+      "units": 36,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 342,
+      "id": 63,
+      "length": 56,
+      "exits": "NES",
+      "units": 37,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 343,
+      "id": 63,
+      "length": 56,
+      "exits": "NES",
+      "units": 39,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 344,
+      "id": 63,
+      "length": 56,
+      "exits": "NES",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 345,
+      "id": 63,
+      "length": 56,
+      "exits": "NEW",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 346,
+      "id": 63,
+      "length": 56,
+      "exits": "NEW",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 347,
+      "id": 63,
+      "length": 56,
+      "exits": "NEW",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 348,
+      "id": 63,
+      "length": 56,
+      "exits": "NEW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 349,
+      "id": 63,
+      "length": 56,
+      "exits": "NEW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 350,
+      "id": 63,
+      "length": 56,
+      "exits": "NEW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 351,
+      "id": 63,
+      "length": 56,
+      "exits": "NEW",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 352,
+      "id": 63,
+      "length": 56,
+      "exits": "SW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 353,
+      "id": 63,
+      "length": 56,
+      "exits": "SW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 354,
+      "id": 63,
+      "length": 56,
+      "exits": "NSW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 355,
+      "id": 63,
+      "length": 57,
+      "exits": "NEW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 356,
+      "id": 63,
+      "length": 57,
+      "exits": "NEW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 357,
+      "id": 63,
+      "length": 57,
+      "exits": "EW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 358,
+      "id": 63,
+      "length": 57,
+      "exits": "NES",
+      "units": 39,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 359,
+      "id": 63,
+      "length": 57,
+      "exits": "EW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 360,
+      "id": 63,
+      "length": 58,
+      "exits": "NES",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 361,
+      "id": 63,
+      "length": 59,
+      "exits": "NE",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 362,
+      "id": 63,
+      "length": 59,
+      "exits": "NE",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 363,
+      "id": 63,
+      "length": 59,
+      "exits": "NEW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 364,
+      "id": 63,
+      "length": 59,
+      "exits": "NEW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 365,
+      "id": 63,
+      "length": 60,
+      "exits": "NES",
+      "units": 39,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 366,
+      "id": 63,
+      "length": 60,
+      "exits": "NEW",
+      "units": 38,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 367,
+      "id": 63,
+      "length": 60,
+      "exits": "NW",
+      "units": 38,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 368,
+      "id": 63,
+      "length": 60,
+      "exits": "SW",
+      "units": 38,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 369,
+      "id": 63,
+      "length": 60,
+      "exits": "SW",
+      "units": 38,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 370,
+      "id": 63,
+      "length": 61,
+      "exits": "NSW",
+      "units": 39,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 371,
+      "id": 63,
+      "length": 61,
+      "exits": "NSW",
+      "units": 38,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 372,
+      "id": 63,
+      "length": 61,
+      "exits": "NSW",
+      "units": 38,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 373,
+      "id": 63,
+      "length": 61,
+      "exits": "ESW",
+      "units": 36,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 374,
+      "id": 63,
+      "length": 61,
+      "exits": "ESW",
+      "units": 36,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 375,
+      "id": 63,
+      "length": 61,
+      "exits": "ESW",
+      "units": 36,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 376,
+      "id": 63,
+      "length": 61,
+      "exits": "ESW",
+      "units": 36,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 377,
+      "id": 63,
+      "length": 61,
+      "exits": "NW",
+      "units": 36,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 378,
+      "id": 63,
+      "length": 61,
+      "exits": "NW",
+      "units": 36,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 379,
+      "id": 63,
+      "length": 61,
+      "exits": "NW",
+      "units": 37,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 380,
+      "id": 63,
+      "length": 61,
+      "exits": "NW",
+      "units": 37,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 381,
+      "id": 63,
+      "length": 61,
+      "exits": "NW",
+      "units": 37,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 382,
+      "id": 63,
+      "length": 61,
+      "exits": "EW",
+      "units": 37,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 383,
+      "id": 63,
+      "length": 61,
+      "exits": "S",
+      "units": 36,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 384,
+      "id": 63,
+      "length": 61,
+      "exits": "S",
+      "units": 36,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 385,
+      "id": 63,
+      "length": 61,
+      "exits": "SW",
+      "units": 37,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 386,
+      "id": 63,
+      "length": 61,
+      "exits": "SW",
+      "units": 37,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 387,
+      "id": 63,
+      "length": 61,
+      "exits": "SW",
+      "units": 37,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 388,
+      "id": 63,
+      "length": 61,
+      "exits": "W",
+      "units": 38,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 389,
+      "id": 63,
+      "length": 61,
+      "exits": "N",
+      "units": 38,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 390,
+      "id": 63,
+      "length": 61,
+      "exits": "N",
+      "units": 39,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 391,
+      "id": 63,
+      "length": 62,
+      "exits": "NW",
+      "units": 39,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 392,
+      "id": 63,
+      "length": 62,
+      "exits": "NW",
+      "units": 39,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 393,
+      "id": 63,
+      "length": 62,
+      "exits": "NW",
+      "units": 39,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 394,
+      "id": 63,
+      "length": 62,
+      "exits": "NW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 395,
+      "id": 63,
+      "length": 62,
+      "exits": "NEW",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 396,
+      "id": 63,
+      "length": 62,
+      "exits": "NEW",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 397,
+      "id": 63,
+      "length": 62,
+      "exits": "NEW",
+      "units": 40,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 398,
+      "id": 63,
+      "length": 62,
+      "exits": "NES",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 399,
+      "id": 63,
+      "length": 62,
+      "exits": "NES",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 400,
+      "id": 63,
+      "length": 62,
+      "exits": "NES",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 401,
+      "id": 63,
+      "length": 62,
+      "exits": "NES",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 402,
+      "id": 63,
+      "length": 63,
+      "exits": "NES",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 403,
+      "id": 63,
+      "length": 63,
+      "exits": "NES",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 404,
+      "id": 63,
+      "length": 63,
+      "exits": "NES",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 405,
+      "id": 63,
+      "length": 63,
+      "exits": "NES",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 406,
+      "id": 63,
+      "length": 63,
+      "exits": "NEW",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 407,
+      "id": 63,
+      "length": 63,
+      "exits": "NES",
+      "units": 44,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 408,
+      "id": 63,
+      "length": 63,
+      "exits": "NES",
+      "units": 44,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 409,
+      "id": 63,
+      "length": 64,
+      "exits": "NES",
+      "units": 45,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 410,
+      "id": 63,
+      "length": 64,
+      "exits": "NEW",
+      "units": 45,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 411,
+      "id": 63,
+      "length": 64,
+      "exits": "NEW",
+      "units": 45,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 412,
+      "id": 63,
+      "length": 64,
+      "exits": "EW",
+      "units": 45,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 413,
+      "id": 63,
+      "length": 64,
+      "exits": "SW",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 414,
+      "id": 63,
+      "length": 64,
+      "exits": "SW",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 415,
+      "id": 63,
+      "length": 64,
+      "exits": "NS",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 416,
+      "id": 63,
+      "length": 64,
+      "exits": "ES",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 417,
+      "id": 63,
+      "length": 64,
+      "exits": "EW",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 418,
+      "id": 63,
+      "length": 64,
+      "exits": "NSW",
+      "units": 47,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 419,
+      "id": 63,
+      "length": 64,
+      "exits": "NW",
+      "units": 47,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 420,
+      "id": 63,
+      "length": 64,
+      "exits": "W",
+      "units": 48,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 421,
+      "id": 63,
+      "length": 64,
+      "exits": "SW",
+      "units": 49,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 422,
+      "id": 63,
+      "length": 64,
+      "exits": "NSW",
+      "units": 48,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 423,
+      "id": 63,
+      "length": 64,
+      "exits": "NSW",
+      "units": 47,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 424,
+      "id": 63,
+      "length": 65,
+      "exits": "NSW",
+      "units": 47,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 425,
+      "id": 63,
+      "length": 65,
+      "exits": "ESW",
+      "units": 47,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 426,
+      "id": 63,
+      "length": 65,
+      "exits": "NSW",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 427,
+      "id": 63,
+      "length": 65,
+      "exits": "NSW",
+      "units": 45,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 428,
+      "id": 63,
+      "length": 65,
+      "exits": "ESW",
+      "units": 44,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 429,
+      "id": 63,
+      "length": 65,
+      "exits": "EW",
+      "units": 44,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 430,
+      "id": 63,
+      "length": 65,
+      "exits": "NW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 431,
+      "id": 63,
+      "length": 65,
+      "exits": "NSW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 432,
+      "id": 63,
+      "length": 65,
+      "exits": "SW",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 433,
+      "id": 63,
+      "length": 65,
+      "exits": "SW",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 434,
+      "id": 63,
+      "length": 65,
+      "exits": "S",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 435,
+      "id": 63,
+      "length": 65,
+      "exits": "S",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 436,
+      "id": 63,
+      "length": 65,
+      "exits": "S",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 437,
+      "id": 63,
+      "length": 65,
+      "exits": "S",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 438,
+      "id": 63,
+      "length": 65,
+      "exits": "W",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 439,
+      "id": 63,
+      "length": 66,
+      "exits": "NW",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 440,
+      "id": 63,
+      "length": 66,
+      "exits": "NW",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 441,
+      "id": 63,
+      "length": 66,
+      "exits": "NW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 442,
+      "id": 63,
+      "length": 66,
+      "exits": "NEW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 443,
+      "id": 63,
+      "length": 66,
+      "exits": "NEW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 444,
+      "id": 63,
+      "length": 66,
+      "exits": "NEW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 445,
+      "id": 63,
+      "length": 66,
+      "exits": "NEW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 446,
+      "id": 63,
+      "length": 67,
+      "exits": "NSW",
+      "units": 44,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 447,
+      "id": 63,
+      "length": 67,
+      "exits": "SW",
+      "units": 44,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 448,
+      "id": 63,
+      "length": 67,
+      "exits": "SW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 449,
+      "id": 63,
+      "length": 67,
+      "exits": "NSW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 450,
+      "id": 63,
+      "length": 68,
+      "exits": "NSW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 451,
+      "id": 63,
+      "length": 68,
+      "exits": "NSW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 452,
+      "id": 63,
+      "length": 68,
+      "exits": "NSW",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 453,
+      "id": 63,
+      "length": 69,
+      "exits": "NSW",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 454,
+      "id": 63,
+      "length": 69,
+      "exits": "NEW",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 455,
+      "id": 63,
+      "length": 69,
+      "exits": "NEW",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 456,
+      "id": 63,
+      "length": 69,
+      "exits": "NE",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 457,
+      "id": 63,
+      "length": 69,
+      "exits": "NES",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 458,
+      "id": 63,
+      "length": 69,
+      "exits": "NES",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 459,
+      "id": 63,
+      "length": 69,
+      "exits": "NES",
+      "units": 41,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 460,
+      "id": 63,
+      "length": 70,
+      "exits": "ESW",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 461,
+      "id": 63,
+      "length": 70,
+      "exits": "NS",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 462,
+      "id": 63,
+      "length": 70,
+      "exits": "NE",
+      "units": 42,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 463,
+      "id": 63,
+      "length": 70,
+      "exits": "NEW",
+      "units": 43,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 464,
+      "id": 63,
+      "length": 70,
+      "exits": "NEW",
+      "units": 44,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 465,
+      "id": 63,
+      "length": 70,
+      "exits": "NEW",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 466,
+      "id": 63,
+      "length": 70,
+      "exits": "NEW",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 467,
+      "id": 63,
+      "length": 70,
+      "exits": "NES",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 468,
+      "id": 63,
+      "length": 71,
+      "exits": "NES",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 469,
+      "id": 63,
+      "length": 71,
+      "exits": "NEW",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 470,
+      "id": 63,
+      "length": 71,
+      "exits": "NEW",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 471,
+      "id": 63,
+      "length": 71,
+      "exits": "NEW",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 472,
+      "id": 63,
+      "length": 71,
+      "exits": "NES",
+      "units": 46,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 473,
+      "id": 63,
+      "length": 72,
+      "exits": "NES",
+      "units": 47,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 474,
+      "id": 63,
+      "length": 73,
+      "exits": "NES",
+      "units": 48,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 475,
+      "id": 63,
+      "length": 73,
+      "exits": "NEW",
+      "units": 49,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 476,
+      "id": 63,
+      "length": 73,
+      "exits": "NEW",
+      "units": 49,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 477,
+      "id": 63,
+      "length": 73,
+      "exits": "NEW",
+      "units": 49,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 478,
+      "id": 63,
+      "length": 74,
+      "exits": "NEW",
+      "units": 49,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 479,
+      "id": 63,
+      "length": 74,
+      "exits": "NES",
+      "units": 49,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 480,
+      "id": 63,
+      "length": 75,
+      "exits": "NES",
+      "units": 49,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 481,
+      "id": 63,
+      "length": 76,
+      "exits": "ESW",
+      "units": 49,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      }
+    },
+    {
+      "round": 482,
+      "id": 63,
+      "length": 77,
+      "exits": "S",
+      "units": 50,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 483,
+      "id": 63,
+      "length": 77,
+      "exits": "ES",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 484,
+      "id": 63,
+      "length": 77,
+      "exits": "ES",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 485,
+      "id": 63,
+      "length": 77,
+      "exits": "NES",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 486,
+      "id": 63,
+      "length": 78,
+      "exits": "ESW",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 487,
+      "id": 63,
+      "length": 79,
+      "exits": "ES",
+      "units": 52,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 488,
+      "id": 63,
+      "length": 79,
+      "exits": "ESW",
+      "units": 52,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 489,
+      "id": 63,
+      "length": 80,
+      "exits": "EW",
+      "units": 52,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 490,
+      "id": 63,
+      "length": 80,
+      "exits": "NE",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 491,
+      "id": 63,
+      "length": 81,
+      "exits": "NE",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      }
+    },
+    {
+      "round": 492,
+      "id": 63,
+      "length": 82,
+      "exits": "NEW",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 493,
+      "id": 63,
+      "length": 83,
+      "exits": "NES",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 494,
+      "id": 63,
+      "length": 84,
+      "exits": "ES",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 495,
+      "id": 63,
+      "length": 84,
+      "exits": "ES",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 496,
+      "id": 63,
+      "length": 85,
+      "exits": "ES",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 497,
+      "id": 63,
+      "length": 85,
+      "exits": "ES",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    },
+    {
+      "round": 498,
+      "id": 63,
+      "length": 86,
+      "exits": "EW",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      }
+    },
+    {
+      "round": 499,
+      "id": 63,
+      "length": 86,
+      "exits": "NES",
+      "units": 51,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      }
+    }
+  ],
+  "leader_encounters": [
+    {
+      "round": 305,
+      "id": 67,
+      "length": 27,
+      "exits": "NEW",
+      "units": 32,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      },
+      "enemy_length": 51,
+      "visible_enemy": 6
+    },
+    {
+      "round": 306,
+      "id": 67,
+      "length": 28,
+      "exits": "NSW",
+      "units": 32,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 51,
+      "visible_enemy": 9
+    },
+    {
+      "round": 307,
+      "id": 67,
+      "length": 28,
+      "exits": "NEW",
+      "units": 32,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 51,
+      "visible_enemy": 7
+    },
+    {
+      "round": 344,
+      "id": 41,
+      "length": 34,
+      "exits": "NEW",
+      "units": 47,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 56,
+      "visible_enemy": 1
+    },
+    {
+      "round": 345,
+      "id": 41,
+      "length": 34,
+      "exits": "NEW",
+      "units": 48,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 56,
+      "visible_enemy": 2
+    },
+    {
+      "round": 346,
+      "id": 41,
+      "length": 34,
+      "exits": "NEW",
+      "units": 47,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 56,
+      "visible_enemy": 3
+    },
+    {
+      "round": 347,
+      "id": 41,
+      "length": 34,
+      "exits": "NEW",
+      "units": 49,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 56,
+      "visible_enemy": 4
+    },
+    {
+      "round": 348,
+      "id": 41,
+      "length": 34,
+      "exits": "NEW",
+      "units": 48,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 56,
+      "visible_enemy": 5
+    },
+    {
+      "round": 349,
+      "id": 41,
+      "length": 34,
+      "exits": "NEW",
+      "units": 49,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 56,
+      "visible_enemy": 6
+    },
+    {
+      "round": 350,
+      "id": 41,
+      "length": 34,
+      "exits": "NEW",
+      "units": 53,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 56,
+      "visible_enemy": 7
+    },
+    {
+      "round": 351,
+      "id": 41,
+      "length": 34,
+      "exits": "NEW",
+      "units": 56,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 56,
+      "visible_enemy": 7
+    },
+    {
+      "round": 407,
+      "id": 158,
+      "length": 7,
+      "exits": "NEW",
+      "units": 60,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 63,
+      "visible_enemy": 1
+    },
+    {
+      "round": 408,
+      "id": 68,
+      "length": 25,
+      "exits": "NE",
+      "units": 61,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 2
+    },
+    {
+      "round": 408,
+      "id": 158,
+      "length": 7,
+      "exits": "NEW",
+      "units": 61,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 2
+    },
+    {
+      "round": 409,
+      "id": 68,
+      "length": 25,
+      "exits": "E",
+      "units": 60,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 3
+    },
+    {
+      "round": 409,
+      "id": 158,
+      "length": 7,
+      "exits": "NEW",
+      "units": 60,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 3
+    },
+    {
+      "round": 410,
+      "id": 158,
+      "length": 7,
+      "exits": "NEW",
+      "units": 60,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 2
+    },
+    {
+      "round": 411,
+      "id": 158,
+      "length": 7,
+      "exits": "NEW",
+      "units": 59,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 2
+    },
+    {
+      "round": 411,
+      "id": 220,
+      "length": 7,
+      "exits": "SW",
+      "units": 59,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 2
+    },
+    {
+      "round": 412,
+      "id": 158,
+      "length": 7,
+      "exits": "NEW",
+      "units": 59,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 2
+    },
+    {
+      "round": 412,
+      "id": 213,
+      "length": 7,
+      "exits": "NE",
+      "units": 59,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 7
+    },
+    {
+      "round": 412,
+      "id": 220,
+      "length": 7,
+      "exits": "W",
+      "units": 60,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 4
+    },
+    {
+      "round": 412,
+      "id": 222,
+      "length": 9,
+      "exits": "NES",
+      "units": 60,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 3
+    },
+    {
+      "round": 412,
+      "id": 226,
+      "length": 5,
+      "exits": "NEW",
+      "units": 60,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 9
+    },
+    {
+      "round": 412,
+      "id": 231,
+      "length": 5,
+      "exits": "E",
+      "units": 60,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 4
+    },
+    {
+      "round": 413,
+      "id": 213,
+      "length": 7,
+      "exits": "NE",
+      "units": 60,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 8
+    },
+    {
+      "round": 413,
+      "id": 220,
+      "length": 7,
+      "exits": "NW",
+      "units": 59,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 5
+    },
+    {
+      "round": 413,
+      "id": 222,
+      "length": 9,
+      "exits": "N",
+      "units": 59,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 3
+    },
+    {
+      "round": 413,
+      "id": 226,
+      "length": 5,
+      "exits": "NEW",
+      "units": 59,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 5
+    },
+    {
+      "round": 413,
+      "id": 231,
+      "length": 5,
+      "exits": "NS",
+      "units": 59,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 5
+    },
+    {
+      "round": 414,
+      "id": 220,
+      "length": 7,
+      "exits": "",
+      "units": 59,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 5
+    },
+    {
+      "round": 414,
+      "id": 226,
+      "length": 5,
+      "exits": "EW",
+      "units": 58,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "W"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 3
+    },
+    {
+      "round": 415,
+      "id": 223,
+      "length": 7,
+      "exits": "ES",
+      "units": 58,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "E"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 11
+    },
+    {
+      "round": 415,
+      "id": 226,
+      "length": 5,
+      "exits": "NSW",
+      "units": 58,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 3
+    },
+    {
+      "round": 416,
+      "id": 223,
+      "length": 7,
+      "exits": "S",
+      "units": 58,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      },
+      "enemy_length": 64,
+      "visible_enemy": 10
+    },
+    {
+      "round": 495,
+      "id": 146,
+      "length": 8,
+      "exits": "SW",
+      "units": 56,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      },
+      "enemy_length": 85,
+      "visible_enemy": 8
+    },
+    {
+      "round": 496,
+      "id": 309,
+      "length": 3,
+      "exits": "NE",
+      "units": 56,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 85,
+      "visible_enemy": 1
+    },
+    {
+      "round": 496,
+      "id": 317,
+      "length": 13,
+      "exits": "NW",
+      "units": 56,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 85,
+      "visible_enemy": 2
+    },
+    {
+      "round": 497,
+      "id": 317,
+      "length": 13,
+      "exits": "NW",
+      "units": 55,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 86,
+      "visible_enemy": 3
+    },
+    {
+      "round": 498,
+      "id": 317,
+      "length": 13,
+      "exits": "NW",
+      "units": 54,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "N"
+        ]
+      },
+      "enemy_length": 86,
+      "visible_enemy": 3
+    }
+  ],
+  "our_splits": [
+    {
+      "round": 2,
+      "id": 1,
+      "length": 6,
+      "exits": "NEW",
+      "units": 3,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 4,
+      "child": 2
+    },
+    {
+      "round": 2,
+      "id": 3,
+      "length": 6,
+      "exits": "NEW",
+      "units": 4,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 4,
+      "child": 2
+    },
+    {
+      "round": 2,
+      "id": 5,
+      "length": 6,
+      "exits": "NEW",
+      "units": 5,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 4,
+      "child": 2
+    },
+    {
+      "round": 3,
+      "id": 1,
+      "length": 4,
+      "exits": "NEW",
+      "units": 6,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 3,
+      "id": 3,
+      "length": 4,
+      "exits": "NEW",
+      "units": 7,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 3,
+      "id": 5,
+      "length": 4,
+      "exits": "NEW",
+      "units": 8,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 25,
+      "id": 5,
+      "length": 4,
+      "exits": "NEW",
+      "units": 9,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 32,
+      "id": 3,
+      "length": 4,
+      "exits": "NES",
+      "units": 10,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 37,
+      "id": 21,
+      "length": 4,
+      "exits": "NEW",
+      "units": 11,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 38,
+      "id": 12,
+      "length": 4,
+      "exits": "NSW",
+      "units": 11,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 38,
+      "id": 13,
+      "length": 4,
+      "exits": "NES",
+      "units": 12,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 38,
+      "id": 14,
+      "length": 4,
+      "exits": "NES",
+      "units": 13,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 40,
+      "id": 5,
+      "length": 4,
+      "exits": "NEW",
+      "units": 14,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 43,
+      "id": 1,
+      "length": 4,
+      "exits": "NES",
+      "units": 15,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 52,
+      "id": 5,
+      "length": 6,
+      "exits": "NSW",
+      "units": 15,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 4,
+      "child": 2
+    },
+    {
+      "round": 53,
+      "id": 14,
+      "length": 5,
+      "exits": "NSW",
+      "units": 15,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 3,
+      "child": 2
+    },
+    {
+      "round": 70,
+      "id": 1,
+      "length": 7,
+      "exits": "NEW",
+      "units": 15,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 5,
+      "child": 2
+    },
+    {
+      "round": 72,
+      "id": 35,
+      "length": 9,
+      "exits": "NEW",
+      "units": 15,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 7,
+      "child": 2
+    },
+    {
+      "round": 156,
+      "id": 41,
+      "length": 13,
+      "exits": "W",
+      "units": 14,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 7,
+      "child": 6
+    },
+    {
+      "round": 157,
+      "id": 41,
+      "length": 7,
+      "exits": "W",
+      "units": 15,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 5,
+      "child": 2
+    },
+    {
+      "round": 196,
+      "id": 27,
+      "length": 30,
+      "exits": "W",
+      "units": 15,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 15
+      },
+      "parent": 15,
+      "child": 15
+    },
+    {
+      "round": 197,
+      "id": 27,
+      "length": 15,
+      "exits": "W",
+      "units": 16,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 8,
+      "child": 7
+    },
+    {
+      "round": 198,
+      "id": 27,
+      "length": 8,
+      "exits": "W",
+      "units": 17,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 4,
+      "child": 4
+    },
+    {
+      "round": 199,
+      "id": 27,
+      "length": 4,
+      "exits": "W",
+      "units": 18,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 208,
+      "id": 32,
+      "length": 31,
+      "exits": "E",
+      "units": 19,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 20
+      },
+      "parent": 11,
+      "child": 20
+    },
+    {
+      "round": 224,
+      "id": 3,
+      "length": 45,
+      "exits": "S",
+      "units": 19,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 42
+      },
+      "parent": 3,
+      "child": 42
+    },
+    {
+      "round": 240,
+      "id": 11,
+      "length": 23,
+      "exits": "E",
+      "units": 18,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 11
+      },
+      "parent": 12,
+      "child": 11
+    },
+    {
+      "round": 241,
+      "id": 7,
+      "length": 43,
+      "exits": "W",
+      "units": 19,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 40
+      },
+      "parent": 3,
+      "child": 40
+    },
+    {
+      "round": 241,
+      "id": 11,
+      "length": 12,
+      "exits": "E",
+      "units": 20,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 9
+      },
+      "parent": 3,
+      "child": 9
+    },
+    {
+      "round": 249,
+      "id": 58,
+      "length": 40,
+      "exits": "E",
+      "units": 20,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 29
+      },
+      "parent": 11,
+      "child": 29
+    },
+    {
+      "round": 274,
+      "id": 1,
+      "length": 55,
+      "exits": "N",
+      "units": 20,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 50
+      },
+      "parent": 5,
+      "child": 50
+    },
+    {
+      "round": 283,
+      "id": 53,
+      "length": 29,
+      "exits": "N",
+      "units": 21,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 22
+      },
+      "parent": 7,
+      "child": 22
+    },
+    {
+      "round": 289,
+      "id": 55,
+      "length": 44,
+      "exits": "W",
+      "units": 22,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 41
+      },
+      "parent": 3,
+      "child": 41
+    },
+    {
+      "round": 294,
+      "id": 30,
+      "length": 56,
+      "exits": "S",
+      "units": 22,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 28
+      },
+      "parent": 28,
+      "child": 28
+    },
+    {
+      "round": 295,
+      "id": 30,
+      "length": 28,
+      "exits": "S",
+      "units": 23,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 14
+      },
+      "parent": 14,
+      "child": 14
+    },
+    {
+      "round": 295,
+      "id": 65,
+      "length": 49,
+      "exits": "N",
+      "units": 24,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 24
+      },
+      "parent": 25,
+      "child": 24
+    },
+    {
+      "round": 297,
+      "id": 30,
+      "length": 14,
+      "exits": "",
+      "units": 25,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 297,
+      "id": 65,
+      "length": 25,
+      "exits": "",
+      "units": 26,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 22
+      },
+      "parent": 3,
+      "child": 22
+    },
+    {
+      "round": 298,
+      "id": 30,
+      "length": 7,
+      "exits": "",
+      "units": 27,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 4,
+      "child": 3
+    },
+    {
+      "round": 299,
+      "id": 7,
+      "length": 17,
+      "exits": "E",
+      "units": 28,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 10
+      },
+      "parent": 7,
+      "child": 10
+    },
+    {
+      "round": 299,
+      "id": 30,
+      "length": 4,
+      "exits": "",
+      "units": 29,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 299,
+      "id": 75,
+      "length": 14,
+      "exits": "NE",
+      "units": 30,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 301,
+      "id": 78,
+      "length": 7,
+      "exits": "E",
+      "units": 29,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 2,
+      "child": 5
+    },
+    {
+      "round": 302,
+      "id": 84,
+      "length": 5,
+      "exits": "",
+      "units": 30,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 3,
+      "child": 2
+    },
+    {
+      "round": 303,
+      "id": 48,
+      "length": 28,
+      "exits": "N",
+      "units": 31,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 15
+      },
+      "parent": 13,
+      "child": 15
+    },
+    {
+      "round": 305,
+      "id": 35,
+      "length": 45,
+      "exits": "E",
+      "units": 31,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 26
+      },
+      "parent": 19,
+      "child": 26
+    },
+    {
+      "round": 307,
+      "id": 45,
+      "length": 27,
+      "exits": "",
+      "units": 31,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 16
+      },
+      "parent": 11,
+      "child": 16
+    },
+    {
+      "round": 309,
+      "id": 32,
+      "length": 23,
+      "exits": "N",
+      "units": 32,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 16
+      },
+      "parent": 7,
+      "child": 16
+    },
+    {
+      "round": 313,
+      "id": 29,
+      "length": 50,
+      "exits": "W",
+      "units": 32,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 37
+      },
+      "parent": 13,
+      "child": 37
+    },
+    {
+      "round": 313,
+      "id": 57,
+      "length": 17,
+      "exits": "",
+      "units": 33,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 8
+      },
+      "parent": 9,
+      "child": 8
+    },
+    {
+      "round": 314,
+      "id": 57,
+      "length": 9,
+      "exits": "",
+      "units": 34,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 5,
+      "child": 4
+    },
+    {
+      "round": 321,
+      "id": 77,
+      "length": 25,
+      "exits": "ES",
+      "units": 35,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 22
+      },
+      "parent": 3,
+      "child": 22
+    },
+    {
+      "round": 323,
+      "id": 32,
+      "length": 7,
+      "exits": "",
+      "units": 34,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 5,
+      "child": 2
+    },
+    {
+      "round": 324,
+      "id": 32,
+      "length": 5,
+      "exits": "",
+      "units": 35,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 3,
+      "child": 2
+    },
+    {
+      "round": 328,
+      "id": 82,
+      "length": 12,
+      "exits": "E",
+      "units": 36,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 5,
+      "child": 7
+    },
+    {
+      "round": 330,
+      "id": 73,
+      "length": 34,
+      "exits": "E",
+      "units": 37,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 25
+      },
+      "parent": 9,
+      "child": 25
+    },
+    {
+      "round": 335,
+      "id": 36,
+      "length": 44,
+      "exits": "W",
+      "units": 38,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 39
+      },
+      "parent": 5,
+      "child": 39
+    },
+    {
+      "round": 335,
+      "id": 93,
+      "length": 40,
+      "exits": "",
+      "units": 39,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 33
+      },
+      "parent": 7,
+      "child": 33
+    },
+    {
+      "round": 337,
+      "id": 3,
+      "length": 15,
+      "exits": "",
+      "units": 40,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 8,
+      "child": 7
+    },
+    {
+      "round": 338,
+      "id": 3,
+      "length": 8,
+      "exits": "",
+      "units": 41,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 4,
+      "child": 4
+    },
+    {
+      "round": 339,
+      "id": 3,
+      "length": 4,
+      "exits": "",
+      "units": 42,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 339,
+      "id": 59,
+      "length": 29,
+      "exits": "",
+      "units": 43,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 14
+      },
+      "parent": 15,
+      "child": 14
+    },
+    {
+      "round": 340,
+      "id": 50,
+      "length": 19,
+      "exits": "",
+      "units": 44,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 16
+      },
+      "parent": 3,
+      "child": 16
+    },
+    {
+      "round": 340,
+      "id": 55,
+      "length": 5,
+      "exits": "",
+      "units": 45,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 3,
+      "child": 2
+    },
+    {
+      "round": 340,
+      "id": 59,
+      "length": 15,
+      "exits": "",
+      "units": 46,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 8,
+      "child": 7
+    },
+    {
+      "round": 343,
+      "id": 59,
+      "length": 8,
+      "exits": "",
+      "units": 45,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 4,
+      "child": 4
+    },
+    {
+      "round": 343,
+      "id": 93,
+      "length": 8,
+      "exits": "",
+      "units": 46,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 3,
+      "child": 5
+    },
+    {
+      "round": 343,
+      "id": 112,
+      "length": 8,
+      "exits": "",
+      "units": 47,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 5,
+      "child": 3
+    },
+    {
+      "round": 344,
+      "id": 59,
+      "length": 4,
+      "exits": "",
+      "units": 47,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 346,
+      "id": 94,
+      "length": 11,
+      "exits": "",
+      "units": 47,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 5,
+      "child": 6
+    },
+    {
+      "round": 347,
+      "id": 36,
+      "length": 6,
+      "exits": "",
+      "units": 48,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 3,
+      "child": 3
+    },
+    {
+      "round": 347,
+      "id": 48,
+      "length": 13,
+      "exits": "",
+      "units": 49,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 7,
+      "child": 6
+    },
+    {
+      "round": 348,
+      "id": 48,
+      "length": 7,
+      "exits": "",
+      "units": 48,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 4,
+      "child": 3
+    },
+    {
+      "round": 348,
+      "id": 67,
+      "length": 36,
+      "exits": "",
+      "units": 49,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 18
+      },
+      "parent": 18,
+      "child": 18
+    },
+    {
+      "round": 349,
+      "id": 48,
+      "length": 4,
+      "exits": "",
+      "units": 49,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 349,
+      "id": 80,
+      "length": 25,
+      "exits": "",
+      "units": 50,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 12
+      },
+      "parent": 13,
+      "child": 12
+    },
+    {
+      "round": 349,
+      "id": 114,
+      "length": 5,
+      "exits": "",
+      "units": 51,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 3,
+      "child": 2
+    },
+    {
+      "round": 350,
+      "id": 36,
+      "length": 4,
+      "exits": "",
+      "units": 52,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 350,
+      "id": 68,
+      "length": 48,
+      "exits": "",
+      "units": 53,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 33
+      },
+      "parent": 15,
+      "child": 33
+    },
+    {
+      "round": 350,
+      "id": 80,
+      "length": 13,
+      "exits": "",
+      "units": 54,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 7,
+      "child": 6
+    },
+    {
+      "round": 350,
+      "id": 112,
+      "length": 6,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 3,
+      "child": 3
+    },
+    {
+      "round": 350,
+      "id": 121,
+      "length": 7,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 4,
+      "child": 3
+    },
+    {
+      "round": 351,
+      "id": 51,
+      "length": 30,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 15
+      },
+      "parent": 15,
+      "child": 15
+    },
+    {
+      "round": 351,
+      "id": 67,
+      "length": 19,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 9
+      },
+      "parent": 10,
+      "child": 9
+    },
+    {
+      "round": 352,
+      "id": 29,
+      "length": 14,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 352,
+      "id": 51,
+      "length": 15,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 8,
+      "child": 7
+    },
+    {
+      "round": 352,
+      "id": 67,
+      "length": 10,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 357,
+      "id": 58,
+      "length": 17,
+      "exits": "",
+      "units": 52,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 8
+      },
+      "parent": 9,
+      "child": 8
+    },
+    {
+      "round": 357,
+      "id": 119,
+      "length": 16,
+      "exits": "",
+      "units": 52,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 8
+      },
+      "parent": 8,
+      "child": 8
+    },
+    {
+      "round": 358,
+      "id": 119,
+      "length": 8,
+      "exits": "",
+      "units": 52,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 4,
+      "child": 4
+    },
+    {
+      "round": 359,
+      "id": 65,
+      "length": 5,
+      "exits": "",
+      "units": 53,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 3,
+      "child": 2
+    },
+    {
+      "round": 359,
+      "id": 119,
+      "length": 4,
+      "exits": "",
+      "units": 54,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 359,
+      "id": 148,
+      "length": 8,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 5,
+      "child": 3
+    },
+    {
+      "round": 360,
+      "id": 53,
+      "length": 16,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 9
+      },
+      "parent": 7,
+      "child": 9
+    },
+    {
+      "round": 360,
+      "id": 151,
+      "length": 7,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 4,
+      "child": 3
+    },
+    {
+      "round": 361,
+      "id": 99,
+      "length": 24,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 11
+      },
+      "parent": 13,
+      "child": 11
+    },
+    {
+      "round": 361,
+      "id": 147,
+      "length": 15,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 8,
+      "child": 7
+    },
+    {
+      "round": 362,
+      "id": 111,
+      "length": 33,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 16
+      },
+      "parent": 17,
+      "child": 16
+    },
+    {
+      "round": 363,
+      "id": 111,
+      "length": 17,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 8
+      },
+      "parent": 9,
+      "child": 8
+    },
+    {
+      "round": 364,
+      "id": 111,
+      "length": 9,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 5,
+      "child": 4
+    },
+    {
+      "round": 365,
+      "id": 35,
+      "length": 26,
+      "exits": "S",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 13
+      },
+      "parent": 13,
+      "child": 13
+    },
+    {
+      "round": 365,
+      "id": 159,
+      "length": 10,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 3,
+      "child": 7
+    },
+    {
+      "round": 366,
+      "id": 163,
+      "length": 16,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 9
+      },
+      "parent": 7,
+      "child": 9
+    },
+    {
+      "round": 367,
+      "id": 139,
+      "length": 12,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 6,
+      "child": 6
+    },
+    {
+      "round": 367,
+      "id": 161,
+      "length": 11,
+      "exits": "NE",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 9,
+      "child": 2
+    },
+    {
+      "round": 368,
+      "id": 95,
+      "length": 15,
+      "exits": "NW",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 8,
+      "child": 7
+    },
+    {
+      "round": 368,
+      "id": 99,
+      "length": 15,
+      "exits": "",
+      "units": 58,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 11,
+      "child": 4
+    },
+    {
+      "round": 369,
+      "id": 87,
+      "length": 23,
+      "exits": "",
+      "units": 58,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 11
+      },
+      "parent": 12,
+      "child": 11
+    },
+    {
+      "round": 370,
+      "id": 87,
+      "length": 12,
+      "exits": "",
+      "units": 58,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 6,
+      "child": 6
+    },
+    {
+      "round": 370,
+      "id": 136,
+      "length": 10,
+      "exits": "",
+      "units": 59,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 371,
+      "id": 110,
+      "length": 46,
+      "exits": "",
+      "units": 59,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 21
+      },
+      "parent": 25,
+      "child": 21
+    },
+    {
+      "round": 372,
+      "id": 166,
+      "length": 16,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 13
+      },
+      "parent": 3,
+      "child": 13
+    },
+    {
+      "round": 373,
+      "id": 94,
+      "length": 11,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 6,
+      "child": 5
+    },
+    {
+      "round": 373,
+      "id": 137,
+      "length": 26,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 23
+      },
+      "parent": 3,
+      "child": 23
+    },
+    {
+      "round": 375,
+      "id": 150,
+      "length": 10,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 375,
+      "id": 177,
+      "length": 20,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 11
+      },
+      "parent": 9,
+      "child": 11
+    },
+    {
+      "round": 375,
+      "id": 178,
+      "length": 14,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 11
+      },
+      "parent": 3,
+      "child": 11
+    },
+    {
+      "round": 375,
+      "id": 181,
+      "length": 5,
+      "exits": "N",
+      "units": 58,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 3,
+      "child": 2
+    },
+    {
+      "round": 377,
+      "id": 57,
+      "length": 15,
+      "exits": "",
+      "units": 58,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 8,
+      "child": 7
+    },
+    {
+      "round": 379,
+      "id": 85,
+      "length": 15,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 12
+      },
+      "parent": 3,
+      "child": 12
+    },
+    {
+      "round": 381,
+      "id": 142,
+      "length": 37,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 18
+      },
+      "parent": 19,
+      "child": 18
+    },
+    {
+      "round": 382,
+      "id": 117,
+      "length": 16,
+      "exits": "N",
+      "units": 54,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 8
+      },
+      "parent": 8,
+      "child": 8
+    },
+    {
+      "round": 382,
+      "id": 142,
+      "length": 19,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 9
+      },
+      "parent": 10,
+      "child": 9
+    },
+    {
+      "round": 383,
+      "id": 161,
+      "length": 10,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 383,
+      "id": 173,
+      "length": 12,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 5,
+      "child": 7
+    },
+    {
+      "round": 385,
+      "id": 143,
+      "length": 8,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 4,
+      "child": 4
+    },
+    {
+      "round": 385,
+      "id": 182,
+      "length": 11,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 6,
+      "child": 5
+    },
+    {
+      "round": 387,
+      "id": 171,
+      "length": 7,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 4,
+      "child": 3
+    },
+    {
+      "round": 388,
+      "id": 149,
+      "length": 14,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 11
+      },
+      "parent": 3,
+      "child": 11
+    },
+    {
+      "round": 388,
+      "id": 162,
+      "length": 11,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 6,
+      "child": 5
+    },
+    {
+      "round": 389,
+      "id": 152,
+      "length": 15,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 8,
+      "child": 7
+    },
+    {
+      "round": 390,
+      "id": 168,
+      "length": 10,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 3,
+      "child": 7
+    },
+    {
+      "round": 391,
+      "id": 81,
+      "length": 16,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 9
+      },
+      "parent": 7,
+      "child": 9
+    },
+    {
+      "round": 392,
+      "id": 93,
+      "length": 11,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 6,
+      "child": 5
+    },
+    {
+      "round": 393,
+      "id": 45,
+      "length": 22,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 17,
+      "child": 5
+    },
+    {
+      "round": 393,
+      "id": 205,
+      "length": 5,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 3,
+      "child": 2
+    },
+    {
+      "round": 394,
+      "id": 45,
+      "length": 17,
+      "exits": "",
+      "units": 58,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 8
+      },
+      "parent": 9,
+      "child": 8
+    },
+    {
+      "round": 394,
+      "id": 110,
+      "length": 26,
+      "exits": "S",
+      "units": 59,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 13
+      },
+      "parent": 13,
+      "child": 13
+    },
+    {
+      "round": 395,
+      "id": 58,
+      "length": 17,
+      "exits": "",
+      "units": 59,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 10
+      },
+      "parent": 7,
+      "child": 10
+    },
+    {
+      "round": 396,
+      "id": 90,
+      "length": 27,
+      "exits": "",
+      "units": 59,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 13
+      },
+      "parent": 14,
+      "child": 13
+    },
+    {
+      "round": 397,
+      "id": 90,
+      "length": 14,
+      "exits": "",
+      "units": 59,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 397,
+      "id": 95,
+      "length": 12,
+      "exits": "",
+      "units": 60,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 5,
+      "child": 7
+    },
+    {
+      "round": 399,
+      "id": 99,
+      "length": 12,
+      "exits": "",
+      "units": 60,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 9,
+      "child": 3
+    },
+    {
+      "round": 404,
+      "id": 142,
+      "length": 19,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 10
+      },
+      "parent": 9,
+      "child": 10
+    },
+    {
+      "round": 405,
+      "id": 180,
+      "length": 25,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 19,
+      "child": 6
+    },
+    {
+      "round": 406,
+      "id": 180,
+      "length": 19,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 9
+      },
+      "parent": 10,
+      "child": 9
+    },
+    {
+      "round": 406,
+      "id": 213,
+      "length": 14,
+      "exits": "",
+      "units": 58,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 407,
+      "id": 107,
+      "length": 34,
+      "exits": "",
+      "units": 59,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 31
+      },
+      "parent": 3,
+      "child": 31
+    },
+    {
+      "round": 407,
+      "id": 180,
+      "length": 10,
+      "exits": "",
+      "units": 60,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 408,
+      "id": 208,
+      "length": 11,
+      "exits": "",
+      "units": 59,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 6,
+      "child": 5
+    },
+    {
+      "round": 409,
+      "id": 183,
+      "length": 14,
+      "exits": "",
+      "units": 60,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 412,
+      "id": 214,
+      "length": 11,
+      "exits": "",
+      "units": 59,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 6,
+      "child": 5
+    },
+    {
+      "round": 416,
+      "id": 177,
+      "length": 11,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 6,
+      "child": 5
+    },
+    {
+      "round": 419,
+      "id": 196,
+      "length": 6,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 3,
+      "child": 3
+    },
+    {
+      "round": 420,
+      "id": 201,
+      "length": 12,
+      "exits": "NW",
+      "units": 54,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 6,
+      "child": 6
+    },
+    {
+      "round": 421,
+      "id": 160,
+      "length": 9,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 3,
+      "child": 6
+    },
+    {
+      "round": 424,
+      "id": 179,
+      "length": 12,
+      "exits": "E",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 5,
+      "child": 7
+    },
+    {
+      "round": 427,
+      "id": 239,
+      "length": 8,
+      "exits": "S",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 4,
+      "child": 4
+    },
+    {
+      "round": 428,
+      "id": 187,
+      "length": 13,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 11,
+      "child": 2
+    },
+    {
+      "round": 430,
+      "id": 7,
+      "length": 24,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 12
+      },
+      "parent": 12,
+      "child": 12
+    },
+    {
+      "round": 430,
+      "id": 235,
+      "length": 5,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 3,
+      "child": 2
+    },
+    {
+      "round": 432,
+      "id": 68,
+      "length": 25,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 12
+      },
+      "parent": 13,
+      "child": 12
+    },
+    {
+      "round": 432,
+      "id": 99,
+      "length": 10,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 433,
+      "id": 68,
+      "length": 13,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 7,
+      "child": 6
+    },
+    {
+      "round": 434,
+      "id": 41,
+      "length": 39,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 19
+      },
+      "parent": 20,
+      "child": 19
+    },
+    {
+      "round": 434,
+      "id": 195,
+      "length": 17,
+      "exits": "NE",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 10
+      },
+      "parent": 7,
+      "child": 10
+    },
+    {
+      "round": 434,
+      "id": 244,
+      "length": 11,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 5,
+      "child": 6
+    },
+    {
+      "round": 434,
+      "id": 248,
+      "length": 10,
+      "exits": "S",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 435,
+      "id": 41,
+      "length": 20,
+      "exits": "",
+      "units": 58,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 10
+      },
+      "parent": 10,
+      "child": 10
+    },
+    {
+      "round": 437,
+      "id": 225,
+      "length": 33,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 16
+      },
+      "parent": 17,
+      "child": 16
+    },
+    {
+      "round": 438,
+      "id": 35,
+      "length": 23,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 14
+      },
+      "parent": 9,
+      "child": 14
+    },
+    {
+      "round": 438,
+      "id": 225,
+      "length": 17,
+      "exits": "",
+      "units": 58,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 8
+      },
+      "parent": 9,
+      "child": 8
+    },
+    {
+      "round": 440,
+      "id": 254,
+      "length": 14,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 441,
+      "id": 190,
+      "length": 16,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 8
+      },
+      "parent": 8,
+      "child": 8
+    },
+    {
+      "round": 443,
+      "id": 41,
+      "length": 10,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 443,
+      "id": 210,
+      "length": 19,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 9
+      },
+      "parent": 10,
+      "child": 9
+    },
+    {
+      "round": 445,
+      "id": 82,
+      "length": 12,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 6,
+      "child": 6
+    },
+    {
+      "round": 445,
+      "id": 167,
+      "length": 20,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 17
+      },
+      "parent": 3,
+      "child": 17
+    },
+    {
+      "round": 446,
+      "id": 185,
+      "length": 9,
+      "exits": "N",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 3,
+      "child": 6
+    },
+    {
+      "round": 447,
+      "id": 210,
+      "length": 10,
+      "exits": "",
+      "units": 54,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 3,
+      "child": 7
+    },
+    {
+      "round": 448,
+      "id": 35,
+      "length": 9,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 3,
+      "child": 6
+    },
+    {
+      "round": 448,
+      "id": 142,
+      "length": 13,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 7,
+      "child": 6
+    },
+    {
+      "round": 450,
+      "id": 253,
+      "length": 18,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 9
+      },
+      "parent": 9,
+      "child": 9
+    },
+    {
+      "round": 451,
+      "id": 265,
+      "length": 9,
+      "exits": "W",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 5,
+      "child": 4
+    },
+    {
+      "round": 452,
+      "id": 267,
+      "length": 8,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 5,
+      "child": 3
+    },
+    {
+      "round": 453,
+      "id": 189,
+      "length": 10,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 453,
+      "id": 253,
+      "length": 10,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 456,
+      "id": 265,
+      "length": 6,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 3,
+      "child": 3
+    },
+    {
+      "round": 457,
+      "id": 268,
+      "length": 10,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 3,
+      "child": 7
+    },
+    {
+      "round": 458,
+      "id": 247,
+      "length": 19,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 9
+      },
+      "parent": 10,
+      "child": 9
+    },
+    {
+      "round": 459,
+      "id": 247,
+      "length": 10,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 460,
+      "id": 89,
+      "length": 36,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 11
+      },
+      "parent": 25,
+      "child": 11
+    },
+    {
+      "round": 460,
+      "id": 112,
+      "length": 12,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 6,
+      "child": 6
+    },
+    {
+      "round": 460,
+      "id": 216,
+      "length": 14,
+      "exits": "",
+      "units": 58,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 461,
+      "id": 216,
+      "length": 7,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 4,
+      "child": 3
+    },
+    {
+      "round": 462,
+      "id": 216,
+      "length": 4,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 462,
+      "id": 242,
+      "length": 12,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 6,
+      "child": 6
+    },
+    {
+      "round": 463,
+      "id": 217,
+      "length": 11,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 6,
+      "child": 5
+    },
+    {
+      "round": 465,
+      "id": 188,
+      "length": 24,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 13
+      },
+      "parent": 11,
+      "child": 13
+    },
+    {
+      "round": 466,
+      "id": 213,
+      "length": 8,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 4,
+      "child": 4
+    },
+    {
+      "round": 466,
+      "id": 245,
+      "length": 11,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 6,
+      "child": 5
+    },
+    {
+      "round": 467,
+      "id": 213,
+      "length": 4,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 2,
+      "child": 2
+    },
+    {
+      "round": 467,
+      "id": 222,
+      "length": 15,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 8,
+      "child": 7
+    },
+    {
+      "round": 467,
+      "id": 251,
+      "length": 10,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 467,
+      "id": 275,
+      "length": 10,
+      "exits": "",
+      "units": 57,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 3,
+      "child": 7
+    },
+    {
+      "round": 468,
+      "id": 255,
+      "length": 14,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 469,
+      "id": 172,
+      "length": 14,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 11
+      },
+      "parent": 3,
+      "child": 11
+    },
+    {
+      "round": 469,
+      "id": 232,
+      "length": 14,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 471,
+      "id": 274,
+      "length": 8,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 4,
+      "child": 4
+    },
+    {
+      "round": 472,
+      "id": 291,
+      "length": 6,
+      "exits": "",
+      "units": 54,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 3,
+      "child": 3
+    },
+    {
+      "round": 473,
+      "id": 281,
+      "length": 5,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 3,
+      "child": 2
+    },
+    {
+      "round": 474,
+      "id": 290,
+      "length": 5,
+      "exits": "",
+      "units": 53,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 2
+      },
+      "parent": 3,
+      "child": 2
+    },
+    {
+      "round": 475,
+      "id": 7,
+      "length": 26,
+      "exits": "",
+      "units": 54,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 13
+      },
+      "parent": 13,
+      "child": 13
+    },
+    {
+      "round": 475,
+      "id": 255,
+      "length": 7,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 4,
+      "child": 3
+    },
+    {
+      "round": 476,
+      "id": 7,
+      "length": 13,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 7,
+      "child": 6
+    },
+    {
+      "round": 477,
+      "id": 211,
+      "length": 20,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 10
+      },
+      "parent": 10,
+      "child": 10
+    },
+    {
+      "round": 477,
+      "id": 232,
+      "length": 10,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 3,
+      "child": 7
+    },
+    {
+      "round": 478,
+      "id": 160,
+      "length": 8,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 4,
+      "child": 4
+    },
+    {
+      "round": 478,
+      "id": 289,
+      "length": 16,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 13
+      },
+      "parent": 3,
+      "child": 13
+    },
+    {
+      "round": 479,
+      "id": 81,
+      "length": 22,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 11
+      },
+      "parent": 11,
+      "child": 11
+    },
+    {
+      "round": 479,
+      "id": 294,
+      "length": 10,
+      "exits": "N",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 3,
+      "child": 7
+    },
+    {
+      "round": 480,
+      "id": 89,
+      "length": 28,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 25
+      },
+      "parent": 3,
+      "child": 25
+    },
+    {
+      "round": 481,
+      "id": 141,
+      "length": 10,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 481,
+      "id": 272,
+      "length": 11,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 6,
+      "child": 5
+    },
+    {
+      "round": 482,
+      "id": 279,
+      "length": 6,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 3,
+      "child": 3
+    },
+    {
+      "round": 482,
+      "id": 298,
+      "length": 11,
+      "exits": "SW",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 6,
+      "child": 5
+    },
+    {
+      "round": 487,
+      "id": 316,
+      "length": 7,
+      "exits": "",
+      "units": 54,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 4,
+      "child": 3
+    },
+    {
+      "round": 487,
+      "id": 317,
+      "length": 25,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 12
+      },
+      "parent": 13,
+      "child": 12
+    },
+    {
+      "round": 488,
+      "id": 218,
+      "length": 12,
+      "exits": "",
+      "units": 56,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 9
+      },
+      "parent": 3,
+      "child": 9
+    },
+    {
+      "round": 490,
+      "id": 81,
+      "length": 12,
+      "exits": "",
+      "units": 54,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 6
+      },
+      "parent": 6,
+      "child": 6
+    },
+    {
+      "round": 490,
+      "id": 211,
+      "length": 10,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 491,
+      "id": 81,
+      "length": 6,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 3
+      },
+      "parent": 3,
+      "child": 3
+    },
+    {
+      "round": 491,
+      "id": 267,
+      "length": 10,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 5
+      },
+      "parent": 5,
+      "child": 5
+    },
+    {
+      "round": 492,
+      "id": 205,
+      "length": 14,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 493,
+      "id": 146,
+      "length": 15,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 8,
+      "child": 7
+    },
+    {
+      "round": 495,
+      "id": 141,
+      "length": 9,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 5,
+      "child": 4
+    },
+    {
+      "round": 495,
+      "id": 249,
+      "length": 14,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 7
+      },
+      "parent": 7,
+      "child": 7
+    },
+    {
+      "round": 496,
+      "id": 298,
+      "length": 8,
+      "exits": "",
+      "units": 55,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 4
+      },
+      "parent": 4,
+      "child": 4
+    },
+    {
+      "round": 499,
+      "id": 61,
+      "length": 57,
+      "exits": "NW",
+      "units": 54,
+      "action": {
+        "kind": "split",
+        "childSegmentCount": 28
+      },
+      "parent": 29,
+      "child": 28
+    }
+  ],
+  "our_large_losses": [
+    {
+      "round": 228,
+      "id": 26,
+      "length": 53,
+      "exits": "E",
+      "units": 20,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      },
+      "reason": "H"
+    },
+    {
+      "round": 250,
+      "id": 38,
+      "length": 48,
+      "exits": "S",
+      "units": 21,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S",
+          "S"
+        ]
+      },
+      "reason": "H"
+    },
+    {
+      "round": 293,
+      "id": 33,
+      "length": 50,
+      "exits": "",
+      "units": 23,
+      "action": {
+        "kind": "move",
+        "steps": [
+          "S"
+        ]
+      },
+      "reason": "H"
+    }
+  ]
+}

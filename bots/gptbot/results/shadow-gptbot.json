@@ -1,0 +1,393 @@
+[
+  {
+    "round": 0,
+    "points": 54021540,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR safe",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 1,
+    "points": 42260011,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR economy",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 2,
+    "points": 41910869,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 3,
+    "points": 42056840,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR economy",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 4,
+    "points": 42137904,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 5,
+    "points": 40935251,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR economy",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 6,
+    "points": 41212635,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR economy",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 7,
+    "points": 47176448,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR economy",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 8,
+    "points": 40020670,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 9,
+    "points": 46137102,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 10,
+    "points": 40119806,
+    "memory": 21757952,
+    "error": null,
+    "reply": "SPLIT 2\nINDICATOR economy split",
+    "historical": [
+      "SPLIT 2"
+    ]
+  },
+  {
+    "round": 11,
+    "points": 43660974,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR economy",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 12,
+    "points": 43822956,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR economy",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 13,
+    "points": 31416846,
+    "memory": 21757952,
+    "error": null,
+    "reply": "SPLIT 2\nINDICATOR economy split",
+    "historical": [
+      "SPLIT 2"
+    ]
+  },
+  {
+    "round": 14,
+    "points": 39293819,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR economy",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 15,
+    "points": 47588519,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR economy",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 16,
+    "points": 39974739,
+    "memory": 21757952,
+    "error": null,
+    "reply": "SPLIT 2\nINDICATOR economy split",
+    "historical": [
+      "SPLIT 2"
+    ]
+  },
+  {
+    "round": 17,
+    "points": 45866378,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR economy",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 18,
+    "points": 46499267,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR economy",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 19,
+    "points": 44827101,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR economy",
+    "historical": [
+      "SPLIT 2"
+    ]
+  },
+  {
+    "round": 20,
+    "points": 47182599,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR economy",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 21,
+    "points": 44193374,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 22,
+    "points": 44667050,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 23,
+    "points": 48038064,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 24,
+    "points": 48587063,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR economy",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 25,
+    "points": 52735201,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR economy",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 26,
+    "points": 53907896,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR economy",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 27,
+    "points": 48049865,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 28,
+    "points": 50736310,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nSONAR 2956464449\nINDICATOR economy",
+    "historical": [
+      "MOVE E",
+      "SONAR 2956464449"
+    ]
+  },
+  {
+    "round": 29,
+    "points": 52021616,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR economy",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 30,
+    "points": 50457814,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR economy",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 31,
+    "points": 49390138,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 32,
+    "points": 49822514,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR economy",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 33,
+    "points": 51979850,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE S\nINDICATOR economy",
+    "historical": [
+      "MOVE S"
+    ]
+  },
+  {
+    "round": 34,
+    "points": 51273324,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE E\nINDICATOR economy",
+    "historical": [
+      "MOVE E"
+    ]
+  },
+  {
+    "round": 35,
+    "points": 48176049,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR economy",
+    "historical": [
+      "MOVE N"
+    ]
+  },
+  {
+    "round": 36,
+    "points": 50470736,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR economy",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 37,
+    "points": 35726942,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE W\nINDICATOR safe",
+    "historical": [
+      "MOVE W"
+    ]
+  },
+  {
+    "round": 38,
+    "points": 32424018,
+    "memory": 21757952,
+    "error": null,
+    "reply": "MOVE N\nINDICATOR forced loss: no surviving action found",
+    "historical": [
+      "MOVE N"
+    ]
+  }
+]

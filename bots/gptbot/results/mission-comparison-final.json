@@ -1,0 +1,142 @@
+{
+  "source_sha256": "c7f6461ef8460e9c4b6c9e817fa7b629fe72d58e54a6702fd940bfc19fc1010a",
+  "opponent_sha256": "0ebece1ed26d7241321c66801d22aa757d99697247d193fb019f963b41d275c3",
+  "matches": [
+    {
+      "setting": "on",
+      "map": "big_empty.map",
+      "side": "A",
+      "outcome": "win",
+      "ours": {
+        "dragonCount": 63,
+        "longestDragon": 65,
+        "totalLength": 1209
+      },
+      "claude": {
+        "dragonCount": 23,
+        "longestDragon": 48,
+        "totalLength": 253
+      },
+      "max_points": 76657007
+    },
+    {
+      "setting": "on",
+      "map": "big_empty.map",
+      "side": "B",
+      "outcome": "loss",
+      "ours": {
+        "dragonCount": 63,
+        "longestDragon": 43,
+        "totalLength": 1055
+      },
+      "claude": {
+        "dragonCount": 21,
+        "longestDragon": 58,
+        "totalLength": 387
+      },
+      "max_points": 76461294
+    },
+    {
+      "setting": "on",
+      "map": "default.map",
+      "side": "A",
+      "outcome": "win",
+      "ours": {
+        "dragonCount": 2,
+        "longestDragon": 18,
+        "totalLength": 33
+      },
+      "claude": {
+        "dragonCount": 25,
+        "longestDragon": 17,
+        "totalLength": 177
+      },
+      "max_points": 70398031
+    },
+    {
+      "setting": "on",
+      "map": "default.map",
+      "side": "B",
+      "outcome": "win",
+      "ours": {
+        "dragonCount": 6,
+        "longestDragon": 17,
+        "totalLength": 58
+      },
+      "claude": {
+        "dragonCount": 18,
+        "longestDragon": 16,
+        "totalLength": 125
+      },
+      "max_points": 75398626
+    },
+    {
+      "setting": "off",
+      "map": "big_empty.map",
+      "side": "A",
+      "outcome": "loss",
+      "ours": {
+        "dragonCount": 62,
+        "longestDragon": 34,
+        "totalLength": 760
+      },
+      "claude": {
+        "dragonCount": 64,
+        "longestDragon": 56,
+        "totalLength": 841
+      },
+      "max_points": 76398942
+    },
+    {
+      "setting": "off",
+      "map": "big_empty.map",
+      "side": "B",
+      "outcome": "loss",
+      "ours": {
+        "dragonCount": 63,
+        "longestDragon": 28,
+        "totalLength": 700
+      },
+      "claude": {
+        "dragonCount": 63,
+        "longestDragon": 33,
+        "totalLength": 803
+      },
+      "max_points": 76555024
+    },
+    {
+      "setting": "off",
+      "map": "default.map",
+      "side": "A",
+      "outcome": "win",
+      "ours": {
+        "dragonCount": 12,
+        "longestDragon": 24,
+        "totalLength": 84
+      },
+      "claude": {
+        "dragonCount": 21,
+        "longestDragon": 16,
+        "totalLength": 158
+      },
+      "max_points": 76097253
+    },
+    {
+      "setting": "off",
+      "map": "default.map",
+      "side": "B",
+      "outcome": "loss",
+      "ours": {
+        "dragonCount": 24,
+        "longestDragon": 8,
+        "totalLength": 107
+      },
+      "claude": {
+        "dragonCount": 20,
+        "longestDragon": 13,
+        "totalLength": 131
+      },
+      "max_points": 74477334
+    }
+  ]
+}
