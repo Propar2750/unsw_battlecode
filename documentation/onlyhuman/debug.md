@@ -13,6 +13,9 @@ In the helper.py, found 3 functions:
         """Draws a line on the replay's board."""
         print(f"LINE {start.x} {start.y} {end.x} {end.y} {r} {g} {b}")
 
+# Special Points found in documentation
+- There is an upper cap on the number of dragons which can be queried from helper funciton
+
 # Edge Cases thought
 ## In path planning
 - A pearl near tail should not at all be prefered because in any case if we get our tail and head face each other, and they get trapped, meaning no movement possible then the whole snake would die, very bad, splitting as well wont be able to safe us, as that would just delay the inevitable by one turn
