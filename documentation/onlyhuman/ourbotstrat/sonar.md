@@ -15,6 +15,7 @@
 
 ## How can we use it
 NOTE: We would be required to encode it is such that our enemy cant missuse it
+
 NOTE: (not much ueful) If any sent sonar returns to you, that would mean two things, nothing collided it in the path, now two ways also, either it travelled a completely straight path back to your body(you can validate it, you have your body state always in dyanamic map, then M+N < the distance between head and the last dragon part of self), or there existed a portal through which the sonar bypassed, (this means the line of recieving also changes, not necessary the sonar will be recieved in the same line as head, it might be recieved in a shifted line)
 
 ### Use 0: Sharing static map info in random directions
