@@ -45,6 +45,8 @@ class FakeCt:
         self.portals = {}     # (x, y, d) -> portal id; either side works
         self.logs = []        # output_log lines
         self.sent = []        # raw commands make_move/make_moves/do_split would print
+        self.unit_count = 1   # our team's dragons; can_split needs unit_count < unit_limit
+        self.unit_limit = 10
 
     # --- helper.Controller API used by botv1 ---
     def get_id(self):
@@ -70,6 +72,9 @@ class FakeCt:
 
     def make_moves(self, dirs):
         self.sent.append("MOVE " + "".join(d.value for d in dirs))
+
+    def can_split(self, child_size):
+        return 2 <= child_size and self.length - child_size >= 2 and self.unit_count < self.unit_limit
 
     def do_split(self, k):
         self.sent.append(f"SPLIT {k}")
