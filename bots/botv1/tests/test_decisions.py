@@ -1,4 +1,5 @@
 import decisions
+import pathfinding
 from decisions import fallback_dir, find_nearest_pearl
 from mapping import Map, pack_occ
 from trapboard import blank, carve, put_pearl, put_spawn, see_all, stamp_self, tiles
@@ -79,6 +80,39 @@ def test_own_neck_blocks_but_tail_frees():
     put_pearl(m, 2, 2)                           # farther (6 steps), still within PEARL_RADIUS
     idx, dist, _ = find_nearest_pearl(m, m.idx(5, 5), 1, body)
     assert idx == m.idx(5, 6) and dist == 3      # loop round and come back once it's free
+
+
+# --- search radius and known pearl tiles ---
+
+def test_pearl_exactly_radius_steps_away_is_found():
+    m = make(20, 20)
+    put_pearl(m, 5 + decisions.PEARL_RADIUS, 5)
+    got = find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL))
+    assert got == (m.idx(12, 5), 7, E)
+
+
+def test_pearl_one_step_past_radius_is_none():
+    m = make(20, 20)
+    put_pearl(m, 5 + decisions.PEARL_RADIUS + 1, 5)
+    assert find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL)) is None
+
+
+def test_radius_is_walking_distance_not_board_distance():
+    m = make(20, 20)
+    for y in range(3, 8):
+        m.set_edge(m.idx(6, y), E, 2, -1)          # kelp wall between x=6 and x=7, y 3..7
+    put_pearl(m, 8, 5)                             # 3 tiles east, 9 steps round the wall
+    pathfinding.clear_cache()
+    assert find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL)) is None
+    assert pathfinding.bfs(m, m.idx(5, 5), 1).dist_to(m.idx(8, 5)) == 9
+
+
+def test_no_pearl_tiles_returns_none_without_searching():
+    m = make()
+    head = m.idx(5, 5)
+    pathfinding.clear_cache()
+    assert find_nearest_pearl(m, head, 1, body_at(m, SOUTH_TAIL)) is None
+    assert pathfinding.bfs(m, head, 1, max_dist=0).order == [head]   # only the start tile
 
 
 # --- trap avoidance ---
