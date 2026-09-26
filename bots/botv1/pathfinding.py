@@ -86,10 +86,16 @@ class Search:
     in the order BFS reached them, which is also sorted by distance. `queue` is
     the frontier still to expand; once it's empty, every reachable tile is in
     dist. `found` is the answer to the most recent goal query, -1 if none.
+
+    `unseen_skipped` is True once a known_only search has left out an edge we
+    haven't seen. While it stays False, the optimistic search from the same
+    state (which only differs by crossing those edges) would reach the same
+    tiles in the same order and meet the same loop edges, so a caller can
+    reuse this search's answer for it (decisions._safety does, for failed checks).
     """
 
     __slots__ = ("m", "start", "now", "max_age", "body", "known_only", "dist", "parent",
-                 "first", "order", "queue", "found")
+                 "first", "order", "queue", "found", "unseen_skipped")
 
     def __init__(self, m, start: int, now: int, max_age: int = 0, body=None,
                  known_only: bool = False) -> None:
@@ -105,6 +111,7 @@ class Search:
         self.order = [start]
         self.queue = deque([start] if start >= 0 else [])
         self.found = -1
+        self.unseen_skipped = False     # set by run() only, and only when known_only
 
     def reached(self, idx: int) -> bool:
         return idx in self.dist
@@ -200,7 +207,10 @@ class Search:
             fc = first[cur]
             for d in range(4):
                 nxt = nbr[base + d]
-                if nxt < 0 or (edge is not None and edge[base + d] == 0):
+                if nxt < 0:
+                    continue
+                if edge is not None and edge[base + d] == 0:
+                    self.unseen_skipped = True      # known_only: an unseen edge was left out
                     continue
                 if nxt in dist:
                     if cross is not None and self.found < 0 and cross(cur, nxt):

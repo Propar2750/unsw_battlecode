@@ -149,7 +149,10 @@ def _safety(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = T
     """(safe, tiles reached) for the state after walking path_tiles. See goal_is_safe.
 
     Cached for the turn: asking again about the same final body gives the
-    stored answer without searching.
+    stored answer without searching. A known-only check that fails without
+    ever leaving out an unseen edge also answers the optimistic check for the
+    same body (the two searches would be identical), so a fully seen trap is
+    searched once, not twice.
     """
     if not body_tiles:
         return False, 0
@@ -203,6 +206,10 @@ def _safety(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = T
     search = pathfinding.Search(m, head, now, 0, vb, known_only)
     search.run(goal=trail, cross=loop)
     res = _safety_cache[key] = (search.found >= 0, count)
+    if known_only and search.found < 0 and not search.unseen_skipped:
+        # Failed without leaving out an unseen edge: the optimistic search would
+        # walk exactly the same tiles and fail the same way, so store its answer too.
+        _safety_cache[(False, key[1])] = res
     return res
 
 
