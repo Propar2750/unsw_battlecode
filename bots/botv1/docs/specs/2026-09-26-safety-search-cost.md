@@ -141,6 +141,10 @@ map has one. You decided against guards for this.
 The one dragon still over the limit is `stronghold` seed 1, round 282.
 It isn't investigated yet.
 
+*Implemented 2026-09-26:* the final code plays all 28 games move for move
+the same as the prototype, both with and without the CPU limit, so the
+numbers above are the implementation's.
+
 ### Tests
 
 - A 100-tile open room with no trail and no loop close enough passes, and
