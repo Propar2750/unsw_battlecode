@@ -139,6 +139,7 @@ log in this design is behind `DEBUG`. Before relying on it, run once under
 | `my_team` | int | our team (A = 0, B = 1) | `-1` | `Map.update` (from `ct.get_team()`) |
 | `head_seq` | int | sequence number of the current head tile | `0` | `SelfBody` only |
 | `my_length` | int | `ct.get_length()` from the latest update | `0` | `SelfBody` only |
+| `self_view` | dict | own-id parts in view this turn, `idx -> facing` | `{}` | `Map.update` |
 
 A **sequence number** goes up by one for every head step, including each step
 of a sprint. It never goes down and is never cleared. Tile `idx` is ours iff
@@ -205,6 +206,10 @@ made then.
 
 #### `predict(ct, m)`
 
+If no `update` has run yet in this process (`tiles` is still empty), `predict`
+records `last_action` and returns early, leaving `predicted = None`: there is
+nothing to replay a move onto.
+
 `last_action = actions.take()`. Start from `tiles`; apply it with the body
 rules:
 
@@ -223,24 +228,30 @@ rules:
 
 1. **Take the prediction.** If `predicted is None` (first turn, or a child
    from a split: no `predict` has run in this process) start fresh:
-   `tiles = [-1] * (length - 1) + [head]`, `head_seq = 0`. Otherwise
-   `tiles = predicted`, `head_seq = predicted_seq`.
+   `tiles = [-1] * (length - 1) + [head]`, `head_seq = length - 1` (so every
+   stamp is ≥ 0; −1 means never). Otherwise `tiles = predicted`,
+   `head_seq = predicted_seq`.
 2. **Check the length.** `length = ct.get_length()`. If `len(tiles) != length`:
    - if `DEBUG`: `ct.output_log("BODY len", round, last_action, "predicted", len(tiles), "got", length, "eaten", eaten)`;
-   - drop tail tiles until `len(tiles) == length`, or pad the tail end with
-     `-1`. The engine's length wins.
+   - drop tail tiles until `len(tiles) == length`, or put back the most
+     recently dropped tiles (`predict` keeps them), padding with `-1` only if
+     there aren't enough. The engine's length wins.
 3. **Check the head.** `tiles[-1]` must equal `m.idx(pos.x, pos.y)` for
    `pos = ct.get_position()`. If not (an `nbr` error, or a portal exit we
    didn't know): if `DEBUG` log `"BODY head"` with both tiles; set `tiles[-1]`
    to the real head, and set every tile added by the last action other than
    the head to `-1`.
 4. **Check against the window.** Starting at the head, chain our own-id parts
-   in view: from tile `t`, look at the four candidates `p = m.nbr[t*4 + d]`;
-   the next segment is the one with an own-id part whose facing points back at
-   `t`, i.e. `m.nbr[p*4 + face(p)] == t`. (Unique for a valid chain.) Each
-   segment found overwrites the matching entry of `tiles`. The window is ground
-   truth; history fills in what it can't see. If `DEBUG` and a visible segment
-   disagrees with a known (not `-1`) history tile, log `"BODY window"`.
+   from `m.self_view` (so `SelfBody` never re-reads the window): from tile
+   `t`, look at the four candidates `p = m.nbr[t*4 + d]`; the next segment is
+   the one in `m.self_view` whose facing points back at `t`, i.e.
+   `p in m.self_view and m.nbr[p*4 + m.self_view[p]] == t`. The head is never
+   a candidate: it faces its heading, not a predecessor, so it can falsely
+   match when it faces its own body. Among body segments the match is unique,
+   since segment j faces j−1. Each segment found overwrites the matching
+   entry of `tiles`. The window is ground truth; history fills in what it
+   can't see. If `DEBUG` and a visible segment disagrees with a known (not
+   `-1`) history tile, log `"BODY window"`.
 5. **Write the self layer.** `m.self_seq[t] = head_seq - i` for every known
    segment `i` (0 = head) whose stamp isn't already that value; `m.head_seq =
    head_seq`; `m.my_length = length`. In the steady state only the tiles added
@@ -333,6 +344,7 @@ way). The tracker doesn't encode this; it only supplies `i` and `L`.
 | Head jumps through an unknown portal | the tiles between are `-1`, and the window fills in what's visible |
 | Own-id part in view that doesn't chain | ignored (can't happen for a valid dragon) |
 | Stale `occ` under our body | can't happen: our head was on the tile, so it was in view and zeroed; `is_self` is checked first anyway |
+| Head facing its own body (coiled) | the chain skips the head as a candidate; regression test `test_fresh_start_head_facing_own_body` |
 
 ## Out of scope
 
@@ -375,3 +387,7 @@ that imports from `botv1` (add `bots/botv1` to `sys.path` in a `conftest.py`):
 11. `Map.update` never writes our own id to `occ`; friendly and enemy parts get
     the right team.
 12. `is_friend` / `is_enemy` respect `max_age`.
+13. Head facing its own body on a fresh start: every visible segment is found
+    and stamped.
+14. Length mismatch with the restored tile out of view (single step, and a
+    two-step sprint that must restore from the newest end of the dropped list).
