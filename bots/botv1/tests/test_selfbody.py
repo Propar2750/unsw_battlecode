@@ -22,12 +22,16 @@ def start(ct, now=1):
 def turn(ct, m, body, now, send, engine):
     """Finish this turn (send an action, predict), let the fake engine apply it,
     then run the next turn's update. `send(ct)` calls into actions; `engine(ct)`
-    sets the new body/length on the FakeCt."""
+    sets the new body/length on the FakeCt. Returns a snapshot of the
+    prediction taken right after `body.predict`, before the engine or the
+    next `update` can touch it."""
     send(ct)
     body.predict(ct, m)
+    pred = None if body.predicted is None else list(body.predicted)
     engine(ct)
     m.update(ct, now + 1)
     body.update(ct, m)
+    return pred
 
 
 def idxs(m, xys):
@@ -81,7 +85,8 @@ def test_fresh_start_head_facing_own_body():
 
 # --- plain moves -----------------------------------------------------------
 
-def test_plain_moves_keep_last_length_tiles():
+def test_plain_moves_keep_last_length_tiles(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(10, 10, head=(5, 5))
     ct.set_body([(5, 5), (5, 6), (5, 7)])
     m, body = start(ct)
@@ -99,8 +104,9 @@ def test_plain_moves_keep_last_length_tiles():
     assert m.is_self(m.idx(5, 4)) and m.self_index(m.idx(5, 4)) == 2
 
 
-def test_body_beyond_window():
+def test_body_beyond_window(monkeypatch):
     """After many moves the tail is far outside the window and still known."""
+    monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(30, 30, head=(5, 15))
     xys = [(5, 15), (4, 15), (3, 15)]
     ct.set_body(xys)
@@ -145,7 +151,8 @@ def test_revisit_after_tail_left():
 
 # --- growth, sprints, splits ----------------------------------------------
 
-def test_growth_keeps_old_tail():
+def test_growth_keeps_old_tail(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(10, 10, head=(5, 5))
     ct.set_body([(5, 5), (5, 6), (5, 7)])
     ct.pearls.add((5, 4))
@@ -153,27 +160,31 @@ def test_growth_keeps_old_tail():
     def engine(ct):
         ct.pearls.discard((5, 4))
         ct.set_body([(5, 4), (5, 5), (5, 6), (5, 7)])
-    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    pred = turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
     assert body.tiles == idxs(m, [(5, 7), (5, 6), (5, 5), (5, 4)])
+    assert pred == idxs(m, [(5, 7), (5, 6), (5, 5), (5, 4)])
     assert body.eaten == [m.idx(5, 4)]
     assert ct.logs == []
 
 
-def test_sprint_nne_no_pearls():
+def test_sprint_nne_no_pearls(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(10, 10, head=(5, 5))
     ct.set_body([(5, 5), (5, 6), (5, 7), (5, 8), (5, 9)])
     m, body = start(ct)
     def engine(ct):
         ct.set_body([(6, 3), (5, 3), (5, 4)])
-    turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH, D.NORTH, D.EAST]), engine)
+    pred = turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH, D.NORTH, D.EAST]), engine)
     assert body.predicted is None and body.length == 3
     assert body.tiles == idxs(m, [(5, 4), (5, 3), (6, 3)])
+    assert pred == idxs(m, [(5, 4), (5, 3), (6, 3)])
     assert ct.logs == []
     for xy in [(5, 5), (5, 6), (5, 7), (5, 8), (5, 9)]:
         assert not m.is_self(m.idx(*xy))
 
 
-def test_sprint_nne_with_one_pearl():
+def test_sprint_nne_with_one_pearl(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(10, 10, head=(5, 5))
     ct.set_body([(5, 5), (5, 6), (5, 7), (5, 8), (5, 9)])
     ct.pearls.add((5, 3))
@@ -181,8 +192,9 @@ def test_sprint_nne_with_one_pearl():
     def engine(ct):
         ct.pearls.discard((5, 3))
         ct.set_body([(6, 3), (5, 3), (5, 4), (5, 5)])
-    turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH, D.NORTH, D.EAST]), engine)
+    pred = turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH, D.NORTH, D.EAST]), engine)
     assert body.tiles == idxs(m, [(5, 5), (5, 4), (5, 3), (6, 3)])
+    assert pred == idxs(m, [(5, 5), (5, 4), (5, 3), (6, 3)])
     assert ct.logs == []
 
 
@@ -208,7 +220,8 @@ def test_unaffordable_sprint_does_not_raise():
     assert len(body.predicted) >= 1
 
 
-def test_split_parent_drops_k_without_clearing():
+def test_split_parent_drops_k_without_clearing(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(10, 10, head=(5, 5))
     # bent so the whole body is inside the 7x7 window at a fresh start
     xys = [(5, 5), (5, 6), (5, 7), (5, 8), (6, 8), (7, 8)]
@@ -219,8 +232,9 @@ def test_split_parent_drops_k_without_clearing():
         ct.set_body(xys[:4])                          # parent keeps the front 4, doesn't move
         # the child appears where our tail was, with a new id, facing away from us
         ct.place([(7, 8), (6, 8)], dragon_id=1, team=ct.team)
-    turn(ct, m, body, 1, lambda ct: actions.split(ct, 2), engine)
+    pred = turn(ct, m, body, 1, lambda ct: actions.split(ct, 2), engine)
     assert body.tiles == idxs(m, xys[:4][::-1])
+    assert pred == idxs(m, xys[:4][::-1])
     assert ct.logs == []
     for xy in xys[4:]:
         assert not m.is_self(m.idx(*xy))
@@ -231,8 +245,8 @@ def test_split_parent_drops_k_without_clearing():
 
 def test_split_child_fresh_start_reversed():
     """The child's body is the parent's old rear, reversed. Parent: (5,5)..(5,0)
-    head north; child of 3 gets head (5,0), then (5,9), (5,8), facing back
-    towards the parent's remaining tail at (5,7)."""
+    head north; child of 3 gets head (5,0), then (5,9), (5,8), facing south —
+    away from the parent's remaining tail at (5,7), per the split rule."""
     ct = FakeCt(10, 10, head=(5, 0), dragon_id=1)
     ct.set_body([(5, 0), (5, 9), (5, 8)])            # facings derived: body faces the head
     ct.place([(5, 5), (5, 6), (5, 7)], dragon_id=0, team=ct.team)
@@ -257,6 +271,41 @@ def test_length_mismatch_invisible_pearl(monkeypatch):
     assert body.known() == 4
     assert len(ct.logs) == 1 and ct.logs[0].startswith("BODY len 2")
     assert "predicted 3 got 4" in ct.logs[0]
+
+
+def test_restore_dropped_tail_out_of_view(monkeypatch):
+    """The engine reports one longer than predicted, and the restored tail
+    tile is out of the new head's view, so only the `_dropped` restore (not
+    the window) can know it."""
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(20, 20, head=(10, 10))
+    ct.set_body([(10, 10), (10, 11), (10, 12), (10, 13)])
+    m, body = start(ct)
+    def engine(ct):
+        ct.set_body([(10, 9), (10, 10), (10, 11), (10, 12), (10, 13)])   # unseen pearl on (10,9)
+    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    assert body.tiles == idxs(m, [(10, 13), (10, 12), (10, 11), (10, 10), (10, 9)])
+    assert body.known() == 5
+    assert m.is_self(m.idx(10, 13)) and m.self_index(m.idx(10, 13)) == 4
+    assert len(ct.logs) == 1 and ct.logs[0].startswith("BODY len")
+
+
+def test_restore_two_dropped_tiles_from_the_right_end(monkeypatch):
+    """A sprint drops three tail tiles; the engine only pays for two, so the
+    restore must take the LAST two dropped (closest to the tail that
+    remains), not the first two."""
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(20, 20, head=(10, 10))
+    ct.set_body([(10, 10), (10, 11), (10, 12), (10, 13)])
+    m, body = start(ct)
+    def engine(ct):
+        # unseen pearls on (10,9) and (10,8): 4 + 2 - 1 = 5
+        ct.set_body([(10, 8), (10, 9), (10, 10), (10, 11), (10, 12)])
+    turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH, D.NORTH]), engine)
+    assert body.tiles == idxs(m, [(10, 12), (10, 11), (10, 10), (10, 9), (10, 8)])
+    assert m.is_self(m.idx(10, 12))
+    assert not m.is_self(m.idx(10, 13))
+    assert len(ct.logs) == 1 and ct.logs[0].startswith("BODY len")
 
 
 def test_length_mismatch_stale_pearl(monkeypatch):
@@ -306,14 +355,16 @@ def test_window_overrides_history(monkeypatch):
     assert any(l.startswith("BODY window") for l in ct.logs)
 
 
-def test_wrap_around():
+def test_wrap_around(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(10, 10, head=(0, 0))
     ct.set_body([(0, 0), (0, 1), (0, 2)])
     m, body = start(ct)
     def engine(ct):
         ct.set_body([(0, 9), (0, 0), (0, 1)])
-    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    pred = turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
     assert body.tiles == idxs(m, [(0, 1), (0, 0), (0, 9)])
+    assert pred == idxs(m, [(0, 1), (0, 0), (0, 9)])
     assert ct.logs == []
 
 
@@ -324,7 +375,8 @@ def _linked_portal(ct):
     ct.portals[(7, 3, 0)] = 3
 
 
-def test_linked_portal_single_step():
+def test_linked_portal_single_step(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(10, 10, head=(4, 5), heading=D.WEST)
     ct.set_body([(4, 5), (5, 5), (6, 5)], heading=D.WEST)
     _linked_portal(ct)
@@ -332,20 +384,23 @@ def test_linked_portal_single_step():
     assert m.nbr[m.idx(4, 5) * 4 + 0] == m.idx(7, 2)
     def engine(ct):
         ct.set_body([(7, 2), (4, 5), (5, 5)], heading=D.NORTH, facings={(4, 5): D.NORTH})
-    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    pred = turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
     assert body.tiles == idxs(m, [(5, 5), (4, 5), (7, 2)])
+    assert pred == idxs(m, [(5, 5), (4, 5), (7, 2)])
     assert ct.logs == []
 
 
-def test_linked_portal_mid_sprint():
+def test_linked_portal_mid_sprint(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(10, 10, head=(4, 5), heading=D.WEST)
     ct.set_body([(4, 5), (5, 5), (6, 5), (7, 5)], heading=D.WEST)
     _linked_portal(ct)
     m, body = start(ct)
     def engine(ct):
         ct.set_body([(8, 2), (7, 2), (4, 5)], heading=D.EAST, facings={(4, 5): D.NORTH})
-    turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH, D.EAST]), engine)
+    pred = turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH, D.EAST]), engine)
     assert body.tiles == idxs(m, [(4, 5), (7, 2), (8, 2)])
+    assert pred == idxs(m, [(4, 5), (7, 2), (8, 2)])
     assert ct.logs == []
 
 
@@ -372,8 +427,9 @@ def test_unknown_portal_mid_sprint(monkeypatch):
     assert [l.split()[1] for l in ct.logs] == ["head"]   # only the head check fired
 
 
-def test_split_child_partly_out_of_view_then_moves():
+def test_split_child_partly_out_of_view_then_moves(monkeypatch):
     """A child of 5 whose far segments are out of view learns them as it moves."""
+    monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(20, 20, head=(10, 10), dragon_id=1)
     xys = [(10, 10 + i) for i in range(5)]           # (10,14) is 4 away: unseen
     ct.set_body(xys)
