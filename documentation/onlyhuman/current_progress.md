@@ -1,6 +1,6 @@
 # Current Progress
 
-### NOTE: This is for our manual bot, which has all the codes in lib folder
+### NOTE: This is for our manual bot, which has all the codes in ourbot folder
 
 ## Mapping
 Mapping implementation.md file ("git/docs/superpowers/specs/2026-09-21-map-storage-design.md"), read through it found that we can do two small changes, added them in issues
