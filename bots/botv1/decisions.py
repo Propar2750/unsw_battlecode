@@ -26,6 +26,10 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
     The first MAX_CANDIDATES such pearls, in BFS order, are checked with
     goal_is_safe along their BFS path: first using only edges we've seen
     (tier 1), then, if none passes, treating unseen edges as open (tier 2).
+    A tier-2 pearl is only taken if the state after our *first step* towards
+    it still passes the seen-edges check. We re-plan every turn, so this
+    approaches it one safe step at a time, and backs off once the next step
+    would leave no known way out (e.g. a corridor whose end we can't see yet).
 
     body_tiles: our body, tail first, head last (SelfBody.tiles).
 
@@ -51,10 +55,13 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
 
     s.run(goal=is_candidate)
     paths = [(idx, s.path_tiles(idx)) for idx in cands]
-    for known_only in (True, False):
-        for idx, path in paths:
-            if goal_is_safe(m, body_tiles, path, now, known_only):
-                return idx, s.dist[idx], s.first[idx]
+    for idx, path in paths:
+        if goal_is_safe(m, body_tiles, path, now, True):
+            return idx, s.dist[idx], s.first[idx]
+    for idx, path in paths:
+        if (goal_is_safe(m, body_tiles, path, now, False)
+                and goal_is_safe(m, body_tiles, path[:1], now, True, eat=len(path) == 1)):
+            return idx, s.dist[idx], s.first[idx]
     return None
 
 

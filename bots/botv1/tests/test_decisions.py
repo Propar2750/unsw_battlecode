@@ -10,7 +10,7 @@ def make(w=10, h=10):
     m = Map(w, h)
     m.last_seen = [1] * m.n          # whole board seen at round 1, no spawns known
     m.next_spawn = [-1] * m.n
-    return m
+    return see_all(m)                # every edge seen open, as around a real head
 
 
 def body_at(m, xys_tail_first):
@@ -144,11 +144,29 @@ def test_prefers_farther_tier1_over_nearer_tier2():
     assert got == (m.idx(5, 9), 4, S)
 
 
-def test_takes_tier2_when_nothing_else():
+def test_takes_tier2_when_first_step_stays_known_safe():
     m = room_and_corridor()
     m.pearl[m.idx(8, 5)] = 1
-    got = find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, [(3, 5), (4, 5), (5, 5)]))
-    assert got == (m.idx(8, 5), 3, E)
+    got = find_nearest_pearl(m, m.idx(2, 5), 1, body_at(m, [(0, 5), (1, 5), (2, 5)]))
+    assert got == (m.idx(8, 5), 6, E)
+
+
+def test_tier2_refused_when_first_step_enters_unseen_corridor():
+    m = room_and_corridor()
+    m.pearl[m.idx(8, 5)] = 1
+    # one step east puts the head in the corridor: the only way on is unseen
+    assert find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, [(3, 5), (4, 5), (5, 5)])) is None
+
+
+def test_dilemma_style_corridor_end_just_out_of_view():
+    """1-wide corridor north from (6, 7) to (6, 0); (6, 0)'s sides and top unseen."""
+    m = blank()
+    room = [(x, y) for x in range(12) for y in range(7, 11)]   # y=11 would wrap onto (6, 0)
+    corridor = [(6, y) for y in range(0, 7)]
+    carve(m, room + corridor, unseen=[(6, 0, N), (6, 0, E), (6, 0, W)])
+    m.pearl[m.idx(6, 2)] = 1
+    body = body_at(m, [(6, 9), (6, 8), (6, 7)])       # heading north into the corridor
+    assert find_nearest_pearl(m, m.idx(6, 7), 1, body) is None
 
 
 # --- fallback_dir ---
