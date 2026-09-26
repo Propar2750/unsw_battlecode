@@ -1,0 +1,4 @@
+- Ignore all claudebot's 
+- My urrent version of the bot where all changes are scoped is botv1
+- Always do atomic commits
+- For a feature implementation branch off and do atomic commits and then merge in 
