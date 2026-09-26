@@ -183,3 +183,103 @@ def test_astar_agrees_with_bfs_on_random_boards():
                 assert p is not None and len(p) == res.dist[t] and walk(m, s, p) == t
             else:
                 assert p is None
+
+
+# --- per-turn cache ---
+
+import pathfinding  # noqa: E402
+
+
+def fresh_full(m, start, now):
+    pathfinding.clear_cache()
+    return bfs(m, start, now)
+
+
+def test_cache_reuses_same_search_in_a_turn():
+    m = make()
+    a = bfs(m, m.idx(5, 5), 1)
+    b = bfs(m, m.idx(5, 5), 1)
+    assert a is b and a.complete()
+
+
+def test_cache_resets_on_new_round_or_new_map():
+    m = make()
+    a = bfs(m, m.idx(5, 5), 1)
+    assert bfs(m, m.idx(5, 5), 2) is not a
+    assert bfs(make(), m.idx(5, 5), 2) is not a
+
+
+def test_cache_separate_per_start_and_max_age():
+    m = make()
+    a = bfs(m, m.idx(5, 5), 1)
+    assert bfs(m, m.idx(4, 4), 1) is not a
+    assert bfs(m, m.idx(5, 5), 1, max_age=3) is not a
+    assert bfs(m, m.idx(5, 5), 1) is a
+
+
+def test_early_stop_then_resume_matches_fresh_full_search():
+    m = make()
+    set_body(m, [(5, 5), (5, 6), (5, 7)])
+    m.set_edge(m.idx(6, 5), E, 2, -1)
+    s = m.idx(5, 5)
+    target = m.idx(6, 5)
+    pathfinding.clear_cache()
+    res = bfs(m, s, 1, goal=lambda i, t: i == target)
+    assert res.found == target and not res.complete()
+    res = bfs(m, s, 1)                                # carries on from the frontier
+    full = fresh_full(m, s, 1)
+    assert res is not full
+    assert res.dist == full.dist and res.first == full.first and res.parent == full.parent
+
+
+def test_goal_answered_from_already_reached_tiles_without_expanding(monkeypatch):
+    m = make()
+    s = m.idx(5, 5)
+    bfs(m, s, 1, max_dist=3)
+    calls = []
+    monkeypatch.setattr(pathfinding, "can_enter", lambda *a: calls.append(a) or True)
+    res = bfs(m, s, 1, goal=lambda i, t: i == m.idx(7, 5))
+    assert res.found == m.idx(7, 5) and res.dist[res.found] == 2
+    assert calls == []                                # no new tiles were searched
+
+
+def test_goal_query_respects_max_dist_on_cached_tiles():
+    m = make()
+    s = m.idx(5, 5)
+    bfs(m, s, 1)                                      # everything reached
+    res = bfs(m, s, 1, goal=lambda i, t: i == m.idx(9, 9), max_dist=3)
+    assert res.found == -1
+
+
+def test_max_dist_then_deeper_query_extends():
+    m = make()
+    s = m.idx(5, 5)
+    pathfinding.clear_cache()
+    res = bfs(m, s, 1, max_dist=1)
+    assert len(res.dist) == 5 and not res.complete()
+    res = bfs(m, s, 1, max_dist=2)
+    assert len(res.dist) == 13
+    res = bfs(m, s, 1)
+    assert res.dist == fresh_full(m, s, 1).dist
+
+
+def test_found_is_per_query():
+    m = make()
+    s = m.idx(5, 5)
+    res = bfs(m, s, 1, goal=lambda i, t: t == 2)
+    assert res.found >= 0
+    res = bfs(m, s, 1, goal=lambda i, t: False)
+    assert res.found == -1
+
+
+def test_find_nearest_pearl_uses_the_cache():
+    from decisions import find_nearest_pearl
+    m = make()
+    m.next_spawn = [-1] * m.n
+    m.pearl[m.idx(8, 5)] = 1
+    s = m.idx(5, 5)
+    pathfinding.clear_cache()
+    assert find_nearest_pearl(m, s, 1)[0] == m.idx(8, 5)
+    search = bfs(m, s, 1, max_dist=0)
+    assert search.reached(m.idx(8, 5))                # the pearl search's tiles are kept
+    assert find_nearest_pearl(m, s, 1)[0] == m.idx(8, 5)
