@@ -501,3 +501,30 @@ def test_unseen_skipped_set_only_when_known_only_leaves_out_an_unseen_edge():
         for d in range(4):
             m.set_edge(idx, d, 1, -1)
     assert not pathfinding.Search(m, s, 1, known_only=True).run().unseen_skipped
+
+
+def reference_virtual_body(tiles):
+    """The old VirtualBody loops: (seg, known_prefix)."""
+    L = len(tiles)
+    seg = {}
+    for i, idx in enumerate(tiles):
+        if idx >= 0:
+            seg[idx] = L - 1 - i
+    kp = 0
+    for idx in reversed(tiles):
+        if idx < 0:
+            break
+        kp += 1
+    return seg, kp
+
+
+def test_virtual_body_matches_the_old_loops_on_random_bodies():
+    import random
+    rng = random.Random(4)
+    for _ in range(2000):
+        n = rng.randrange(0, 30)
+        tiles = [-1 if rng.random() < 0.15 else rng.randrange(12) for _ in range(n)]
+        for t in (tiles, tuple(tiles)):
+            vb = VirtualBody(t)
+            assert (vb.seg, vb.known_prefix) == reference_virtual_body(t)
+            assert vb.length == n and vb.tiles is t
