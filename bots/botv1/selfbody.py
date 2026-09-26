@@ -130,7 +130,14 @@ class SelfBody:
             if debug:
                 ct.output_log("BODY start", now, length)
             tiles = [-1] * (length - 1) + [head]
-            seq = length - 1                    # keeps every stamp >= 0 (-1 means never)
+            # A genuine process start has no prior tiles: seq can start at
+            # length - 1 (keeps every stamp >= 0, -1 means never). But a
+            # *skipped* predict mid-game still has old self_seq stamps lying
+            # around; restarting seq low would let head_seq - self_seq dip
+            # back under my_length for tiles the tail already left, reviving
+            # them as self. Sequence numbers never go down: jump ahead of
+            # every possible old stamp instead (they're all <= head_seq).
+            seq = length - 1 if not self.tiles else self.head_seq + length
             added = 0
             dropped: list[int] = []
         else:
@@ -162,8 +169,10 @@ class SelfBody:
 
         # 4. the window wins: chain own-id parts back from the head
         view, nbr = m.self_view, m.nbr
+        self_seq = m.self_seq
+        n = len(tiles)
         t = head
-        i = len(tiles) - 1
+        i = n - 1
         while i > 0:
             nxt = -1
             for d in range(4):
@@ -177,20 +186,29 @@ class SelfBody:
             if nxt < 0:
                 break
             i -= 1
-            if debug and tiles[i] >= 0 and tiles[i] != nxt:
-                ct.output_log("BODY window", now, "segment", len(tiles) - 1 - i,
-                              "history", tiles[i], "seen", nxt)
+            if tiles[i] >= 0 and tiles[i] != nxt:
+                if debug:
+                    ct.output_log("BODY window", now, "segment", n - 1 - i,
+                                  "history", tiles[i], "seen", nxt)
+                # The replaced tile may still carry the stamp that would mark
+                # it as this very segment; clear only that stamp; a stamp
+                # from some *other* segment (or a later revisit) is left
+                # alone.
+                if self_seq[tiles[i]] == seq - (n - 1 - i):
+                    self_seq[tiles[i]] = -1
             tiles[i] = nxt
             t = nxt
 
-        # 5. write the self layer
-        self_seq = m.self_seq
-        n = len(tiles)
+        # 5. write the self layer (and clear any pearl still marked under a
+        # body tile: a pearl can't share a tile with a segment, and a tile
+        # eaten mid-sprint may already be out of view by the time we'd
+        # otherwise see it cleared)
         for i, t in enumerate(tiles):
             if t >= 0:
                 s = seq - (n - 1 - i)
                 if self_seq[t] != s:
                     self_seq[t] = s
+                m.pearl[t] = 0
         m.head_seq = seq
         m.my_length = length
         self.tiles = tiles

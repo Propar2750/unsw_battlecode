@@ -345,6 +345,7 @@ def test_window_overrides_history(monkeypatch):
     # corrupt history: claim segment 1 is somewhere else, and make the far tail "known"
     body.predicted = list(body.tiles)
     body.predicted[-2] = m.idx(3, 3)
+    m.self_seq[m.idx(3, 3)] = body.head_seq - 1        # stamp it as that segment first
     body.predicted[0] = m.idx(10, 15)                  # true tail, out of view
     body.predicted_seq = body.head_seq
     body._added = 0
@@ -354,6 +355,7 @@ def test_window_overrides_history(monkeypatch):
     assert body.tiles[-2] == m.idx(10, 11)             # window won
     assert body.tiles[0] == m.idx(10, 15)              # history beyond view survived
     assert any(l.startswith("BODY window") for l in ct.logs)
+    assert not m.is_self(m.idx(3, 3))                  # the stale stamp was cleared
 
 
 def test_wrap_around(monkeypatch):
@@ -426,6 +428,78 @@ def test_unknown_portal_mid_sprint(monkeypatch):
     assert body.tiles == idxs(m, [(21, 19), (22, 19), (23, 19)])
     assert body.known() == 3
     assert [l.split()[1] for l in ct.logs] == ["head"]   # only the head check fired
+
+
+def test_head_mismatch_marks_walked_tiles_unknown(monkeypatch):
+    """The step-3 loop that marks walked-but-wrong tiles -1 is what stops step 5
+    from stamping a wrong walk into self_seq. Sprint N N N N with no portals
+    known walks (4,4),(4,3),(4,2),(4,1); the engine instead reports the head
+    somewhere else entirely (an unseen portal), so every walked tile must be
+    unmarked, not left pointing at tiles we never actually stood on."""
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(30, 30, head=(4, 5))
+    ct.set_body([(4, 5), (5, 5), (6, 5), (7, 5), (8, 5)])   # heading W, length 5
+    m, body = start(ct)
+
+    def engine(ct):
+        # stand-in for an unseen portal: the engine reports a head the geo
+        # walk never predicted (no ct.portals registration needed here — the
+        # (20,20)-(20,21) edge is itself a plain grid edge, so registering a
+        # portal on it would corrupt nbr for the very adjacency step 4 needs)
+        ct.set_body([(20, 20), (20, 21)], heading=D.NORTH)
+
+    pred = turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH, D.NORTH, D.NORTH, D.NORTH]), engine)
+    assert pred == idxs(m, [(4, 2), (4, 1)])
+    assert body.tiles == idxs(m, [(20, 21), (20, 20)])
+    assert body.known() == 2
+    assert not m.is_self(m.idx(4, 2))
+    assert not m.is_self(m.idx(4, 1))
+    assert not m.is_self(m.idx(4, 3))
+    assert m.is_self(m.idx(20, 21))
+    assert len(ct.logs) == 1 and ct.logs[0].startswith("BODY head")
+
+
+def test_eaten_pearl_out_of_view_is_cleared(monkeypatch):
+    """A pearl eaten mid-sprint sits on a tile that may be 4+ from the new
+    head (out of view). Map.update never revisits it, so without the step-5
+    clear it would stay marked eaten forever, even though the tile is (and
+    stays) one of our own body segments."""
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(30, 30, head=(10, 10))
+    ct.set_body([(10, 10 + i) for i in range(9)])           # length 9, heading N
+    ct.pearls.add((10, 9))
+    m, body = start(ct)
+
+    def engine(ct):
+        ct.pearls.discard((10, 9))
+        ct.set_body([(10, 5), (10, 6), (10, 7), (10, 8), (10, 9), (10, 10)])
+
+    turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH] * 5), engine)
+    assert m.pearl[m.idx(10, 9)] == 0
+    assert not m.probable_pearl(m.idx(10, 9), 2)
+    assert m.is_self(m.idx(10, 9))
+    assert ct.logs == []
+
+
+def test_skipped_predict_does_not_revive_old_stamps():
+    """If predict() is skipped mid-game, tiles the tail has already left must
+    not come back as is_self just because update()'s fresh-start branch
+    restarted seq low enough to catch their old stamps."""
+    ct = FakeCt(10, 10, head=(5, 5))
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    m, body = start(ct)
+    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH),
+         lambda ct: ct.set_body([(5, 4), (5, 5), (5, 6)]))
+    prev_head_seq = m.head_seq
+    body.predicted = None                                   # simulate a skipped predict
+    ct.set_body([(5, 3), (5, 4), (5, 5)])
+    m.update(ct, 3)
+    body.update(ct, m)
+    assert not m.is_self(m.idx(5, 6))
+    assert not m.is_self(m.idx(5, 7))
+    assert m.is_self(m.idx(5, 5))
+    assert body.known() == 3
+    assert m.head_seq > prev_head_seq
 
 
 def test_split_child_partly_out_of_view_then_moves(monkeypatch):

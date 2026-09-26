@@ -1,7 +1,7 @@
 # Dragon Occupancy Design (self, friendly, enemy)
 
 Date: 2026-09-25 (revised 2026-09-26)
-Status: design only; not implemented.
+Status: implemented on branch botv1-selfbody (2026-09-26); this document is kept in sync with the code.
 
 ## Files (all in `bots/botv1/`)
 
@@ -263,19 +263,24 @@ rules:
    the head to `-1`.
 4. **Check against the window.** Starting at the head, chain our own-id parts
    from `m.self_view` (so `SelfBody` never re-reads the window): from tile
-   `t`, look at the four candidates `p = m.nbr[t*4 + d]`; the next segment is
-   the one in `m.self_view` whose facing points back at `t`, i.e.
-   `p in m.self_view and m.nbr[p*4 + m.self_view[p]] == t`. The head is never
-   a candidate: it faces its heading, not a predecessor, so it can falsely
-   match when it faces its own body. Among body segments the match is unique,
-   since segment j faces j−1. Each segment found overwrites the matching
-   entry of `tiles`. The window is ground truth; history fills in what it
-   can't see. If `DEBUG` and a visible segment disagrees with a known (not
-   `-1`) history tile, log `"BODY window"`.
+   `t`, the next segment is the one satisfying `p = m.nbr[t*4 + d]`,
+   `p != head`, `p in m.self_view`, and `m.nbr[p*4 + m.self_view[p]] == t`.
+   The head is excluded from the candidates because it faces its heading, not
+   a predecessor, so it can falsely match when it faces its own body. Among
+   body segments the match is unique, since segment j faces j−1. Each segment
+   found overwrites the matching entry of `tiles`; if that entry was a known
+   (not `-1`) history tile that disagrees, log `"BODY window"` (under
+   `DEBUG`) and, if that tile's `self_seq` stamp is the one that would still
+   mark it as this segment, clear it, so an overridden history tile can't go
+   on satisfying `is_self`. The window is ground truth; history fills in what
+   it can't see.
 5. **Write the self layer.** `m.self_seq[t] = head_seq - i` for every known
    segment `i` (0 = head) whose stamp isn't already that value; `m.head_seq =
-   head_seq`; `m.my_length = length`. In the steady state only the tiles added
-   by the last action get written.
+   head_seq`; `m.my_length = length`; and clears `m.pearl` on every known body
+   tile (a pearl can't share a tile with a segment, and a tile eaten mid-sprint
+   may already be out of view). In the steady state only the tiles added by
+   the last action get a new `self_seq` stamp; the pearl clear runs over every
+   known tile each turn regardless, since it's a cheap idempotent write.
 
 The mismatch logs are the point of the check: a `"BODY len"` line with the
 `eaten` list tells you whether the map thought a pearl was there and it wasn't
@@ -361,9 +366,10 @@ way). The tracker doesn't encode this; it only supplies `i` and `L`.
 | An action sent without going through `actions` | undetectable at runtime; the grep test is the guard |
 | Pearl on a stepped tile that the map didn't know about (spawn this round, death-drop) | length check fires, logs under `DEBUG`, engine's length wins |
 | Pearl the map believed in that wasn't there | same, the other way; `eaten` in the log names the tile |
+| Pearl eaten on a tile that is out of view next turn | cleared by step 5, since no body tile can hold a pearl |
 | Head jumps through an unknown portal | the tiles between are `-1`, and the window fills in what's visible |
 | Own-id part in view that doesn't chain | ignored (can't happen for a valid dragon) |
-| Stale `occ` under our body | can't happen: our head was on the tile, so it was in view and zeroed; `is_self` is checked first anyway |
+| Stale `occ` under our body | possible after a long sprint (a path tile 4+ from both heads is never in view); `blocked_by_dragon` checks `is_self` first, and callers using `is_friend`/`is_enemy` with a large `max_age` should check `is_self` first too |
 | Head facing its own body (coiled) | the chain skips the head as a candidate; regression test `test_fresh_start_head_facing_own_body` |
 
 ## Out of scope
