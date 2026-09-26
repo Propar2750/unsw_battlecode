@@ -147,15 +147,23 @@ class Map:
 
         # --- precompute geometric neighbours ---
         # _geo_nbr[slot] = tile idx you reach stepping in direction d from tile idx
+        # Built with slices rather than a per-tile loop: the loop cost ~29M judge
+        # points on 32x32 (over 100M on 64x64) on round 0, the slices ~10x less.
         geo = [0] * (4 * n)
-        for idx in range(n):
-            x = idx % w
-            y = idx // w
-            base = idx * 4
-            geo[base + N] = ((y - 1) % h) * w + x       # north
-            geo[base + E] = y * w + ((x + 1) % w)       # east
-            geo[base + S] = ((y + 1) % h) * w + x       # south
-            geo[base + W] = y * w + ((x - 1) % w)       # west
+        # north/south: the whole board shifted by one row, wrapping top <-> bottom
+        geo[N::4] = list(range(n - w, n)) + list(range(n - w))
+        geo[S::4] = list(range(w, n)) + list(range(w))
+        # east/west: each row shifted by one tile, wrapping within the row
+        east: list[int] = []
+        west: list[int] = []
+        for y in range(0, n, w):                         # one iteration per row
+            row = range(y, y + w)
+            east += row[1:]
+            east.append(y)
+            west.append(y + w - 1)
+            west += row[:-1]
+        geo[E::4] = east
+        geo[W::4] = west
         self._geo_nbr: list[int] = geo
 
         # nbr starts optimistic — every unknown edge is passable
@@ -392,6 +400,7 @@ class Map:
         spawns_arr = self.spawns
         occ_arr = self.occ
         pearl_tiles = self.pearl_tiles
+        edge = self.edge
 
         my_id = self.my_id = ct.get_id()
         self.my_team = team_map[ct.get_team()]
@@ -440,6 +449,13 @@ class Map:
                 )
 
             # --- static layer: edges ---
+            # Edges never change, and set_edge ignores a known edge re-seen with the
+            # same data, so a tile whose four edges are all known has nothing to add.
+            # Skipping it saves most of the per-turn update cost. Portal linking is
+            # unaffected: it happens when the other end's still-unknown edge is seen.
+            base = idx * 4
+            if edge[base] and edge[base + 1] and edge[base + 2] and edge[base + 3]:
+                continue
             for d in range(4):
                 helper_dir = dir_list[d]
                 edge_obj = tile.get_edge(helper_dir)
