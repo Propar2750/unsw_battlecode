@@ -1,0 +1,59 @@
+import main
+import pathfinding
+from conftest import FakeCt
+from helper import Direction, Game
+from mapping import Map
+from selfbody import SelfBody
+
+
+def run_turn(ct, rnd):
+    main.ct, main.game = ct, Game(ct.w, ct.h, 10)
+    main.game.round_num = rnd
+    main.m.update(ct, rnd)
+    main.body.update(ct, main.m)
+    main.execute_turn()
+    main.body.predict(ct, main.m)
+
+
+def setup(ct):
+    pathfinding.clear_cache()
+    main.m = Map(ct.w, ct.h)
+    main.body = SelfBody()
+
+
+def test_turns_towards_visible_pearl():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=50)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])        # facing north
+    ct.pearls.add((7, 5))                         # two east
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE E"]
+
+
+def test_keeps_heading_with_no_pearl():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE N"]
+
+
+def test_pearl_behind_goes_around_not_through_neck():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 4), (5, 3)], heading=Direction.SOUTH)
+    ct.pearls.add((5, 2))                         # straight behind, past our tail
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent[0] in ("MOVE E", "MOVE W")
+
+
+def test_no_pearl_blocked_heading_turns_without_logging(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.kelp.add((5, 5, 0))                        # kelp straight ahead
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE E"]
+    assert not any(line.startswith("MOVE") for line in ct.logs)
