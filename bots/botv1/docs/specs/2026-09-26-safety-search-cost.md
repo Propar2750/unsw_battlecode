@@ -1,48 +1,146 @@
 # Safety search cost
 
-## Problem
+## Summary
 
-Profiled 2026-09-26 (5 games with over-limit turns, 2,477 turns, per-phase
-timers): in the slowest 2% of turns, `decisions._safety` searches take ~82%
-of the turn. A bad turn runs up to ~20 of them (`find_nearest_pearl`: up to
-4 known + 4 optimistic + 4 first-step; `fallback_dir`: up to 4 known + 4
-optimistic), most of them fail, and a failing search explores everything it
-can reach (up to ~2,000 tiles in one turn). Some of those are the same
-search run twice: the tier-2 first-step check (`decisions.py:76`) and
-`fallback_dir`'s known one-step check (`decisions.py:105`) test the same
-state whenever the pearl path is longer than one step.
+Some of our dragons still die from the judge's CPU limit (100M points per
+dragon per turn) in the middle of games. Almost all of that time is spent in
+the trap-safety check (`decisions._safety`). Two changes are done and don't
+change any move. One more change is proposed here: **a safety search also
+passes once it has reached 100 tiles.** In a prototype this cut the dragons
+over the limit from 12 to 1 across 28 games, with no extra deaths.
 
-## Change
+## Background: what the safety check does
 
-### 1. Inline `can_enter` in `Search.run` (no behaviour change)
+Before we take a pearl (or pick a direction when there's no pearl),
+`_safety` imagines our body after the move and runs a search from the new
+head. The state is safe as soon as the search finds one of:
 
-The per-neighbour `can_enter(...)` call in `Search.run` becomes inline
-checks with the same logic, hoisted per search: with `body is None`, read
-`self_seq`, `head_seq`, `my_length` once; with a `VirtualBody`, read
-`body.seg` and `body.length` once. `occ`/`last_seen` bound as locals.
-`can_enter` stays as the public rule (used by `astar`, `movement`) and its
-docstring stays the source of truth; `Search.run` gets a comment saying it
-inlines it and must be kept in step.
+- **trail**: a tile our body has already left, with a step to spare. We can
+  follow our own trail round forever;
+- **loop**: a loop of free tiles at least our length + 2 long. We can circle
+  it forever.
 
-### 2. Cache `_safety` results for the turn (no behaviour change)
+If the search runs out of tiles without either, the state is a trap.
 
-The result of `_safety` depends only on the Map, `now`, `known_only` and the
-final body. Module-level cache in `decisions.py`, keyed by
-`(known_only, tuple(final_body))`, cleared whenever the Map object or `now`
-changes (the same pattern as `pathfinding.bfs`). It stores `(safe, count)`.
+Each check runs in one of two modes: **known-only** treats edges we haven't
+seen as kelp; **optimistic** treats them as open. A turn runs up to about 20
+checks: `find_nearest_pearl` checks up to 4 pearls (known-only, then
+optimistic plus a known-only check of the first step), and `fallback_dir`
+checks each direction (known-only, then optimistic).
 
-## Tile budget (pending approval)
+## What the data shows
 
-A third proof, "reached ROOM_TILES tiles", with an exact rule for unseen
-tiles. Added to this spec once approved.
+Measured 2026-09-26: every safety search logged over 5 games that had
+over-limit turns (3,251 searches).
 
-## Zero regression
+| Search | Count | Mean tiles | p90 tiles | Max tiles |
+|---|---|---|---|---|
+| known-only, **passed** | 2,441 | 55 | 122 | 408 |
+| known-only, failed | 510 | 25 | 45 | 452 |
+| optimistic, **passed** | 156 | 198 | 483 | 633 |
+| optimistic, failed | 144 | 23 | 22 | 263 |
 
-Parts 1 and 2 must not change a single move: `unswbc run -v --seed N`
-(points and timing lines stripped) identical to `main` on every map × seeds
-1–2, and sandbox p50/max per game no higher.
+**Correction to what I said earlier.** I said the spikes came from failed
+searches exploring whole regions. They don't: failed searches are usually
+small pockets (mean 25 tiles). The expensive searches are the ones that
+*pass*. For a long snake, the loop proof needs a loop at least length + 2
+long, so the search spreads out about length/2 steps in every direction
+before a long enough loop closes. At length 30–45 that is hundreds of
+tiles, and a turn can run several such searches.
+
+**Why some checks still fail.** A failed check is the check doing its job:
+the state has no way out that the search can prove. Typical cases are a
+pearl in a pocket, a pearl right next to our own body, or (in known-only
+mode) a way out that goes through terrain we haven't seen yet. About 21% of
+checks fail. That's expected and cheap.
+
+## Done on this branch (no move changes)
+
+1. **Cache safety results for the turn** (`decisions._safety`). The same end
+   state is checked only once per turn: e.g. the first-step check for a
+   pearl and `fallback_dir`'s check of the same direction. This removes
+   repeated searches. It does not make any search cheaper or make fewer
+   checks fail; that was never its purpose.
+2. **Inline `can_enter` in `Search.run`**. The same rules without a
+   function call per neighbour, so every tile costs a little less.
+
+Result: all 28 games (14 maps × seeds 1–2) are identical to `main`, move for
+move. The median turn dropped on every map, but only ~3%, and 12 dragons
+still went over the limit (13 before). These two changes don't touch the real cost,
+which is how many tiles a passing search has to visit.
+
+## Proposed: the 100-tile rule
+
+### Rule
+
+A safety search also passes when it has reached `ROOM_TILES = 100` tiles.
+The trail and loop proofs stay. Whichever comes first wins, so a search
+never visits more than about 100 tiles.
+
+Why 100 tiles is good enough: to trap us, a space has to be too small to
+keep moving in. A space with 100 tiles we can reach is room to manoeuvre for
+any snake we have in practice (our dragons are rarely longer than ~50).
+
+### Unseen tiles
+
+No special rule. Each mode counts the tiles it can reach under its own view
+of the map, exactly as it already does for trails and loops:
+
+- **known-only** walks only through edges we've seen, so every tile it
+  counts is real;
+- **optimistic** also walks through unseen edges, so its count includes
+  tiles we haven't seen, just as its loops can already go through them.
+
+Unseen terrain is already handled one level up, by how the modes are used:
+an optimistic result is never acted on alone. A pearl found only by the
+optimistic check is taken only if its first step passes the known-only
+check, and `fallback_dir` tries known-only first. So every move we actually
+make keeps a known way out: a trail, a loop, or 100 real tiles. As we move,
+unseen tiles come into view and everything is re-checked the next turn.
+
+### Known risk
+
+A 1-wide dead end longer than 100 tiles would now count as safe. No current
+map has one. You decided against guards for this.
+
+### Measured with a prototype (seeds 1–2, all 14 maps, vs starterbot)
+
+| | Branch without the rule | With the rule |
+|---|---|---|
+| **No CPU limit** (does it play worse?) | | |
+| Our dragons that died | 34 | 33 |
+| Games won | 26 / 28 | 26 / 28 |
+| Deaths from hitting ourselves | 14 | 13 |
+| **Judge's CPU limit** (`--sandbox`) | | |
+| Dragons over the CPU limit | 12 | **1** |
+| Our dragons that died | 40 | 33 |
+| Games won | 23 / 28 | 26 / 28 |
+| Worst single turn | 99.8M | 83.3M |
+| Games with a turn over 90M | 4 | 0 |
+| Average median turn | 20.1M | 19.8M |
+
+The one dragon still over the limit is `stronghold` seed 1, round 282.
+It isn't investigated yet.
+
+### Tests
+
+- A 100-tile open room with no trail and no loop close enough passes, and
+  stops at 100 tiles.
+- A pocket under 100 tiles with no way out still fails (existing trap tests
+  must all still pass).
+- Known-only mode: a region of 100 tiles through unseen edges does not
+  pass; the same region seen does.
+- `fallback_dir`'s room comparison still picks the roomiest direction when
+  nothing passes (counts are now at most 100).
 
 ## Delivery
 
-One branch `perf/safety-search`, atomic commits (code, then its tests, per
-part), merged into `main` once when all approved parts are done.
+One branch `perf/safety-search`, atomic commits: the cache and inlining
+(done), then the 100-tile rule and its tests, then this spec's final
+numbers. Merged into `main` once, after the rule is approved and checked.
+
+## Out of scope
+
+- The remaining over-limit turn (`stronghold` seed 1, round 282).
+- The ~16M import cost on round 0.
+- Map symmetry (would turn many unseen tiles into known ones).
