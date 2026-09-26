@@ -1,6 +1,6 @@
-import actions
+import decisions
 import helper as unswbc
-from helper import Direction
+import movement
 from mapping import Map
 from selfbody import SelfBody
 
@@ -11,8 +11,19 @@ body: SelfBody
 
 
 def execute_turn() -> None:
-    """Keep going the way the head already faces."""
-    actions.move(ct, ct.get_dir())
+    """Step towards the nearest pearl; with none reachable, keep going the way we face."""
+    now = game.get_round_num()
+    pos = ct.get_position()
+    head = m.idx(pos.x, pos.y)
+    target = decisions.find_nearest_pearl(m, head, now)
+    if target:
+        d = target[2]
+    else:
+        # No planner here, so no bug to report: quietly pick a safe way on.
+        d = movement.first_safe(m, head, movement.DIR_INT[ct.get_dir()], now)
+        if d < 0:
+            d = movement.DIR_INT[ct.get_dir()]
+    movement.step(ct, m, head, d, now)
 
 
 def main() -> None:
