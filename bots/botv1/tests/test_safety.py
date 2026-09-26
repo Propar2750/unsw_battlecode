@@ -48,7 +48,7 @@ def test_dead_end_fails_even_with_free_neighbours_at_arrival():
         assert not goal_is_safe(m, body, path, 1, known_only)
 
 
-def test_open_ground_passes_by_room():
+def test_open_ground_passes_by_loop():
     m = see_all(blank())
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     path = tiles(m, [(5, 5), (6, 5)])
@@ -65,7 +65,7 @@ def ring(m, x0, y0, size):
 
 
 def test_tight_loop_passes_by_following_the_trail(monkeypatch):
-    monkeypatch.setattr(decisions, "AREA_SLACK", 100)       # room alone can't pass it
+    monkeypatch.setattr(decisions, "CYCLE_SLACK", 100)      # the loop proof alone can't pass it
     m = blank()
     r = ring(m, 2, 2, 4)                                     # 12-tile 1-wide loop
     carve(m, r)
@@ -75,7 +75,7 @@ def test_tight_loop_passes_by_following_the_trail(monkeypatch):
 
 
 def test_unknown_body_tile_blocks_trail_proof_beyond_it(monkeypatch):
-    monkeypatch.setattr(decisions, "AREA_SLACK", 100)
+    monkeypatch.setattr(decisions, "CYCLE_SLACK", 100)
     m = blank()
     r = ring(m, 2, 2, 4)
     carve(m, r)
@@ -142,3 +142,31 @@ def test_pocket_of_kelp_and_friendly_body_fails():
     body = tiles(m, LINE[:2])
     path = tiles(m, LINE[2:])
     assert not goal_is_safe(m, body, path, 5, True)
+
+
+def test_long_dead_end_fails_however_many_tiles():
+    m = blank(20, 20)
+    carve(m, [(x, 5) for x in range(2, 18)])               # 16-tile 1-wide dead end both ways
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    path = tiles(m, [(5, 5)])
+    assert not goal_is_safe(m, body, path, 1, True)
+
+
+def test_two_wide_pocket_is_survivable_if_long_enough():
+    m = blank(20, 20)
+    pocket = [(x, y) for x in range(2, 12) for y in (5, 6)]  # 10 x 2: a 20-tile loop round it
+    carve(m, pocket)
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    path = tiles(m, [(5, 5)])
+    assert goal_is_safe(m, body, path, 1, True)
+
+
+def test_small_loop_is_not_enough_for_a_long_snake():
+    m = blank(20, 20)
+    box = [(x, y) for x in range(2, 5) for y in (5, 6)]      # 3 x 2: loop of 6
+    carve(m, box)
+    body = tiles(m, [(2, 6), (2, 5), (3, 5)])                # L = 3, eats -> 4, needs a loop of 6
+    assert goal_is_safe(m, body, tiles(m, [(4, 5)]), 1, True)
+    carve(m, box)
+    long_body = tiles(m, [(3, 6), (2, 6), (2, 5), (3, 5)])  # L = 4, eats -> 5, needs 7 > 6
+    assert not goal_is_safe(m, long_body, tiles(m, [(4, 5)]), 1, True)

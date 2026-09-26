@@ -10,7 +10,7 @@ import movement
 import pathfinding
 
 TRAIL_GAP = 1         # spare steps when following our own trail; absorbs one surprise pearl
-AREA_SLACK = 2        # tiles beyond our length that count as "room to move"
+CYCLE_SLACK = 2       # a loop we can circle must be at least our length + this
 MAX_CANDIDATES = 4    # nearest pearls checked per turn
 
 """Human: it will firstly find the nearest pearl, and it will also take into account if the snake can reach a pearl that is about to spawn before it reaches there ( assuming the snake doesnt sprint) . """
@@ -117,21 +117,36 @@ def _safety(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = T
     length = vb.length
     seg = vb.seg
     known = vb.known_prefix
-    need = length + AREA_SLACK
+    need = length + CYCLE_SLACK
     count = 0
+    search = None
 
-    def proof(idx, t):
-        nonlocal count
-        k = seg.get(idx)
+    def trail(idx, t):
         # (a) a trail tile our body has already left, with spare steps: follow the trail forever
-        if k is not None and 1 <= k <= known and (t - 1) - (length - k) >= TRAIL_GAP:
-            return True
-        # (b) room to move
+        nonlocal count
         count += 1
-        return count >= need
+        k = seg.get(idx)
+        return k is not None and 1 <= k <= known and (t - 1) - (length - k) >= TRAIL_GAP
 
-    s = pathfinding.bfs(m, head, now, goal=proof, body=vb, known_only=known_only)
-    return s.found >= 0, count
+    def loop(cur, nxt):
+        # (b) cur -> nxt closes a loop of free tiles; long enough to circle forever?
+        dist = search.dist
+        if dist[cur] + dist[nxt] + 1 < need:        # can't be long enough, skip the walk
+            return False
+        parent = search.parent
+        a, b = cur, nxt
+        while dist[a] > dist[b]:
+            a = parent[a][0]
+        while dist[b] > dist[a]:
+            b = parent[b][0]
+        while a != b:
+            a = parent[a][0]
+            b = parent[b][0]
+        return dist[cur] + dist[nxt] + 1 - 2 * dist[a] >= need
+
+    search = pathfinding.Search(m, head, now, 0, vb, known_only)
+    search.run(goal=trail, cross=loop)
+    return search.found >= 0, count
 
 
 def goal_is_safe(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = True) -> bool:
@@ -142,8 +157,12 @@ def goal_is_safe(m, body_tiles, path_tiles, now: int, known_only: bool, eat: boo
           (t - 1) - (L' - k) >= TRAIL_GAP. From there the snake can follow its
           old trail back to the final head and round again. Only counts if
           segments 0..k-1 are all known;
-      (b) L' + AREA_SLACK tiles reached: enough room to move.
-    Running out of tiles first means a trap. Cost is at most about L' tiles.
+      (b) a loop of reachable tiles at least L' + CYCLE_SLACK long, found
+          when two branches of the search meet. The snake can go round it
+          forever: its tail leaves each tile before the head comes back.
+    Running out of tiles first means a trap. A dead end has no loop, however
+    many tiles it has, so a long 1-wide corridor is correctly a trap. Cost:
+    the tiles within about L'/2 steps, at most the reachable area.
 
     known_only=True treats edges we haven't seen as kelp: use it before
     committing. Blocked tiles include other dragons seen this round, so a
