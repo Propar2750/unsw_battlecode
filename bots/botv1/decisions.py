@@ -6,6 +6,7 @@ Trap avoidance (spec: docs/specs/2026-09-26-trap-avoidance-design.md): a goal
 is only worth taking if, from the body we'll have when we get there, the
 snake can keep moving forever. goal_is_safe proves that with a small search.
 """
+import movement
 import pathfinding
 
 TRAIL_GAP = 1         # spare steps when following our own trail; absorbs one surprise pearl
@@ -13,8 +14,8 @@ AREA_SLACK = 2        # tiles beyond our length that count as "room to move"
 MAX_CANDIDATES = 4    # nearest pearls checked per turn
 
 """Human: it will firstly find the nearest pearl, and it will also take into account if the snake can reach a pearl that is about to spawn before it reaches there ( assuming the snake doesnt sprint) . """
-def find_nearest_pearl(m, head: int, now: int):
-    """Nearest pearl we can walk to without sprinting, one step per turn.
+def find_nearest_pearl(m, head: int, now: int, body_tiles):
+    """Nearest pearl we can walk to without sprinting, one step per turn, and survive eating.
 
     A BFS from `head` (pathfinding.bfs, which holds the movement rules). A tile
     at distance t counts if it has a pearl now, or one is due to spawn by the
@@ -22,18 +23,75 @@ def find_nearest_pearl(m, head: int, now: int):
     countdowns tick at the start of a round, so the pearl must spawn by then:
     m.probable_pearl(idx, now + t - 1).
 
+    The first MAX_CANDIDATES such pearls, in BFS order, are checked with
+    goal_is_safe along their BFS path: first using only edges we've seen
+    (tier 1), then, if none passes, treating unseen edges as open (tier 2).
+
+    body_tiles: our body, tail first, head last (SelfBody.tiles).
+
     Returns (idx, dist, first_dir) with first_dir an int N=0 E=1 S=2 W=3,
-    or None if no pearl is reachable.
+    or None if no reachable pearl is safe.
 
     Edge cases (beyond pathfinding's):
-      - head < 0 (body tracker lost the head): None;
+      - head < 0 (body tracker lost the head) or no body_tiles: None;
       - other dragons block only if seen this round (older sightings have moved);
-      - spawns can fail on an occupied tile; that is ignored.
+      - spawns can fail on an occupied tile; that is ignored;
+      - fewer than MAX_CANDIDATES pearls: the BFS covers everything reachable.
     """
-    res = pathfinding.bfs(m, head, now, goal=lambda idx, t: m.probable_pearl(idx, now + t - 1))
-    if res.found < 0:
+    if head < 0 or not body_tiles:
         return None
-    return res.found, res.dist[res.found], res.first[res.found]
+    s = pathfinding.bfs(m, head, now, max_dist=0)      # this turn's search, no new work yet
+    cands = []
+
+    def is_candidate(idx, t):
+        if m.probable_pearl(idx, now + t - 1):
+            cands.append(idx)
+            return len(cands) >= MAX_CANDIDATES
+        return False
+
+    s.run(goal=is_candidate)
+    paths = [(idx, s.path_tiles(idx)) for idx in cands]
+    for known_only in (True, False):
+        for idx, path in paths:
+            if goal_is_safe(m, body_tiles, path, now, known_only):
+                return idx, s.dist[idx], s.first[idx]
+    return None
+
+
+def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0) -> int:
+    """A direction to step in when no pearl is worth taking: somewhere we can keep moving.
+
+    Tries the directions movement.can_move accepts, starting from heading and
+    then right, left, back. Takes the first whose one step (no eating) passes
+    goal_is_safe with seen edges only, then with unseen edges open; failing
+    both, the one whose search reached the most tiles. Returns -1 only if no
+    step is safe at all.
+
+    Edge cases: a step through a portal with an unknown exit can't be
+    simulated, so it's only taken if nothing else is safe. No body_tiles:
+    the first safe direction.
+    """
+    if head < 0:
+        return -1
+    dirs = [d for d in (heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3)
+            if movement.can_move(m, head, d, now)]
+    if not dirs:
+        return -1
+    if not body_tiles:
+        return dirs[0]
+    steps = [(d, m.nbr[head * 4 + d]) for d in dirs]
+    steps = [(d, nxt) for d, nxt in steps if nxt >= 0]
+    for d, nxt in steps:
+        if goal_is_safe(m, body_tiles, [nxt], now, True, eat=False):
+            return d
+    best, best_room = dirs[0], -1
+    for d, nxt in steps:
+        safe, room = _safety(m, body_tiles, [nxt], now, False, eat=False)
+        if safe:
+            return d
+        if room > best_room:
+            best, best_room = d, room
+    return best
 
 
 def final_body(body_tiles, path_tiles, eat: bool = True) -> list:

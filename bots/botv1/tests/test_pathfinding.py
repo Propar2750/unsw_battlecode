@@ -278,11 +278,12 @@ def test_find_nearest_pearl_uses_the_cache():
     m.next_spawn = [-1] * m.n
     m.pearl[m.idx(8, 5)] = 1
     s = m.idx(5, 5)
+    body = [m.idx(5, 7), m.idx(5, 6), s]
     pathfinding.clear_cache()
-    assert find_nearest_pearl(m, s, 1)[0] == m.idx(8, 5)
+    assert find_nearest_pearl(m, s, 1, body)[0] == m.idx(8, 5)
     search = bfs(m, s, 1, max_dist=0)
     assert search.reached(m.idx(8, 5))                # the pearl search's tiles are kept
-    assert find_nearest_pearl(m, s, 1)[0] == m.idx(8, 5)
+    assert find_nearest_pearl(m, s, 1, body)[0] == m.idx(8, 5)
 
 
 def test_dist_to_uses_cached_value_without_searching(monkeypatch):
