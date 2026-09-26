@@ -77,6 +77,12 @@ A safety search also passes when it has reached `ROOM_TILES = 100` tiles.
 The trail and loop proofs stay. Whichever comes first wins, so a search
 never visits more than about 100 tiles.
 
+The limit lives only in `decisions._safety` (its goal callback), and
+`ROOM_TILES` is a constant in `decisions.py`. `pathfinding` gets no limit:
+`bfs` and `Search.run` still search everything reachable unless the
+caller passes a limit, as `find_nearest_pearl` does with
+`max_dist=PEARL_RADIUS`.
+
 Why 100 tiles is good enough: to trap us, a space has to be too small to
 keep moving in. A space with 100 tiles we can reach is room to manoeuvre for
 any snake we have in practice (our dragons are rarely longer than ~50).
@@ -97,6 +103,19 @@ optimistic check is taken only if its first step passes the known-only
 check, and `fallback_dir` tries known-only first. So every move we actually
 make keeps a known way out: a trail, a loop, or 100 real tiles. As we move,
 unseen tiles come into view and everything is re-checked the next turn.
+
+What that means for an unexplored area:
+
+- **known-only**: the unexplored area is invisible to the search, as if it
+  were walled off. It never helps a check pass. A move passes only if the
+  seen terrain alone gives a trail, a loop or 100 tiles;
+- **optimistic**: the unexplored area counts as open ground, so it usually
+  passes;
+- **the move we make**: we step towards unexplored terrain freely while a
+  known way out remains behind us. We stop following it (e.g. deeper into a
+  corridor whose end we can't see) once the next step would leave no known
+  way out. We don't go there only because it's unexplored, and we don't
+  avoid it only because it's unexplored.
 
 ### Known risk
 
