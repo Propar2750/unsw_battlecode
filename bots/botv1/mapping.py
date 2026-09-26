@@ -12,6 +12,10 @@ Conventions (from the design spec):
     All arrays are flat Python lists of ints.
     A physical edge appears in two slots (A's E and B's W).
     Both slots are always written together.
+
+    occ holds other dragons only — our own segments never appear there.
+    Our own body lives in the self layer (self_seq / head_seq / my_length),
+    written by SelfBody (see selfbody.py), not by Map.update.
 """
 
 from __future__ import annotations
@@ -96,6 +100,10 @@ class Map:
         "edge", "portal_id", "nbr", "spawns",
         # dynamic layer
         "last_seen", "pearl", "next_spawn", "occ",
+        # identity
+        "my_id", "my_team",
+        # self layer (written by SelfBody only — see selfbody.py)
+        "self_seq", "head_seq", "my_length", "self_view",
         # internal
         "_geo_nbr", "_portals",
     )
@@ -116,6 +124,20 @@ class Map:
         self.pearl:      list[int] = [0] * n
         self.next_spawn: list[int] = [0] * n             # absolute round; -1=never; 0=unknown
         self.occ:        list[int] = [0] * n
+
+        # --- identity (set by update from the controller) ---
+        self.my_id:   int = -1
+        self.my_team: int = -1                           # A = 0, B = 1
+
+        # --- self layer (written by SelfBody only) ---
+        # self_seq[idx]: head-step sequence number when we last stood on idx, -1 never.
+        # A tile is ours iff head_seq - self_seq[idx] < my_length. Nothing is ever cleared:
+        # tiles the tail left (or a split gave away) simply fall out of the window.
+        self.self_seq:  list[int] = [-1] * n
+        self.head_seq:  int = 0
+        self.my_length: int = 0
+        # own-id parts seen this turn: idx -> facing int (head: heading; body: towards head)
+        self.self_view: dict[int, int] = {}
 
         # --- precompute geometric neighbours ---
         # _geo_nbr[slot] = tile idx you reach stepping in direction d from tile idx
@@ -309,6 +331,36 @@ class Map:
         return 0 < ns <= now and self.last_seen[idx] < ns
 
     # -------------------------------------------------------------------
+    # Dragon occupancy: self (exact) vs. others (observed, aged)
+    # -------------------------------------------------------------------
+
+    def is_self(self, idx: int) -> bool:
+        """True if one of our own segments is on idx right now."""
+        s = self.self_seq[idx]
+        return s >= 0 and self.head_seq - s < self.my_length
+
+    def self_index(self, idx: int) -> int:
+        """Segment index of our segment on idx (0 = head). Only meaningful if is_self(idx)."""
+        return self.head_seq - self.self_seq[idx]
+
+    def is_friend(self, idx: int, now: int, max_age: int) -> bool:
+        """A teammate's segment was seen on idx within max_age rounds (0 = this turn)."""
+        v = self.occ[idx]
+        return v != 0 and ((v >> 1) & 1) == self.my_team and now - self.last_seen[idx] <= max_age
+
+    def is_enemy(self, idx: int, now: int, max_age: int) -> bool:
+        """An enemy segment was seen on idx within max_age rounds (0 = this turn)."""
+        v = self.occ[idx]
+        return v != 0 and ((v >> 1) & 1) != self.my_team and now - self.last_seen[idx] <= max_age
+
+    def blocked_by_dragon(self, idx: int, now: int, max_age: int) -> bool:
+        """Any dragon segment: ours (exact) or another's seen within max_age."""
+        if self.is_self(idx):
+            return True
+        v = self.occ[idx]
+        return v != 0 and now - self.last_seen[idx] <= max_age
+
+    # -------------------------------------------------------------------
     # Per-turn update from the helper's Controller
     # -------------------------------------------------------------------
 
@@ -334,6 +386,10 @@ class Map:
         spawns_arr = self.spawns
         occ_arr = self.occ
 
+        my_id = self.my_id = ct.get_id()
+        self.my_team = team_map[ct.get_team()]
+        self_view = self.self_view = {}
+
         tiles = ct.get_tiles()
         for tile in tiles:
             pos = tile.get_position()
@@ -356,6 +412,10 @@ class Map:
             dragon = tile.get_dragon()
             if dragon is None:
                 occ_arr[idx] = 0
+            elif dragon.get_id() == my_id:
+                # our own segments live in the self layer, never in occ
+                occ_arr[idx] = 0
+                self_view[idx] = dir_map[dragon.get_dir()]
             else:
                 occ_arr[idx] = pack_occ(
                     team_map[dragon.get_team()],
