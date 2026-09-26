@@ -283,3 +283,34 @@ def test_find_nearest_pearl_uses_the_cache():
     search = bfs(m, s, 1, max_dist=0)
     assert search.reached(m.idx(8, 5))                # the pearl search's tiles are kept
     assert find_nearest_pearl(m, s, 1)[0] == m.idx(8, 5)
+
+
+def test_dist_to_uses_cached_value_without_searching(monkeypatch):
+    m = make()
+    s = m.idx(5, 5)
+    pathfinding.clear_cache()
+    search = bfs(m, s, 1, max_dist=3)
+    calls = []
+    monkeypatch.setattr(pathfinding, "can_enter", lambda *a: calls.append(a) or True)
+    assert search.dist_to(m.idx(7, 4)) == 3
+    assert calls == []
+
+
+def test_dist_to_extends_only_as_far_as_needed():
+    m = make()
+    s = m.idx(5, 5)
+    pathfinding.clear_cache()
+    search = bfs(m, s, 1, max_dist=1)
+    assert search.dist_to(m.idx(8, 5)) == 3
+    assert not search.complete()                  # stopped once (8, 5) was reached
+    assert search.dist == {i: d for i, d in fresh_full(m, s, 1).dist.items() if i in search.dist}
+
+
+def test_dist_to_unreachable():
+    m = make()
+    t = m.idx(2, 2)
+    for d in range(4):
+        m.set_edge(t, d, 2, -1)
+    pathfinding.clear_cache()
+    search = bfs(m, m.idx(5, 5), 1, max_dist=0)
+    assert search.dist_to(t) == -1 and search.complete()
