@@ -32,6 +32,8 @@ So fix, if the snake ever decides to split, then it sends a sonar towards its bo
 
 Note: we can only trust the static part of the map, the dynamic part even if passed through sonar is not trustable as there can by any number of k turns that can happen before the dragon actually recieves sonar
 
+Issue(Parv): we cant share the entire static map info as that would require way more than 64 bits, we can share what was its role , what are immediate thretas, portal info etc. 
+
 Benefit, we just want the initial snakes to nicely explore the map, all the child snakes will then have a definate map, which will be pretty good for goal calculations
 
 Basically this means both the snakes now share same memory, they can know what we were trying to do
@@ -51,6 +53,7 @@ Now, one thing in this, we assumed that the snake that entered the portal was ab
 
 ### Use 3: Checking what lies ahead where you cant see 
 For some turn we can do, lets skip on USE:0, then in one particular direction release a sonar, when you get back the echo, you can know what lies in that direction, but this can not be trusted, as there might be portal present which transfered the sonar to somewhere else, hence we should kind of like skip this for now
+(Parv) I think we should ignore this use case but not because of portals since that is a very less likely eent, even in normal case we cant know how far ahead something is there, so like knowing if an enemy snake is ahead of a kelp is ahead is not really useful information
 
 ### Use 4: Complicated defence mechanism
 This is based on the ability of a snake to make a child of length k, and then command it what should it do
@@ -67,10 +70,18 @@ See a case where another snake might be on the boundary of the large snake loop,
 
 FOR NOW, skip this USE 4, as it is very complicated and does not feel feasible, as there are a lot of complexities and edge cases to be taken care of, so we should not even consider this as a use case for sonar.
 
-Some so
+(Parv) I like this usecase , it seems tough but so far seems like the most useful use of sonar just communicating portal info would lead to slightly more info but it isnt exactly a game changing thing, like very minor improvement from normal even if you know the portals location.
+
+### Use 5 : Co-ordinated attack on long snakes. 
+- Can consider it but idts it is much useful becuase the lack of accurately estimating opponents length and the fact that you can already sprint to kill. 
+- How it would work is like if there are 2 friendly snakes and a a long enemy snake they will communicate for one to attack its head and one to head towards its tail. and then if sprint is possible that would result in a kill obviously o that otherwise close is in on the head and if the snake tries to escape through splitting our other snake is there and is tracking the snake id he notices the snake id somehowsuddenly changed in the map) , ig mapping should also work on detecting splitting of opponent nd friendlies if possible. and if it detects that it can assume that it needs to attack now. (and that it is a long snake, because it earlier knew that it was a long snake.)
+
+### Use 6 : Accurately estimating opponents snakes length 
+- This is very tough but yeah we should think about it
 
 ## Conclusion
 The best usecase i feel for this sonar is the use 0, use 1, use 2, they are not at all complicated and exponentially increases our utility, the biggest ability that a new snake generated will start at the same memeory level is very helpful
+(Parv) : Cant have the full same memory 
 
 As well as the ability to command what the new snake should do, we can think about more usecsaes for this other than the portal exploration i mentioned, portal exploration is really strong ability, defence mechanism though very complicated can be really helpful for large open maps (we should think of more such use cases but which are easier to implement)
 
