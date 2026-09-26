@@ -92,6 +92,10 @@ class Map:
     """Persistent map memory for one dragon.
 
     All arrays are public so hot loops can index them directly.
+
+    Dynamic layer: last_seen, pearl, next_spawn, occ, plus pearl_tiles, the
+    set of tiles that can ever hold a pearl (probable_pearl is only true
+    there). Only update writes it.
     """
 
     __slots__ = (
@@ -99,7 +103,7 @@ class Map:
         # static layer
         "edge", "portal_id", "nbr", "spawns",
         # dynamic layer
-        "last_seen", "pearl", "next_spawn", "occ",
+        "last_seen", "pearl", "next_spawn", "occ", "pearl_tiles",
         # identity
         "my_id", "my_team",
         # self layer (written by SelfBody only — see selfbody.py)
@@ -124,6 +128,8 @@ class Map:
         self.pearl:      list[int] = [0] * n
         self.next_spawn: list[int] = [0] * n             # absolute round; -1=never; 0=unknown
         self.occ:        list[int] = [0] * n
+        # tiles with a pearl seen, or a spawn tile (pearl_time >= 0), even out of view
+        self.pearl_tiles: set[int] = set()
 
         # --- identity (set by update from the controller) ---
         self.my_id:   int = -1
@@ -385,6 +391,7 @@ class Map:
         next_spawn = self.next_spawn
         spawns_arr = self.spawns
         occ_arr = self.occ
+        pearl_tiles = self.pearl_tiles
 
         my_id = self.my_id = ct.get_id()
         self.my_team = team_map[ct.get_team()]
@@ -398,16 +405,24 @@ class Map:
             # --- dynamic layer ---
             last_seen[idx] = round_num
 
-            pearl_arr[idx] = 1 if tile.has_pearl() else 0
+            has_pearl = tile.has_pearl()
+            pearl_arr[idx] = 1 if has_pearl else 0
 
+            # pearl_tiles: a pearl here, or a spawn tile; a dropped pearl on a
+            # never-spawn tile leaves once we see it gone
             pt = tile.get_pearl_time()
             if pt == -1:
                 next_spawn[idx] = -1
                 spawns_arr[idx] = 2
+                if has_pearl:
+                    pearl_tiles.add(idx)
+                else:
+                    pearl_tiles.discard(idx)
             else:
                 next_spawn[idx] = round_num + pt
                 if spawns_arr[idx] == 0:
                     spawns_arr[idx] = 1
+                pearl_tiles.add(idx)
 
             dragon = tile.get_dragon()
             if dragon is None:

@@ -46,3 +46,19 @@ def stamp_self(m, body_tail_first):
     for i, idx in enumerate(body_tail_first):
         m.self_seq[idx] = i
     m.head_seq, m.my_length = L - 1, L
+
+
+def put_pearl(m, x, y):
+    """A pearl seen on (x, y): sets m.pearl and m.pearl_tiles, as Map.update would."""
+    idx = m.idx(x, y)
+    m.pearl[idx] = 1
+    m.pearl_tiles.add(idx)
+    return idx
+
+
+def put_spawn(m, x, y, rnd):
+    """(x, y) is a spawn tile with its next spawn due in round rnd (in m.pearl_tiles)."""
+    idx = m.idx(x, y)
+    m.next_spawn[idx] = rnd
+    m.pearl_tiles.add(idx)
+    return idx

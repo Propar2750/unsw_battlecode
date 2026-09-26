@@ -12,16 +12,21 @@ import pathfinding
 TRAIL_GAP = 1         # spare steps when following our own trail; absorbs one surprise pearl
 CYCLE_SLACK = 2       # a loop we can circle must be at least our length + this
 MAX_CANDIDATES = 4    # nearest pearls checked per turn
+PEARL_RADIUS = 7      # walking steps (no sprint) we look for pearls within
 
 """Human: it will firstly find the nearest pearl, and it will also take into account if the snake can reach a pearl that is about to spawn before it reaches there ( assuming the snake doesnt sprint) . """
 def find_nearest_pearl(m, head: int, now: int, body_tiles):
     """Nearest pearl we can walk to without sprinting, one step per turn, and survive eating.
 
-    A BFS from `head` (pathfinding.bfs, which holds the movement rules). A tile
-    at distance t counts if it has a pearl now, or one is due to spawn by the
-    time we step onto it. Our t-th step happens in round now + t - 1, and
-    countdowns tick at the start of a round, so the pearl must spawn by then:
-    m.probable_pearl(idx, now + t - 1).
+    A BFS from `head` (pathfinding.bfs, which holds the movement rules), at
+    most PEARL_RADIUS steps deep: a farther pearl is almost never ours, and
+    this keeps the search to a radius-7 diamond whatever the map size.
+    Distance is walking distance, so a pearl through a portal or round kelp
+    counts by its real step count. Only tiles in m.pearl_tiles (a pearl seen,
+    or a spawn tile) are tested. A tile at distance t counts if it has a pearl
+    now, or one is due to spawn by the time we step onto it. Our t-th step
+    happens in round now + t - 1, and countdowns tick at the start of a round,
+    so the pearl must spawn by then: m.probable_pearl(idx, now + t - 1).
 
     The first MAX_CANDIDATES such pearls, in BFS order, are checked with
     goal_is_safe along their BFS path: first using only edges we've seen
@@ -38,22 +43,30 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
 
     Edge cases (beyond pathfinding's):
       - head < 0 (body tracker lost the head) or no body_tiles: None;
+      - m.pearl_tiles empty: None before any search;
+      - no pearl within PEARL_RADIUS steps: None (main falls back to fallback_dir);
       - other dragons block only if seen this round (older sightings have moved);
       - spawns can fail on an occupied tile; that is ignored;
-      - fewer than MAX_CANDIDATES pearls: the BFS covers everything reachable.
+      - fewer than MAX_CANDIDATES pearls: the BFS covers everything within PEARL_RADIUS.
     """
     if head < 0 or not body_tiles:
         return None
+    pearl_tiles = m.pearl_tiles
+    if not pearl_tiles:
+        return None
     s = pathfinding.bfs(m, head, now, max_dist=0)      # this turn's search, no new work yet
     cands = []
+    probable = m.probable_pearl
+    base = now - 1
+    cap = MAX_CANDIDATES
 
     def is_candidate(idx, t):
-        if m.probable_pearl(idx, now + t - 1):
+        if idx in pearl_tiles and probable(idx, base + t):
             cands.append(idx)
-            return len(cands) >= MAX_CANDIDATES
+            return len(cands) >= cap
         return False
 
-    s.run(goal=is_candidate)
+    s.run(goal=is_candidate, max_dist=PEARL_RADIUS)
     paths = [(idx, s.path_tiles(idx)) for idx in cands]
     for idx, path in paths:
         if goal_is_safe(m, body_tiles, path, now, True):
