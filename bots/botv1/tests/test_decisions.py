@@ -260,3 +260,56 @@ def test_fallback_nothing_passes_picks_roomiest_under_room_tiles():
         safe, room = decisions._safety(m, body, [m.nbr[h * 4 + d]], 1, False, eat=False)
         assert not safe and room < decisions.ROOM_TILES
     assert fallback_dir(m, body, h, 1, N) == W               # heading order would try E first
+
+
+# --- the per-turn safety budget: fallback_dir keeps its reserve ---
+
+def budget_corridor():
+    """1-wide corridor y=1, x=30..120 (91 tiles, under ROOM_TILES, so every check fails),
+    head (90, 1) facing north into kelp, body from the south. West: 60 tiles, east: 30.
+    Four pearls around the head, so find_nearest_pearl runs many failing checks."""
+    m = blank(150, 5)
+    carve(m, [(x, 1) for x in range(30, 121)] + [(90, 2), (90, 3)])
+    body = body_at(m, [(90, 3), (90, 2), (90, 1)])
+    for x in (92, 88, 94, 86):
+        put_pearl(m, x, 1)
+    return m, body, m.idx(90, 1)
+
+
+def small_budget(monkeypatch, reserve):
+    # With the real numbers, four failing pearl checks here spend only ~170 tiles;
+    # scale the budget down so they run out of their share.
+    monkeypatch.setattr(decisions, "SAFETY_BUDGET", 150)
+    monkeypatch.setattr(decisions, "FALLBACK_RESERVE", reserve)
+
+
+def test_fallback_still_has_its_reserve_after_pearl_checks_used_their_share(monkeypatch):
+    small_budget(monkeypatch, 100)
+    m, body, h = budget_corridor()
+    pathfinding.clear_cache()
+    decisions.clear_cache()
+    assert find_nearest_pearl(m, h, 1, body) is None
+    assert decisions._safety_spent == 50                     # the pearl checks hit their share
+    assert fallback_dir(m, body, h, 1, N) == W               # reserve: both sides measured
+    assert decisions._safety_spent <= decisions.SAFETY_BUDGET
+
+
+def test_without_the_reserve_fallback_could_not_measure_room(monkeypatch):
+    small_budget(monkeypatch, 0)
+    m, body, h = budget_corridor()
+    pathfinding.clear_cache()
+    decisions.clear_cache()
+    assert find_nearest_pearl(m, h, 1, body) is None
+    assert decisions._safety_spent == decisions.SAFETY_BUDGET
+    assert fallback_dir(m, body, h, 1, N) == E               # nothing left: first direction
+
+
+def test_no_budget_hit_means_same_decisions_as_unlimited(monkeypatch):
+    m, body, h = budget_corridor()
+    pathfinding.clear_cache()
+    decisions.clear_cache()
+    fallback = fallback_dir(m, body, h, 1, N)                # fallback alone stays within budget
+    assert decisions._safety_spent < decisions.SAFETY_BUDGET
+    monkeypatch.setattr(decisions, "SAFETY_BUDGET", 10 ** 9)
+    decisions.clear_cache()
+    assert fallback_dir(m, body, h, 1, N) == fallback == W
