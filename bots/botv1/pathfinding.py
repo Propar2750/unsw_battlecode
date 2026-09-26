@@ -148,12 +148,17 @@ class Search:
         dirs.reverse()
         return dirs
 
-    def run(self, goal=None, max_dist: int = -1) -> "Search":
+    def run(self, goal=None, max_dist: int = -1, cross=None) -> "Search":
         """Answer a query, reusing everything reached so far and expanding only if needed.
 
         The goal is checked first on tiles already reached, in BFS order, then
         on each new tile as it's reached. A node's neighbours are always all
         added before we stop, so the frontier stays valid for later queries.
+
+        cross(cur, nxt) -> bool is called for every step from cur to a tile nxt
+        that's already reached (an edge outside the BFS tree, so it closes a
+        loop). If it returns True, the search stops with found = nxt. Only
+        edges met while expanding new tiles are offered.
         """
         self.found = -1
         dist = self.dist
@@ -181,7 +186,11 @@ class Search:
             fc = first[cur]
             for d in range(4):
                 nxt = nbr[base + d]
-                if nxt < 0 or nxt in dist or (edge is not None and edge[base + d] == 0):
+                if nxt < 0 or (edge is not None and edge[base + d] == 0):
+                    continue
+                if nxt in dist:
+                    if cross is not None and self.found < 0 and cross(cur, nxt):
+                        self.found = nxt
                     continue
                 if not can_enter(m, nxt, t, now, max_age, body):
                     continue
@@ -213,7 +222,7 @@ def clear_cache() -> None:
 
 
 def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0,
-        body=None, known_only: bool = False) -> Search:
+        body=None, known_only: bool = False, cross=None) -> Search:
     """Breadth-first search from start, following m.nbr, cached for the rest of this turn.
 
     goal(idx, t) -> bool: stop at the first tile where it's true (at the
@@ -228,12 +237,13 @@ def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0
 
     body (a VirtualBody) or known_only=True give a fresh Search that is not
     cached: those searches are about hypothetical states and aren't reused.
+    cross: see Search.run.
 
     Edge cases: start < 0 (head unknown) returns an empty Search with found = -1.
     The goal is never checked on the start tile.
     """
     if body is not None or known_only:
-        return Search(m, start, now, max_age, body, known_only).run(goal, max_dist)
+        return Search(m, start, now, max_age, body, known_only).run(goal, max_dist, cross)
     global _cache_m, _cache_now
     if _cache_m is not m or _cache_now != now:
         _cache.clear()
@@ -243,7 +253,7 @@ def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0
     s = _cache.get(key)
     if s is None:
         s = _cache[key] = Search(m, start, now, max_age)
-    return s.run(goal, max_dist)
+    return s.run(goal, max_dist, cross)
 
 
 def torus_dist(m, a: int, b: int) -> int:
