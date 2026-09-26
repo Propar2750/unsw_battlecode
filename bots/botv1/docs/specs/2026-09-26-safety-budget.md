@@ -113,3 +113,23 @@ last pearl checks (treating them as unsafe) before it ever touches
 
 One branch `perf/safety-budget`, atomic commits (spec; each change then its
 tests), merged into `main` once verified.
+
+## Results (2026-09-26, 14 maps × seeds 1–2 vs starterbot)
+
+- Changes 1 + 2 alone: 28/28 games identical to `main`, move for move.
+- All three changes: still 28/28 identical with no CPU limit. The budget
+  was hit 13 times in ~11,600 turns (10 checks cut short, 3 checks with
+  nothing left); every one was a pearl check that would have failed anyway,
+  so no move changed.
+- With the CPU limit (`--sandbox`):
+
+| | `main` | This branch |
+|---|---|---|
+| Dragons over the limit | 1 | **0** |
+| Worst turn | 83.3M | 73.1M |
+| Games with a turn over 80M | 1 | 0 |
+| Average median turn | 19.8M | 19.6M |
+| Wins | 26/28 | 26/28 |
+
+- `stronghold` seed 1, dragon 2, round 282: ~114M → 61.7M. It now lives
+  to round 337 (hits itself), the same as with no CPU limit.
