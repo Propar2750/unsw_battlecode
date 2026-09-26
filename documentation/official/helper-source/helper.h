@@ -18,7 +18,8 @@ enum
     UNSWBC_VISION_SIZE = 2 * UNSWBC_VISION_RADIUS + 1,
     UNSWBC_VISION_TILES = UNSWBC_VISION_SIZE * UNSWBC_VISION_SIZE,
     UNSWBC_INITIAL_LENGTH = 3,
-    UNSWBC_MIN_SIZE = 2
+    UNSWBC_MIN_SIZE = 2,
+    UNSWBC_PROTOCOL_MAJOR = 3
 };
 
 /* The protocol's direction letters. */
@@ -92,6 +93,15 @@ typedef struct
     UnswbcEdge edges[4]; /* north, east, south, west */
 } UnswbcTile;
 
+typedef struct
+{
+    int kelp;
+    int ally;
+    int ally_head;
+    int enemy;
+    int enemy_head;
+} UnswbcSonarEchoes;
+
 /* What the dragon knows about itself and what it can see this turn. */
 typedef struct
 {
@@ -101,9 +111,10 @@ typedef struct
     UnswbcEntity head;
     UnswbcTile tiles[UNSWBC_VISION_TILES]; /* the 7x7 window, row by row */
     int tile_count;
-    uint32_t *sonar; /* owned by the controller; replaced each update */
+    uint64_t *sonar; /* owned by the controller; replaced each update */
     int sonar_count;
     int sonar_cap; /* room in the array, not a message count */
+    UnswbcSonarEchoes sonar_echoes;
 } UnswbcController;
 
 /* The board, and the round being played. */
@@ -169,7 +180,8 @@ int unswbc_portal_id(UnswbcEdge const *edge);
 UnswbcEntity const *unswbc_entity(UnswbcTile const *tile);
 int unswbc_has_pearl(UnswbcTile const *tile);
 /* This turn's sonar messages, in the order they were sent. */
-uint32_t const *unswbc_sonar(UnswbcController const *ct, int *count);
+uint64_t const *unswbc_sonar(UnswbcController const *ct, int *count);
+UnswbcSonarEchoes unswbc_sonar_echoes(UnswbcController const *ct);
 
 /* The last action printed in a turn is the one the engine applies. */
 int unswbc_move(UnswbcDirection direction);
@@ -192,8 +204,7 @@ void unswbc_dot(UnswbcPosition position, int r, int g, int b);
 void unswbc_line(UnswbcPosition from, UnswbcPosition to, int r, int g, int b);
 /* Labels the dragon for this turn in the replay. */
 void unswbc_indicator(char const *message);
-/* Pings along the dragon's facing once the turn's action is applied. Refuses a
-   value that is not an unsigned 32-bit integer. */
+int unswbc_send_sonar_to(UnswbcDirection direction, uint64_t message);
 int unswbc_send_sonar(uint64_t message);
 
 #endif
