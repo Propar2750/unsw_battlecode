@@ -141,3 +141,102 @@ def test_revisit_after_tail_left():
     assert m.is_self(m.idx(5, 5)) and m.self_index(m.idx(5, 5)) == 0
     assert not m.is_self(m.idx(5, 4))
     assert m.self_seq[m.idx(5, 5)] == m.head_seq
+
+
+# --- growth, sprints, splits ----------------------------------------------
+
+def test_growth_keeps_old_tail():
+    ct = FakeCt(10, 10, head=(5, 5))
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls.add((5, 4))
+    m, body = start(ct)
+    def engine(ct):
+        ct.pearls.discard((5, 4))
+        ct.set_body([(5, 4), (5, 5), (5, 6), (5, 7)])
+    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    assert body.tiles == idxs(m, [(5, 7), (5, 6), (5, 5), (5, 4)])
+    assert body.eaten == [m.idx(5, 4)]
+    assert ct.logs == []
+
+
+def test_sprint_nne_no_pearls():
+    ct = FakeCt(10, 10, head=(5, 5))
+    ct.set_body([(5, 5), (5, 6), (5, 7), (5, 8), (5, 9)])
+    m, body = start(ct)
+    def engine(ct):
+        ct.set_body([(6, 3), (5, 3), (5, 4)])
+    turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH, D.NORTH, D.EAST]), engine)
+    assert body.predicted is None and body.length == 3
+    assert body.tiles == idxs(m, [(5, 4), (5, 3), (6, 3)])
+    assert ct.logs == []
+    for xy in [(5, 5), (5, 6), (5, 7), (5, 8), (5, 9)]:
+        assert not m.is_self(m.idx(*xy))
+
+
+def test_sprint_nne_with_one_pearl():
+    ct = FakeCt(10, 10, head=(5, 5))
+    ct.set_body([(5, 5), (5, 6), (5, 7), (5, 8), (5, 9)])
+    ct.pearls.add((5, 3))
+    m, body = start(ct)
+    def engine(ct):
+        ct.pearls.discard((5, 3))
+        ct.set_body([(6, 3), (5, 3), (5, 4), (5, 5)])
+    turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH, D.NORTH, D.EAST]), engine)
+    assert body.tiles == idxs(m, [(5, 5), (5, 4), (5, 3), (6, 3)])
+    assert ct.logs == []
+
+
+def test_predict_sprint_step_order_and_drops():
+    """Mid-sprint the body is right after every step, not just at the end."""
+    ct = FakeCt(10, 10, head=(5, 5))
+    # bent so the whole body is inside the 7x7 window at a fresh start
+    ct.set_body([(5, 5), (5, 6), (5, 7), (5, 8), (6, 8)])
+    m, body = start(ct)
+    actions.moves(ct, [D.NORTH, D.NORTH, D.EAST])
+    body.predict(ct, m)
+    assert body.predicted == idxs(m, [(5, 4), (5, 3), (6, 3)])
+    assert body.predicted_seq == body.head_seq + 3
+    assert body._dropped == idxs(m, [(6, 8), (5, 8), (5, 7), (5, 6), (5, 5)])
+
+
+def test_unaffordable_sprint_does_not_raise():
+    ct = FakeCt(10, 10, head=(5, 5))
+    ct.set_body([(5, 5), (5, 6)])
+    m, body = start(ct)
+    actions.moves(ct, [D.NORTH, D.NORTH, D.NORTH, D.NORTH])
+    body.predict(ct, m)                          # engine kills us; we just must not crash
+    assert len(body.predicted) >= 1
+
+
+def test_split_parent_drops_k_without_clearing():
+    ct = FakeCt(10, 10, head=(5, 5))
+    # bent so the whole body is inside the 7x7 window at a fresh start
+    xys = [(5, 5), (5, 6), (5, 7), (5, 8), (6, 8), (7, 8)]
+    ct.set_body(xys)
+    m, body = start(ct)
+    before = [m.self_seq[m.idx(*xy)] for xy in xys]
+    def engine(ct):
+        ct.set_body(xys[:4])                          # parent keeps the front 4, doesn't move
+        # the child appears where our tail was, with a new id, facing away from us
+        ct.place([(7, 8), (6, 8)], dragon_id=1, team=ct.team)
+    turn(ct, m, body, 1, lambda ct: actions.split(ct, 2), engine)
+    assert body.tiles == idxs(m, xys[:4][::-1])
+    assert ct.logs == []
+    for xy in xys[4:]:
+        assert not m.is_self(m.idx(*xy))
+    after = [m.self_seq[m.idx(*xy)] for xy in xys]
+    assert after == before                            # nothing rewritten, nothing cleared
+    assert m.is_friend(m.idx(7, 8), 2, 0)             # the child shows up in occ
+
+
+def test_split_child_fresh_start_reversed():
+    """The child's body is the parent's old rear, reversed. Parent: (5,5)..(5,0)
+    head north; child of 3 gets head (5,0), then (5,9), (5,8), facing back
+    towards the parent's remaining tail at (5,7)."""
+    ct = FakeCt(10, 10, head=(5, 0), dragon_id=1)
+    ct.set_body([(5, 0), (5, 9), (5, 8)])            # facings derived: body faces the head
+    ct.place([(5, 5), (5, 6), (5, 7)], dragon_id=0, team=ct.team)
+    m, body = start(ct)
+    assert body.tiles == idxs(m, [(5, 8), (5, 9), (5, 0)])
+    assert body.known() == 3
+    assert m.is_friend(m.idx(5, 7), 1, 0) and not m.is_self(m.idx(5, 7))
