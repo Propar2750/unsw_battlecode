@@ -274,10 +274,10 @@ def test_found_is_per_query():
 
 def test_find_nearest_pearl_uses_the_cache():
     from decisions import find_nearest_pearl
-    from trapboard import see_all
+    from trapboard import put_pearl, see_all
     m = see_all(make())
     m.next_spawn = [-1] * m.n
-    m.pearl[m.idx(8, 5)] = 1
+    put_pearl(m, 8, 5)
     s = m.idx(5, 5)
     body = [m.idx(5, 7), m.idx(5, 6), s]
     pathfinding.clear_cache()
