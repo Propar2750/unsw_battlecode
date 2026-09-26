@@ -400,6 +400,7 @@ class Map:
         spawns_arr = self.spawns
         occ_arr = self.occ
         pearl_tiles = self.pearl_tiles
+        edge = self.edge
 
         my_id = self.my_id = ct.get_id()
         self.my_team = team_map[ct.get_team()]
@@ -448,6 +449,13 @@ class Map:
                 )
 
             # --- static layer: edges ---
+            # Edges never change, and set_edge ignores a known edge re-seen with the
+            # same data, so a tile whose four edges are all known has nothing to add.
+            # Skipping it saves most of the per-turn update cost. Portal linking is
+            # unaffected: it happens when the other end's still-unknown edge is seen.
+            base = idx * 4
+            if edge[base] and edge[base + 1] and edge[base + 2] and edge[base + 3]:
+                continue
             for d in range(4):
                 helper_dir = dir_list[d]
                 edge_obj = tile.get_edge(helper_dir)
