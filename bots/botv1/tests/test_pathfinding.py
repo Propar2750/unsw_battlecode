@@ -477,3 +477,15 @@ def test_search_matches_can_enter_on_random_boards():
                 assert s.dist == dist and s.parent == parent
                 assert s.first == first and s.order == order
                 assert crosses == ref_cross
+
+
+def test_bfs_without_max_dist_reaches_every_tile_of_a_big_board():
+    # the safety check's ROOM_TILES limit must not leak into pathfinding
+    m = make(15, 15)
+    for idx in range(m.n):
+        for d in range(4):
+            m.set_edge(idx, d, 1, -1)
+    assert m.n > 100
+    assert len(bfs(m, 0, 1).dist) == m.n
+    s = bfs(m, 7, 1, goal=lambda i, t: False, known_only=True)
+    assert len(s.dist) == m.n

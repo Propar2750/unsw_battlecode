@@ -262,3 +262,76 @@ def test_cached_results_match_uncached_on_random_states():
             decisions.clear_cache()
             fresh.append(decisions._safety(m, body, p, 1, k, e))
         assert cached == fresh
+
+
+# --- the 100-tile rule (c) ---
+
+def snake_board(length=210, w=40, h=40):
+    """Open, fully seen board with a snake laid in rows from (0, 0), tail first, head last.
+
+    Returns (m, body). The loop proof needs length + CYCLE_SLACK tiles, and the
+    tail is rows away from the head, so neither trail nor loop can close
+    within ROOM_TILES tiles.
+    """
+    m = see_all(blank(w, h))
+    xys = []
+    for i in range(length):
+        y, x = divmod(i, w)
+        xys.append((x if y % 2 == 0 else w - 1 - x, y))
+    return m, tiles(m, xys)
+
+
+def test_big_open_region_passes_by_room_and_stops_at_room_tiles(monkeypatch):
+    m, body = snake_board()
+    head = body[-1]
+    step = m.nbr[head * 4 + S]
+    decisions.clear_cache()
+    safe, count = decisions._safety(m, body, [step], 1, True, eat=False)
+    assert safe and count == decisions.ROOM_TILES
+    # without the rule the same state needs many more tiles before trail or loop proves it
+    monkeypatch.setattr(decisions, "ROOM_TILES", 10 ** 9)
+    decisions.clear_cache()
+    safe, count = decisions._safety(m, body, [step], 1, True, eat=False)
+    assert count > 2 * 100
+
+
+def corridor_board(free, w=150, seen=True):
+    """1-wide dead-end corridor on y=1 from x=0: a 3-tile body at x=0..2 (head at 2, facing
+    east) then `free` tiles. Kelp on every side of the corridor. seen=False leaves the
+    edges between the free tiles beyond x=5 unseen. Returns (m, body)."""
+    m = blank(w, 3)
+    xs = range(0, 3 + free)
+    open_idx = {m.idx(x, 1) for x in xs}
+    for x in xs:
+        idx = m.idx(x, 1)
+        for d in range(4):
+            nb = m._geo_nbr[idx * 4 + d]
+            if nb in open_idx:
+                beyond = (d == E and x >= 5) or (d == W and x >= 6)   # one physical edge
+                if seen or not beyond:
+                    m.set_edge(idx, d, 1, -1)
+            else:
+                m.set_edge(idx, d, 2, -1)
+    return m, tiles(m, [(0, 1), (1, 1), (2, 1)])
+
+
+def test_pocket_under_room_tiles_still_fails():
+    m, body = corridor_board(90)
+    for known_only in (True, False):
+        decisions.clear_cache()
+        safe, count = decisions._safety(m, body, [], 1, known_only, eat=False)
+        assert not safe and count < decisions.ROOM_TILES
+
+
+def test_room_through_unseen_edges_fails_known_only_passes_optimistic():
+    m, body = corridor_board(120, seen=False)
+    decisions.clear_cache()
+    safe, count = decisions._safety(m, body, [], 1, True, eat=False)
+    assert not safe and count < 10                           # only the seen stub counts
+    assert goal_is_safe(m, body, [], 1, False, eat=False)    # unseen edges open: 120 tiles
+
+
+def test_same_room_fully_seen_passes_known_only():
+    m, body = corridor_board(120)
+    decisions.clear_cache()
+    assert goal_is_safe(m, body, [], 1, True, eat=False)     # known risk: a long dead end passes
