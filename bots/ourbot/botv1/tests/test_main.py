@@ -120,3 +120,40 @@ def test_trapped_at_unit_limit_still_moves():
     run_turn(ct, 1)
     assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
 
+
+def test_split_child_first_turn_takes_legal_step_not_pearl():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])        # facing north
+    ct.pearls.add((7, 5))                         # would turn east on a normal turn
+    setup(ct)
+    main.first_turn = True
+    run_turn(ct, 30)
+    assert ct.sent == ["MOVE N"]
+    assert main.first_turn is False
+
+
+def test_split_child_first_turn_blocked_heading_turns():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.kelp.add((5, 5, 0))                        # kelp straight ahead
+    setup(ct)
+    main.first_turn = True
+    run_turn(ct, 30)
+    assert ct.sent == ["MOVE E"]
+
+
+def test_split_child_first_turn_trapped_splits():
+    ct = _boxed(6)
+    main.first_turn = True
+    run_turn(ct, 30)
+    assert ct.sent == ["SPLIT 4"]
+
+
+def test_round_zero_first_turn_still_plans():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls.add((7, 5))
+    setup(ct)
+    main.first_turn = True
+    run_turn(ct, 0)
+    assert ct.sent == ["MOVE E"]
