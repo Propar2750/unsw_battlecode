@@ -274,15 +274,17 @@ def test_found_is_per_query():
 
 def test_find_nearest_pearl_uses_the_cache():
     from decisions import find_nearest_pearl
-    m = make()
+    from trapboard import see_all
+    m = see_all(make())
     m.next_spawn = [-1] * m.n
     m.pearl[m.idx(8, 5)] = 1
     s = m.idx(5, 5)
+    body = [m.idx(5, 7), m.idx(5, 6), s]
     pathfinding.clear_cache()
-    assert find_nearest_pearl(m, s, 1)[0] == m.idx(8, 5)
+    assert find_nearest_pearl(m, s, 1, body)[0] == m.idx(8, 5)
     search = bfs(m, s, 1, max_dist=0)
     assert search.reached(m.idx(8, 5))                # the pearl search's tiles are kept
-    assert find_nearest_pearl(m, s, 1)[0] == m.idx(8, 5)
+    assert find_nearest_pearl(m, s, 1, body)[0] == m.idx(8, 5)
 
 
 def test_dist_to_uses_cached_value_without_searching(monkeypatch):
@@ -314,3 +316,84 @@ def test_dist_to_unreachable():
     pathfinding.clear_cache()
     search = bfs(m, m.idx(5, 5), 1, max_dist=0)
     assert search.dist_to(t) == -1 and search.complete()
+
+
+# --- virtual bodies and known-only searches ---
+
+from pathfinding import VirtualBody  # noqa: E402
+
+
+def test_virtual_body_seg_and_known_prefix():
+    vb = VirtualBody([7, -1, 3, 4, 5])            # tail first
+    assert vb.length == 5
+    assert vb.seg == {7: 4, 3: 2, 4: 1, 5: 0}
+    assert vb.known_prefix == 3
+    assert VirtualBody([1, 2, 3]).known_prefix == 3
+    assert VirtualBody([1, 2, -1]).known_prefix == 0
+
+
+def test_virtual_body_revisit_keeps_head_side_index():
+    vb = VirtualBody([9, 8, 9])
+    assert vb.seg[9] == 0
+
+
+def test_can_enter_virtual_matches_self_layer():
+    m = make()
+    xs = [(5, 5), (5, 6), (5, 7), (6, 7)]         # head first
+    set_body(m, xs)
+    vb = VirtualBody([m.idx(x, y) for x, y in reversed(xs)])
+    fresh = make()                                # no self layer at all
+    for idx in range(m.n):
+        for t in range(1, 6):
+            assert can_enter(m, idx, t, 1) == can_enter(fresh, idx, t, 1, body=vb)
+
+
+def test_virtual_body_ignores_real_self_layer():
+    m = make()
+    set_body(m, [(5, 5), (5, 6), (5, 7)])
+    vb = VirtualBody([m.idx(0, 1), m.idx(0, 0)])
+    assert can_enter(m, m.idx(5, 6), 1, 1, body=vb)
+    assert not can_enter(m, m.idx(0, 1), 1, 1, body=vb)
+
+
+def test_known_only_skips_unseen_edges():
+    m = make()
+    s = m.idx(5, 5)
+    m.set_edge(s, N, 1, -1)                       # seen open
+    res = bfs(m, s, 1, known_only=True)
+    assert set(res.dist) == {s, m.idx(5, 4)}
+
+
+def test_known_only_crosses_linked_portal():
+    m = make(20, 20)
+    a, b = m.idx(2, 2), m.idx(15, 15)
+    m.set_edge(a, E, 3, 1)
+    m.set_edge(b, E, 3, 1)
+    res = bfs(m, a, 1, known_only=True)
+    assert res.reached(m.idx(16, 15))
+
+
+def test_virtual_and_known_only_searches_bypass_cache():
+    m = make()
+    s = m.idx(5, 5)
+    pathfinding.clear_cache()
+    real = bfs(m, s, 1)
+    vb = VirtualBody([m.idx(5, 6), s])
+    v = bfs(m, s, 1, body=vb)
+    k = bfs(m, s, 1, known_only=True)
+    assert v is not real and k is not real
+    assert bfs(m, s, 1, body=vb) is not v
+    assert bfs(m, s, 1) is real
+    assert not v.reached(m.idx(5, 6)) or v.dist[m.idx(5, 6)] >= 2
+
+
+def test_path_tiles():
+    m = make()
+    s = m.idx(5, 5)
+    target = m.idx(7, 4)
+    res = bfs(m, s, 1, goal=lambda i, t: i == target)
+    tiles = res.path_tiles(target)
+    assert len(tiles) == 3 and tiles[-1] == target and s not in tiles
+    assert walk(m, s, res.path(target)) == target
+    assert res.path_tiles(s) == []
+    assert res.path_tiles(m.idx(0, 0) if not res.reached(m.idx(0, 0)) else -99) is None

@@ -11,18 +11,19 @@ body: SelfBody
 
 
 def execute_turn() -> None:
-    """Step towards the nearest pearl; with none reachable, keep going the way we face."""
+    """Step towards the nearest pearl we can survive eating; otherwise somewhere we can keep moving."""
     now = game.get_round_num()
     pos = ct.get_position()
     head = m.idx(pos.x, pos.y)
-    target = decisions.find_nearest_pearl(m, head, now)
+    heading = movement.DIR_INT[ct.get_dir()]
+    target = decisions.find_nearest_pearl(m, head, now, body.tiles)
     if target:
         d = target[2]
     else:
-        # No planner here, so no bug to report: quietly pick a safe way on.
-        d = movement.first_safe(m, head, movement.DIR_INT[ct.get_dir()], now)
+        # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
+        d = decisions.fallback_dir(m, body.tiles, head, now, heading)
         if d < 0:
-            d = movement.DIR_INT[ct.get_dir()]
+            d = heading
     movement.step(ct, m, head, d, now)
 
 

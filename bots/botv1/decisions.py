@@ -1,12 +1,21 @@
 """Decision helpers: small planners that read the Map and pick a target.
 
 Nothing here sends an action; callers pass the result to actions.py.
+
+Trap avoidance (spec: docs/specs/2026-09-26-trap-avoidance-design.md): a goal
+is only worth taking if, from the body we'll have when we get there, the
+snake can keep moving forever. goal_is_safe proves that with a small search.
 """
+import movement
 import pathfinding
 
+TRAIL_GAP = 1         # spare steps when following our own trail; absorbs one surprise pearl
+CYCLE_SLACK = 2       # a loop we can circle must be at least our length + this
+MAX_CANDIDATES = 4    # nearest pearls checked per turn
+
 """Human: it will firstly find the nearest pearl, and it will also take into account if the snake can reach a pearl that is about to spawn before it reaches there ( assuming the snake doesnt sprint) . """
-def find_nearest_pearl(m, head: int, now: int):
-    """Nearest pearl we can walk to without sprinting, one step per turn.
+def find_nearest_pearl(m, head: int, now: int, body_tiles):
+    """Nearest pearl we can walk to without sprinting, one step per turn, and survive eating.
 
     A BFS from `head` (pathfinding.bfs, which holds the movement rules). A tile
     at distance t counts if it has a pearl now, or one is due to spawn by the
@@ -14,15 +23,159 @@ def find_nearest_pearl(m, head: int, now: int):
     countdowns tick at the start of a round, so the pearl must spawn by then:
     m.probable_pearl(idx, now + t - 1).
 
+    The first MAX_CANDIDATES such pearls, in BFS order, are checked with
+    goal_is_safe along their BFS path: first using only edges we've seen
+    (tier 1), then, if none passes, treating unseen edges as open (tier 2).
+    A tier-2 pearl is only taken if the state after our *first step* towards
+    it still passes the seen-edges check. We re-plan every turn, so this
+    approaches it one safe step at a time, and backs off once the next step
+    would leave no known way out (e.g. a corridor whose end we can't see yet).
+
+    body_tiles: our body, tail first, head last (SelfBody.tiles).
+
     Returns (idx, dist, first_dir) with first_dir an int N=0 E=1 S=2 W=3,
-    or None if no pearl is reachable.
+    or None if no reachable pearl is safe.
 
     Edge cases (beyond pathfinding's):
-      - head < 0 (body tracker lost the head): None;
+      - head < 0 (body tracker lost the head) or no body_tiles: None;
       - other dragons block only if seen this round (older sightings have moved);
-      - spawns can fail on an occupied tile; that is ignored.
+      - spawns can fail on an occupied tile; that is ignored;
+      - fewer than MAX_CANDIDATES pearls: the BFS covers everything reachable.
     """
-    res = pathfinding.bfs(m, head, now, goal=lambda idx, t: m.probable_pearl(idx, now + t - 1))
-    if res.found < 0:
+    if head < 0 or not body_tiles:
         return None
-    return res.found, res.dist[res.found], res.first[res.found]
+    s = pathfinding.bfs(m, head, now, max_dist=0)      # this turn's search, no new work yet
+    cands = []
+
+    def is_candidate(idx, t):
+        if m.probable_pearl(idx, now + t - 1):
+            cands.append(idx)
+            return len(cands) >= MAX_CANDIDATES
+        return False
+
+    s.run(goal=is_candidate)
+    paths = [(idx, s.path_tiles(idx)) for idx in cands]
+    for idx, path in paths:
+        if goal_is_safe(m, body_tiles, path, now, True):
+            return idx, s.dist[idx], s.first[idx]
+    for idx, path in paths:
+        if (goal_is_safe(m, body_tiles, path, now, False)
+                and goal_is_safe(m, body_tiles, path[:1], now, True, eat=len(path) == 1)):
+            return idx, s.dist[idx], s.first[idx]
+    return None
+
+
+def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0) -> int:
+    """A direction to step in when no pearl is worth taking: somewhere we can keep moving.
+
+    Tries the directions movement.can_move accepts, starting from heading and
+    then right, left, back. Takes the first whose one step (no eating) passes
+    goal_is_safe with seen edges only, then with unseen edges open; failing
+    both, the one whose search reached the most tiles. Returns -1 only if no
+    step is safe at all.
+
+    Edge cases: a step through a portal with an unknown exit can't be
+    simulated, so it's only taken if nothing else is safe. No body_tiles:
+    the first safe direction.
+    """
+    if head < 0:
+        return -1
+    dirs = [d for d in (heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3)
+            if movement.can_move(m, head, d, now)]
+    if not dirs:
+        return -1
+    if not body_tiles:
+        return dirs[0]
+    steps = [(d, m.nbr[head * 4 + d]) for d in dirs]
+    steps = [(d, nxt) for d, nxt in steps if nxt >= 0]
+    for d, nxt in steps:
+        if goal_is_safe(m, body_tiles, [nxt], now, True, eat=False):
+            return d
+    best, best_room = dirs[0], -1
+    for d, nxt in steps:
+        safe, room = _safety(m, body_tiles, [nxt], now, False, eat=False)
+        if safe:
+            return d
+        if room > best_room:
+            best, best_room = d, room
+    return best
+
+
+def final_body(body_tiles, path_tiles, eat: bool = True) -> list:
+    """Our body (tail first) after walking path_tiles, eating a pearl on the last step if eat.
+
+    Assumes nothing is eaten earlier on the path. Without eating the length
+    stays len(body_tiles); eating adds one.
+    """
+    keep = len(body_tiles) + (1 if eat else 0)
+    tiles = list(body_tiles) + list(path_tiles)
+    return tiles[-keep:] if keep else []
+
+
+def _safety(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = True):
+    """(safe, tiles reached) for the state after walking path_tiles. See goal_is_safe."""
+    if not body_tiles:
+        return False, 0
+    final = final_body(body_tiles, path_tiles, eat)
+    head = final[-1]
+    if head < 0:
+        return False, 0
+    vb = pathfinding.VirtualBody(final)
+    length = vb.length
+    seg = vb.seg
+    known = vb.known_prefix
+    need = length + CYCLE_SLACK
+    count = 0
+    search = None
+
+    def trail(idx, t):
+        # (a) a trail tile our body has already left, with spare steps: follow the trail forever
+        nonlocal count
+        count += 1
+        k = seg.get(idx)
+        return k is not None and 1 <= k <= known and (t - 1) - (length - k) >= TRAIL_GAP
+
+    def loop(cur, nxt):
+        # (b) cur -> nxt closes a loop of free tiles; long enough to circle forever?
+        dist = search.dist
+        if dist[cur] + dist[nxt] + 1 < need:        # can't be long enough, skip the walk
+            return False
+        parent = search.parent
+        a, b = cur, nxt
+        while dist[a] > dist[b]:
+            a = parent[a][0]
+        while dist[b] > dist[a]:
+            b = parent[b][0]
+        while a != b:
+            a = parent[a][0]
+            b = parent[b][0]
+        return dist[cur] + dist[nxt] + 1 - 2 * dist[a] >= need
+
+    search = pathfinding.Search(m, head, now, 0, vb, known_only)
+    search.run(goal=trail, cross=loop)
+    return search.found >= 0, count
+
+
+def goal_is_safe(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = True) -> bool:
+    """True if, after walking path_tiles (eating at the end if eat), we can keep moving forever.
+
+    A BFS from the final head over the final body stops at the first of:
+      (a) a tile holding final segment k >= 1 that it reaches at step t with
+          (t - 1) - (L' - k) >= TRAIL_GAP. From there the snake can follow its
+          old trail back to the final head and round again. Only counts if
+          segments 0..k-1 are all known;
+      (b) a loop of reachable tiles at least L' + CYCLE_SLACK long, found
+          when two branches of the search meet. The snake can go round it
+          forever: its tail leaves each tile before the head comes back.
+    Running out of tiles first means a trap. A dead end has no loop, however
+    many tiles it has, so a long 1-wide corridor is correctly a trap. Cost:
+    the tiles within about L'/2 steps, at most the reachable area.
+
+    known_only=True treats edges we haven't seen as kelp: use it before
+    committing. Blocked tiles include other dragons seen this round, so a
+    space closed off by other dragons counts as a trap, the same as kelp.
+
+    Edge cases: empty body_tiles or an unknown final head -> False. An empty
+    path checks the current state.
+    """
+    return _safety(m, body_tiles, path_tiles, now, known_only, eat)[0]

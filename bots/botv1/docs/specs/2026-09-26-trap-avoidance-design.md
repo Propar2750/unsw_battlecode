@@ -1,7 +1,7 @@
 # Trap Avoidance Design
 
 Date: 2026-09-26
-Status: spec, not implemented. One fix, "snake getting trapped": one branch, merged once.
+Status: implemented on `fix/snake-trapped` (2026-09-26), with the two revisions marked *Revised* below. One fix, "snake getting trapped": one branch, merged once.
 
 ## Files (all in `bots/botv1/`)
 
@@ -74,15 +74,23 @@ as `can_enter` already models). It stops at the first of:
   the loop (a pearl stops the tail, which shrinks the gap by 1).
   This only counts if final segments 0..k−1 are all known (no `-1` among
   them), since we can't follow tiles we don't know.
-- **(b) Enough room.** The search has reached `L' + AREA_SLACK` tiles. This
-  is a heuristic rather than a proof: there's room to manoeuvre. It stops
-  open-space searches after about L' tiles.
+- **(b) A loop long enough to circle.** *Revised.* When the search steps
+  from a tile to one it has already reached, two branches meet and close a
+  loop. Its length is found by walking both branches back to where they
+  split. A loop of at least `L' + CYCLE_SLACK` tiles (`CYCLE_SLACK = 2`) is
+  one the snake can go round forever: its tail leaves each tile before the
+  head comes back. The first draft used "reached `L' + AREA_SLACK` tiles"
+  instead. That passed long 1-wide dead ends, which have plenty of tiles
+  but nowhere to turn round (found in the `dilemma` test games). A dead
+  end has no loop, however long it is.
 - **Exhausted.** Neither happened before the search ran out of tiles, so the
   goal is unsafe. That's a pocket, and pockets are small, so this is cheap
   too.
 
-Cost: about L' + AREA_SLACK tiles in the worst case, and far fewer in
-pockets. It doesn't depend on map size.
+Cost: the tiles within about L'/2 steps of the final head in open ground,
+since that's where a long-enough loop first closes, and at most the
+reachable area. Pockets stay cheap. This is more than the first draft's
+"about L'" but still doesn't grow with map size for short snakes.
 
 ### 3. Pessimistic before committing
 
@@ -91,7 +99,7 @@ Every check runs in one of two modes:
 | Mode | Unseen edges | Used for |
 |---|---|---|
 | **known** | treated as kelp (`m.edge[slot] == 0` skipped) | accepting a goal (tier 1) |
-| **optimistic** | treated as open (as `bfs` does today) | fallback when no tier-1 goal exists (tier 2) |
+| **optimistic** | treated as open (as `bfs` does today) | fallback when no tier-1 goal exists (tier 2), and only if the first step passes the known check |
 
 Everything behind the snake is already mapped, so the known mode passes
 easily in explored terrain. It fails exactly when the only way out after
@@ -100,6 +108,13 @@ The effect is "enter a 1-wide corridor only once we've seen its exit",
 without any code that detects corridors. We re-plan every turn, so taking
 a tier-2 goal only commits the next step. As the snake gets closer, more
 of the terrain is seen and the goal gets re-checked.
+
+*Revised:* the first draft took any tier-2 goal that passed the optimistic
+check. In the `dilemma` games that let the snake follow pearls up a corridor
+whose end was one row out of view. A tier-2 goal is now taken only if the
+state after its **first step** (`eat` only if that step is the pearl) passes
+the known check. The snake approaches the goal one known-safe step at a
+time, and backs off as soon as the next step would leave it no known way out.
 
 ## Interfaces
 
@@ -135,7 +150,7 @@ Search.path_tiles(idx) -> list[int] | None   # tiles after start, ending at idx
 
 ```python
 TRAIL_GAP = 1
-AREA_SLACK = 2
+CYCLE_SLACK = 2
 MAX_CANDIDATES = 4
 
 def final_body(body_tiles, path_tiles, eat=True) -> list[int]
@@ -151,13 +166,14 @@ def fallback_dir(m, body_tiles, head, now) -> int  # -1 only if no step is safe
    order, using the same `probable_pearl(idx, now + t − 1)` test as today.
    The goal returns True once the list is full.
 3. Return the first candidate that passes `goal_is_safe(known_only=True)`,
-   else the first that passes `goal_is_safe(known_only=False)`, else None.
+   else the first that passes `goal_is_safe(known_only=False)` *and* whose
+   first step passes `goal_is_safe(path[:1], known_only=True)`, else None.
 
 `fallback_dir` (no pearl chosen): for each direction `movement.first_safe`
 would accept, take one step without eating (`eat=False`) and check it.
 Take the first direction whose step passes the known check, then the
 optimistic check. Failing both, take the direction whose optimistic search
-reaches the most tiles (still capped at L + AREA_SLACK), and failing that,
+reaches the most tiles, and failing that,
 `movement.first_safe`. The snake stalls safely until a safe pearl appears.
 Pearls respawn, so waiting is cheap.
 
@@ -193,9 +209,17 @@ shouldn't have.
 
 Per turn, in the worst case: one cached BFS to find the candidates (same as
 today), plus at most 2 × `MAX_CANDIDATES` safety searches, plus up to 6
-fallback searches. Each safety search is capped at about L + AREA_SLACK
-tiles by exit (b). Check with `unswbc run --sandbox` that no game comes near the judge's
-per-turn budget.
+fallback searches. Each safety search stops at its first proof. In open
+ground that's about the tiles within L'/2 steps. Check with
+`unswbc run --sandbox` that no game comes near the judge's per-turn budget.
+
+**Measured 2026-09-26 (sandbox, seed 1, vs starterbot):** the budget was
+already exceeded before this fix. The pearl search explores the whole
+reachable map when no pearl is known, which alone costs about 76M points on
+a 64×64 map. It's worst on the first turn, which also pays for imports and
+setup. This fix raises the median turn cost (e.g. 18M → 30M on `devil`),
+and more games now lose a dragon on turn 1 (`default`, `queen_of_spades`).
+Fixing the pearl search's cost is a separate change.
 
 ## Delivery
 
@@ -230,8 +254,8 @@ Not planned yet:
   otherwise drop as pearls. This is the natural next step once
   `fallback_dir` can report "no safe move".
 - Room sizes and bottlenecks (Tarjan's algorithm). They'd let most checks
-  be skipped, but exit (b) already caps the cost, so add them only if the
-  sandbox shows we need them.
+  be skipped. The sandbox numbers above suggest cost work is needed, but the
+  pearl search is the bigger cost, so start there.
 - Predicting other dragons, head-to-head fights, sprinting.
 - Picking pearls by value (the richest cluster) rather than by distance.
 
@@ -254,17 +278,22 @@ below has a variant where some or all of the walls are dragon bodies.
 5. `goal_is_safe`:
    - a pearl at the end of a 1-wide dead end fails, even with free
      neighbours at arrival;
-   - a pearl in open ground passes via exit (b);
+   - a pearl in open ground passes via exit (b), the loop;
+   - a long 1-wide dead end fails however many tiles it has; a 2-wide
+     pocket with a long enough loop passes; a loop shorter than
+     L' + CYCLE_SLACK fails;
    - a pearl whose tail is reachable in a tight loop passes via exit (a);
    - a pearl behind an unseen corridor fails the known check and passes
      the optimistic one;
    - `-1` in the body blocks exit (a) beyond `known_prefix`;
    - a pearl in open ground that enemy bodies seen this round close off
-     into a space smaller than L' + AREA_SLACK fails;
+     into a space with no long enough loop fails;
    - the same enemy bodies seen *last* round don't block (`max_age = 0`);
    - a pocket made partly of kelp and partly of a friendly body fails.
 6. `find_nearest_pearl`: skips a nearer trap pearl for a farther safe one;
-   prefers tier 1 over a nearer tier 2; stops after `MAX_CANDIDATES`.
+   prefers tier 1 over a nearer tier 2; stops after `MAX_CANDIDATES`;
+   takes a tier-2 pearl only when its first step stays known-safe (refused
+   when the first step enters a corridor whose end is out of view).
 7. `fallback_dir`: turns away from a pocket mouth when heading straight in
    would be fatal, including a pocket formed by enemy bodies.
 8. Smoke test: the same 16 games as the problem statement (both teams,

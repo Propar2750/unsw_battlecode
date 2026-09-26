@@ -35,11 +35,48 @@ from heapq import heappop, heappush
 N, E, S, W = 0, 1, 2, 3
 
 
-def can_enter(m, idx: int, t: int, now: int, max_age: int = 0) -> bool:
-    """True if the head can step onto idx as step t of a path started in round now."""
-    if m.is_self(idx) and m.my_length - m.self_index(idx) > t - 1:
-        return False
+def can_enter(m, idx: int, t: int, now: int, max_age: int = 0, body=None) -> bool:
+    """True if the head can step onto idx as step t of a path started in round now.
+
+    body: a VirtualBody to use instead of the Map's self layer, or None for
+    our real body. With a VirtualBody the Map's self layer is ignored.
+    """
+    if body is None:
+        if m.is_self(idx) and m.my_length - m.self_index(idx) > t - 1:
+            return False
+    else:
+        k = body.seg.get(idx)
+        if k is not None and body.length - k > t - 1:
+            return False
     return not (m.occ[idx] and now - m.last_seen[idx] <= max_age)
+
+
+class VirtualBody:
+    """A body we might have later, for safety searches. The Map is never touched.
+
+    tiles: tail first, head last, like SelfBody.tiles; -1 marks an unknown tile.
+    seg: tile -> segment index (0 = head). If a tile appears twice, the
+    head-side index wins, because that's the segment standing there now.
+    known_prefix: how many segments from the head are known before the first -1
+    (length if none).
+    """
+
+    __slots__ = ("tiles", "length", "seg", "known_prefix")
+
+    def __init__(self, tiles) -> None:
+        self.tiles = tiles
+        L = self.length = len(tiles)
+        seg = {}
+        for i, idx in enumerate(tiles):
+            if idx >= 0:
+                seg[idx] = L - 1 - i
+        self.seg = seg
+        kp = 0
+        for idx in reversed(tiles):
+            if idx < 0:
+                break
+            kp += 1
+        self.known_prefix = kp
 
 
 class Search:
@@ -51,14 +88,17 @@ class Search:
     dist. `found` is the answer to the most recent goal query, -1 if none.
     """
 
-    __slots__ = ("m", "start", "now", "max_age", "dist", "parent", "first",
-                 "order", "queue", "found")
+    __slots__ = ("m", "start", "now", "max_age", "body", "known_only", "dist", "parent",
+                 "first", "order", "queue", "found")
 
-    def __init__(self, m, start: int, now: int, max_age: int = 0) -> None:
+    def __init__(self, m, start: int, now: int, max_age: int = 0, body=None,
+                 known_only: bool = False) -> None:
         self.m = m
         self.start = start
         self.now = now
         self.max_age = max_age
+        self.body = body                # VirtualBody, or None for our real body
+        self.known_only = known_only    # True: edges we haven't seen count as kelp
         self.dist = {start: 0}          # idx -> steps from start
         self.parent = {start: (-1, -1)}  # idx -> (previous idx, direction taken from it)
         self.first = {start: -1}         # idx -> first direction of the path to it
@@ -86,6 +126,17 @@ class Search:
             d = self.dist.get(idx)
         return -1 if d is None else d
 
+    def path_tiles(self, idx: int):
+        """Tiles from start to idx (start not included), or None if idx was not reached."""
+        if idx not in self.parent:
+            return None
+        tiles = []
+        while idx != self.start:
+            tiles.append(idx)
+            idx = self.parent[idx][0]
+        tiles.reverse()
+        return tiles
+
     def path(self, idx: int):
         """Directions from start to idx, or None if idx was not reached."""
         if idx not in self.parent:
@@ -97,12 +148,17 @@ class Search:
         dirs.reverse()
         return dirs
 
-    def run(self, goal=None, max_dist: int = -1) -> "Search":
+    def run(self, goal=None, max_dist: int = -1, cross=None) -> "Search":
         """Answer a query, reusing everything reached so far and expanding only if needed.
 
         The goal is checked first on tiles already reached, in BFS order, then
         on each new tile as it's reached. A node's neighbours are always all
         added before we stop, so the frontier stays valid for later queries.
+
+        cross(cur, nxt) -> bool is called for every step from cur to a tile nxt
+        that's already reached (an edge outside the BFS tree, so it closes a
+        loop). If it returns True, the search stops with found = nxt. Only
+        edges met while expanding new tiles are offered.
         """
         self.found = -1
         dist = self.dist
@@ -116,8 +172,9 @@ class Search:
                 if goal(idx, t):
                     self.found = idx
                     return self
-        m, now, max_age = self.m, self.now, self.max_age
+        m, now, max_age, body = self.m, self.now, self.max_age, self.body
         nbr = m.nbr
+        edge = m.edge if self.known_only else None
         parent, first, order, q = self.parent, self.first, self.order, self.queue
         while q:
             cur = q[0]
@@ -129,7 +186,13 @@ class Search:
             fc = first[cur]
             for d in range(4):
                 nxt = nbr[base + d]
-                if nxt < 0 or nxt in dist or not can_enter(m, nxt, t, now, max_age):
+                if nxt < 0 or (edge is not None and edge[base + d] == 0):
+                    continue
+                if nxt in dist:
+                    if cross is not None and self.found < 0 and cross(cur, nxt):
+                        self.found = nxt
+                    continue
+                if not can_enter(m, nxt, t, now, max_age, body):
                     continue
                 dist[nxt] = t
                 parent[nxt] = (cur, d)
@@ -158,7 +221,8 @@ def clear_cache() -> None:
     _cache_now = None
 
 
-def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0) -> Search:
+def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0,
+        body=None, known_only: bool = False, cross=None) -> Search:
     """Breadth-first search from start, following m.nbr, cached for the rest of this turn.
 
     goal(idx, t) -> bool: stop at the first tile where it's true (at the
@@ -171,9 +235,15 @@ def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0
     early carries on from where it stopped. So .dist may reach further than
     this call's max_dist, and .found is only valid until the next call.
 
+    body (a VirtualBody) or known_only=True give a fresh Search that is not
+    cached: those searches are about hypothetical states and aren't reused.
+    cross: see Search.run.
+
     Edge cases: start < 0 (head unknown) returns an empty Search with found = -1.
     The goal is never checked on the start tile.
     """
+    if body is not None or known_only:
+        return Search(m, start, now, max_age, body, known_only).run(goal, max_dist, cross)
     global _cache_m, _cache_now
     if _cache_m is not m or _cache_now != now:
         _cache.clear()
@@ -183,7 +253,7 @@ def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0
     s = _cache.get(key)
     if s is None:
         s = _cache[key] = Search(m, start, now, max_age)
-    return s.run(goal, max_dist)
+    return s.run(goal, max_dist, cross)
 
 
 def torus_dist(m, a: int, b: int) -> int:
