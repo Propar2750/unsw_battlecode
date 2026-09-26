@@ -127,6 +127,8 @@ class SelfBody:
 
         # 1. take the prediction, or start fresh (first turn of this process)
         if self.predicted is None:
+            if debug:
+                ct.output_log("BODY start", now, length)
             tiles = [-1] * (length - 1) + [head]
             seq = length - 1                    # keeps every stamp >= 0 (-1 means never)
             added = 0

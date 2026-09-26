@@ -1,15 +1,29 @@
 """Bot-wide switches.
 
-DEBUG is true iff bots/botv1/debug.flag exists. bot.toml packages *.py only,
-so the flag never reaches the judge and DEBUG is False there by construction.
+DEBUG is true iff a debug.flag file exists in the running module's directory
+or one of its next 3 ancestors. `unswbc run` executes the bot from a build
+directory one level under the source dir (`bots/botv1/.unswbc-build/`, built
+from bot.toml's `include = ["*.py"]`), so the flag placed in `bots/botv1/`
+(next to this source file) is found from the build dir one level down.
+bot.toml packages *.py only, so the flag itself never reaches the judge, and
+no ancestor there has it, so DEBUG is False there by construction.
 Locally: `touch bots/botv1/debug.flag`. Every LOG line costs ~2.5M points on
-the judge, so all logging sits behind DEBUG. The lookup costs ~40k points once.
+the judge, so all logging sits behind DEBUG. The lookup costs at most four
+path checks once, at import.
 """
 import os
 
 
-def _debug_enabled(bot_dir: str) -> bool:
-    return os.path.exists(os.path.join(bot_dir, "debug.flag"))
+def _debug_enabled(start_dir: str) -> bool:
+    d = start_dir
+    for _ in range(4):                      # start_dir plus up to 3 parents
+        if os.path.exists(os.path.join(d, "debug.flag")):
+            return True
+        parent = os.path.dirname(d)
+        if parent == d:                     # reached the filesystem root
+            break
+        d = parent
+    return False
 
 
 DEBUG: bool = _debug_enabled(os.path.dirname(os.path.abspath(__file__)))

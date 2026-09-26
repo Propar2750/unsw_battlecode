@@ -115,13 +115,31 @@ the tracker silently, which is the one failure this design can't detect.
 
 ```python
 import os
-DEBUG = os.path.exists(os.path.join(os.path.dirname(__file__), "debug.flag"))
+
+def _debug_enabled(start_dir: str) -> bool:
+    d = start_dir
+    for _ in range(4):                      # start_dir plus up to 3 parents
+        if os.path.exists(os.path.join(d, "debug.flag")):
+            return True
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    return False
+
+DEBUG = _debug_enabled(os.path.dirname(os.path.abspath(__file__)))
 ```
 
-`bots/botv1/bot.toml` packages `*.py` only, so `debug.flag` is never part of a
-submission and `DEBUG` is `False` on the judge by construction — nobody has to
-remember to flip a constant. Locally, `touch bots/botv1/debug.flag` turns the logs
-on. The lookup costs about 40k points once, at import.
+`unswbc run` executes the bot from a build directory one level under the
+source dir (`bots/botv1/.unswbc-build/`, built from `bot.toml`'s
+`include = ["*.py"]`), so a plain same-directory check would never see a flag
+placed next to the source. `_debug_enabled` walks up to 3 parent directories
+from the running module's directory, so `bots/botv1/debug.flag` is found from
+`bots/botv1/.unswbc-build/`. `bot.toml` packages `*.py` only, so `debug.flag`
+is never part of a submission, and on the judge no ancestor directory has it
+either, so `DEBUG` is `False` there by construction — nobody has to remember
+to flip a constant. Locally, `touch bots/botv1/debug.flag` turns the logs on.
+The lookup costs at most four path checks once, at import.
 
 On the judge a `LOG` line costs about 2.5M points plus 4000 per byte, so every
 log in this design is behind `DEBUG`. Before relying on it, run once under
@@ -227,7 +245,9 @@ rules:
 #### `update(ct, m)`
 
 1. **Take the prediction.** If `predicted is None` (first turn, or a child
-   from a split: no `predict` has run in this process) start fresh:
+   from a split: no `predict` has run in this process) start fresh: if
+   `DEBUG` log `"BODY start"` with the round and length (one line per process
+   start; the positive control that `DEBUG` reached the running bot), then
    `tiles = [-1] * (length - 1) + [head]`, `head_seq = length - 1` (so every
    stamp is ≥ 0; −1 means never). Otherwise `tiles = predicted`,
    `head_seq = predicted_seq`.
@@ -364,8 +384,9 @@ that imports from `botv1` (add `bots/botv1` to `sys.path` in a `conftest.py`):
    clears it; a second `take()` returns `None`.
    Grep test: no file in `bots/botv1/` except `actions.py` and `helper.py` mentions
    `make_move`, `make_moves`, `do_split`, `print("MOVE` or `print("SPLIT`.
-   `config.DEBUG` is true iff `bots/botv1/debug.flag` exists (use `tmp_path` and
-   reload).
+   `config.DEBUG` is true iff `debug.flag` exists in the running module's
+   directory or one of its next 3 ancestors, and false beyond that (use
+   `tmp_path`, nested subdirectories, and `_debug_enabled` directly).
 2. Plain moves: `tiles` is always the last `length` head tiles; `is_self` is
    true on exactly those tiles and false on tiles the tail has left.
 3. Growth (pearl in the map) keeps the old tail; the length check doesn't fire.
@@ -391,3 +412,7 @@ that imports from `botv1` (add `bots/botv1` to `sys.path` in a `conftest.py`):
     and stamped.
 14. Length mismatch with the restored tile out of view (single step, and a
     two-step sprint that must restore from the newest end of the dropped list).
+15. `"BODY start"` appears in a local `unswbc run -v` with the flag present
+    (once per process: parent and each split child) and never without it —
+    the positive control that the flag reached the build directory the
+    engine actually runs.

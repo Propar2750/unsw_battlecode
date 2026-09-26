@@ -16,6 +16,7 @@ def start(ct, now=1):
     body = SelfBody()
     m.update(ct, now)
     body.update(ct, m)
+    ct.logs.clear()  # drop the DEBUG start line; tests assert on mismatch logs only
     return m, body
 
 
