@@ -240,3 +240,146 @@ def test_split_child_fresh_start_reversed():
     assert body.tiles == idxs(m, [(5, 8), (5, 9), (5, 0)])
     assert body.known() == 3
     assert m.is_friend(m.idx(5, 7), 1, 0) and not m.is_self(m.idx(5, 7))
+
+
+# --- checks, logs, portals, wrap ------------------------------------------
+
+def test_length_mismatch_invisible_pearl(monkeypatch):
+    """Engine says one longer than predicted: the dropped tail tile comes back."""
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(10, 10, head=(5, 5))
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    m, body = start(ct)
+    def engine(ct):
+        ct.set_body([(5, 4), (5, 5), (5, 6), (5, 7)])   # a pearl spawned on (5,4) this round
+    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    assert body.tiles == idxs(m, [(5, 7), (5, 6), (5, 5), (5, 4)])
+    assert body.known() == 4
+    assert len(ct.logs) == 1 and ct.logs[0].startswith("BODY len 2")
+    assert "predicted 3 got 4" in ct.logs[0]
+
+
+def test_length_mismatch_stale_pearl(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(10, 10, head=(5, 5))
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls.add((5, 4))                              # map believes a pearl is there
+    m, body = start(ct)
+    def engine(ct):
+        ct.pearls.discard((5, 4))
+        ct.set_body([(5, 4), (5, 5), (5, 6)])          # it wasn't
+    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    assert body.tiles == idxs(m, [(5, 6), (5, 5), (5, 4)])
+    assert not m.is_self(m.idx(5, 7))
+    assert len(ct.logs) == 1 and "eaten [" in ct.logs[0]
+
+
+def test_no_logs_when_debug_off(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", False)
+    ct = FakeCt(10, 10, head=(5, 5))
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    m, body = start(ct)
+    def engine(ct):
+        ct.set_body([(5, 4), (5, 5), (5, 6), (5, 7)])
+    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    assert ct.logs == []
+    assert body.length == 4 and body.known() == 4     # still corrected
+
+
+def test_window_overrides_history(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(20, 20, head=(10, 10))
+    xys = [(10, 10 + i) for i in range(6)]
+    ct.set_body(xys)
+    m, body = start(ct)
+    # corrupt history: claim segment 1 is somewhere else, and make the far tail "known"
+    body.predicted = list(body.tiles)
+    body.predicted[-2] = m.idx(3, 3)
+    body.predicted[0] = m.idx(10, 15)                  # true tail, out of view
+    body.predicted_seq = body.head_seq
+    body._added = 0
+    body._dropped = []
+    m.update(ct, 2)
+    body.update(ct, m)
+    assert body.tiles[-2] == m.idx(10, 11)             # window won
+    assert body.tiles[0] == m.idx(10, 15)              # history beyond view survived
+    assert any(l.startswith("BODY window") for l in ct.logs)
+
+
+def test_wrap_around():
+    ct = FakeCt(10, 10, head=(0, 0))
+    ct.set_body([(0, 0), (0, 1), (0, 2)])
+    m, body = start(ct)
+    def engine(ct):
+        ct.set_body([(0, 9), (0, 0), (0, 1)])
+    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    assert body.tiles == idxs(m, [(0, 1), (0, 0), (0, 9)])
+    assert ct.logs == []
+
+
+def _linked_portal(ct):
+    """Portal 3: north edge of (4,5) <-> north edge of (7,3). Both in view of (4,5).
+    Going north through (4,5)'s edge emerges north of (7,3), i.e. at (7,2)."""
+    ct.portals[(4, 5, 0)] = 3
+    ct.portals[(7, 3, 0)] = 3
+
+
+def test_linked_portal_single_step():
+    ct = FakeCt(10, 10, head=(4, 5), heading=D.WEST)
+    ct.set_body([(4, 5), (5, 5), (6, 5)], heading=D.WEST)
+    _linked_portal(ct)
+    m, body = start(ct)
+    assert m.nbr[m.idx(4, 5) * 4 + 0] == m.idx(7, 2)
+    def engine(ct):
+        ct.set_body([(7, 2), (4, 5), (5, 5)], heading=D.NORTH, facings={(4, 5): D.NORTH})
+    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    assert body.tiles == idxs(m, [(5, 5), (4, 5), (7, 2)])
+    assert ct.logs == []
+
+
+def test_linked_portal_mid_sprint():
+    ct = FakeCt(10, 10, head=(4, 5), heading=D.WEST)
+    ct.set_body([(4, 5), (5, 5), (6, 5), (7, 5)], heading=D.WEST)
+    _linked_portal(ct)
+    m, body = start(ct)
+    def engine(ct):
+        ct.set_body([(8, 2), (7, 2), (4, 5)], heading=D.EAST, facings={(4, 5): D.NORTH})
+    turn(ct, m, body, 1, lambda ct: actions.moves(ct, [D.NORTH, D.EAST]), engine)
+    assert body.tiles == idxs(m, [(4, 5), (7, 2), (8, 2)])
+    assert ct.logs == []
+
+
+def test_unknown_portal_mid_sprint(monkeypatch):
+    """Portal exit far away and unseen; the sprint carries on 3 steps past it.
+    Placeholders keep the indices right, the head check fixes the head, the
+    window fills in the two body tiles behind it."""
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(30, 30, head=(4, 5), heading=D.WEST)
+    ct.set_body([(4, 5) ] + [(5 + i, 5) for i in range(5)], heading=D.WEST)   # length 6
+    ct.portals[(4, 5, 0)] = 3
+    ct.portals[(20, 20, 0)] = 3                       # partner: north edge of (20,20)
+    m, body = start(ct)
+    assert m.nbr[m.idx(4, 5) * 4 + 0] == -2
+    actions.moves(ct, [D.NORTH, D.EAST, D.EAST, D.EAST])
+    body.predict(ct, m)
+    assert body.predicted == [-1, -1, -1]             # 6 + 4 - (1+2+2+2) = 3, all unknown
+    # engine: emerge at (20,19), then E,E,E -> head (23,19); length 3
+    ct.set_body([(23, 19), (22, 19), (21, 19)], heading=D.EAST)
+    m.update(ct, 2)
+    body.update(ct, m)
+    assert body.tiles == idxs(m, [(21, 19), (22, 19), (23, 19)])
+    assert body.known() == 3
+    assert [l.split()[1] for l in ct.logs] == ["head"]   # only the head check fired
+
+
+def test_split_child_partly_out_of_view_then_moves():
+    """A child of 5 whose far segments are out of view learns them as it moves."""
+    ct = FakeCt(20, 20, head=(10, 10), dragon_id=1)
+    xys = [(10, 10 + i) for i in range(5)]           # (10,14) is 4 away: unseen
+    ct.set_body(xys)
+    m, body = start(ct)
+    assert body.known() == 4 and body.tiles[0] == -1
+    def engine(ct):
+        ct.set_body([(10, 9)] + xys[:4])
+    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    assert body.known() == 5 and ct.logs == []
