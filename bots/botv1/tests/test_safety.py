@@ -1,0 +1,144 @@
+import decisions
+from decisions import final_body, goal_is_safe
+from mapping import pack_occ
+from trapboard import blank, carve, see_all, tiles
+
+N, E, S, W = 0, 1, 2, 3
+
+
+# --- final_body ---
+
+def test_final_body_plain_step_keeps_length():
+    assert final_body([1, 2, 3], [4], eat=False) == [2, 3, 4]
+
+
+def test_final_body_eat_grows_by_one():
+    assert final_body([1, 2, 3], [4, 5]) == [2, 3, 4, 5]
+
+
+def test_final_body_path_longer_than_body():
+    assert final_body([1, 2], [3, 4, 5, 6]) == [4, 5, 6]
+
+
+def test_final_body_path_through_tiles_body_has_left():
+    # tail 1 has left by the time we return to it
+    assert final_body([1, 2, 3], [4, 5, 1]) == [3, 4, 5, 1]
+    assert final_body([1, 2, 3], [4, 5, 1], eat=False) == [4, 5, 1]
+
+
+def test_final_body_empty():
+    assert final_body([], []) == [] and final_body([], [], eat=False) == []
+
+
+# --- goal_is_safe: kelp traps ---
+
+def dead_end_board():
+    """Corridor y=5 from x=2 to x=7, then a 3-deep dead end turning south at x=8."""
+    m = blank()
+    carve(m, [(x, 5) for x in range(2, 9)] + [(8, 6), (8, 7)])
+    return m
+
+
+def test_dead_end_fails_even_with_free_neighbours_at_arrival():
+    m = dead_end_board()
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    path = tiles(m, [(5, 5), (6, 5), (7, 5)])
+    assert m.nbr[m.idx(7, 5) * 4 + E] == m.idx(8, 5)       # a free tile right after eating
+    for known_only in (True, False):
+        assert not goal_is_safe(m, body, path, 1, known_only)
+
+
+def test_open_ground_passes_by_room():
+    m = see_all(blank())
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    path = tiles(m, [(5, 5), (6, 5)])
+    assert goal_is_safe(m, body, path, 1, True)
+
+
+def ring(m, x0, y0, size):
+    """Tiles on the border of a size x size square, clockwise from the top left."""
+    top = [(x0 + i, y0) for i in range(size)]
+    right = [(x0 + size - 1, y0 + i) for i in range(1, size)]
+    bottom = [(x0 + i, y0 + size - 1) for i in range(size - 2, -1, -1)]
+    left = [(x0, y0 + i) for i in range(size - 2, 0, -1)]
+    return top + right + bottom + left
+
+
+def test_tight_loop_passes_by_following_the_trail(monkeypatch):
+    monkeypatch.setattr(decisions, "AREA_SLACK", 100)       # room alone can't pass it
+    m = blank()
+    r = ring(m, 2, 2, 4)                                     # 12-tile 1-wide loop
+    carve(m, r)
+    body = tiles(m, r[0:5])                                  # tail first, moving clockwise
+    path = tiles(m, [r[5]])
+    assert goal_is_safe(m, body, path, 1, True)
+
+
+def test_unknown_body_tile_blocks_trail_proof_beyond_it(monkeypatch):
+    monkeypatch.setattr(decisions, "AREA_SLACK", 100)
+    m = blank()
+    r = ring(m, 2, 2, 4)
+    carve(m, r)
+    body = tiles(m, r[0:4] + [None])                         # final segment 1 unknown
+    path = tiles(m, [r[5]])
+    assert not goal_is_safe(m, body, path, 1, True)
+
+
+def test_unseen_corridor_fails_known_passes_optimistic():
+    m = blank()
+    # dead-end board, but the edge out of the far end is unseen and leads to unseen space
+    carve(m, [(x, 5) for x in range(2, 9)] + [(8, 6), (8, 7)], unseen=[(8, 7, S)])
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    path = tiles(m, [(5, 5), (6, 5), (7, 5)])
+    assert not goal_is_safe(m, body, path, 1, True)
+    assert goal_is_safe(m, body, path, 1, False)
+
+
+def test_empty_body_or_unknown_head_is_unsafe():
+    m = see_all(blank())
+    assert not goal_is_safe(m, [], tiles(m, [(1, 1)]), 1, False)
+    assert not goal_is_safe(m, tiles(m, [(1, 1), None]), [], 1, False)
+
+
+# --- goal_is_safe: traps made of other dragons ---
+
+LINE = [(1, 1), (2, 1), (3, 1)]
+AROUND = [(0, 1), (4, 1), (1, 0), (2, 0), (3, 0), (1, 2), (2, 2), (3, 2)]
+
+
+def dragon_box(m, now, walls, team=1, seen=None):
+    seen = now if seen is None else seen
+    for x, y in walls:
+        i = m.idx(x, y)
+        m.occ[i] = pack_occ(team, 0, 0, 9)
+        m.last_seen[i] = seen
+
+
+def test_open_ground_closed_off_by_enemies_fails():
+    m = see_all(blank(now=5))
+    dragon_box(m, 5, AROUND)
+    body = tiles(m, LINE[:2])
+    path = tiles(m, LINE[2:])
+    assert not goal_is_safe(m, body, path, 5, True)
+    assert not goal_is_safe(m, body, path, 5, False)
+
+
+def test_enemies_seen_last_round_do_not_block():
+    m = see_all(blank(now=5))
+    dragon_box(m, 5, AROUND, seen=4)
+    body = tiles(m, LINE[:2])
+    path = tiles(m, LINE[2:])
+    assert goal_is_safe(m, body, path, 5, True)
+
+
+def test_pocket_of_kelp_and_friendly_body_fails():
+    m = see_all(blank(now=5))
+    m.my_team = 0
+    dragon_box(m, 5, AROUND[:4], team=0)                    # friendly on the left and top
+    for x, y in AROUND[4:]:                                  # kelp between the line and the rest
+        for d in range(4):
+            if m._geo_nbr[m.idx(x, y) * 4 + d] in {m.idx(*p) for p in LINE}:
+                m.set_edge(m.idx(x, y), d, 2, -1)
+    body = tiles(m, LINE[:2])
+    path = tiles(m, LINE[2:])
+    assert not goal_is_safe(m, body, path, 5, True)
