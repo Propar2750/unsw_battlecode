@@ -17,7 +17,7 @@ reduced to their caption and, where available, the starting map.
 - [Vision](vision.md)
 - [Movement](movement.md)
 - [Splitting](splitting.md)
-- [Sonar](sonar.md)
+- [Sonar](sonar.md) (updated 2026-09-26)
 - [Death](death.md)
 
 ## Competing
@@ -31,5 +31,6 @@ reduced to their caption and, where available, the starting map.
 - [Standard Library](libraries.md)
 - [Helper Reference](helper.md) — full sources in [helper-source/](helper-source/)
 - [IO Protocol](protocol.md)
+- [Protocol Upgrade](protocol-upgrade.md) (fetched 2026-09-26)
 - [Map Files](map-files.md)
 - [API](api.md)
