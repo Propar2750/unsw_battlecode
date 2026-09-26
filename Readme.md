@@ -67,6 +67,7 @@ For human writen documentation, like analysis docs, write them into /documentati
 - Strat and Workflow you were thinking about
 
 For ai generated documentation (conversion of your ideas and edge cases, their implementation and strat writen for implemetation), write them into the bots documentation itself
-
+## Comments
+You can add comments personally by writing "Human: " so we know that is a high quality comment
 ## Testing
 Use AI to run testing commands, arena and tests are 2 different testing things made for the purpose 

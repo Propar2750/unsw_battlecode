@@ -4,9 +4,8 @@ Nothing here sends an action; callers pass the result to actions.py.
 """
 import pathfinding
 
-
+"""Human: it will firstly find the nearest pearl, and it will also take into account if the snake can reach a pearl that is about to spawn before it reaches there ( assuming the snake doesnt sprint) . """
 def find_nearest_pearl(m, head: int, now: int):
-    "Human: it will firstly find the nearest pearl, and it will also take into account if the snake can reach a pearl that is about to spawn before it reaches there ( assuming the snake doesnt sprint) . "
     """Nearest pearl we can walk to without sprinting, one step per turn.
 
     A BFS from `head` (pathfinding.bfs, which holds the movement rules). A tile
