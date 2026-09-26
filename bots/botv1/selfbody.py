@@ -71,6 +71,10 @@ class SelfBody:
         """Apply the action we sent this turn to the body, per the body rules."""
         act = actions.take()
         self.last_action = act
+        if not self.tiles:
+            # No update() yet this process: nothing to replay a move onto.
+            self.predicted = None
+            return
         tiles = list(self.tiles)
         seq = self.head_seq
         eaten: list[int] = []
@@ -162,7 +166,10 @@ class SelfBody:
             nxt = -1
             for d in range(4):
                 p = nbr[t * 4 + d]
-                if p >= 0 and p in view and nbr[p * 4 + view[p]] == t:
+                # p != head: the head faces its heading, not its predecessor,
+                # so it can falsely pass this test when it faces into its own
+                # body (it is never itself a "predecessor" segment).
+                if p >= 0 and p != head and p in view and nbr[p * 4 + view[p]] == t:
                     nxt = p
                     break
             if nxt < 0:

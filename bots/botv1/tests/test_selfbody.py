@@ -66,6 +66,19 @@ def test_fresh_start_turned_body():
     assert body.tiles == idxs(m, [(7, 6), (6, 6), (5, 6), (5, 5)])
 
 
+def test_fresh_start_head_facing_own_body():
+    """Head faces N into its own tail segment (5,4) = S5; the window chain must
+    not mistake the head itself for a body predecessor when the head's own
+    heading happens to point at a segment further down the body."""
+    ct = FakeCt(10, 10, head=(5, 5))
+    xys = [(5, 5), (5, 6), (6, 6), (6, 5), (6, 4), (5, 4), (4, 4), (3, 4)]
+    ct.set_body(xys, heading=D.NORTH)
+    m, body = start(ct)
+    assert body.tiles == idxs(m, [(3, 4), (4, 4), (5, 4), (6, 4), (6, 5), (6, 6), (5, 6), (5, 5)])
+    assert body.known() == 8
+    assert m.is_self(m.idx(3, 4))
+
+
 # --- plain moves -----------------------------------------------------------
 
 def test_plain_moves_keep_last_length_tiles():
