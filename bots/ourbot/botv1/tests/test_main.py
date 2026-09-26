@@ -19,6 +19,7 @@ def setup(ct):
     pathfinding.clear_cache()
     main.m = Map(ct.w, ct.h)
     main.body = SelfBody()
+    main.first_turn = False                       # a process that has already played a turn
 
 
 def test_turns_towards_visible_pearl():
@@ -118,3 +119,4 @@ def test_trapped_at_unit_limit_still_moves():
     ct.unit_count = ct.unit_limit
     run_turn(ct, 1)
     assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
+

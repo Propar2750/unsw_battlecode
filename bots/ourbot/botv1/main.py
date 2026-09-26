@@ -10,32 +10,41 @@ ct: unswbc.Controller
 game: unswbc.Game
 m: Map
 body: SelfBody
+first_turn = True   # this process hasn't played yet; after round 0 that means a split child
 
 
 def execute_turn() -> None:
     """Step towards the nearest pearl we can survive eating; otherwise somewhere we can keep moving.
 
+    A split child's first turn (first turn of the process, round > 0) has already
+    paid for the imports, so it skips the searches and takes any legal step.
     Trapped (no safe step, or head unknown): split off all but 2 segments so the
     tail lives on as a new dragon; if the split isn't legal, keep heading.
     """
+    global first_turn
     now = game.get_round_num()
     pos = ct.get_position()
     head = m.idx(pos.x, pos.y)
     heading = movement.DIR_INT[ct.get_dir()]
-    target = decisions.find_nearest_pearl(m, head, now, body.tiles)
-    if target:
-        d = target[2]
+    fresh = first_turn and now != 0
+    first_turn = False
+    if fresh:
+        d = movement.first_safe(m, head, heading, now)
     else:
-        # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
-        d = decisions.fallback_dir(m, body.tiles, head, now, heading)
-        if d < 0:
-            child_size = ct.get_length() - 2
-            if ct.can_split(child_size):
-                if config.DEBUG:
-                    ct.output_log("TRAPPED split", now, child_size)
-                actions.split(ct, child_size)
-                return
-            d = heading
+        target = decisions.find_nearest_pearl(m, head, now, body.tiles)
+        if target:
+            d = target[2]
+        else:
+            # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
+            d = decisions.fallback_dir(m, body.tiles, head, now, heading)
+    if d < 0:
+        child_size = ct.get_length() - 2
+        if ct.can_split(child_size):
+            if config.DEBUG:
+                ct.output_log("TRAPPED split", now, child_size)
+            actions.split(ct, child_size)
+            return
+        d = heading
     movement.step(ct, m, head, d, now)
 
 
