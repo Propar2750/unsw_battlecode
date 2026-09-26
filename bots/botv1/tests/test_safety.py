@@ -374,3 +374,69 @@ def test_passed_known_only_check_is_not_copied(monkeypatch):
     assert decisions._safety(m, body, path, 1, True)[0]
     decisions._safety(m, body, path, 1, False)
     assert len(made) == 2
+
+
+# --- the per-turn tile budget ---
+
+def test_check_cut_short_at_the_limit_is_unsafe_and_not_cached(monkeypatch):
+    m, body = corridor_board(120)                            # passes by room when run in full
+    decisions.clear_cache()
+    made = count_searches(monkeypatch)
+    assert decisions._safety(m, body, [], 1, True, eat=False, limit=50) == (False, 50)
+    assert decisions._safety_spent == 50
+    assert not goal_is_safe(m, body, [], 1, True, eat=False, limit=60)   # 10 left: cut again
+    assert decisions._safety_spent == 60
+    assert len(made) == 2                                    # the cut result was not cached
+    # a later caller with budget left runs it in full, and that result is cached
+    assert decisions._safety(m, body, [], 1, True, eat=False) == (True, decisions.ROOM_TILES)
+    assert decisions._safety(m, body, [], 1, True, eat=False, limit=0) == (True, 100)
+    assert len(made) == 3
+
+
+def test_cut_short_known_only_is_not_copied_to_optimistic(monkeypatch):
+    m, body = corridor_board(90)                             # fails in full, fully seen
+    decisions.clear_cache()
+    made = count_searches(monkeypatch)
+    assert decisions._safety(m, body, [], 1, True, eat=False, limit=20) == (False, 20)
+    safe, count = decisions._safety(m, body, [], 1, False, eat=False)
+    assert not safe and count > 20 and len(made) == 2
+
+
+def test_room_tiles_reached_within_budget_still_passes():
+    m, body = corridor_board(120)
+    decisions.clear_cache()
+    assert decisions._safety(m, body, [], 1, True, eat=False, limit=100) == (True, 100)
+    decisions.clear_cache()                                  # spend some first, then exactly enough
+    assert decisions._safety(m, body, [], 1, False, eat=False, limit=30) == (False, 30)
+    assert decisions._safety(m, body, [], 1, True, eat=False, limit=130) == (True, 100)
+    assert decisions._safety_spent == 130
+
+
+def test_nothing_left_returns_at_once(monkeypatch):
+    m, body = corridor_board(120)
+    decisions.clear_cache()
+    made = count_searches(monkeypatch)
+    decisions._safety(m, body, [], 1, True, eat=False, limit=40)
+    assert decisions._safety(m, body, [], 1, False, eat=False, limit=40) == (False, 0)
+    assert not goal_is_safe(m, body, [], 1, True, eat=False, limit=10)
+    assert len(made) == 1 and decisions._safety_spent == 40
+
+
+def test_spend_resets_on_new_round_or_map(monkeypatch):
+    m, body = corridor_board(120)
+    decisions.clear_cache()
+    decisions._safety(m, body, [], 1, True, eat=False, limit=40)
+    assert decisions._safety(m, body, [], 1, False, eat=False, limit=40) == (False, 0)
+    assert decisions._safety(m, body, [], 2, False, eat=False, limit=40) == (False, 40)  # new round
+    other, _ = corridor_board(120)
+    assert decisions._safety(other, body, [], 2, False, eat=False, limit=40) == (False, 40)  # new Map
+    decisions.clear_cache()
+    assert decisions._safety_spent == 0
+
+
+def test_default_limit_is_the_whole_budget(monkeypatch):
+    monkeypatch.setattr(decisions, "SAFETY_BUDGET", 30)
+    m, body = corridor_board(120)
+    decisions.clear_cache()
+    assert decisions._safety(m, body, [], 1, True, eat=False) == (False, 30)
+    assert not goal_is_safe(m, body, [], 1, False, eat=False)
