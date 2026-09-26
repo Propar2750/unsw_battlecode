@@ -85,3 +85,36 @@ def test_skips_pearl_in_pocket():
     setup(ct)
     run_turn(ct, 1)
     assert ct.sent[0] in ("MOVE E", "MOVE W")
+
+
+def _boxed(length):
+    """Head at (5, 5) facing north, body straight south, kelp on the N/E/W sides of the head."""
+    ct = FakeCt(12, 12, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5 + i) for i in range(length)])
+    for d in (0, 1, 3):
+        ct.kelp.add((5, 5, d))
+    setup(ct)
+    return ct
+
+
+def test_trapped_splits_down_to_two(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = _boxed(6)
+    run_turn(ct, 1)
+    assert ct.sent == ["SPLIT 4"]
+    assert "TRAPPED split 1 4" in ct.logs
+    assert main.body.predicted == [main.m.idx(5, 6), main.m.idx(5, 5)]   # tail first: parent kept neck + head
+
+
+def test_trapped_too_short_to_split_still_moves():
+    ct = _boxed(3)
+    run_turn(ct, 1)
+    assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
+
+
+def test_trapped_at_unit_limit_still_moves():
+    ct = _boxed(6)
+    ct.unit_count = ct.unit_limit
+    run_turn(ct, 1)
+    assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
