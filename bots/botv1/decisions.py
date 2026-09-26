@@ -125,14 +125,45 @@ def final_body(body_tiles, path_tiles, eat: bool = True) -> list:
     return tiles[-keep:] if keep else []
 
 
+# This turn's _safety results, keyed by (known_only, final body). A result
+# depends only on the Map, the round, known_only and the final body, and some
+# checks repeat within a turn (find_nearest_pearl's first-step check and
+# fallback_dir's one-step check often test the same state). Reset whenever the
+# Map or the round changes, like pathfinding's search cache.
+_safety_cache: dict = {}
+_safety_m = None
+_safety_now = None
+
+
+def clear_cache() -> None:
+    """Forget cached safety results. Needed only if the Map is edited mid-turn after a check."""
+    global _safety_m, _safety_now
+    _safety_cache.clear()
+    _safety_m = None
+    _safety_now = None
+
+
 def _safety(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = True):
-    """(safe, tiles reached) for the state after walking path_tiles. See goal_is_safe."""
+    """(safe, tiles reached) for the state after walking path_tiles. See goal_is_safe.
+
+    Cached for the turn: asking again about the same final body gives the
+    stored answer without searching.
+    """
     if not body_tiles:
         return False, 0
     final = final_body(body_tiles, path_tiles, eat)
     head = final[-1]
     if head < 0:
         return False, 0
+    global _safety_m, _safety_now
+    if _safety_m is not m or _safety_now != now:
+        _safety_cache.clear()
+        _safety_m = m
+        _safety_now = now
+    key = (known_only, tuple(final))
+    hit = _safety_cache.get(key)
+    if hit is not None:
+        return hit
     vb = pathfinding.VirtualBody(final)
     length = vb.length
     seg = vb.seg
@@ -166,7 +197,8 @@ def _safety(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = T
 
     search = pathfinding.Search(m, head, now, 0, vb, known_only)
     search.run(goal=trail, cross=loop)
-    return search.found >= 0, count
+    res = _safety_cache[key] = (search.found >= 0, count)
+    return res
 
 
 def goal_is_safe(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = True) -> bool:
