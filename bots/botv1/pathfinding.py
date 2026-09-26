@@ -25,6 +25,9 @@ Search results only store tiles that were actually reached. A tile that was
 blocked at an early step can still be reached later by a longer path, once our
 tail has left it. Blocking only ever gets less strict as t grows, so BFS and
 A* still find the shortest path.
+
+BFS results are cached for the current turn (see bfs()), so find_nearest_pearl
+and any other planner can share one search instead of each running its own.
 """
 from collections import deque
 from heapq import heappop, heappush
@@ -40,19 +43,35 @@ def can_enter(m, idx: int, t: int, now: int, max_age: int = 0) -> bool:
 
 
 class Search:
-    """What a BFS reached: distances, parents, and the goal tile it stopped on."""
+    """One BFS from `start`, kept so later queries in the same turn can reuse it.
 
-    __slots__ = ("start", "dist", "parent", "first", "found")
+    dist / parent / first cover every tile reached so far. `order` lists them
+    in the order BFS reached them, which is also sorted by distance. `queue` is
+    the frontier still to expand; once it's empty, every reachable tile is in
+    dist. `found` is the answer to the most recent goal query, -1 if none.
+    """
 
-    def __init__(self, start: int) -> None:
+    __slots__ = ("m", "start", "now", "max_age", "dist", "parent", "first",
+                 "order", "queue", "found")
+
+    def __init__(self, m, start: int, now: int, max_age: int = 0) -> None:
+        self.m = m
         self.start = start
+        self.now = now
+        self.max_age = max_age
         self.dist = {start: 0}          # idx -> steps from start
         self.parent = {start: (-1, -1)}  # idx -> (previous idx, direction taken from it)
         self.first = {start: -1}         # idx -> first direction of the path to it
-        self.found = -1                  # goal tile the search stopped on, -1 if none
+        self.order = [start]
+        self.queue = deque([start] if start >= 0 else [])
+        self.found = -1
 
     def reached(self, idx: int) -> bool:
         return idx in self.dist
+
+    def complete(self) -> bool:
+        """True once every reachable tile has been found."""
+        return not self.queue
 
     def path(self, idx: int):
         """Directions from start to idx, or None if idx was not reached."""
@@ -65,43 +84,93 @@ class Search:
         dirs.reverse()
         return dirs
 
+    def run(self, goal=None, max_dist: int = -1) -> "Search":
+        """Answer a query, reusing everything reached so far and expanding only if needed.
+
+        The goal is checked first on tiles already reached, in BFS order, then
+        on each new tile as it's reached. A node's neighbours are always all
+        added before we stop, so the frontier stays valid for later queries.
+        """
+        self.found = -1
+        dist = self.dist
+        if goal is not None:
+            order = self.order
+            for i in range(1, len(order)):           # skip the start tile
+                idx = order[i]
+                t = dist[idx]
+                if 0 <= max_dist < t:
+                    return self
+                if goal(idx, t):
+                    self.found = idx
+                    return self
+        m, now, max_age = self.m, self.now, self.max_age
+        nbr = m.nbr
+        parent, first, order, q = self.parent, self.first, self.order, self.queue
+        while q:
+            cur = q[0]
+            t = dist[cur] + 1
+            if 0 <= max_dist < t:
+                break                                # leave cur queued for a later, deeper query
+            q.popleft()
+            base = cur * 4
+            fc = first[cur]
+            for d in range(4):
+                nxt = nbr[base + d]
+                if nxt < 0 or nxt in dist or not can_enter(m, nxt, t, now, max_age):
+                    continue
+                dist[nxt] = t
+                parent[nxt] = (cur, d)
+                first[nxt] = d if fc < 0 else fc
+                order.append(nxt)
+                q.append(nxt)
+                if goal is not None and self.found < 0 and goal(nxt, t):
+                    self.found = nxt
+            if self.found >= 0:
+                return self
+        return self
+
+
+# One turn's searches, keyed by (start, max_age). Reset whenever the Map or
+# the round changes: the board and our body move between turns.
+_cache: dict = {}
+_cache_m = None
+_cache_now = None
+
+
+def clear_cache() -> None:
+    """Forget cached searches. Needed only if the Map is edited mid-turn after a search."""
+    global _cache_m, _cache_now
+    _cache.clear()
+    _cache_m = None
+    _cache_now = None
+
 
 def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0) -> Search:
-    """Breadth-first search from start, following m.nbr.
+    """Breadth-first search from start, following m.nbr, cached for the rest of this turn.
 
     goal(idx, t) -> bool: stop at the first tile where it's true (at the
     smallest t, ties broken in N, E, S, W order) and record it in .found.
     Without a goal, the search runs until everything reachable is found, or
     until max_dist steps if max_dist >= 0.
 
+    Repeat calls with the same m, now, start and max_age share one Search:
+    tiles already reached aren't searched again, and a search that stopped
+    early carries on from where it stopped. So .dist may reach further than
+    this call's max_dist, and .found is only valid until the next call.
+
     Edge cases: start < 0 (head unknown) returns an empty Search with found = -1.
     The goal is never checked on the start tile.
     """
-    res = Search(start)
-    if start < 0:
-        return res
-    nbr = m.nbr
-    dist, parent, first = res.dist, res.parent, res.first
-    q = deque([start])
-    while q:
-        cur = q.popleft()
-        t = dist[cur] + 1
-        if 0 <= max_dist < t:
-            break
-        base = cur * 4
-        fc = first[cur]
-        for d in range(4):
-            nxt = nbr[base + d]
-            if nxt < 0 or nxt in dist or not can_enter(m, nxt, t, now, max_age):
-                continue
-            dist[nxt] = t
-            parent[nxt] = (cur, d)
-            first[nxt] = d if fc < 0 else fc
-            if goal is not None and goal(nxt, t):
-                res.found = nxt
-                return res
-            q.append(nxt)
-    return res
+    global _cache_m, _cache_now
+    if _cache_m is not m or _cache_now != now:
+        _cache.clear()
+        _cache_m = m
+        _cache_now = now
+    key = (start, max_age)
+    s = _cache.get(key)
+    if s is None:
+        s = _cache[key] = Search(m, start, now, max_age)
+    return s.run(goal, max_dist)
 
 
 def torus_dist(m, a: int, b: int) -> int:
