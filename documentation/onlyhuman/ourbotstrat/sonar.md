@@ -25,6 +25,10 @@ Benefit, assume someone has seen 1 link of the portal, and another snake has see
 
 Cost, It might be costly to encode and decode, but it should not have a major effect as you will only send at most 4 sonar each turn, and would have to decode a limited number only
 
+UPDATE(Sabal): As we cannot no longer share the whole static map, we prioritze the following order: 
+- portal info, then the nearby of each portal, and at last the kelp info
+- further prioritzation, share the portals you have specifically explored or recieved information about(portals whose both side you know about), then the portals with one side known
+
 ### Use 1: Passing memory to child
 If snake decide to split, then its child dont get its memory/map (im thinking of making a variable memory to store the state of our snake, which will include what it was doing, what it is able to see etc)
 
@@ -38,7 +42,38 @@ Benefit, we just want the initial snakes to nicely explore the map, all the chil
 
 Basically this means both the snakes now share same memory, they can know what we were trying to do
 
-### Use 2: Passing portal safety info and then pass it further around
+Update(Sabal): as mentioned by parv it, for a child share what its goal is, then send it map information according to its need, for examples-
+- For a child which is being used for portaL child, prioritze sending him the information regarding what it saw inside portal(basically where does it lead)
+- For a attacker child, prioritze sending him information regarding whom he want to attack and nearby area so that he can path plan easily(note we know where the new child snake head would be so we dont share that exact 7*7 block info as that is useless for him)
+- For a defender child, we want to tell him which ally to protect and the normal map information (as mentioned in use2)
+- For any other child, we should share the information accordingly
+
+### Use 2: Communicating with each other:
+This is a new way, snakes communication with each other to share information to what to do, other then sharing map info (USE 0), but in this to do this we have to skip on USE 0
+
+#### Use 1: Eating each other
+As analyzed in one of the top player games, larger snakes eat smaller friendly snakes during the last rounds
+
+How to make it work:
+- During the last 50~100 round, the snakes communincate with each other their lenght(would take 2 rounds), then the smaller snake does a invalid move to kill himself, and then the larger snakes eat him
+- the smaller snake should make sure that their is no enemy close by, as it might increase the risk of enemy taking the pearls and increases risk for larger snake as well
+
+#### Use 2: Unknown portal necessary info share
+(future improvement - we can think of any similar use to this for communication among friends snakes)
+
+For the special portal child mentioned below, the child needs to share info about the unknown portal to frineds, and this information should be prioritzed for all snakes to share once recieved, so this should information have a special code that it needs to be immediately be shared, along with the infromation
+
+#### Use 3 : Sharing Enemy snake info to the surronding friends
+This is to try to estimate lenght of enemy, how it can work out, lets say two friend snakes are in each other vison, then one snake bot sonars to the other this info for every enemy snake in vision:
+
+Enemy snake id, body length, the two tiles (where the enemy snake body cuts off), and the direction of these tiles(aka where the next body part, if possible,  of the snake would be) to the friendly snake
+
+Now the friend snake recieving this sonar would be able to decode this and estimate snake lenght as follows, for the two edges where the enemy snakes body cut off (as shared by friend) means the point upto our friend saw the lenght, now the length other than that is the continuation of that snake from that edge, So our snake using own visoin and friends vision can estimate min length of a enemy snake
+
+- This is very tough but yeah we should think about it
+## SUBCASES FOR SPECIAL CHILDS ARE AS FOLLOWS:
+
+### Use 1: Passing portal safety info and then pass it further around
 Currently portal exploration is very risky, because it might result into a trap, and one snake might have entered it has no way of conveying it out
 
 So what we can do, a snake of length 4 (or a larger snakes break into a snake of lenght 4 + x') can enter the portal, lets assume there is enough space for it to just enter the portal, after entering the portal, the snake immediately splits into two and sonars all the info to its child now even if the snakes dies inside the portal, the child which is jut spawned has all the info, 
@@ -51,11 +86,7 @@ This logic of passing memory state, that why did the parent formed you can be re
 
 Now, one thing in this, we assumed that the snake that entered the portal was able to survive and didnt die immmediately, (head didnt collided with another snake), what if it died, that means there was already some other snake present inside, we can make a new use of sonar using this.
 
-### Use 3: Checking what lies ahead where you cant see 
-For some turn we can do, lets skip on USE:0, then in one particular direction release a sonar, when you get back the echo, you can know what lies in that direction, but this can not be trusted, as there might be portal present which transfered the sonar to somewhere else, hence we should kind of like skip this for now
-(Parv) I think we should ignore this use case but not because of portals since that is a very less likely eent, even in normal case we cant know how far ahead something is there, so like knowing if an enemy snake is ahead of a kelp is ahead is not really useful information
-
-### Use 4: Complicated defence mechanism
+### Use 2: Complicated defence mechanism
 This is based on the ability of a snake to make a child of length k, and then command it what should it do
 
 Now lets say a snake get of a large length (say for like 30 lenght (inn reality this number should be a function of map size and other parameters)), now this snake is at a very high risk of either dying or breaking into smaller length in order to survive, so what a thing this snake can do
@@ -72,12 +103,20 @@ FOR NOW, skip this USE 4, as it is very complicated and does not feel feasible, 
 
 (Parv) I like this usecase , it seems tough but so far seems like the most useful use of sonar just communicating portal info would lead to slightly more info but it isnt exactly a game changing thing, like very minor improvement from normal even if you know the portals location.
 
+### Use 3: Attacking Child
+A larger snake when is sure that an enemy snake is of large length(>=7), then it makes a child and order hims to sprint kill the that enemy
+
+Now as the parent snake already knows all the condition, it makes it body state so that the new snake formed at tail is eaasily able to kill the enemy snake, and is of enough length to sprint attack
+
+## Things We are no longer gonna implement (mentioned here for refrence)
+### Use 3: Checking what lies ahead where you cant see 
+For some turn we can do, lets skip on USE:0, then in one particular direction release a sonar, when you get back the echo, you can know what lies in that direction, but this can not be trusted, as there might be portal present which transfered the sonar to somewhere else, hence we should kind of like skip this for now
+(Parv) I think we should ignore this use case but not because of portals since that is a very less likely eent, even in normal case we cant know how far ahead something is there, so like knowing if an enemy snake is ahead of a kelp is ahead is not really useful information
+
 ### Use 5 : Co-ordinated attack on long snakes. 
 - Can consider it but idts it is much useful becuase the lack of accurately estimating opponents length and the fact that you can already sprint to kill. 
 - How it would work is like if there are 2 friendly snakes and a a long enemy snake they will communicate for one to attack its head and one to head towards its tail. and then if sprint is possible that would result in a kill obviously o that otherwise close is in on the head and if the snake tries to escape through splitting our other snake is there and is tracking the snake id he notices the snake id somehowsuddenly changed in the map) , ig mapping should also work on detecting splitting of opponent nd friendlies if possible. and if it detects that it can assume that it needs to attack now. (and that it is a long snake, because it earlier knew that it was a long snake.)
 
-### Use 6 : Accurately estimating opponents snakes length 
-- This is very tough but yeah we should think about it
 
 ## Conclusion
 The best usecase i feel for this sonar is the use 0, use 1, use 2, they are not at all complicated and exponentially increases our utility, the biggest ability that a new snake generated will start at the same memeory level is very helpful
