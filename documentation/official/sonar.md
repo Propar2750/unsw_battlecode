@@ -83,7 +83,7 @@ NUM_MSGS 0
 ECHOES 0 0 1 0 0
 ```
 
-### Edge cases
+## Edge cases
 
 Dragons have extremely high refractive indices, exhibiting Total Internal Refraction. Thus, sending a sonar into its own body will cause the sonar to exit at the tail, following the direction that the tail is pointing. Example: a east-ward facing dragon issuing a westward sonar will have its sonar emitted through its tail instead, directed at whichever direction the tail is facing.
 
@@ -123,6 +123,6 @@ As an example, if a dragon sent 4 sonar beams, 2 of them hit kelp, and one of th
 
 ## A note on protocol
 
-This only works on protocol 3. Please ensure your helper is up to date. See [Protocol Upgrade](protocol-upgrade.md).
+This only works on protocol 3. Please ensure your helper is up to date.
 
 [PreviousSplitting](splitting.md) [NextDeath](death.md)

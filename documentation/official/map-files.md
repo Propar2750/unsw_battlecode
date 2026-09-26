@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/map-files (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/map-files (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
 
 # Map Files
 
@@ -52,4 +52,4 @@ Rows of horizontal edges (a tile row's north side) alternate with rows of vertic
 
 `team` is `0` (A) or `1` (B), followed by the segment count and then the coordinates, **head first**. Segments must be adjacent, on the board, and must not overlap another dragon. The minimum length is 2. Ids are assigned in file order from 0, which is also turn order.
 
-[PreviousIO Protocol](protocol.md) [NextAPI](api.md)
+[PreviousProtocol Upgrade](protocol-upgrade.md) [NextAPI](api.md)

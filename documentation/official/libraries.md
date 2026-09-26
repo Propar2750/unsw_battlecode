@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/libraries (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/libraries (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
 
 # Standard library
 
@@ -14,7 +14,7 @@ Two things run your bot: the judge, and your own machine when you `unswbc run`. 
 | C | Clang 20 as C17, against wasi-libc | the first of `cc`, `gcc`, `clang`, `cl` |
 | C++ | Clang 20 as C++20, against libc++ | the first of `c++`, `g++`, `clang++`, `cl` |
 
-Both sides compile at `-std=c17` or `-std=c++20`, and `-O2`. The judge adds `-msimd128` and puts your zip's own directory on the include path. Set `UNSWBC_PYTHON`, `CC` or `CXX` to choose the tool a local run uses, and `unswbc` on its own reports what it found. The toolkit itself needs Python 3.11 or newer, whichever language your bot is in.
+Both sides compile at `-std=c17` or `-std=c++20`, and `-O2`. The judge adds `-msimd128`, puts your zip's own directory on the include path, and fails a build that uses `__DATE__`, `__TIME__` or `__TIMESTAMP__`. Set `UNSWBC_PYTHON`, `CC` or `CXX` to choose the tool a local run uses, and `unswbc` on its own reports what it found. The toolkit itself needs Python 3.11 or newer, whichever language your bot is in.
 
 A local run uses your interpreter, not the judge's, so a bot that relies on something added in 3.13 can pass in the judge and fail on your machine. `bot.toml` names the language as `py`, `c` or `c++`, and that is what the judge builds it as.
 

@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/execution-order (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/execution-order (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
 
 # Execution order
 
@@ -12,23 +12,24 @@ This page gives the engine loop in the order it runs. Most surprising replays co
 
 ## One turn
 
-1. The dragon's sonar inbox is written to the bot's input and emptied.
-2. Defaults are set: **action = suicide**, sonar = none, indicator = none.
+1. The dragon's sonar inbox and echo counts are written to the bot's input and emptied.
+2. Defaults are set: **action = suicide**, sonars = none, indicator = none.
 3. The bot's output is read line by line until `ENDTURN`.
 4. The action is applied.
-5. Sonar is cast, if one was set and the dragon is alive.
+5. Sonars are cast in the order N, E, S, W, if the dragon is alive.
 
 ```
 LOG heading for the pearl at 4,7
 DOT 4 7 0 255 0
 MOVE NNE
-SONAR 90210
+SONAR E 90210
+PROTOCOL 3
 ENDTURN
 ```
 
 ### Commands
 
-`MOVE`, `SPLIT`, `SONAR` and `INDICATOR` each overwrite the previous value. The last one read takes effect, and none is applied until reading ends. `LOG`, `DOT` and `LINE` are applied immediately, in the order printed. A line that cannot be parsed is skipped, with an engine log entry, and does not change the action already set.
+`MOVE`, `SPLIT` and `INDICATOR` each overwrite the previous value, and `SONAR` overwrites the previous one in the same direction. The last one read takes effect, and none is applied until reading ends. `LOG`, `DOT` and `LINE` are applied immediately, in the order printed. A line that cannot be parsed is skipped, with an engine log entry, and does not change the action already set.
 
 ```
 MOVE N
@@ -84,14 +85,14 @@ The conditions are checked before anything moves: child length at least 2, paren
 
 ## Casting sonar
 
-After the action, if the dragon survived. The ray leaves the head along the new facing, through portals and around the wrap, and stops at kelp or at the first living dragon. The value is placed in that dragon's inbox and read at the start of its next turn, so a higher id receives it this round and a lower id next round.
+After the action, if the dragon survived, one ray for each direction set, in the order N, E, S, W. Each ray leaves the head. A ray opposite to a dragon's direction instead leaves the tail, in the direction the tail points away from the body. Each ray goes through portals, around the wrap, and stops at kelp or at the first living dragon (including the sender's own body). The value is placed in that dragon's inbox and read at the start of its next turn, so a higher id receives it this round and a lower id next round. The sender gets one echo count for what each ray stopped on.
 
 ## The death sequence
 
 1. The death is recorded with its reason.
 2. Every second segment of the body *as it stands* becomes a pearl: head, skip one, next. Pearl countdowns are not changed.
 3. The dragon is removed from the board.
-4. Its remaining steps and its sonar are discarded.
+4. Its remaining steps and its sonars are discarded.
 
 In a head-on collision, the other dragon's sequence runs first, then this dragon's.
 

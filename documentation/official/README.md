@@ -1,6 +1,6 @@
 # UNSW Battlecode — official documentation (local copy)
 
-Fetched 2026-09-21 from <https://game.battlecode.au/docs>. Cross-page links point at the local `.md` files.
+Fetched 2026-09-26 from <https://game.battlecode.au/docs>. Cross-page links point at the local `.md` files.
 Tabbed code samples include every language variant (Python / C / C++ / Raw). Interactive replays are
 reduced to their caption and, where available, the starting map.
 
@@ -17,7 +17,7 @@ reduced to their caption and, where available, the starting map.
 - [Vision](vision.md)
 - [Movement](movement.md)
 - [Splitting](splitting.md)
-- [Sonar](sonar.md) (updated 2026-09-26)
+- [Sonar](sonar.md)
 - [Death](death.md)
 
 ## Competing
@@ -31,6 +31,6 @@ reduced to their caption and, where available, the starting map.
 - [Standard Library](libraries.md)
 - [Helper Reference](helper.md) — full sources in [helper-source/](helper-source/)
 - [IO Protocol](protocol.md)
-- [Protocol Upgrade](protocol-upgrade.md) (fetched 2026-09-26)
+- [Protocol Upgrade](protocol-upgrade.md)
 - [Map Files](map-files.md)
 - [API](api.md)

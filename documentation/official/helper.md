@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/helper (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/helper (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
 
 # Helper reference
 
@@ -130,7 +130,8 @@ Your dragon: what it sees, how long it is, and the commands it sends this turn.
 | `draw_indicator_line(start: Position, end: Position, r: int, g: int, b: int)` | Draws a line on the replay's board. |
 | `set_indicator_string(message: str)` | Labels your dragon with this text for the turn. |
 | `get_sonar_messages() -> list[int]` | Values that reached you since your last turn, in the order they were sent. |
-| `send_sonar(message: int) -> bool` | Sends a value along your facing once this turn's action is done, and returns False if it is not an unsigned 32-bit integer. |
+| `get_sonar_echoes() -> SonarEchoes` |  |
+| `send_sonar(direction_or_message: Direction \| int, message: int \| None = None) -> bool` |  |
 
 ### helper
 
@@ -230,6 +231,16 @@ One of the 49 tiles the dragon can see this turn.
 | `UnswbcEntity entity;` | UNSWBC_ENTITY_NONE when the tile is empty |
 | `UnswbcEdge edges[4];` | north, east, south, west |
 
+### UnswbcSonarEchoes
+
+| Signature | Description |
+|---|---|
+| `int kelp` |  |
+| `int ally` |  |
+| `int ally_head` |  |
+| `int enemy` |  |
+| `int enemy_head` |  |
+
 ### UnswbcController
 
 What the dragon knows about itself and what it can see this turn.
@@ -242,9 +253,10 @@ What the dragon knows about itself and what it can see this turn.
 | `UnswbcEntity head` | What the dragon knows about itself and what it can see this turn. */ typedef struct { int length; /* segments, head included */ int unit_count; /* living dragons on this dragon's team */ int unit_limit; /* per team |
 | `UnswbcTile tiles[UNSWBC_VISION_TILES];` | the 7x7 window, row by row |
 | `int tile_count` | What the dragon knows about itself and what it can see this turn. */ typedef struct { int length; /* segments, head included */ int unit_count; /* living dragons on this dragon's team */ int unit_limit; /* per team */ UnswbcEntity head; UnswbcTile tiles[UNSWBC_VISION_TILES]; /* the 7x7 window, row by row |
-| `uint32_t *sonar;` | owned by the controller; replaced each update |
-| `int sonar_count` | What the dragon knows about itself and what it can see this turn. */ typedef struct { int length; /* segments, head included */ int unit_count; /* living dragons on this dragon's team */ int unit_limit; /* per team */ UnswbcEntity head; UnswbcTile tiles[UNSWBC_VISION_TILES]; /* the 7x7 window, row by row */ int tile_count; uint32_t *sonar; /* owned by the controller; replaced each update |
+| `uint64_t *sonar;` | owned by the controller; replaced each update |
+| `int sonar_count` | What the dragon knows about itself and what it can see this turn. */ typedef struct { int length; /* segments, head included */ int unit_count; /* living dragons on this dragon's team */ int unit_limit; /* per team */ UnswbcEntity head; UnswbcTile tiles[UNSWBC_VISION_TILES]; /* the 7x7 window, row by row */ int tile_count; uint64_t *sonar; /* owned by the controller; replaced each update |
 | `int sonar_cap;` | room in the array, not a message count |
+| `UnswbcSonarEchoes sonar_echoes` | What the dragon knows about itself and what it can see this turn. */ typedef struct { int length; /* segments, head included */ int unit_count; /* living dragons on this dragon's team */ int unit_limit; /* per team */ UnswbcEntity head; UnswbcTile tiles[UNSWBC_VISION_TILES]; /* the 7x7 window, row by row */ int tile_count; uint64_t *sonar; /* owned by the controller; replaced each update */ int sonar_count; int sonar_cap; /* room in the array, not a message count |
 
 ### UnswbcGame
 
@@ -289,7 +301,8 @@ The board, and the round being played.
 | `int unswbc_portal_id(UnswbcEdge const *edge)` | The id the partner edge shares, -1 when the edge is not a portal. |
 | `UnswbcEntity const *unswbc_entity(UnswbcTile const *tile)` | Null on an empty tile. |
 | `int unswbc_has_pearl(UnswbcTile const *tile)` |  |
-| `uint32_t const *unswbc_sonar(UnswbcController const *ct, int *count)` | This turn's sonar messages, in the order they were sent. |
+| `uint64_t const *unswbc_sonar(UnswbcController const *ct, int *count)` | This turn's sonar messages, in the order they were sent. |
+| `UnswbcSonarEchoes unswbc_sonar_echoes(UnswbcController const *ct)` |  |
 | `int unswbc_move(UnswbcDirection direction)` | The last action printed in a turn is the one the engine applies. |
 | `int unswbc_moves(UnswbcController const *ct, UnswbcDirection const *directions, int count)` | One tile per direction, all in this turn.<br>The helper sends whatever you pass, and a sprint of n steps costs n-1 segments, so the dragon must be longer than n. |
 | `int unswbc_can_split(UnswbcController const *ct, int child_size)` | True if child_size segments can be split off this turn. |
@@ -298,7 +311,8 @@ The board, and the round being played.
 | `void unswbc_dot(UnswbcPosition position, int r, int g, int b)` | Draws a dot on the board in the replay. |
 | `void unswbc_line(UnswbcPosition from, UnswbcPosition to, int r, int g, int b)` | Draws a line on the board in the replay. |
 | `void unswbc_indicator(char const *message)` | Labels the dragon for this turn in the replay. |
-| `int unswbc_send_sonar(uint64_t message)` | Pings along the dragon's facing once the turn's action is applied.<br>Refuses a value that is not an unsigned 32-bit integer. |
+| `int unswbc_send_sonar_to(UnswbcDirection direction, uint64_t message)` |  |
+| `int unswbc_send_sonar(uint64_t message)` |  |
 
 ## C++ (`helper.hpp`)
 
@@ -415,8 +429,10 @@ What the dragon knows about itself and what it can see this turn.
 | `void draw_indicator_dot(Position position, int r, int g, int b)` | Draws a dot on the board in the replay. |
 | `void draw_indicator_line(Position start, Position end, int r, int g, int b)` | Draws a line on the board in the replay. |
 | `void set_indicator_string(std::string_view message)` | Labels the dragon for this turn in the replay. |
-| `std::vector<std::uint32_t> get_sonar_messages() const` | This turn's messages, in the order they were sent. |
-| `bool send_sonar(std::uint64_t message)` | Pings along the dragon's facing once the turn's action is applied.<br>Refuses a value that is not an unsigned 32-bit integer. |
+| `std::vector<std::uint64_t> get_sonar_messages() const` | This turn's messages, in the order they were sent. |
+| `SonarEchoes get_sonar_echoes() const` |  |
+| `void send_sonar(Direction direction, std::uint64_t message)` |  |
+| `bool send_sonar(std::uint64_t message)` |  |
 
 ### unswbc
 
@@ -427,3 +443,5 @@ Free functions in the unswbc namespace.
 | `std::tuple<Controller&, Game&> init()` | Reads the spawn block.<br>The full buffer it sets is what makes a turn's output cost one write. |
 | `bool update(Controller& controller, Game& game_state)` | Reads the next turn into the controller.<br>False once the game is over or the dragon has died. |
 | `void end_turn()` | Ends the turn and flushes, which is the one write a turn costs. |
+
+[PreviousStandard Library](libraries.md) [NextIO Protocol](protocol.md)

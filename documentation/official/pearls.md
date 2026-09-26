@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/pearls (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/pearls (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
 
 # Pearls
 
@@ -13,6 +13,17 @@ An attempt to spawn a pearl succeeds only when the tile is empty (i.e. no dragon
 Resetting the countdown involves drawing uniformly at random from [`min_gap`, `max_gap`]. These values are tile-specific properties set on the map, but are not publicly visible to dragons. A tile with `max_gap` 0 never spawns pearls and always reports a countdown of -1.
 
 > **Interactive replay:** The marked tile's countdown reaches zero while it is empty, and so a pearl spawns.
+
+Starting map:
+
+```
+MAP 13 7
+TILE_COUNT 1
+EDGE_COUNT 0
+DRAGON_COUNT 1
+TILE 6 3 4 8
+DRAGON 0 5 8 3 7 3 6 3 5 3 4 3
+```
 
 **Python**
 

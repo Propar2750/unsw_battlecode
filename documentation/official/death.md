@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/death (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/death (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
 
 # Death
 
@@ -23,5 +23,16 @@ The engine treats a turn with no valid action as suicide. Any dragon whose progr
 Upon death, dragons exhibit a startling phenomenon: starting from their head, every second body segment crystallises into pearls. A dragon of length *L* therefore drops ⌈*L*/2⌉ pearls.
 
 > **Interactive replay:** A dragon dies and drops pearls at every second segment.
+
+Starting map:
+
+```
+MAP 13 7
+TILE_COUNT 0
+EDGE_COUNT 1
+DRAGON_COUNT 1
+EDGE 106 1 -1
+DRAGON 0 6 4 3 3 3 2 3 2 4 3 4 4 4
+```
 
 [PreviousSonar](sonar.md) [NextGame Format](game-format.md)

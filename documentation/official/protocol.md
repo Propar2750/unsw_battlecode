@@ -1,8 +1,8 @@
-<!-- Source: https://game.battlecode.au/docs/protocol (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/protocol (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
 
 # Wire protocol
 
-Version **2.1.0**. The engine writes plain text to the bot's stdin and reads plain text from its stdout. The helper library only parses and prints this format and may be replaced. Blank lines may be skipped, and the C and C++ helpers strip anything after `#`.
+Version **3.0.0**. The engine writes plain text to the bot's stdin and reads plain text from its stdout. The helper library only parses and prints this format and may be replaced. Blank lines may be skipped, and the C and C++ helpers strip anything after `#`.
 
 ## Init block
 
@@ -35,9 +35,10 @@ LENGTH 5
 UNIT_COUNT 2
 NUM_MSGS 1
 90210
+ECHOES 0 1 0 0 1
 ```
 
-`ROUND`, `DIR` (the dragon's facing), `LENGTH`, `UNIT_COUNT` (living dragons on the dragon's team), and `NUM_MSGS`, followed by that many lines, each one unsigned 32-bit [sonar](sonar.md) value.
+`ROUND`, `DIR` (the dragon's facing), `LENGTH`, `UNIT_COUNT` (living dragons on the dragon's team), and `NUM_MSGS`, followed by that many lines, each one unsigned 64-bit [sonar](sonar.md) value. Then `ECHOES` and five counts of what the dragon's sonars stopped on last turn: kelp, ally, ally head, enemy, enemy head. A ray that stopped on nothing adds no count. A dragon gets `ECHOES` and values above 4294967295 only after its reply has had `PROTOCOL 3`.
 
 ### 2. Tiles, 49 lines
 
@@ -109,17 +110,18 @@ Lines to stdout, ending with `ENDTURN`, then a flush. One flush per turn is the 
 |---|---|---|
 | `MOVE` | `N`/`E`/`S`/`W` letters | Action: move. `MOVE NNE` is three steps. |
 | `SPLIT` | Segment count | Action: split off the rear segments. |
-| `SONAR` | Unsigned 32-bit integer | Ping along the facing after the action. |
+| `SONAR` | `N`/`E`/`S`/`W`, then an unsigned 64-bit integer | Ping that way after the action. |
+| `PROTOCOL` | `3` | Protocol 3 input from the next turn. |
 | `INDICATOR` | Text | Label on the dragon this turn. |
 | `LOG` | Text | Message attached to this turn. |
 | `DOT` | `x y r g b` | Dot on the board in the replay. |
 | `LINE` | `x1 y1 x2 y2 r g b` | Line on the board in the replay. |
 | `ENDTURN` |  | Stop reading. |
 
-The first four overwrite each other, and the last one read takes effect. The drawing commands are applied as they are read. See [Execution order](execution-order.md) for the exact sequence.
+`MOVE` and `SPLIT` overwrite each other, a `SONAR` overwrites an earlier one in the same direction, and `INDICATOR` overwrites `INDICATOR`. The last one read takes effect. The drawing commands are applied as they are read. See [Execution order](execution-order.md) for the exact sequence.
 
 ## Ending
 
 When the game ends for a dragon, the engine closes its stdin. Reading a line then returns EOF, and the process should exit. The helpers also stop on `ENDGAME`, which the current engine does not send.
 
-[PreviousHelper Reference](helper.md) [NextMap Files](map-files.md)
+[PreviousHelper Reference](helper.md) [NextProtocol Upgrade](protocol-upgrade.md)

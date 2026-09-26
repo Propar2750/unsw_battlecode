@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/map-info (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/map-info (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
 
 # Game Map
 
@@ -42,6 +42,16 @@ The map edges 'wrap around'; specifically, a dragon that moves outside the bound
 On any sort of visual representation of a map, this is denoted by dashed lines running down the east and south borders. Nothing renders on these borders (instead, see their equivalent west and north borders respectively).
 
 > **Interactive replay:** A dragon can keep moving right past the east border.
+
+Starting map:
+
+```
+MAP 13 7
+TILE_COUNT 0
+EDGE_COUNT 0
+DRAGON_COUNT 1
+DRAGON 0 4 10 3 9 3 8 3 7 3
+```
 
 ## Composition
 

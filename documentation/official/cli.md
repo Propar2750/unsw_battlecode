@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/cli (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/cli (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
 
 # The CLI
 
@@ -6,7 +6,7 @@
 
 ## Recommended
 
-`unswbc` is a Python package. Install [uv](https://docs.astral.sh/uv/) if you do not have it, open a new shell so it is on your PATH, then install the toolkit. Later, `uv tool upgrade unswbc` takes the newest version and `uv tool install unswbc==0.3.0` pins one.
+`unswbc` is a Python package, and it carries the judge's clang, so C and C++ bots build in the sandbox with no further installing. Install [uv](https://docs.astral.sh/uv/) if you do not have it, open a new shell so it is on your PATH, then install the toolkit. Later, `uv tool install unswbc@latest` takes the newest version and `uv tool install unswbc==0.3.0` pins one. The toolkit carries the engine, so an old one plays by different rules than the judge: it asks PyPI once a day and offers to install a newer one when there is one. `UNSWBC_NO_UPDATE=1` silences that.
 
 ```
 uv tool install unswbc
@@ -36,6 +36,14 @@ Creates a project in `c`, `cpp` or `python`, holding a starter bot and the helpe
 unswbc init python mybot
 ```
 
+## unswbc update
+
+Replaces a project's helper files with the ones this toolkit ships, so run it after upgrading the toolkit. Your own files are not changed, and each old helper is kept as a `.bak` file next to it. It also writes every bundled map into the `maps/` folder beside the project, replacing the ones that changed. The directory defaults to the current one. See [Protocol upgrade](protocol-upgrade.md).
+
+```
+unswbc update mybot
+```
+
 ## unswbc maps
 
 Adds any bundled map the folder is missing, and leaves your own files alone, so run it after upgrading the toolkit. The folder defaults to `maps`; name another to choose it, such as `unswbc maps ../maps` for a project you made in the current directory.
@@ -46,7 +54,7 @@ unswbc maps
 
 ## unswbc run
 
-Plays one match between two bots on a map and writes a replay. Each bot is a project directory, rebuilt before it plays, and naming the same one twice plays it against itself. Add `-v` to watch every round, or `--sandbox` to price a Python bot in CPU points the way the judge does.
+Plays one match between two bots on a map and writes a replay. Each bot is a project directory, rebuilt before it plays, and naming the same one twice plays it against itself. Add `-v` to watch every round, or `--sandbox` to run a Python, C, C++ or wasm bot the way the judge does: priced in CPU points, with its logs, indicators and drawings capped. Without it, a local match keeps all of them.
 
 ```
 unswbc run maps/arena.map mybot mybot

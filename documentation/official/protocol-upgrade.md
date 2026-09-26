@@ -6,8 +6,8 @@ The protocol is now version 3. It adds directed 64-bit [sonar](sonar.md) and ech
 
 ## What changed
 
-| | Protocol 2 | Protocol 3 |
-| --- | --- | --- |
+|  | Protocol 2 | Protocol 3 |
+|---|---|---|
 | Sending | `SONAR <value>`: one 32-bit value, in the facing direction | `SONAR <N\|E\|S\|W> <value>`: up to four 64-bit values, one for each direction |
 | Receiving | Only values up to 4294967295. Larger values are left out. | All values |
 | Echoes | None | `ECHOES` line after the messages |
@@ -18,7 +18,7 @@ Both forms of `SONAR` work at every version. The version only controls what the 
 
 Update the toolkit, then run `unswbc update` on your bot folder. It replaces only the helper files with the ones the toolkit ships, and keeps each old helper as a `.bak` file next to it. Your main file is not changed.
 
-```text
+```
 unswbc update my_bot
 ```
 
@@ -28,9 +28,11 @@ Sonar messages are now 64-bit. If your code names the message type as 32-bit, fo
 
 ## Upgrading a bot without a helper
 
-Print `PROTOCOL 3` before `ENDTURN`. It applies from your next turn. Read sonar values as unsigned 64-bit integers. After the messages, read the `ECHOES` line: five counts, in the order kelp, ally, ally head, enemy, enemy head.
+1. Print `PROTOCOL 3` before `ENDTURN`. It applies from your next turn.
+2. Read sonar values as unsigned 64-bit integers.
+3. After the messages, read the `ECHOES` line: five counts, in the order kelp, ally, ally head, enemy, enemy head.
 
-```text
+```
 SONAR E 1806
 SONAR W 18446744073709551615
 MOVE N
@@ -40,7 +42,7 @@ ENDTURN
 
 On your next turn, the sonar part of the round block can look like this: one message from another dragon, and one echo each for kelp and an enemy head.
 
-```text
+```
 NUM_MSGS 1
 90210
 ECHOES 1 0 0 0 1
@@ -48,6 +50,8 @@ ECHOES 1 0 0 0 1
 
 ## Details
 
-A dragon made by a split keeps the protocol version of the dragon it split from.
+- A dragon made by a split keeps the protocol version of the dragon it split from.
+- A dragon on protocol 2 never gets a value above 4294967295. The engine does not keep it for later.
+- If you send a value above 4294967295, a bot on protocol 2 cannot receive it. Keep a value at 32 bits if an older bot must read it.
 
-A dragon on protocol 2 never gets a value above 4294967295. The engine does not keep it for later. If you send a value above 4294967295, a bot on protocol 2 cannot receive it. Keep a value at 32 bits if an older bot must read it.
+[PreviousIO Protocol](protocol.md) [NextMap Files](map-files.md)
