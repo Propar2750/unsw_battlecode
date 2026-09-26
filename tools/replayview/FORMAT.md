@@ -21,7 +21,8 @@ Decoding is done in three steps:
    - tag `0xFF`: the 8 bytes follow as-is, then a byte `n`, then `n` words copied verbatim.
 2. **Segment table** (on the unpacked bytes, all little-endian): `u32 segmentCount-1`, then `u32` size in words
    for each segment, padded to a multiple of 8 bytes. The segments follow back to back. The golden replays have
-   3 segments, so **far pointers** (single and double) do occur.
+   3 segments and use single far pointers (about 40k across the four files). Double-far pointers do not occur
+   in them but are supported.
 3. **Root pointer** at word 0 of segment 0: a struct pointer to `Replay`.
 
 Pointer encoding (standard capnp, 64-bit word, little-endian):
@@ -36,9 +37,11 @@ Pointer encoding (standard capnp, 64-bit word, little-endian):
 An all-zero pointer is null. A null struct reads as all fields zero. A null text reads as `""`, a null list as
 empty. Text is a byte list with a trailing NUL, decoded as UTF-8.
 
-The JS runtime (capnp-es) **throws** when it reads a data field past the end of a non-root struct's data section.
-The root `Replay` struct is upgraded (missing fields read as zero). `decode.py` does the same: a short non-root
-struct is a `ReplayError`.
+A struct written smaller than the schema expects reads its missing fields as zero and missing pointers as null
+(standard capnp). capnp-es gets there by copying the struct into a full-size one on first access (`getStruct` and
+composite-list access upgrade it in place); `decode.py` just reads zero. On well-formed files the two agree. On
+deliberately corrupted files where structs overlap, the in-place copy can make capnp-es throw where `decode.py`
+still decodes.
 
 ## 2. Schema
 
@@ -109,6 +112,12 @@ Decoder rules copied from the JS (`Tf`, `Nf`, `Mf`), all enforced by `decode.py`
 (moves and splits, no `instructions`, no `tle`), `dragonUpdate`, `dragonSplit`, `dragonDeath` (with reasons), plus a
 `result` with the winner. They hold **no** `engineLog`, `dragonLog`, `dragonIndicator`, `debugDraw` or `sonarPing`
 events. The schema has room for bot logs and indicators, but these replays did not record any.
+
+**Known differences on corrupted files.** The four golden replays decode identically. Fuzzing them with random
+byte flips, both decoders accept and agree, or both reject, in about 97% of cases. The rest are corrupted files
+where capnp-es is laxer (for example it lets a capability or wrong-kind pointer through in some places, or keeps
+`undefined` for a missing number in a map line) or stricter (its in-place struct upgrade can clobber
+overlapping data). `decode.py` rejects the lax cases with `ReplayError` and reads the stricter ones by plain capnp rules.
 
 ## 3. Map text
 
