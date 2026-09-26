@@ -397,3 +397,83 @@ def test_path_tiles():
     assert walk(m, s, res.path(target)) == target
     assert res.path_tiles(s) == []
     assert res.path_tiles(m.idx(0, 0) if not res.reached(m.idx(0, 0)) else -99) is None
+
+
+# --- Search.run inlines can_enter: it must agree with the rule exactly ---
+
+from collections import deque  # noqa: E402
+
+
+def reference_search(m, start, now, max_age, body, known_only):
+    """The old Search.run loop: a plain BFS that asks can_enter about every new tile.
+
+    Returns (dist, parent, first, order, crosses), crosses being every (cur, nxt)
+    step onto an already reached tile, in the order the loop meets them.
+    """
+    dist, parent, first = {start: 0}, {start: (-1, -1)}, {start: -1}
+    order, crosses = [start], []
+    q = deque([start])
+    while q:
+        cur = q.popleft()
+        t = dist[cur] + 1
+        for d in range(4):
+            nxt = m.nbr[cur * 4 + d]
+            if nxt < 0 or (known_only and m.edge[cur * 4 + d] == 0):
+                continue
+            if nxt in dist:
+                crosses.append((cur, nxt))
+                continue
+            if not can_enter(m, nxt, t, now, max_age, body):
+                continue
+            dist[nxt] = t
+            parent[nxt] = (cur, d)
+            first[nxt] = d if first[cur] < 0 else first[cur]
+            order.append(nxt)
+            q.append(nxt)
+    return dist, parent, first, order, crosses
+
+
+def random_board(rng):
+    """A small board with kelp, some seen edges, other dragons of mixed ages and our body."""
+    m = Map(rng.randrange(5, 13), rng.randrange(5, 13))
+    now = rng.randrange(3, 30)
+    m.last_seen = [now] * m.n
+    for _ in range(rng.randrange(m.n // 2)):
+        m.set_edge(rng.randrange(m.n), rng.randrange(4), 2, -1)
+    for _ in range(rng.randrange(m.n)):
+        m.set_edge(rng.randrange(m.n), rng.randrange(4), 1, -1)
+    for _ in range(rng.randrange(m.n // 4)):
+        i = rng.randrange(m.n)
+        m.occ[i] = pack_occ(rng.randrange(2), 0, 0, 5)
+        m.last_seen[i] = now - rng.randrange(4)
+    # our body: a random walk (it may cross itself, like a stale self layer can)
+    tiles = [rng.randrange(m.n)]
+    for _ in range(rng.randrange(1, 12)):
+        tiles.append(m._geo_nbr[tiles[-1] * 4 + rng.randrange(4)])
+    L = len(tiles)
+    for k, idx in enumerate(tiles):                # head first
+        m.self_seq[idx] = L - 1 - k + 3
+    m.head_seq, m.my_length = L - 1 + 3, L - rng.randrange(2)
+    return m, now, tiles
+
+
+def test_search_matches_can_enter_on_random_boards():
+    import random
+    rng = random.Random(1)
+    for _ in range(300):
+        m, now, tiles = random_board(rng)
+        start = tiles[0]
+        vt = [rng.randrange(m.n) if rng.random() < 0.9 else -1
+              for _ in range(rng.randrange(1, 10))]
+        for body in (None, VirtualBody(vt)):
+            s0 = start if body is None else (vt[-1] if vt[-1] >= 0 else start)
+            for known_only in (False, True):
+                max_age = rng.randrange(3)
+                crosses = []
+                s = pathfinding.Search(m, s0, now, max_age, body, known_only)
+                s.run(cross=lambda a, b: crosses.append((a, b)) and False)
+                dist, parent, first, order, ref_cross = reference_search(
+                    m, s0, now, max_age, body, known_only)
+                assert s.dist == dist and s.parent == parent
+                assert s.first == first and s.order == order
+                assert crosses == ref_cross
