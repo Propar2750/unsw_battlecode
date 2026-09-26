@@ -335,3 +335,42 @@ def test_same_room_fully_seen_passes_known_only():
     m, body = corridor_board(120)
     decisions.clear_cache()
     assert goal_is_safe(m, body, [], 1, True, eat=False)     # known risk: a long dead end passes
+
+
+# --- a failed known-only check answers the optimistic one ---
+
+def test_failed_known_only_in_fully_seen_pocket_answers_optimistic(monkeypatch):
+    m = dead_end_board()                                     # every edge of the pocket seen
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    path = tiles(m, [(5, 5), (6, 5), (7, 5)])
+    decisions.clear_cache()
+    fresh = decisions._safety(m, body, path, 1, False)       # optimistic, searched on its own
+    decisions.clear_cache()
+    made = count_searches(monkeypatch)
+    known = decisions._safety(m, body, path, 1, True)
+    assert not known[0]
+    assert decisions._safety(m, body, path, 1, False) == fresh == known
+    assert len(made) == 1                                    # the optimistic check was a cache hit
+
+
+def test_pocket_with_unseen_edge_still_runs_optimistic_search(monkeypatch):
+    m = blank()
+    carve(m, [(x, 5) for x in range(2, 9)] + [(8, 6), (8, 7)], unseen=[(8, 7, S)])
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    path = tiles(m, [(5, 5), (6, 5), (7, 5)])
+    decisions.clear_cache()
+    made = count_searches(monkeypatch)
+    assert not decisions._safety(m, body, path, 1, True)[0]
+    assert decisions._safety(m, body, path, 1, False)[0]     # crosses the unseen edge
+    assert len(made) == 2
+
+
+def test_passed_known_only_check_is_not_copied(monkeypatch):
+    m = see_all(blank())
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    path = tiles(m, [(5, 5), (6, 5)])
+    decisions.clear_cache()
+    made = count_searches(monkeypatch)
+    assert decisions._safety(m, body, path, 1, True)[0]
+    decisions._safety(m, body, path, 1, False)
+    assert len(made) == 2

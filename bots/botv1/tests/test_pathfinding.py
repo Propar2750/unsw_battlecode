@@ -489,3 +489,15 @@ def test_bfs_without_max_dist_reaches_every_tile_of_a_big_board():
     assert len(bfs(m, 0, 1).dist) == m.n
     s = bfs(m, 7, 1, goal=lambda i, t: False, known_only=True)
     assert len(s.dist) == m.n
+
+
+def test_unseen_skipped_set_only_when_known_only_leaves_out_an_unseen_edge():
+    m = make()
+    s = m.idx(5, 5)
+    m.set_edge(s, N, 1, -1)                       # seen open; the other three unseen
+    assert pathfinding.Search(m, s, 1, known_only=True).run().unseen_skipped
+    assert not pathfinding.Search(m, s, 1).run().unseen_skipped
+    for idx in range(m.n):
+        for d in range(4):
+            m.set_edge(idx, d, 1, -1)
+    assert not pathfinding.Search(m, s, 1, known_only=True).run().unseen_skipped
