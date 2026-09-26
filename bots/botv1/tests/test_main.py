@@ -57,3 +57,31 @@ def test_no_pearl_blocked_heading_turns_without_logging(monkeypatch):
     run_turn(ct, 1)
     assert ct.sent == ["MOVE E"]
     assert not any(line.startswith("MOVE") for line in ct.logs)
+
+
+def test_no_pearl_turns_away_from_pocket_mouth(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(12, 12, head=(6, 4), pearl_time=-1)
+    ct.set_body([(6, 4), (6, 5), (6, 6)])        # facing north, into the pocket
+    for y in (1, 2, 3):
+        ct.kelp.add((6, y, 1))
+        ct.kelp.add((6, y, 3))
+    ct.kelp.add((6, 1, 0))
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent[0] in ("MOVE E", "MOVE W")
+    assert not any(line.startswith("MOVE") for line in ct.logs)
+
+
+def test_skips_pearl_in_pocket():
+    ct = FakeCt(12, 12, head=(6, 4), pearl_time=-1)
+    ct.set_body([(6, 4), (6, 5), (6, 6)])
+    for y in (1, 2, 3):
+        ct.kelp.add((6, y, 1))
+        ct.kelp.add((6, y, 3))
+    ct.kelp.add((6, 1, 0))
+    ct.pearls.add((6, 2))
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent[0] in ("MOVE E", "MOVE W")
