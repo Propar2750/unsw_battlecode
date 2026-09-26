@@ -73,6 +73,19 @@ class Search:
         """True once every reachable tile has been found."""
         return not self.queue
 
+    def dist_to(self, idx: int) -> int:
+        """Steps from start to idx, or -1 if idx can't be reached.
+
+        Answered from dist straight away if idx was already reached; otherwise
+        the search carries on until it reaches idx or runs out of tiles.
+        Overwrites .found like any other query.
+        """
+        d = self.dist.get(idx)
+        if d is None and self.queue:
+            self.run(goal=lambda i, t: i == idx)
+            d = self.dist.get(idx)
+        return -1 if d is None else d
+
     def path(self, idx: int):
         """Directions from start to idx, or None if idx was not reached."""
         if idx not in self.parent:
