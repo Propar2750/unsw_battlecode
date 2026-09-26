@@ -1,7 +1,7 @@
 # Trap Avoidance Design
 
 Date: 2026-09-26
-Status: spec, not implemented.
+Status: spec, not implemented. One fix, "snake getting trapped": one branch, merged once.
 
 ## Files (all in `bots/botv1/`)
 
@@ -9,11 +9,10 @@ Status: spec, not implemented.
 |---|---|
 | `pathfinding.py` | `can_enter` and `bfs` accept a virtual body and a "known edges only" mode; `Search.path_tiles` |
 | `decisions.py` | **new** `final_body`, `goal_is_safe`, `fallback_dir`; `find_nearest_pearl` only returns pearls it checked are safe |
-| `mapping.py` | map symmetry detection and mirroring (phase 3); dead-end pockets (phase 4) |
 | `main.py` | passes `body.tiles` to the planner; uses `fallback_dir` when no pearl is chosen |
 | `tests/` | one test file per module, as today |
 
-`helper.py`, `selfbody.py`, `actions.py` and `movement.py` are not changed.
+`helper.py`, `mapping.py`, `selfbody.py`, `actions.py` and `movement.py` are not changed.
 `SelfBody` is only *read* (`body.tiles`): it is not used to simulate
 hypothetical bodies.
 
@@ -44,9 +43,6 @@ the snake's length, whatever the map size.
 - A dragon can't reverse: moving into its own neck, or its tail, is *hit
   self*. Collisions are checked before the tail moves (`movement.md`).
 - Eating a pearl stops the tail for that step, so the body grows by one.
-- Every map is symmetric: mirrored left-to-right (x ↦ w−1−x), top-to-bottom
-  (y ↦ h−1−y), or rotated 180°. A tile and its mirror share a pearl
-  countdown (`map-info.md`, `pearls.md`).
 
 ## Key ideas
 
@@ -105,28 +101,6 @@ without any code that detects corridors. We re-plan every turn, so taking
 a tier-2 goal only commits the next step. As the snake gets closer, more
 of the terrain is seen and the goal gets re-checked.
 
-### 4. Symmetry doubles what we know (phase 3)
-
-Three candidate symmetries are kept in a bitmask. Every edge the snake sees
-for the first time is compared with the edge at its mirror position, if
-that one is known. A mismatch between kelp, open and portal removes that
-candidate. So does a mismatch between "never spawns" and "spawns". Once
-exactly one candidate is left, every known edge is copied to its mirror
-position, as are all edges seen later. Portal ids are not mirrored: the
-mirror of a portal stays unknown. If all three candidates are ruled out,
-that's a bug or a misread: log it under `DEBUG` and stop mirroring.
-
-### 5. Dead-end pockets (phase 4)
-
-Treat unseen edges and portals as open, then repeatedly remove tiles with
-at most one open neighbour that hasn't already been removed. Removed tiles
-form tree-shaped dead ends: a snake that walks into one away from the rest
-of the map must eventually hit a leaf, and it can't turn round. Unseen
-edges were treated as open, so a removed tile is a dead end in the best
-case too, and rejecting it is always correct. Seeing new kelp only lowers
-counts, so the removal continues from the affected tiles. It never has to
-be undone or rerun from scratch.
-
 ## Interfaces
 
 ### `pathfinding.py`
@@ -175,7 +149,6 @@ def fallback_dir(m, body_tiles, head, now) -> int  # -1 only if no step is safe
    search without expanding it.
 2. `s.run(goal=...)` collects up to `MAX_CANDIDATES` pearl tiles in BFS
    order, using the same `probable_pearl(idx, now + t − 1)` test as today.
-   Tiles in a pocket are skipped when the head isn't in one (phase 4).
    The goal returns True once the list is full.
 3. Return the first candidate that passes `goal_is_safe(known_only=True)`,
    else the first that passes `goal_is_safe(known_only=False)`, else None.
@@ -201,19 +174,6 @@ movement.step(ct, m, head, d, now)
 `MOVE bad` it logs still means the planner let through something it
 shouldn't have.
 
-### `mapping.py` (phases 3–4)
-
-```python
-Map.sym            # bitmask of candidates: 1 = mirror x, 2 = mirror y, 4 = rotate 180; starts 7
-Map.mirror(idx) -> int          # -1 unless exactly one candidate remains
-Map.pocket         # list[int]: 1 = tile is in a dead-end pocket
-```
-Symmetry checks and mirroring happen inside `set_edge` when an edge is
-first written, and in `update` for `spawns`. Once symmetry is known,
-mirroring `next_spawn` into tiles we haven't seen is behind a
-`config.MIRROR_SPAWNS` flag, default off. It makes the snake chase pearls
-it has never seen, which an enemy may already have eaten.
-
 ## Edge cases
 
 | Case | Handling |
@@ -224,33 +184,47 @@ it has never seen, which an enemy may already have eaten.
 | A pearl spawns on the path, so we grow early | the snake re-plans next turn; `TRAIL_GAP` absorbs one on the loop |
 | Candidate reached only through unseen edges | fails the known check and is tier 2 at best |
 | Fewer than `MAX_CANDIDATES` pearls on the map | BFS explores everything reachable, as today |
-| Head already in a pocket | pocket skipping is off; `goal_is_safe` decides |
 | Every candidate unsafe | `fallback_dir` |
 | Every direction unsafe | `movement.step` logs `MOVE trapped` and sends anyway (unchanged) |
-| Symmetry contradiction | log under `DEBUG`, set `sym = 0`, stop mirroring |
-| Other dragons moving into our loop | not modelled; `max_age = 0` for them, as today |
+| Other dragons seen this round | block their tiles for the whole safety search, like kelp. A space walled in by enemy or friendly bodies is a trap, the same as one walled in by kelp |
+| Other dragons moving into our loop | not modelled; only this round's sightings block (`max_age = 0`), as today |
 
 ## Cost
 
 Per turn, in the worst case: one cached BFS to find the candidates (same as
 today), plus at most 2 × `MAX_CANDIDATES` safety searches, plus up to 6
 fallback searches. Each safety search is capped at about L + AREA_SLACK
-tiles by exit (b). Symmetry and pockets only do work when a new edge is
-seen. Check with `unswbc run --sandbox` that no game comes near the judge's
+tiles by exit (b). Check with `unswbc run --sandbox` that no game comes near the judge's
 per-turn budget.
 
-## Phases (each on its own branch, atomic commits, merged into `main`)
+## Delivery
 
-1. `pathfinding`: `VirtualBody`, `body=` and `known_only=` on
-   `can_enter` / `bfs`, `Search.path_tiles`, and the cache skipping
-   virtual searches.
-2. `decisions`: `final_body`, `goal_is_safe`, the new
-   `find_nearest_pearl`, `fallback_dir`, and the `main.py` wiring. Phases 1
-   and 2 fix the deaths we saw.
-3. `mapping`: symmetry detection and edge mirroring.
-4. `mapping`: dead-end pockets, and the pocket skip in `find_nearest_pearl`.
+One fix, one branch (`fix/snake-trapped`), atomic commits, merged into
+`main` once when the whole change is done and tested. Suggested commit order:
+
+1. `pathfinding`: `VirtualBody`, `body=` / `known_only=` on `can_enter` /
+   `bfs`, `Search.path_tiles`, and the cache skipping virtual searches.
+   Then its tests.
+2. `decisions`: `final_body` and `goal_is_safe`, then their tests.
+3. `decisions`: the new `find_nearest_pearl` and `fallback_dir`, then their tests.
+4. `main.py` wiring and its tests.
 
 ## Out of scope
+
+Planned as later, separate changes:
+
+- **Map symmetry.** Every map is mirrored left-to-right, mirrored
+  top-to-bottom, or rotated 180°, and a tile shares its pearl countdown with
+  its mirror (`map-info.md`, `pearls.md`). Work out which symmetry this map
+  has from the edges we've seen, then copy every mapped edge to its mirror.
+  That gives the known-only check twice the terrain.
+- **Dead-end pockets.** Repeatedly remove tiles with at most one open
+  neighbour, treating unseen edges as open. The removed tiles are dead ends
+  even in the best case, so pearls in them can be rejected without a search.
+  Seeing new kelp only removes more tiles, so this can update as the map
+  fills in.
+
+Not planned yet:
 
 - Splitting off the tail when doomed, to keep segments that would
   otherwise drop as pearls. This is the natural next step once
@@ -263,8 +237,11 @@ per-turn budget.
 
 ## Testing
 
-`tests/test_pathfinding.py`, `tests/test_decisions.py`, `tests/test_mapping_*.py`,
-`tests/test_main.py`:
+`tests/test_pathfinding.py`, `tests/test_decisions.py`, `tests/test_main.py`.
+
+"Trapped" means no way to keep moving, whatever the cause: kelp, our own
+body, or other dragons (enemy or friendly) seen this round. Each trap test
+below has a variant where some or all of the walls are dragon bodies.
 
 1. `VirtualBody`: `seg` keeps the newest index on revisits; `known_prefix`
    stops at the first `-1`; `can_enter` with a virtual body matches the Map
@@ -281,17 +258,20 @@ per-turn budget.
    - a pearl whose tail is reachable in a tight loop passes via exit (a);
    - a pearl behind an unseen corridor fails the known check and passes
      the optimistic one;
-   - `-1` in the body blocks exit (a) beyond `known_prefix`.
+   - `-1` in the body blocks exit (a) beyond `known_prefix`;
+   - a pearl in open ground that enemy bodies seen this round close off
+     into a space smaller than L' + AREA_SLACK fails;
+   - the same enemy bodies seen *last* round don't block (`max_age = 0`);
+   - a pocket made partly of kelp and partly of a friendly body fails.
 6. `find_nearest_pearl`: skips a nearer trap pearl for a farther safe one;
    prefers tier 1 over a nearer tier 2; stops after `MAX_CANDIDATES`.
 7. `fallback_dir`: turns away from a pocket mouth when heading straight in
-   would be fatal.
-8. Symmetry: each of the three candidates is identified from a handful of
-   edges; a contradiction logs and turns mirroring off; mirrored edges
-   match the real map on every file in `maps/`.
-9. Pockets: a 1-wide dead end is fully removed; a 2-wide dead end isn't;
-   seeing new kelp extends the pocket; a portal counts as an open edge.
-10. Smoke test: the same 16 games as the problem statement (both teams,
-    seeds 1–2) with `debug.flag`. `MOVE trapped` and wall/self deaths
-    should drop from the baseline, with no `MOVE bad` lines apart from
-    trapped ones. Run once with `--sandbox` to check the time budget.
+   would be fatal, including a pocket formed by enemy bodies.
+8. Smoke test: the same 16 games as the problem statement (both teams,
+   seeds 1–2) with `debug.flag`. `MOVE trapped` lines and trap deaths
+   should drop from the baseline, with no `MOVE bad` lines apart from
+   trapped ones. A trap death is a wall, self or "hit another dragon" death
+   that follows a `MOVE trapped`. `MOVE trapped` counts every trap,
+   including ones caused by other dragons (`why_not` reason `dragon`).
+   Head-to-head losses don't count. Run once with `--sandbox` to check the
+   time budget.
