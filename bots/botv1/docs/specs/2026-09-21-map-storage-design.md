@@ -1,7 +1,8 @@
 # Map Storage Design
 
 Date: 2026-09-21
-File: `bot/mapping.py`
+File: `bots/botv1/mapping.py` (an identical copy sits in `bots/ourbot/mapping.py`)
+Status: static and dynamic layers implemented; symmetry and tests not yet written.
 
 ## Goal
 
@@ -16,6 +17,8 @@ layout that is fast to index in Python and ports unchanged to numpy and C++.
 - Kelp, portals and "never spawns" are static. Pearls, dragons and countdowns change.
 - Maps are symmetric (x mirror, y mirror, or 180° rotation). Mirrored tiles share
   one pearl countdown.
+- Exactly two edges share a portal id, and both have the same orientation (both
+  vertical or both horizontal). Portal linking relies on this.
 
 ## Conventions
 
@@ -45,6 +48,12 @@ round 1. Pathfinding reads only `nbr`; wrap-around and portals need no special c
 
 The only function that writes the static edge arrays.
 
+`type` is `1` open, `2` kelp, `3` portal; `pid` is the portal id or `-1`.
+
+0. If slot `(idx, d)` already holds the same `type` and `pid`, return. Because both
+   slots of an edge are always written together, checking one slot is enough, and
+   this also keeps a portal from being registered twice.
+
 1. Let `idx2` be the geometric neighbour of `idx` in direction `d`, and `d2 = (d+2)&3`.
 2. Write `edge` and `portal_id` at both `(idx, d)` and `(idx2, d2)`.
 3. Update `nbr`:
@@ -58,7 +67,9 @@ The only function that writes the static edge arrays.
 edge is the one with `d` in `{N, W}`.
 
 - First endpoint seen: set `nbr` of both its slots to `-2`.
-- Second endpoint seen: link all four slots. For a vertical pair `A|B` and `C|D`
+- The same endpoint seen again: no change.
+- Second endpoint seen: link all four slots. Both endpoints have the same
+  orientation, so one canonical direction describes both. For a vertical pair `A|B` and `C|D`
   (A, C on the west side):
 
   ```
@@ -79,18 +90,30 @@ aged; staleness is decided at read time using `last_seen`.
 | `last_seen[idx]` | n | round the tile was last in view | `-1` |
 | `pearl[idx]` | n | `1` if a pearl was there when last seen | `0` |
 | `next_spawn[idx]` | n | absolute round of next spawn attempt (`round + countdown`); `-1` never; `0` unknown | `0` |
-| `occ[idx]` | n | `0` empty, else packed dragon part | `0` |
+
+A countdown of `-1` also sets `spawns[idx] = 2`; any other countdown sets
+`spawns[idx] = 1` if it is still `0`.
+| `occ[idx]` | n | `0` empty, else packed part of **another** dragon (friendly or enemy); our own dragon is in `self_seq` | `0` |
+| `self_seq[idx]` | n | head-step sequence number when we last stood here, or `-1`; ours iff `head_seq - self_seq[idx] < my_length`; written only by `SelfBody` (see `2026-09-25-self-body-design.md`) | `-1` |
 
 Packed dragon part: `1 | team<<1 | is_head<<2 | dir<<3 | id<<5`
+(team A = 0, B = 1). Module-level helpers `pack_occ(team, is_head, d, id)` and
+`unpack_occ(val) -> (team, is_head, d, id)` do the packing; callers check
+`val != 0` first.
 
 Read helpers:
 
-- `probable_pearl(idx, now)` → `pearl[idx] == 1` or `last_seen[idx] < next_spawn[idx] <= now`
+- `probable_pearl(idx, now)` → `pearl[idx] == 1` or
+  `0 < next_spawn[idx] <= now and last_seen[idx] < next_spawn[idx]`.
+  The `0 <` guard is needed: without it an unseen tile (`last_seen = -1`,
+  `next_spawn = 0`) would always report a pearl.
 - How old an `occ` value may be before it is ignored is decided by the caller.
 
-Tracking whole dragon bodies over time is out of scope (separate module later).
+Our own body is tracked exactly by `bots/botv1/selfbody.py`; friendly and enemy parts are raw observations aged by `last_seen`. See `2026-09-25-self-body-design.md` (planned, not implemented).
 
 ## Symmetry
+
+*Not yet implemented.*
 
 - `sym_candidates`: bitmask, bit 0 = x mirror, bit 1 = y mirror, bit 2 = rot 180. Starts at `0b111`.
 - Precomputed per candidate `c`: `mirror[c][idx]` and `mirror_dir[c][d]`
@@ -120,13 +143,21 @@ tiles already seen.
 ```python
 class Map:
     def __init__(self, w: int, h: int)
-    def update(self, ct) -> None        # read ct.get_tiles(), apply all of the above
+    def update(self, ct, round_num: int) -> None  # read ct.get_tiles(), apply all of the above
     def idx(self, x: int, y: int) -> int
+    def xy(self, idx: int) -> tuple[int, int]
+    def set_edge(self, idx: int, d: int, type: int, pid: int) -> None
     def probable_pearl(self, idx: int, now: int) -> bool
-    def symmetry(self) -> int | None    # 0, 1, 2 or None while undecided
+    def symmetry(self) -> int | None    # 0, 1, 2 or None while undecided (not yet implemented)
 ```
 
-Arrays are public attributes so hot loops index them directly.
+Arrays are public attributes so hot loops index them directly. The class uses
+`__slots__`. Internal state: `_geo_nbr` (the wrapped geometric neighbour of
+each slot, precomputed) and `_portals`.
+
+The helper's `Direction` / `Team` / `EdgeType` enums are converted to ints
+through lookup tables built on the first `update`, so the module imports
+without the helper.
 
 `update` per visible tile: write `last_seen`, `pearl`, `next_spawn`, `spawns`,
 `occ`; call `set_edge` for its four edges; run symmetry elimination; mirror-fill
@@ -139,6 +170,8 @@ if the symmetry is known.
 - Pathfinding (only consumes `nbr`)
 
 ## Testing
+
+*Not yet written.*
 
 `tests/test_mapping.py`, using a small `.map` parser and a stub `ct` that serves
 7×7 windows from the parsed ground truth.
