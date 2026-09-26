@@ -170,3 +170,95 @@ def test_small_loop_is_not_enough_for_a_long_snake():
     carve(m, box)
     long_body = tiles(m, [(3, 6), (2, 6), (2, 5), (3, 5)])  # L = 4, eats -> 5, needs 7 > 6
     assert not goal_is_safe(m, long_body, tiles(m, [(4, 5)]), 1, True)
+
+
+# --- per-turn cache ---
+
+import pathfinding  # noqa: E402
+
+
+def count_searches(monkeypatch):
+    """Patch pathfinding.Search to count constructions; returns the running count list."""
+    made = []
+    real = pathfinding.Search
+
+    def counting(*args, **kwargs):
+        made.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(pathfinding, "Search", counting)
+    return made
+
+
+def test_same_state_twice_runs_one_search(monkeypatch):
+    m = see_all(blank())
+    decisions.clear_cache()
+    made = count_searches(monkeypatch)
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    path = tiles(m, [(5, 5), (6, 5)])
+    first = decisions._safety(m, body, path, 1, True)
+    assert decisions._safety(m, body, path, 1, True) == first
+    assert goal_is_safe(m, body, path, 1, True) == first[0]
+    assert len(made) == 1
+
+
+def test_same_final_body_by_another_route_shares_the_result(monkeypatch):
+    # the key is the final body, not the arguments that led to it
+    m = see_all(blank())
+    decisions.clear_cache()
+    made = count_searches(monkeypatch)
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    step = tiles(m, [(5, 5)])
+    a = decisions._safety(m, body, step, 1, True, eat=True)                     # grows to 4
+    b = decisions._safety(m, tiles(m, [(1, 5)]) + body, step, 1, True, eat=False)
+    assert a == b and len(made) == 1
+
+
+def test_any_change_of_state_runs_a_new_search(monkeypatch):
+    m = see_all(blank())
+    decisions.clear_cache()
+    made = count_searches(monkeypatch)
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    path = tiles(m, [(5, 5)])
+    goal_is_safe(m, body, path, 1, True)
+    goal_is_safe(m, body, path, 1, True, eat=False)                    # other final body
+    goal_is_safe(m, body, tiles(m, [(4, 4)]), 1, True)                 # other final body
+    goal_is_safe(m, body, path, 1, False)                              # known_only
+    goal_is_safe(m, body, path, 2, True)                               # now
+    goal_is_safe(m, body, path, 2, True)                               # (cached)
+    goal_is_safe(see_all(blank()), body, path, 2, True)                # Map
+    assert len(made) == 6
+    decisions.clear_cache()
+    goal_is_safe(m, body, path, 1, True)
+    assert len(made) == 7
+
+
+def test_cached_results_match_uncached_on_random_states():
+    import random
+    rng = random.Random(2)
+    for _ in range(100):
+        m = blank(rng.randrange(6, 14), rng.randrange(6, 14))
+        if rng.random() < 0.5:
+            see_all(m)
+        for _ in range(rng.randrange(m.n // 2)):
+            m.set_edge(rng.randrange(m.n), rng.randrange(4), 2, -1)
+        for _ in range(rng.randrange(m.n // 6)):
+            i = rng.randrange(m.n)
+            m.occ[i] = pack_occ(1, 0, 0, 9)
+            m.last_seen[i] = 1
+        body = [rng.randrange(m.n)]
+        for _ in range(rng.randrange(1, 8)):
+            body.insert(0, m._geo_nbr[body[0] * 4 + rng.randrange(4)])
+        queries = []
+        for _ in range(12):
+            path = [m._geo_nbr[body[-1] * 4 + rng.randrange(4)]]
+            queries.append((path, rng.random() < 0.5, rng.random() < 0.5))
+        queries += queries                                   # every state asked twice
+        rng.shuffle(queries)
+        decisions.clear_cache()
+        cached = [decisions._safety(m, body, p, 1, k, e) for p, k, e in queries]
+        fresh = []
+        for p, k, e in queries:
+            decisions.clear_cache()
+            fresh.append(decisions._safety(m, body, p, 1, k, e))
+        assert cached == fresh
