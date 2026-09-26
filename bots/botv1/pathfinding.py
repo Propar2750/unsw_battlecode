@@ -176,12 +176,26 @@ class Search:
         nbr = m.nbr
         edge = m.edge if self.known_only else None
         parent, first, order, q = self.parent, self.first, self.order, self.queue
+        # can_enter is inlined below (this loop is the bot's hottest code, and the
+        # call plus its attribute reads cost more than the checks themselves), so
+        # any change to can_enter must be made here too. Everything it reads is
+        # fixed for this search, so read it once:
+        occ, last_seen = m.occ, m.last_seen
+        real = body is None
+        if real:
+            # is_self and my_length - self_index > t - 1 together reduce to
+            # s >= 0 and my_length - (head_seq - s) > t - 1: the second part
+            # already implies head_seq - s < my_length since t >= 1.
+            self_seq, head_seq, my_len = m.self_seq, m.head_seq, m.my_length
+        else:
+            seg_get, blen = body.seg.get, body.length
         while q:
             cur = q[0]
             t = dist[cur] + 1
             if 0 <= max_dist < t:
                 break                                # leave cur queued for a later, deeper query
             q.popleft()
+            tm1 = t - 1
             base = cur * 4
             fc = first[cur]
             for d in range(4):
@@ -192,7 +206,15 @@ class Search:
                     if cross is not None and self.found < 0 and cross(cur, nxt):
                         self.found = nxt
                     continue
-                if not can_enter(m, nxt, t, now, max_age, body):
+                if real:
+                    sq = self_seq[nxt]
+                    if sq >= 0 and my_len - (head_seq - sq) > tm1:
+                        continue
+                else:
+                    k = seg_get(nxt)
+                    if k is not None and blen - k > tm1:
+                        continue
+                if occ[nxt] and now - last_seen[nxt] <= max_age:
                     continue
                 dist[nxt] = t
                 parent[nxt] = (cur, d)

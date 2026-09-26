@@ -4,7 +4,8 @@ Nothing here sends an action; callers pass the result to actions.py.
 
 Trap avoidance (spec: docs/specs/2026-09-26-trap-avoidance-design.md): a goal
 is only worth taking if, from the body we'll have when we get there, the
-snake can keep moving forever. goal_is_safe proves that with a small search.
+snake can keep moving forever. goal_is_safe proves that with a small search:
+a trail to follow, a loop long enough to circle, or ROOM_TILES tiles of room.
 """
 import movement
 import pathfinding
@@ -13,6 +14,7 @@ TRAIL_GAP = 1         # spare steps when following our own trail; absorbs one su
 CYCLE_SLACK = 2       # a loop we can circle must be at least our length + this
 MAX_CANDIDATES = 4    # nearest pearls checked per turn
 PEARL_RADIUS = 7      # walking steps (no sprint) we look for pearls within
+ROOM_TILES = 100      # a safety search that reaches this many tiles passes: room to keep moving
 
 """Human: it will firstly find the nearest pearl, and it will also take into account if the snake can reach a pearl that is about to spawn before it reaches there ( assuming the snake doesnt sprint) . """
 def find_nearest_pearl(m, head: int, now: int, body_tiles):
@@ -125,14 +127,45 @@ def final_body(body_tiles, path_tiles, eat: bool = True) -> list:
     return tiles[-keep:] if keep else []
 
 
+# This turn's _safety results, keyed by (known_only, final body). A result
+# depends only on the Map, the round, known_only and the final body, and some
+# checks repeat within a turn (find_nearest_pearl's first-step check and
+# fallback_dir's one-step check often test the same state). Reset whenever the
+# Map or the round changes, like pathfinding's search cache.
+_safety_cache: dict = {}
+_safety_m = None
+_safety_now = None
+
+
+def clear_cache() -> None:
+    """Forget cached safety results. Needed only if the Map is edited mid-turn after a check."""
+    global _safety_m, _safety_now
+    _safety_cache.clear()
+    _safety_m = None
+    _safety_now = None
+
+
 def _safety(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = True):
-    """(safe, tiles reached) for the state after walking path_tiles. See goal_is_safe."""
+    """(safe, tiles reached) for the state after walking path_tiles. See goal_is_safe.
+
+    Cached for the turn: asking again about the same final body gives the
+    stored answer without searching.
+    """
     if not body_tiles:
         return False, 0
     final = final_body(body_tiles, path_tiles, eat)
     head = final[-1]
     if head < 0:
         return False, 0
+    global _safety_m, _safety_now
+    if _safety_m is not m or _safety_now != now:
+        _safety_cache.clear()
+        _safety_m = m
+        _safety_now = now
+    key = (known_only, tuple(final))
+    hit = _safety_cache.get(key)
+    if hit is not None:
+        return hit
     vb = pathfinding.VirtualBody(final)
     length = vb.length
     seg = vb.seg
@@ -143,8 +176,11 @@ def _safety(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = T
 
     def trail(idx, t):
         # (a) a trail tile our body has already left, with spare steps: follow the trail forever
+        # (c) or ROOM_TILES tiles reached: room enough to keep moving
         nonlocal count
         count += 1
+        if count >= ROOM_TILES:
+            return True
         k = seg.get(idx)
         return k is not None and 1 <= k <= known and (t - 1) - (length - k) >= TRAIL_GAP
 
@@ -166,7 +202,8 @@ def _safety(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = T
 
     search = pathfinding.Search(m, head, now, 0, vb, known_only)
     search.run(goal=trail, cross=loop)
-    return search.found >= 0, count
+    res = _safety_cache[key] = (search.found >= 0, count)
+    return res
 
 
 def goal_is_safe(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = True) -> bool:
@@ -179,13 +216,19 @@ def goal_is_safe(m, body_tiles, path_tiles, now: int, known_only: bool, eat: boo
           segments 0..k-1 are all known;
       (b) a loop of reachable tiles at least L' + CYCLE_SLACK long, found
           when two branches of the search meet. The snake can go round it
-          forever: its tail leaves each tile before the head comes back.
-    Running out of tiles first means a trap. A dead end has no loop, however
-    many tiles it has, so a long 1-wide corridor is correctly a trap. Cost:
-    the tiles within about L'/2 steps, at most the reachable area.
+          forever: its tail leaves each tile before the head comes back;
+      (c) ROOM_TILES tiles reached (the start tile not counted). A space
+          that big is room to keep moving for any snake we have in practice.
+    Running out of tiles first means a trap. Known risk: a 1-wide dead end
+    longer than ROOM_TILES now counts as safe (no current map has one). Cost:
+    at most about ROOM_TILES tiles, fewer when (a) or (b) comes first. The
+    limit is only here: pathfinding's searches stay unlimited.
 
     known_only=True treats edges we haven't seen as kelp: use it before
-    committing. Blocked tiles include other dragons seen this round, so a
+    committing. Each mode counts tiles under its own view of the map:
+    known-only walks only through seen edges, so an unexplored area is as if
+    walled off and never helps a check pass; optimistic walks through unseen
+    edges, so unexplored area counts as open ground. Blocked tiles include other dragons seen this round, so a
     space closed off by other dragons counts as a trap, the same as kelp.
 
     Edge cases: empty body_tiles or an unknown final head -> False. An empty

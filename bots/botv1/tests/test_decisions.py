@@ -246,3 +246,17 @@ def test_fallback_all_unsafe_picks_most_room():
     carve(m, [(3, 5), (4, 5), (5, 5), (6, 5), (7, 5), (8, 5), (9, 5), (5, 6), (5, 7)])
     body = body_at(m, [(5, 7), (5, 6), (5, 5)])
     assert fallback_dir(m, body, m.idx(5, 5), 1, N) == E
+
+
+def test_fallback_nothing_passes_picks_roomiest_under_room_tiles():
+    # 1-wide corridor y=1, x=0..130, head (90, 1) facing north into kelp, body from the south.
+    # West: 90 tiles, east: 40; both dead ends under ROOM_TILES, so both fail.
+    m = blank(150, 5)
+    carve(m, [(x, 1) for x in range(131)] + [(90, 2), (90, 3)])
+    body = body_at(m, [(90, 3), (90, 2), (90, 1)])
+    h = m.idx(90, 1)
+    decisions.clear_cache()
+    for d in (E, W):
+        safe, room = decisions._safety(m, body, [m.nbr[h * 4 + d]], 1, False, eat=False)
+        assert not safe and room < decisions.ROOM_TILES
+    assert fallback_dir(m, body, h, 1, N) == W               # heading order would try E first
