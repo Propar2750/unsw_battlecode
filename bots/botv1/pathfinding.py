@@ -59,6 +59,11 @@ class VirtualBody:
     head-side index wins, because that's the segment standing there now.
     known_prefix: how many segments from the head are known before the first -1
     (length if none).
+
+    Built with C-level builtins (dict/zip/range, list.index) rather than Python
+    loops: a safety check builds one per search, and CPU is charged per Python
+    bytecode, so this costs the same few bytecodes whatever the body length.
+    tiles is a list or tuple of tile indices, -1 being the only negative value.
     """
 
     __slots__ = ("tiles", "length", "seg", "known_prefix")
@@ -66,17 +71,14 @@ class VirtualBody:
     def __init__(self, tiles) -> None:
         self.tiles = tiles
         L = self.length = len(tiles)
-        seg = {}
-        for i, idx in enumerate(tiles):
-            if idx >= 0:
-                seg[idx] = L - 1 - i
+        # tiles run tail to head, so a repeated tile keeps its last (head-side) index
+        seg = dict(zip(tiles, range(L - 1, -1, -1)))
+        if -1 in seg:
+            del seg[-1]
+            self.known_prefix = tiles[::-1].index(-1)
+        else:
+            self.known_prefix = L
         self.seg = seg
-        kp = 0
-        for idx in reversed(tiles):
-            if idx < 0:
-                break
-            kp += 1
-        self.known_prefix = kp
 
 
 class Search:
