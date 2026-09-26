@@ -1,3 +1,5 @@
+import actions
+import config
 import decisions
 import helper as unswbc
 import movement
@@ -11,7 +13,11 @@ body: SelfBody
 
 
 def execute_turn() -> None:
-    """Step towards the nearest pearl we can survive eating; otherwise somewhere we can keep moving."""
+    """Step towards the nearest pearl we can survive eating; otherwise somewhere we can keep moving.
+
+    Trapped (no safe step, or head unknown): split off all but 2 segments so the
+    tail lives on as a new dragon; if the split isn't legal, keep heading.
+    """
     now = game.get_round_num()
     pos = ct.get_position()
     head = m.idx(pos.x, pos.y)
@@ -23,6 +29,12 @@ def execute_turn() -> None:
         # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
         d = decisions.fallback_dir(m, body.tiles, head, now, heading)
         if d < 0:
+            child_size = ct.get_length() - 2
+            if ct.can_split(child_size):
+                if config.DEBUG:
+                    ct.output_log("TRAPPED split", now, child_size)
+                actions.split(ct, child_size)
+                return
             d = heading
     movement.step(ct, m, head, d, now)
 
