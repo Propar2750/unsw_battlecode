@@ -56,6 +56,7 @@ As analyzed in one of the top player games, larger snakes eat smaller friendly s
 
 How to make it work:
 - During the last 50~100 round, the snakes communincate with each other their lenght(would take 2 rounds), then the smaller snake does a invalid move to kill himself, and then the larger snakes eat him
+(Parv) : I think it would take more than 2 rounds ebcause the snakes wont be perfectly positioned and we need to engineer a good solution for that, like all the sankes cant talk to the other snakes in the same turn some will maybe not cross paths, some will definitely cross paths and we need decide on a system where this information flows lcoally or how it functions. I am thinking is that it should be implemented in local scope that a big dragon and a small dragon, they don't know they are big or small, so they communicate their lengths to each other and then the bigger dragon tells the smaller dragon to kill himself and then he will eat it and then he will find an other prey which he will communicate with and then he will kill it and all the dragons will be running this protocol and they will be able to die as soon as a big snake is near them to eat one.
 - the smaller snake should make sure that their is no enemy close by, as it might increase the risk of enemy taking the pearls and increases risk for larger snake as well
 
 #### Use 2: Unknown portal necessary info share
@@ -71,6 +72,7 @@ Enemy snake id, body length, the two tiles (where the enemy snake body cuts off)
 Now the friend snake recieving this sonar would be able to decode this and estimate snake lenght as follows, for the two edges where the enemy snakes body cut off (as shared by friend) means the point upto our friend saw the lenght, now the length other than that is the continuation of that snake from that edge, So our snake using own visoin and friends vision can estimate min length of a enemy snake
 
 - This is very tough but yeah we should think about it
+(Parv:) Another hurdle that we will face is that the snake does not, can't communicate with the other snake necessarily because if they are on different sides of the big snake, they won't be able to communicate with each other if their sonars will get blocked by the big snake.
 ## SUBCASES FOR SPECIAL CHILDS ARE AS FOLLOWS:
 
 ### Use 1: Passing portal safety info and then pass it further around
