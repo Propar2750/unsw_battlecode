@@ -8,3 +8,4 @@ __pycache__/
 *.replay
 lab/
 arena/results/*.json
+!bug_replays/*.replay
