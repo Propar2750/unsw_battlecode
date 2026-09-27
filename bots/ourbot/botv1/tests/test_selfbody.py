@@ -1,5 +1,6 @@
 import actions
 import config
+import pathfinding
 from conftest import FakeCt
 from helper import Direction as D
 from mapping import Map
@@ -514,3 +515,62 @@ def test_split_child_partly_out_of_view_then_moves(monkeypatch):
         ct.set_body([(10, 9)] + xys[:4])
     turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
     assert body.known() == 5 and ct.logs == []
+
+
+# --- own segments seen but not linked to the head ---------------------------
+
+# A fresh child of 12: head (10,10) north, body runs south out of view, loops
+# east and back north, and the tail (13,12) comes back into the 7x7 window.
+# The chain from the head stops at (10,13): (10,14) is out of view.
+_LOOP = [(10, 10), (10, 11), (10, 12), (10, 13), (10, 14), (11, 14), (12, 14),
+         (13, 14), (14, 14), (14, 13), (14, 12), (13, 12)]
+
+
+def _loop_child():
+    ct = FakeCt(20, 20, head=(10, 10), dragon_id=1)
+    ct.set_body(_LOOP)
+    m, body = start(ct)
+    return ct, m, body
+
+
+def test_unlinked_own_segment_goes_in_occ():
+    ct, m, body = _loop_child()
+    tail = m.idx(13, 12)
+    assert body.tiles[0] == -1                         # its place in the body is unknown
+    assert not m.is_self(tail)
+    assert m.occ[tail] != 0
+    assert m.is_friend(tail, 1, 0)
+    assert not pathfinding.can_enter(m, tail, 1, 1)
+    assert not pathfinding.can_enter(m, tail, 20, 1)  # no segment index: blocked at any step
+
+
+def test_linked_segments_and_head_stay_out_of_occ():
+    ct, m, body = _loop_child()
+    for xy in _LOOP[:4]:
+        t = m.idx(*xy)
+        assert m.is_self(t) and m.occ[t] == 0
+
+
+def test_unlinked_occ_cleared_when_seen_empty():
+    ct, m, body = _loop_child()
+    def engine(ct):
+        ct.set_body([(10, 9)] + _LOOP[:-1])            # tail leaves (13,12) for (14,12), out of view
+    turn(ct, m, body, 1, lambda ct: actions.move(ct, D.NORTH), engine)
+    assert m.occ[m.idx(13, 12)] == 0
+    assert not m.is_self(m.idx(13, 12))
+
+
+def test_known_unlinked_segment_stays_self_only():
+    """A tail known from history, visible, but past where the chain breaks:
+    it is already in the self layer, so it must not also go in occ."""
+    ct, m, body = _loop_child()
+    body.predicted = [m.idx(*xy) for xy in reversed(_LOOP)]
+    body.predicted_seq = body.head_seq
+    body._added = 0
+    body._dropped = []
+    m.update(ct, 2)
+    body.update(ct, m)
+    tail = m.idx(13, 12)
+    assert body.tiles[0] == tail
+    assert m.is_self(tail) and m.self_index(tail) == 11
+    assert m.occ[tail] == 0
