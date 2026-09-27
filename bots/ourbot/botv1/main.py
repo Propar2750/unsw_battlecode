@@ -2,6 +2,7 @@ import actions
 import config
 import decisions
 import helper as unswbc
+import hyperparameters
 import movement
 from mapping import Map
 from selfbody import SelfBody
@@ -40,7 +41,8 @@ def execute_turn() -> None:
         else:
             # Nothing to eat early on: spend the length on a second dragon instead.
             length = ct.get_length()
-            if now < SPLIT_BEFORE_ROUND and length > SPLIT_OVER_LENGTH and ct.can_split(length // 2):
+            if (hyperparameters.IDLE_SPLIT and now < SPLIT_BEFORE_ROUND
+                    and length > SPLIT_OVER_LENGTH and ct.can_split(length // 2)):
                 if config.DEBUG:
                     ct.output_log("IDLE split", now, length // 2)
                 actions.split(ct, length // 2)
