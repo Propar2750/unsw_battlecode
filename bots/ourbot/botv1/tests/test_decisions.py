@@ -1,7 +1,7 @@
 import decisions
 import hyperparameters
 import pathfinding
-from decisions import fallback_dir, find_nearest_pearl
+from decisions import NO_WAY_BACK, fallback_dir, find_nearest_pearl
 from mapping import Map, pack_occ
 from trapboard import blank, carve, put_pearl, put_spawn, see_all, stamp_self, tiles
 
@@ -87,9 +87,10 @@ def test_own_neck_blocks_but_tail_frees():
 
 def test_pearl_exactly_radius_steps_away_is_found():
     m = make(20, 20)
-    put_pearl(m, 5 + hyperparameters.PEARL_RADIUS, 5)
+    r = hyperparameters.PEARL_RADIUS
+    put_pearl(m, 5 + r, 5)
     got = find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL))
-    assert got == (m.idx(12, 5), 7, E)
+    assert got == (m.idx(5 + r, 5), r, E)
 
 
 def test_pearl_one_step_past_radius_is_none():
@@ -144,14 +145,6 @@ def test_trap_only_pearl_gives_none():
     assert find_nearest_pearl(m, m.idx(6, 6), 1, body_at(m, UP_TO_POCKET)) is None
 
 
-def test_stops_after_max_candidates(monkeypatch):
-    monkeypatch.setattr(decisions, "MAX_CANDIDATES", 1)
-    m = kelp_pocket(see_all(blank()))
-    put_pearl(m, 6, 2)
-    put_pearl(m, 1, 6)
-    assert find_nearest_pearl(m, m.idx(6, 6), 1, body_at(m, UP_TO_POCKET)) is None
-
-
 def test_enemy_pocket_pearl_is_skipped():
     m = see_all(blank())
     for x, y in [(5, 1), (5, 2), (5, 3), (7, 1), (7, 2), (7, 3), (6, 0)]:
@@ -171,7 +164,7 @@ def room_and_corridor():
     return m
 
 
-def test_prefers_farther_tier1_over_nearer_tier2():
+def test_prefers_farther_room_pearl_over_nearer_unknown():
     m = room_and_corridor()
     put_pearl(m, 8, 5)                            # 3 away, only exit is unseen
     put_pearl(m, 5, 9)                            # 4 away, in the seen room
@@ -179,18 +172,25 @@ def test_prefers_farther_tier1_over_nearer_tier2():
     assert got == (m.idx(5, 9), 4, S)
 
 
-def test_takes_tier2_when_first_step_stays_known_safe():
+def test_takes_unknown_pearl_when_first_step_is_room():
     m = room_and_corridor()
     put_pearl(m, 8, 5)
-    got = find_nearest_pearl(m, m.idx(2, 5), 1, body_at(m, [(0, 5), (1, 5), (2, 5)]))
-    assert got == (m.idx(8, 5), 6, E)
+    got = find_nearest_pearl(m, m.idx(3, 5), 1, body_at(m, [(1, 5), (2, 5), (3, 5)]))
+    assert got == (m.idx(8, 5), 5, E)
 
 
-def test_tier2_refused_when_first_step_enters_unseen_corridor():
+def test_unknown_pearl_refused_when_first_step_enters_unseen_corridor():
     m = room_and_corridor()
     put_pearl(m, 8, 5)
     # one step east puts the head in the corridor: the only way on is unseen
     assert find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, [(3, 5), (4, 5), (5, 5)])) is None
+
+
+def test_unknown_pearl_one_step_away_is_never_taken():
+    m = room_and_corridor()
+    put_pearl(m, 8, 5)
+    # the only step is the eat itself, which leaves no known room
+    assert find_nearest_pearl(m, m.idx(7, 5), 1, body_at(m, [(5, 5), (6, 5), (7, 5)])) is None
 
 
 def test_dilemma_style_corridor_end_just_out_of_view():
@@ -249,7 +249,8 @@ def test_fallback_all_unsafe_picks_most_room():
     assert fallback_dir(m, body, m.idx(5, 5), 1, N) == E
 
 
-def test_fallback_nothing_passes_picks_roomiest_under_room_tiles():
+def test_fallback_nothing_passes_picks_roomiest_under_room_tiles(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "ROOM_TILES", 100)
     # 1-wide corridor y=1, x=0..130, head (90, 1) facing north into kelp, body from the south.
     # West: 90 tiles, east: 40; both dead ends under ROOM_TILES, so both fail.
     m = blank(150, 5)
@@ -258,59 +259,39 @@ def test_fallback_nothing_passes_picks_roomiest_under_room_tiles():
     h = m.idx(90, 1)
     decisions.clear_cache()
     for d in (E, W):
-        safe, room = decisions._safety(m, body, [m.nbr[h * 4 + d]], 1, False, eat=False)
-        assert not safe and room < hyperparameters.ROOM_TILES
+        code, room = decisions._safety(m, body, [m.nbr[h * 4 + d]], 1, eat=False)
+        assert code == NO_WAY_BACK and room < hyperparameters.ROOM_TILES
     assert fallback_dir(m, body, h, 1, N) == W               # heading order would try E first
 
 
-# --- the per-turn safety budget: fallback_dir keeps its reserve ---
+# --- fallback_dir: ROOM, then UNKNOWN_NO_PATH, then most tiles ---
 
-def budget_corridor():
-    """1-wide corridor y=1, x=30..120 (91 tiles, under ROOM_TILES, so every check fails),
-    head (90, 1) facing north into kelp, body from the south. West: 60 tiles, east: 30.
-    Four pearls around the head, so find_nearest_pearl runs many failing checks."""
-    m = blank(150, 5)
-    carve(m, [(x, 1) for x in range(30, 121)] + [(90, 2), (90, 3)])
-    body = body_at(m, [(90, 3), (90, 2), (90, 1)])
-    for x in (92, 88, 94, 86):
-        put_pearl(m, x, 1)
-    return m, body, m.idx(90, 1)
-
-
-def small_budget(monkeypatch, reserve):
-    # With the real numbers, four failing pearl checks here spend only ~170 tiles;
-    # scale the budget down so they run out of their share.
-    monkeypatch.setattr(decisions, "SAFETY_BUDGET", 150)
-    monkeypatch.setattr(decisions, "FALLBACK_RESERVE", reserve)
+def junction(west, east, unseen_end=None):
+    """1-wide corridor on y=1 of a 30 x 5 board, head (10, 1) facing north into kelp, body
+    from the south. `west` tiles run west of the head, `east` tiles east. unseen_end 'W' or
+    'E' leaves that far end's outward edge unseen. A step west reaches west - 1 new tiles
+    (east likewise). Returns (m, body, head)."""
+    m = blank(30, 5)
+    xy = [(x, 1) for x in range(10 - west, 11 + east)] + [(10, 2), (10, 3)]
+    unseen = []
+    if unseen_end == "W":
+        unseen = [(10 - west, 1, W)]
+    elif unseen_end == "E":
+        unseen = [(10 + east, 1, E)]
+    carve(m, xy, unseen=unseen)
+    body = body_at(m, [(10, 3), (10, 2), (10, 1)])
+    return m, body, m.idx(10, 1)
 
 
-def test_fallback_still_has_its_reserve_after_pearl_checks_used_their_share(monkeypatch):
-    small_budget(monkeypatch, 100)
-    m, body, h = budget_corridor()
-    pathfinding.clear_cache()
+def test_fallback_prefers_unknown_over_bigger_certain_trap(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "ROOM_TILES", 100)
+    m, body, h = junction(west=8, east=10, unseen_end="W")   # east first in order, more tiles
     decisions.clear_cache()
-    assert find_nearest_pearl(m, h, 1, body) is None
-    assert decisions._safety_spent == 50                     # the pearl checks hit their share
-    assert fallback_dir(m, body, h, 1, N) == W               # reserve: both sides measured
-    assert decisions._safety_spent <= decisions.SAFETY_BUDGET
+    assert fallback_dir(m, body, h, 1, N) == W
 
 
-def test_without_the_reserve_fallback_could_not_measure_room(monkeypatch):
-    small_budget(monkeypatch, 0)
-    m, body, h = budget_corridor()
-    pathfinding.clear_cache()
+def test_fallback_takes_later_room_over_earlier_unknown(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "ROOM_TILES", 9)
+    m, body, h = junction(west=10, east=8, unseen_end="E")   # east: 7 tiles then fog; west: 9
     decisions.clear_cache()
-    assert find_nearest_pearl(m, h, 1, body) is None
-    assert decisions._safety_spent == decisions.SAFETY_BUDGET
-    assert fallback_dir(m, body, h, 1, N) == E               # nothing left: first direction
-
-
-def test_no_budget_hit_means_same_decisions_as_unlimited(monkeypatch):
-    m, body, h = budget_corridor()
-    pathfinding.clear_cache()
-    decisions.clear_cache()
-    fallback = fallback_dir(m, body, h, 1, N)                # fallback alone stays within budget
-    assert decisions._safety_spent < decisions.SAFETY_BUDGET
-    monkeypatch.setattr(decisions, "SAFETY_BUDGET", 10 ** 9)
-    decisions.clear_cache()
-    assert fallback_dir(m, body, h, 1, N) == fallback == W
+    assert fallback_dir(m, body, h, 1, N) == W
