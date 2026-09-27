@@ -1,5 +1,5 @@
 from mapping import Map, pack_occ
-from pathfinding import FOUND, TOO_COSTLY, UNREACHABLE, astar, bfs, can_enter, torus_dist
+from pathfinding import astar, bfs, can_enter, torus_dist
 
 N, E, S, W = 0, 1, 2, 3
 
@@ -121,45 +121,9 @@ def test_bfs_body_tile_reached_later_by_longer_path():
 
 def test_astar_trivial_cases():
     m = make()
-    assert astar(m, m.idx(1, 1), m.idx(1, 1), 1) == (FOUND, [])
-    assert astar(m, -1, 3, 1) == (UNREACHABLE, None)
-    assert astar(m, 3, -1, 1) == (UNREACHABLE, None)
-
-
-def test_astar_found_gives_a_path():
-    m = make()
-    s, t = m.idx(2, 2), m.idx(5, 4)
-    code, p = astar(m, s, t, 1)
-    assert code == FOUND and len(p) == 5 and walk(m, s, p) == t
-
-
-def test_astar_too_costly_when_max_nodes_too_small():
-    m = make()
-    s, t = m.idx(0, 0), m.idx(5, 5)
-    assert astar(m, s, t, 1, max_nodes=3) == (TOO_COSTLY, None)
-    code, p = astar(m, s, t, 1, max_nodes=-1)     # no limit
-    assert code == FOUND and len(p) == 10
-
-
-def test_astar_unreachable_beats_too_costly_when_the_open_set_empties_first():
-    m = make()
-    t = m.idx(5, 5)
-    for d in range(4):
-        m.set_edge(t, d, 2, -1)
-    s = m.idx(0, 0)
-    for d in range(4):
-        m.set_edge(s, d, 2, -1)                   # start boxed in too: 1 node expanded
-    assert astar(m, s, t, 1, max_nodes=5) == (UNREACHABLE, None)
-
-
-def test_astar_max_age_minus_one_ignores_dragon_seen_this_round():
-    m = make()
-    s, t = m.idx(5, 5), m.idx(5, 3)
-    block = m.idx(5, 4)
-    m.occ[block] = pack_occ(1, 0, 0, 9)
-    m.last_seen[block] = 1
-    assert len(astar(m, s, t, 1)[1]) == 4         # round the dragon
-    assert astar(m, s, t, 1, max_age=-1) == (FOUND, [N, N])
+    assert astar(m, m.idx(1, 1), m.idx(1, 1), 1) == []
+    assert astar(m, -1, 3, 1) is None
+    assert astar(m, 3, -1, 1) is None
 
 
 def test_astar_matches_bfs_length_around_walls():
@@ -168,8 +132,8 @@ def test_astar_matches_bfs_length_around_walls():
     for y in range(10):
         if y != 0:
             m.set_edge(m.idx(4, y), E, 2, -1)  # kelp wall with a gap at y=0
-    code, p = astar(m, s, t, 1)
-    assert code == FOUND and walk(m, s, p) == t
+    p = astar(m, s, t, 1)
+    assert walk(m, s, p) == t
     assert len(p) == bfs(m, s, 1).dist[t]
 
 
@@ -178,8 +142,8 @@ def test_astar_uses_portal_shortcut():
     s, t = m.idx(0, 0), m.idx(15, 15)
     m.set_edge(m.idx(1, 0), E, 3, 4)
     m.set_edge(m.idx(14, 15), E, 3, 4)        # east across lands on (15,15)
-    code, p = astar(m, s, t, 1)
-    assert code == FOUND and walk(m, s, p) == t
+    p = astar(m, s, t, 1)
+    assert walk(m, s, p) == t
     assert len(p) == 2 == bfs(m, s, 1).dist[t]
     assert torus_dist(m, s, t) == 30          # the plain heuristic would overestimate
 
@@ -189,14 +153,14 @@ def test_astar_unreachable():
     t = m.idx(5, 5)
     for d in range(4):
         m.set_edge(t, d, 2, -1)
-    assert astar(m, m.idx(0, 0), t, 1) == (UNREACHABLE, None)
+    assert astar(m, m.idx(0, 0), t, 1) is None
 
 
 def test_astar_respects_own_body():
     m = make()
     set_body(m, [(5, 5), (5, 6), (5, 7)])
-    code, p = astar(m, m.idx(5, 5), m.idx(5, 6), 1)
-    assert code == FOUND and len(p) == 3 and p[0] != S
+    p = astar(m, m.idx(5, 5), m.idx(5, 6), 1)
+    assert len(p) == 3 and p[0] != S
 
 
 def test_astar_agrees_with_bfs_on_random_boards():
@@ -212,70 +176,13 @@ def test_astar_agrees_with_bfs_on_random_boards():
         s = rng.randrange(m.n)
         res = bfs(m, s, 1)
         for t in rng.sample(range(m.n), 10):
-            code, p = astar(m, s, t, 1)
+            p = astar(m, s, t, 1)
             if t == s:
-                assert (code, p) == (FOUND, [])
+                assert p == []
             elif res.reached(t):
-                assert code == FOUND and len(p) == res.dist[t] and walk(m, s, p) == t
+                assert p is not None and len(p) == res.dist[t] and walk(m, s, p) == t
             else:
-                assert (code, p) == (UNREACHABLE, None)
-
-
-def reference_portal_tiles(m):
-    """The old _portal_tiles: a scan of every nbr slot for a linked portal crossing."""
-    geo, nbr = m._geo_nbr, m.nbr
-    entries, exits = set(), set()
-    for slot in range(len(nbr)):
-        j = nbr[slot]
-        if j >= 0 and j != geo[slot]:
-            entries.add(slot >> 2)
-            exits.add(j)
-    return entries, exits
-
-
-def test_portal_tiles_matches_full_scan_on_random_boards():
-    import random
-    rng = random.Random(2)
-    linked_seen = unlinked_seen = False
-    for _ in range(200):
-        m = make(rng.randrange(6, 20), rng.randrange(6, 20))
-        for _ in range(rng.randrange(m.n // 2)):
-            m.set_edge(rng.randrange(m.n), rng.randrange(4), 2, -1)
-        used = set()
-        for pid in range(rng.randrange(5)):
-            dirs = rng.choice(((N, S), (E, W)))         # a linked pair shares its orientation (rules)
-            for _ in range(rng.choice((1, 2))):          # one end seen (unlinked) or both
-                while True:
-                    idx, d = rng.randrange(m.n), rng.choice(dirs)
-                    slot = idx * 4 + d
-                    other = m._geo_nbr[slot] * 4 + ((d + 2) & 3)
-                    if slot not in used and other not in used:
-                        break
-                used.update((slot, other))
-                m.set_edge(idx, d, 3, pid)
-            if len(m._portals[pid]) == 2:
-                linked_seen = True
-            else:
-                unlinked_seen = True
-        assert pathfinding._portal_tiles(m) == reference_portal_tiles(m)
-    assert linked_seen and unlinked_seen
-
-
-def test_portal_tiles_unlinked_portal_contributes_nothing():
-    m = make(20, 20)
-    m.set_edge(m.idx(3, 3), E, 3, 5)
-    assert pathfinding._portal_tiles(m) == (set(), set())
-    m.set_edge(m.idx(10, 12), E, 3, 5)
-    entries, exits = pathfinding._portal_tiles(m)
-    want = {m.idx(3, 3), m.idx(4, 3), m.idx(10, 12), m.idx(11, 12)}
-    assert entries == exits == want
-
-
-def test_astar_ties_go_to_the_deeper_node():
-    m = make(32, 32)
-    s, t = m.idx(0, 0), m.idx(16, 16)               # far corner on the torus
-    code, p = astar(m, s, t, 1, max_nodes=33)       # path length 32, +1 for the start
-    assert code == FOUND and len(p) == 32 and walk(m, s, p) == t
+                assert p is None
 
 
 # --- per-turn cache ---
