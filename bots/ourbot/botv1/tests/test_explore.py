@@ -145,6 +145,7 @@ def test_portal_goal_done_once_linked():
 # --- blacklist ---
 
 def test_unreachable_is_blacklisted_and_next_goal_tried_same_turn(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
     m, ex, body, head = start()
     calls = count_astar(monkeypatch, {m.idx(3, 10): UNREACHABLE})
     d = ex.explore_dir(m, body, head, 1, N)
@@ -154,10 +155,11 @@ def test_unreachable_is_blacklisted_and_next_goal_tried_same_turn(monkeypatch):
 
 
 def test_at_most_max_goal_tries_astar_calls_per_turn(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
     m, ex, body, head = start()
     calls = count_astar(monkeypatch, default=UNREACHABLE)
     assert ex.explore_dir(m, body, head, 1, N) == -1
-    assert len(calls) == hyperparameters.MAX_GOAL_TRIES == 2
+    assert len(calls) == 2
     ex.explore_dir(m, body, head, 1, N)
     assert len(calls) == 4 and len(set(calls)) == 4  # untried ones wait for the next call
 
@@ -248,6 +250,7 @@ def test_everything_seen():
 
 
 def test_everything_blacklisted(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
     m, ex, body, head = start()
     calls = count_astar(monkeypatch, default=UNREACHABLE)
     for _ in range(4):                               # 8 unseen centres, 2 per call
