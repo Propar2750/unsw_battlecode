@@ -28,11 +28,20 @@ A* still find the shortest path.
 
 BFS results are cached for the current turn (see bfs()), so find_nearest_pearl
 and any other planner can share one search instead of each running its own.
+
+astar() is for one far target (the explorer's goals). It returns (code, path)
+with code FOUND, UNREACHABLE or TOO_COSTLY, the last once it has expanded more
+than max_nodes nodes, so a caller can cap its CPU per search.
 """
 from collections import deque
 from heapq import heappop, heappush
 
 N, E, S, W = 0, 1, 2, 3
+
+# astar result codes
+FOUND = 0
+UNREACHABLE = 1
+TOO_COSTLY = 2
 
 
 def can_enter(m, idx: int, t: int, now: int, max_age: int = 0, body=None) -> bool:
@@ -299,34 +308,54 @@ def torus_dist(m, a: int, b: int) -> int:
 
 
 def _portal_tiles(m):
-    """(entries, exits): tiles next to a linked portal edge, and where those crossings land."""
+    """(entries, exits): tiles next to a linked portal edge, and where those crossings land.
+
+    Built from m._portals (pid -> canonical slots): a linked pid has two
+    slots, and each slot c is an edge between tiles c >> 2 and _geo_nbr[c].
+    Stepping across from either tile lands on one of the partner edge's two
+    tiles, so all four tiles are both entries and exits. Costs a few
+    bytecodes per known portal instead of a scan of every board slot.
+
+    Edge cases: unlinked pids (one slot, exit unknown) are never crossed, so
+    they contribute nothing; no linked portals gives two empty sets.
+    """
     geo = m._geo_nbr        # the board without edges; Map keeps it private but it's read-only here
-    nbr = m.nbr
-    entries, exits = set(), set()
-    for slot in range(len(nbr)):
-        j = nbr[slot]
-        if j >= 0 and j != geo[slot]:
-            entries.add(slot >> 2)
-            exits.add(j)
-    return entries, exits
+    tiles = set()
+    for slots in m._portals.values():   # Map keeps _portals private too; read-only here
+        if len(slots) == 2:
+            a, b = slots
+            tiles.update((a >> 2, geo[a], b >> 2, geo[b]))
+    return tiles, set(tiles)
 
 
-def astar(m, start: int, target: int, now: int, max_age: int = 0):
-    """Shortest path from start to target as a list of directions, or None.
+def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int = -1):
+    """Shortest path from start to target: (code, path).
+
+    code is FOUND (path is a list of directions), UNREACHABLE (the open set
+    emptied; path is None) or TOO_COSTLY (more than max_nodes nodes expanded
+    before reaching target; path is None). A node is expanded when it is
+    popped and not already closed, the target included. max_nodes < 0 means
+    no limit.
 
     Heuristic: the smaller of the direct wrapped distance, and the wrapped
     distance to the nearest portal entry + 1 + the smallest wrapped distance
     from any portal exit to target. It never overestimates, and moving one step
     changes it by at most 1, so the first path A* finds is a shortest one.
+    Among nodes with equal f the one furthest from start is expanded first,
+    so on open ground A* runs straight at the target instead of widening.
+
+    Movement rules are can_enter's, with our real body timing; max_age=-1
+    means other dragons never block.
 
     Only worth it over bfs() for a single known target that is far away.
-    Returns [] if start == target, and None if start or target is < 0 or the
-    target can't be reached.
+
+    Edge cases: start or target < 0 gives (UNREACHABLE, None); start == target
+    gives (FOUND, []).
     """
     if start < 0 or target < 0:
-        return None
+        return UNREACHABLE, None
     if start == target:
-        return []
+        return FOUND, []
     entries, exits = _portal_tiles(m)
     via_exit = min((torus_dist(m, e, target) for e in exits), default=0) + 1
 
@@ -340,20 +369,24 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0):
     g = {start: 0}
     parent = {start: (-1, -1)}
     closed = set()
-    heap = [(h(start), 0, start)]
+    heap = [(h(start), 0, start)]    # (f, -g, idx): equal f pops the deeper node first
+    expanded = 0
     while heap:
-        _, gc, cur = heappop(heap)
+        _, ng, cur = heappop(heap)
         if cur in closed:
             continue
+        expanded += 1
+        if 0 <= max_nodes < expanded:
+            return TOO_COSTLY, None
         if cur == target:
             dirs = []
             while cur != start:
                 cur, d = parent[cur]
                 dirs.append(d)
             dirs.reverse()
-            return dirs
+            return FOUND, dirs
         closed.add(cur)
-        t = gc + 1
+        t = 1 - ng
         base = cur * 4
         for d in range(4):
             nxt = nbr[base + d]
@@ -363,5 +396,5 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0):
                 continue
             g[nxt] = t
             parent[nxt] = (cur, d)
-            heappush(heap, (t + h(nxt), t, nxt))
-    return None
+            heappush(heap, (t + h(nxt), -t, nxt))
+    return UNREACHABLE, None

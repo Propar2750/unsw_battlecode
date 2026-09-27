@@ -11,6 +11,7 @@ ct: unswbc.Controller
 game: unswbc.Game
 m: Map
 body: SelfBody
+explorer: decisions.Explorer
 first_turn = True   # this process hasn't played yet; after round 0 that means a split child
 
 SPLIT_BEFORE_ROUND = 75   # no pearl target before this round ...
@@ -19,6 +20,9 @@ SPLIT_OVER_LENGTH = 4      # ... and longer than this: split the tail half off
 
 def execute_turn() -> None:
     """Step towards the nearest pearl we can survive eating; otherwise somewhere we can keep moving.
+
+    With no pearl target (and no idle split) the explorer heads for unseen
+    territory if EXPLORE is on, and fallback_dir picks a step when it can't.
 
     A split child's first turn (first turn of the process, round > 0) has already
     paid for the imports, so it skips the searches and takes any legal step.
@@ -47,8 +51,12 @@ def execute_turn() -> None:
                     ct.output_log("IDLE split", now, length // 2)
                 actions.split(ct, length // 2)
                 return
-            # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
-            d = decisions.fallback_dir(m, body.tiles, head, now, heading)
+            d = -1
+            if hyperparameters.EXPLORE:
+                d = explorer.explore_dir(m, body.tiles, head, now, heading)
+            if d < 0:
+                # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
+                d = decisions.fallback_dir(m, body.tiles, head, now, heading)
     if d < 0:
         child_size = ct.get_length() - 2
         if ct.can_split(child_size):
@@ -61,10 +69,11 @@ def execute_turn() -> None:
 
 
 def main() -> None:
-    global ct, game, m, body
+    global ct, game, m, body, explorer
     ct, game = unswbc.init()
     m = Map(*game.get_map_size())
     body = SelfBody()
+    explorer = decisions.Explorer(m)
 
     while unswbc.update(ct, game):
         m.update(ct, game.get_round_num())   # vision -> map (pearls, edges, other dragons)
