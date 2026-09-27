@@ -1,5 +1,5 @@
 from mapping import Map, pack_occ
-from pathfinding import astar, bfs, can_enter, torus_dist
+from pathfinding import FOUND, TOO_COSTLY, UNREACHABLE, astar, bfs, can_enter, torus_dist
 
 N, E, S, W = 0, 1, 2, 3
 
@@ -121,9 +121,45 @@ def test_bfs_body_tile_reached_later_by_longer_path():
 
 def test_astar_trivial_cases():
     m = make()
-    assert astar(m, m.idx(1, 1), m.idx(1, 1), 1) == []
-    assert astar(m, -1, 3, 1) is None
-    assert astar(m, 3, -1, 1) is None
+    assert astar(m, m.idx(1, 1), m.idx(1, 1), 1) == (FOUND, [])
+    assert astar(m, -1, 3, 1) == (UNREACHABLE, None)
+    assert astar(m, 3, -1, 1) == (UNREACHABLE, None)
+
+
+def test_astar_found_gives_a_path():
+    m = make()
+    s, t = m.idx(2, 2), m.idx(5, 4)
+    code, p = astar(m, s, t, 1)
+    assert code == FOUND and len(p) == 5 and walk(m, s, p) == t
+
+
+def test_astar_too_costly_when_max_nodes_too_small():
+    m = make()
+    s, t = m.idx(0, 0), m.idx(5, 5)
+    assert astar(m, s, t, 1, max_nodes=3) == (TOO_COSTLY, None)
+    code, p = astar(m, s, t, 1, max_nodes=-1)     # no limit
+    assert code == FOUND and len(p) == 10
+
+
+def test_astar_unreachable_beats_too_costly_when_the_open_set_empties_first():
+    m = make()
+    t = m.idx(5, 5)
+    for d in range(4):
+        m.set_edge(t, d, 2, -1)
+    s = m.idx(0, 0)
+    for d in range(4):
+        m.set_edge(s, d, 2, -1)                   # start boxed in too: 1 node expanded
+    assert astar(m, s, t, 1, max_nodes=5) == (UNREACHABLE, None)
+
+
+def test_astar_max_age_minus_one_ignores_dragon_seen_this_round():
+    m = make()
+    s, t = m.idx(5, 5), m.idx(5, 3)
+    block = m.idx(5, 4)
+    m.occ[block] = pack_occ(1, 0, 0, 9)
+    m.last_seen[block] = 1
+    assert len(astar(m, s, t, 1)[1]) == 4         # round the dragon
+    assert astar(m, s, t, 1, max_age=-1) == (FOUND, [N, N])
 
 
 def test_astar_matches_bfs_length_around_walls():
@@ -132,8 +168,8 @@ def test_astar_matches_bfs_length_around_walls():
     for y in range(10):
         if y != 0:
             m.set_edge(m.idx(4, y), E, 2, -1)  # kelp wall with a gap at y=0
-    p = astar(m, s, t, 1)
-    assert walk(m, s, p) == t
+    code, p = astar(m, s, t, 1)
+    assert code == FOUND and walk(m, s, p) == t
     assert len(p) == bfs(m, s, 1).dist[t]
 
 
@@ -142,8 +178,8 @@ def test_astar_uses_portal_shortcut():
     s, t = m.idx(0, 0), m.idx(15, 15)
     m.set_edge(m.idx(1, 0), E, 3, 4)
     m.set_edge(m.idx(14, 15), E, 3, 4)        # east across lands on (15,15)
-    p = astar(m, s, t, 1)
-    assert walk(m, s, p) == t
+    code, p = astar(m, s, t, 1)
+    assert code == FOUND and walk(m, s, p) == t
     assert len(p) == 2 == bfs(m, s, 1).dist[t]
     assert torus_dist(m, s, t) == 30          # the plain heuristic would overestimate
 
@@ -153,14 +189,14 @@ def test_astar_unreachable():
     t = m.idx(5, 5)
     for d in range(4):
         m.set_edge(t, d, 2, -1)
-    assert astar(m, m.idx(0, 0), t, 1) is None
+    assert astar(m, m.idx(0, 0), t, 1) == (UNREACHABLE, None)
 
 
 def test_astar_respects_own_body():
     m = make()
     set_body(m, [(5, 5), (5, 6), (5, 7)])
-    p = astar(m, m.idx(5, 5), m.idx(5, 6), 1)
-    assert len(p) == 3 and p[0] != S
+    code, p = astar(m, m.idx(5, 5), m.idx(5, 6), 1)
+    assert code == FOUND and len(p) == 3 and p[0] != S
 
 
 def test_astar_agrees_with_bfs_on_random_boards():
@@ -176,13 +212,13 @@ def test_astar_agrees_with_bfs_on_random_boards():
         s = rng.randrange(m.n)
         res = bfs(m, s, 1)
         for t in rng.sample(range(m.n), 10):
-            p = astar(m, s, t, 1)
+            code, p = astar(m, s, t, 1)
             if t == s:
-                assert p == []
+                assert (code, p) == (FOUND, [])
             elif res.reached(t):
-                assert p is not None and len(p) == res.dist[t] and walk(m, s, p) == t
+                assert code == FOUND and len(p) == res.dist[t] and walk(m, s, p) == t
             else:
-                assert p is None
+                assert (code, p) == (UNREACHABLE, None)
 
 
 # --- per-turn cache ---
