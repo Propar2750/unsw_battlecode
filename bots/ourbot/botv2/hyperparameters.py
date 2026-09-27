@@ -15,5 +15,5 @@ SECTOR_SIZE = 7        # sector side in tiles, about our 7x7 view
 PORTAL_RADIUS = 10     # an unlinked portal this close (torus distance) beats any sector
 ASTAR_MAX_NODES = 100  # A* expansions before a goal counts as TOO_COSTLY
 MAX_GOAL_TRIES = 1     # A* calls per turn while choosing a goal
-GOAL_SLACK = 10        # turn budget for a goal: 2 * first path length + GOAL_SLACK
+GOAL_SLACK = 10        # turn budget for a goal: 2 * its torus distance when picked + GOAL_SLACK
 RETRY_COOLDOWN = 100   # rounds before a goal we couldn't plan or reach in time may be picked again

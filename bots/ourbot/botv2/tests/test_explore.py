@@ -143,20 +143,28 @@ def test_portal_goal_done_once_linked():
 
 # --- blacklist ---
 
-def test_unreachable_is_blacklisted_and_next_goal_tried_same_turn(monkeypatch):
+def test_too_costly_is_blacklisted_and_next_goal_tried_same_turn(monkeypatch):
     monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
     m, ex, body, head = start()
-    calls = count_astar(monkeypatch, {m.idx(3, 10): UNREACHABLE})
+    calls = count_astar(monkeypatch, {m.idx(3, 10): TOO_COSTLY})
     d = ex.explore_dir(m, body, head, 1, N)
     assert calls == [m.idx(3, 10), m.idx(10, 3)]     # three at 9; (10, 3) is nearest the tile ahead
     assert ex.goal == m.idx(10, 3) and d in (N, E)
     assert ex.blacklist[m.idx(3, 10)] == 1 + hyperparameters.RETRY_COOLDOWN
 
 
+def test_unreachable_keeps_the_goal(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
+    m, ex, body, head = start()
+    calls = count_astar(monkeypatch, {m.idx(3, 10): UNREACHABLE})
+    assert ex.explore_dir(m, body, head, 1, N) == -1  # boxed in for now: wait, don't try another
+    assert calls == [m.idx(3, 10)] and ex.goal == m.idx(3, 10) and not ex.blacklist
+
+
 def test_at_most_max_goal_tries_astar_calls_per_turn(monkeypatch):
     monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
     m, ex, body, head = start()
-    calls = count_astar(monkeypatch, default=UNREACHABLE)
+    calls = count_astar(monkeypatch, default=TOO_COSTLY)
     assert ex.explore_dir(m, body, head, 1, N) == -1
     assert len(calls) == 2
     ex.explore_dir(m, body, head, 1, N)
@@ -187,15 +195,16 @@ def test_too_costly_from_the_real_astar(monkeypatch):
     assert ex.blacklist[m.idx(3, 10)] == 1 + hyperparameters.RETRY_COOLDOWN
 
 
-def test_unreachable_returns_after_cooldown(monkeypatch):
+def test_unreachable_goal_times_out(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "GOAL_SLACK", 0)
     m, ex, body, head = start()
     only_one_unseen(m)
-    calls = count_astar(monkeypatch, {m.idx(3, 10): UNREACHABLE})
-    ex.explore_dir(m, body, head, 1, N)
-    ex.explore_dir(m, body, head, 100, N)
-    assert len(calls) == 1
-    ex.explore_dir(m, body, head, 101, N)             # usually our body boxed us in: try again later
-    assert len(calls) == 2
+    goal = m.idx(3, 10)                              # torus distance 5: budget 10 calls
+    count_astar(monkeypatch, {goal: UNREACHABLE})
+    for now in range(1, 11):
+        assert ex.explore_dir(m, body, head, now, N) == -1 and ex.goal == goal
+    ex.explore_dir(m, body, head, 11, N)
+    assert ex.goal is None and ex.blacklist[goal] == 11 + hyperparameters.RETRY_COOLDOWN
 
 
 # --- timeout ---
@@ -255,7 +264,7 @@ def test_everything_seen():
 def test_everything_blacklisted(monkeypatch):
     monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
     m, ex, body, head = start()
-    calls = count_astar(monkeypatch, default=UNREACHABLE)
+    calls = count_astar(monkeypatch, default=TOO_COSTLY)
     for _ in range(4):                               # 8 unseen centres, 2 per call
         assert ex.explore_dir(m, body, head, 1, N) == -1
     assert len(calls) == 8

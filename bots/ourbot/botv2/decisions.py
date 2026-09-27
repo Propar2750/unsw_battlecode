@@ -256,13 +256,14 @@ class Explorer:
     tile index.
 
     The path is re-planned every call with pathfinding.astar (our real body,
-    other dragons ignored, at most ASTAR_MAX_NODES expansions). A goal A*
-    can't plan (UNREACHABLE or TOO_COSTLY), or not reached within its turn
-    budget, is blacklisted for RETRY_COOLDOWN rounds. UNREACHABLE is not
-    permanent: it nearly always means our own body boxes us in (a dead-end
-    corridor, say), not that the goal is walled off. The budget,
-    2 * first path length + GOAL_SLACK, is spent only on calls to
-    explore_dir, so turns spent chasing pearls pause it.
+    other dragons ignored past the first step, at most ASTAR_MAX_NODES
+    expansions). A picked goal gets a turn budget of 2 * its torus distance
+    + GOAL_SLACK, spent one per explore_dir call, so turns spent chasing
+    pearls pause it. A goal too costly to plan (TOO_COSTLY), or not reached
+    within its budget, is blacklisted for RETRY_COOLDOWN rounds.
+    UNREACHABLE keeps the goal: it nearly always means our own body or a
+    dragon boxes us in for now (a dead-end corridor, say), not that the goal
+    is walled off, and the budget ends a goal that really is.
 
     One per process (per dragon); a split child builds its own.
 
@@ -270,7 +271,7 @@ class Explorer:
     blacklist (goal key -> until round), goal (key or None: the centre tile
     for a sector, ("portal", tile, crossing dir) for a portal side),
     goal_tile, goal_pid (-1 for a sector), goal_dir (crossing direction,
-    -1 for a sector), left (budget calls left, None until the first path).
+    -1 for a sector), left (budget calls left).
     """
 
     __slots__ = ("centres", "seen", "blacklist", "goal", "goal_tile", "goal_pid", "goal_dir", "left")
@@ -344,7 +345,8 @@ class Explorer:
 
         Each call: drop the goal if done; blacklist it (TIMEOUT) if its budget
         is used up; then make up to MAX_GOAL_TRIES A* calls, picking a new
-        goal whenever there is none and blacklisting each goal A* can't plan.
+        goal whenever there is none and blacklisting each TOO_COSTLY one. An
+        UNREACHABLE goal is kept and the call gives -1.
         The first step of the path is taken if movement.can_move allows it
         and safe_check (no eating) after it is not NO_WAY_BACK: UNKNOWN_NO_PATH
         is fine, since exploring means stepping towards edges we haven't seen.
@@ -364,7 +366,7 @@ class Explorer:
         bl = self.blacklist
         if self.goal is not None and self._done(m):
             self.goal = None
-        if self.goal is not None and self.left is not None and self.left <= 0:
+        if self.goal is not None and self.left <= 0:
             bl[self.goal] = now + hyperparameters.RETRY_COOLDOWN     # TIMEOUT
             self.goal = None
         path = None
@@ -374,7 +376,7 @@ class Explorer:
                 if pick is None:
                     return -1
                 self.goal, self.goal_tile, self.goal_pid, self.goal_dir = pick
-                self.left = None
+                self.left = 2 * pathfinding.torus_dist(m, head, self.goal_tile) + hyperparameters.GOAL_SLACK
             if self.goal_pid >= 0 and head == self.goal_tile:
                 path = []                         # on the portal tile: cross it below
                 break
@@ -383,13 +385,15 @@ class Explorer:
             if code == pathfinding.FOUND:
                 path = p
                 break
-            bl[self.goal] = now + hyperparameters.RETRY_COOLDOWN     # UNREACHABLE / TOO_COSTLY
+            if code == pathfinding.UNREACHABLE:
+                break                             # boxed in for now (our body, a dragon): the budget decides
+            bl[self.goal] = now + hyperparameters.RETRY_COOLDOWN     # TOO_COSTLY
             self.goal = None
+        if self.goal is None:
+            return -1
+        self.left -= 1
         if path is None:
             return -1
-        if self.left is None:
-            self.left = 2 * len(path) + hyperparameters.GOAL_SLACK
-        self.left -= 1
         if self.goal_pid >= 0 and head == self.goal_tile:
             # Cross. Stepping into an unlinked portal is always legal (movement.why_not)
             # and where we land can't be checked; portals often sit at the end of a
