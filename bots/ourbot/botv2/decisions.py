@@ -345,11 +345,12 @@ class Explorer:
         Each call: drop the goal if done; blacklist it (TIMEOUT) if its budget
         is used up; then make up to MAX_GOAL_TRIES A* calls, picking a new
         goal whenever there is none and blacklisting each goal A* can't plan.
-        The first step of the path is taken only if movement.can_move allows
-        it and safe_check (no eating) says ROOM after it. On a portal goal's
-        own tile the crossing direction is returned. A blocked step keeps the
-        goal. Every call that ends holding a goal
-        uses one call of its budget.
+        The first step of the path is taken if movement.can_move allows it
+        and safe_check (no eating) after it is not NO_WAY_BACK: UNKNOWN_NO_PATH
+        is fine, since exploring means stepping towards edges we haven't seen.
+        On a portal goal's own tile the crossing direction is returned. A
+        blocked step keeps the goal. Every call that ends holding a goal uses
+        one call of its budget.
 
         body_tiles: our body, tail first, head last (SelfBody.tiles).
 
@@ -399,6 +400,6 @@ class Explorer:
         d = path[0]
         nxt = m.nbr[head * 4 + d]
         if (movement.can_move(m, head, d, now)
-                and safe_check(m, body_tiles, [nxt], now, eat=False) == ROOM):
+                and safe_check(m, body_tiles, [nxt], now, eat=False) != NO_WAY_BACK):
             return d
         return -1

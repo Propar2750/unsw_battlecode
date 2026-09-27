@@ -224,7 +224,13 @@ def test_blocked_first_step_gives_minus_one_and_keeps_goal():
     assert ex.goal == m.idx(3, 10)
 
 
-def test_first_step_without_room_gives_minus_one_and_keeps_goal(monkeypatch):
+def test_first_step_into_the_unknown_is_taken(monkeypatch):
+    monkeypatch.setattr(decisions, "safe_check", lambda *a, **k: decisions.UNKNOWN_NO_PATH)
+    m, ex, body, head = start()
+    assert ex.explore_dir(m, body, head, 1, N) == W   # no proven room yet: the fog may open up
+
+
+def test_first_step_into_a_known_trap_gives_minus_one_and_keeps_goal(monkeypatch):
     monkeypatch.setattr(decisions, "safe_check", lambda *a, **k: decisions.NO_WAY_BACK)
     m, ex, body, head = start()
     assert ex.explore_dir(m, body, head, 1, N) == -1
