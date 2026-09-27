@@ -99,7 +99,8 @@ class Search:
     dist. `found` is the answer to the most recent goal query, -1 if none.
 
     `unseen_skipped` is True once a known_only search has left out an edge we
-    haven't seen. While it stays False, the optimistic search from the same
+    haven't seen, or a portal whose exit we haven't seen (both lead somewhere
+    unknown). While it stays False, the optimistic search from the same
     state (which only differs by crossing those edges) would reach the same
     tiles in the same order and meet the same loop edges, so a caller can
     reuse this search's answer for it (decisions._safety does, for failed checks).
@@ -219,6 +220,8 @@ class Search:
             for d in range(4):
                 nxt = nbr[base + d]
                 if nxt < 0:
+                    if nxt == -2 and edge is not None:
+                        self.unseen_skipped = True  # known_only: an unlinked portal leads somewhere unseen
                     continue
                 if edge is not None and edge[base + d] == 0:
                     self.unseen_skipped = True      # known_only: an unseen edge was left out

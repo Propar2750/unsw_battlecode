@@ -48,6 +48,14 @@ def test_fully_seen_dead_end_is_no_way_back():
     assert safe_check(m, body, path, 1) == NO_WAY_BACK
 
 
+def test_dead_end_ending_in_an_unlinked_portal_is_unknown():
+    m = dead_end_board()
+    m.set_edge(m.idx(8, 7), S, 3, 4)                   # the far end: a portal we haven't seen the exit of
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    path = tiles(m, [(5, 5), (6, 5), (7, 5)])
+    assert safe_check(m, body, path, 1) == UNKNOWN_NO_PATH
+
+
 def test_open_ground_is_room():
     m = see_all(blank())
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
