@@ -11,14 +11,12 @@ CPU budget (spec: docs/specs/2026-09-26-safety-budget.md): all of a turn's
 safety searches together visit at most SAFETY_BUDGET tiles, so a trapped
 snake whose every check fails can't run the turn over the judge's limit.
 """
+import hyperparameters
 import movement
 import pathfinding
 
-TRAIL_GAP = 1         # spare steps when following our own trail; absorbs one surprise pearl
 CYCLE_SLACK = 2       # a loop we can circle must be at least our length + this
 MAX_CANDIDATES = 4    # nearest pearls checked per turn
-PEARL_RADIUS = 7      # walking steps (no sprint) we look for pearls within
-ROOM_TILES = 100      # a safety search that reaches this many tiles passes: room to keep moving
 SAFETY_BUDGET = 600   # safety-search tiles per turn, all checks together (~0.1M judge points each)
 FALLBACK_RESERVE = 200  # of SAFETY_BUDGET, kept back from pearl checks so fallback_dir can still choose
 
@@ -81,7 +79,7 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
             return len(cands) >= cap
         return False
 
-    s.run(goal=is_candidate, max_dist=PEARL_RADIUS)
+    s.run(goal=is_candidate, max_dist=hyperparameters.PEARL_RADIUS)
     paths = [(idx, s.path_tiles(idx)) for idx in cands]
     limit = SAFETY_BUDGET - FALLBACK_RESERVE
     for idx, path in paths:
@@ -212,7 +210,9 @@ def _safety(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = T
         return False, 0
     # One threshold per tile keeps the callback as cheap as before: reaching
     # `stop` means either room (ROOM_TILES) or the budget, told apart only then.
-    stop = ROOM_TILES if ROOM_TILES <= left else left
+    room = hyperparameters.ROOM_TILES
+    gap = hyperparameters.TRAIL_GAP
+    stop = room if room <= left else left
     cut = False
     vb = pathfinding.VirtualBody(final)
     length = vb.length
@@ -229,10 +229,10 @@ def _safety(m, body_tiles, path_tiles, now: int, known_only: bool, eat: bool = T
         nonlocal count, cut
         count += 1
         k = seg.get(idx)
-        if k is not None and 1 <= k <= known and (t - 1) - (length - k) >= TRAIL_GAP:
+        if k is not None and 1 <= k <= known and (t - 1) - (length - k) >= gap:
             return True
         if count >= stop:
-            cut = count < ROOM_TILES
+            cut = count < room
             return True
         return False
 
@@ -271,7 +271,7 @@ def goal_is_safe(m, body_tiles, path_tiles, now: int, known_only: bool, eat: boo
 
     A BFS from the final head over the final body stops at the first of:
       (a) a tile holding final segment k >= 1 that it reaches at step t with
-          (t - 1) - (L' - k) >= TRAIL_GAP. From there the snake can follow its
+          (t - 1) - (L' - k) >= gap. From there the snake can follow its
           old trail back to the final head and round again. Only counts if
           segments 0..k-1 are all known;
       (b) a loop of reachable tiles at least L' + CYCLE_SLACK long, found

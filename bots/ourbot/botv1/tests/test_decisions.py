@@ -1,4 +1,5 @@
 import decisions
+import hyperparameters
 import pathfinding
 from decisions import fallback_dir, find_nearest_pearl
 from mapping import Map, pack_occ
@@ -86,14 +87,14 @@ def test_own_neck_blocks_but_tail_frees():
 
 def test_pearl_exactly_radius_steps_away_is_found():
     m = make(20, 20)
-    put_pearl(m, 5 + decisions.PEARL_RADIUS, 5)
+    put_pearl(m, 5 + hyperparameters.PEARL_RADIUS, 5)
     got = find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL))
     assert got == (m.idx(12, 5), 7, E)
 
 
 def test_pearl_one_step_past_radius_is_none():
     m = make(20, 20)
-    put_pearl(m, 5 + decisions.PEARL_RADIUS + 1, 5)
+    put_pearl(m, 5 + hyperparameters.PEARL_RADIUS + 1, 5)
     assert find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL)) is None
 
 
@@ -258,7 +259,7 @@ def test_fallback_nothing_passes_picks_roomiest_under_room_tiles():
     decisions.clear_cache()
     for d in (E, W):
         safe, room = decisions._safety(m, body, [m.nbr[h * 4 + d]], 1, False, eat=False)
-        assert not safe and room < decisions.ROOM_TILES
+        assert not safe and room < hyperparameters.ROOM_TILES
     assert fallback_dir(m, body, h, 1, N) == W               # heading order would try E first
 
 

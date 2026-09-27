@@ -1,4 +1,5 @@
 import decisions
+import hyperparameters
 from decisions import final_body, goal_is_safe
 from mapping import pack_occ
 from trapboard import blank, carve, see_all, tiles
@@ -287,9 +288,9 @@ def test_big_open_region_passes_by_room_and_stops_at_room_tiles(monkeypatch):
     step = m.nbr[head * 4 + S]
     decisions.clear_cache()
     safe, count = decisions._safety(m, body, [step], 1, True, eat=False)
-    assert safe and count == decisions.ROOM_TILES
+    assert safe and count == hyperparameters.ROOM_TILES
     # without the rule the same state needs many more tiles before trail or loop proves it
-    monkeypatch.setattr(decisions, "ROOM_TILES", 10 ** 9)
+    monkeypatch.setattr(hyperparameters, "ROOM_TILES", 10 ** 9)
     decisions.clear_cache()
     safe, count = decisions._safety(m, body, [step], 1, True, eat=False)
     assert count > 2 * 100
@@ -320,7 +321,7 @@ def test_pocket_under_room_tiles_still_fails():
     for known_only in (True, False):
         decisions.clear_cache()
         safe, count = decisions._safety(m, body, [], 1, known_only, eat=False)
-        assert not safe and count < decisions.ROOM_TILES
+        assert not safe and count < hyperparameters.ROOM_TILES
 
 
 def test_room_through_unseen_edges_fails_known_only_passes_optimistic():
@@ -388,7 +389,7 @@ def test_check_cut_short_at_the_limit_is_unsafe_and_not_cached(monkeypatch):
     assert decisions._safety_spent == 60
     assert len(made) == 2                                    # the cut result was not cached
     # a later caller with budget left runs it in full, and that result is cached
-    assert decisions._safety(m, body, [], 1, True, eat=False) == (True, decisions.ROOM_TILES)
+    assert decisions._safety(m, body, [], 1, True, eat=False) == (True, hyperparameters.ROOM_TILES)
     assert decisions._safety(m, body, [], 1, True, eat=False, limit=0) == (True, 100)
     assert len(made) == 3
 
