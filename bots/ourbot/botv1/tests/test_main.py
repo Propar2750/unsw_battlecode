@@ -1,3 +1,5 @@
+import decisions
+import hyperparameters
 import main
 import pathfinding
 from conftest import FakeCt
@@ -19,7 +21,20 @@ def setup(ct):
     pathfinding.clear_cache()
     main.m = Map(ct.w, ct.h)
     main.body = SelfBody()
+    main.explorer = decisions.Explorer(main.m)
     main.first_turn = False                       # a process that has already played a turn
+
+
+class FakeExplorer:
+    """Stands in for decisions.Explorer: records calls, answers a fixed direction."""
+
+    def __init__(self, d):
+        self.d = d
+        self.calls = []
+
+    def explore_dir(self, m, body_tiles, head, now, heading):
+        self.calls.append((head, now, heading))
+        return self.d
 
 
 def test_turns_towards_visible_pearl():
@@ -31,7 +46,8 @@ def test_turns_towards_visible_pearl():
     assert ct.sent == ["MOVE E"]
 
 
-def test_keeps_heading_with_no_pearl():
+def test_keeps_heading_with_no_pearl(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)     # tests fallback_dir
     ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
     ct.set_body([(5, 5), (5, 6), (5, 7)])
     setup(ct)
@@ -49,6 +65,7 @@ def test_pearl_behind_goes_around_not_through_neck():
 
 
 def test_no_pearl_blocked_heading_turns_without_logging(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)     # tests fallback_dir
     import config
     monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
@@ -61,6 +78,7 @@ def test_no_pearl_blocked_heading_turns_without_logging(monkeypatch):
 
 
 def test_no_pearl_turns_away_from_pocket_mouth(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)     # tests fallback_dir
     import config
     monkeypatch.setattr(config, "DEBUG", True)
     ct = FakeCt(12, 12, head=(6, 4), pearl_time=-1)
@@ -75,7 +93,8 @@ def test_no_pearl_turns_away_from_pocket_mouth(monkeypatch):
     assert not any(line.startswith("MOVE") for line in ct.logs)
 
 
-def test_skips_pearl_in_pocket():
+def test_skips_pearl_in_pocket(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)     # tests fallback_dir
     ct = FakeCt(12, 12, head=(6, 4), pearl_time=-1)
     ct.set_body([(6, 4), (6, 5), (6, 6)])
     for y in (1, 2, 3):
@@ -159,3 +178,61 @@ def test_round_zero_first_turn_still_plans():
     main.first_turn = True
     run_turn(ct, 0)
     assert ct.sent == ["MOVE E"]
+
+
+# --- exploring ---
+
+def _open_no_pearl():
+    ct = FakeCt(21, 21, head=(8, 10), pearl_time=-1)
+    ct.set_body([(8, 10), (8, 11), (8, 12)])     # facing north; fallback_dir keeps heading
+    setup(ct)
+    return ct
+
+
+def test_no_pearl_sends_explorer_direction():
+    ct = _open_no_pearl()
+    main.explorer = FakeExplorer(1)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE E"]
+    assert main.explorer.calls == [(main.m.idx(8, 10), 1, 0)]
+
+
+def test_explorer_minus_one_falls_back():
+    ct = _open_no_pearl()
+    main.explorer = FakeExplorer(-1)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE N"] and len(main.explorer.calls) == 1
+
+
+def test_explore_off_uses_fallback_without_calling_explorer(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)
+    ct = _open_no_pearl()
+    main.explorer = FakeExplorer(1)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE N"] and main.explorer.calls == []
+
+
+def test_pearl_target_does_not_call_explorer():
+    ct = _open_no_pearl()
+    ct.pearls.add((10, 10))
+    ct.pearl_time = 50
+    main.explorer = FakeExplorer(3)
+    run_turn(ct, 1)
+    assert ct.sent[0] in ("MOVE N", "MOVE E") and main.explorer.calls == []
+
+
+def test_split_child_first_turn_does_not_call_explorer():
+    ct = _open_no_pearl()
+    main.explorer = FakeExplorer(1)
+    main.first_turn = True
+    run_turn(ct, 30)
+    assert ct.sent == ["MOVE N"] and main.explorer.calls == []
+
+
+def test_real_explorer_heads_for_unseen_sector():
+    from trapboard import see_all
+    ct = _open_no_pearl()
+    see_all(main.m)                               # every edge known, so the step has room
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE W"]                  # (3, 10) is the nearest centre out of view
+    assert main.explorer.goal == main.m.idx(3, 10)
