@@ -347,9 +347,8 @@ class Explorer:
         goal whenever there is none and blacklisting each goal A* can't plan.
         The first step of the path is taken only if movement.can_move allows
         it and safe_check (no eating) says ROOM after it. On a portal goal's
-        own tile the crossing direction is taken if can_move allows it and
-        safe_check says ROOM where we stand (the far side can't be checked).
-        A blocked step keeps the goal. Every call that ends holding a goal
+        own tile the crossing direction is returned. A blocked step keeps the
+        goal. Every call that ends holding a goal
         uses one call of its budget.
 
         body_tiles: our body, tail first, head last (SelfBody.tiles).
@@ -391,11 +390,10 @@ class Explorer:
             self.left = 2 * len(path) + hyperparameters.GOAL_SLACK
         self.left -= 1
         if self.goal_pid >= 0 and head == self.goal_tile:
-            d = self.goal_dir
-            if (movement.can_move(m, head, d, now)
-                    and safe_check(m, body_tiles, [], now, eat=False) == ROOM):
-                return d
-            return -1
+            # Cross. Stepping into an unlinked portal is always legal (movement.why_not)
+            # and where we land can't be checked; portals often sit at the end of a
+            # pocket, where crossing is the way on.
+            return self.goal_dir
         if not path:
             return -1
         d = path[0]

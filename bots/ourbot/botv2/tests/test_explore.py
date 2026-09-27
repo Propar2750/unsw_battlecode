@@ -117,7 +117,7 @@ def test_portal_beyond_radius_ranks_by_distance(monkeypatch):
     assert ex.goal == ("portal", m.idx(8, 6), N)
 
 
-def test_on_the_portal_tile_crosses_only_with_room(monkeypatch):
+def test_on_the_portal_tile_crosses_even_in_a_pocket(monkeypatch):
     m = make()
     ex = Explorer(m)
     body = body_at(m, [(8, 6), (8, 5), (8, 4)])
@@ -127,9 +127,8 @@ def test_on_the_portal_tile_crosses_only_with_room(monkeypatch):
     calls = count_astar(monkeypatch)
     assert ex.explore_dir(m, body, head, 1, N) == N
     assert ex.goal == ("portal", head, N) and calls == []   # no A* while standing on it
-    monkeypatch.setattr(decisions, "safe_check", lambda *a, **k: decisions.UNKNOWN_NO_PATH)
-    assert ex.explore_dir(m, body, head, 2, N) == -1
-    assert ex.goal == ("portal", head, N)                    # kept
+    monkeypatch.setattr(decisions, "safe_check", lambda *a, **k: decisions.NO_WAY_BACK)
+    assert ex.explore_dir(m, body, head, 2, N) == N          # no room here: crossing is the way on
 
 
 def test_portal_goal_done_once_linked():
