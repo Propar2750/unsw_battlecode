@@ -100,7 +100,9 @@ def _boxed(length):
 
 def test_trapped_splits_down_to_two(monkeypatch):
     import config
+    import hyperparameters
     monkeypatch.setattr(config, "DEBUG", True)
+    monkeypatch.setattr(hyperparameters, "IDLE_SPLIT", False)   # else the idle split (half) comes first
     ct = _boxed(6)
     run_turn(ct, 1)
     assert ct.sent == ["SPLIT 4"]

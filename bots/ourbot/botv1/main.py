@@ -13,8 +13,8 @@ m: Map
 body: SelfBody
 first_turn = True   # this process hasn't played yet; after round 0 that means a split child
 
-SPLIT_BEFORE_ROUND = 300   # no pearl target before this round ...
-SPLIT_OVER_LENGTH = 6      # ... and longer than this: split the tail half off
+SPLIT_BEFORE_ROUND = 75   # no pearl target before this round ...
+SPLIT_OVER_LENGTH = 4      # ... and longer than this: split the tail half off
 
 
 def execute_turn() -> None:
