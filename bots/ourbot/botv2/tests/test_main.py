@@ -1,0 +1,238 @@
+import decisions
+import hyperparameters
+import main
+import pathfinding
+from conftest import FakeCt
+from helper import Direction, Game
+from mapping import Map
+from selfbody import SelfBody
+
+
+def run_turn(ct, rnd):
+    main.ct, main.game = ct, Game(ct.w, ct.h, 10)
+    main.game.round_num = rnd
+    main.m.update(ct, rnd)
+    main.body.update(ct, main.m)
+    main.execute_turn()
+    main.body.predict(ct, main.m)
+
+
+def setup(ct):
+    pathfinding.clear_cache()
+    main.m = Map(ct.w, ct.h)
+    main.body = SelfBody()
+    main.explorer = decisions.Explorer(main.m)
+    main.first_turn = False                       # a process that has already played a turn
+
+
+class FakeExplorer:
+    """Stands in for decisions.Explorer: records calls, answers a fixed direction."""
+
+    def __init__(self, d):
+        self.d = d
+        self.calls = []
+
+    def explore_dir(self, m, body_tiles, head, now, heading):
+        self.calls.append((head, now, heading))
+        return self.d
+
+
+def test_turns_towards_visible_pearl():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=50)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])        # facing north
+    ct.pearls.add((7, 5))                         # two east
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE E"]
+
+
+def test_keeps_heading_with_no_pearl(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)     # tests fallback_dir
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE N"]
+
+
+def test_pearl_behind_goes_around_not_through_neck():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 4), (5, 3)], heading=Direction.SOUTH)
+    ct.pearls.add((5, 2))                         # straight behind, past our tail
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent[0] in ("MOVE E", "MOVE W")
+
+
+def test_no_pearl_blocked_heading_turns_without_logging(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)     # tests fallback_dir
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.kelp.add((5, 5, 0))                        # kelp straight ahead
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE E"]
+    assert not any(line.startswith("MOVE") for line in ct.logs)
+
+
+def test_no_pearl_turns_away_from_pocket_mouth(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)     # tests fallback_dir
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = FakeCt(12, 12, head=(6, 4), pearl_time=-1)
+    ct.set_body([(6, 4), (6, 5), (6, 6)])        # facing north, into the pocket
+    for y in (1, 2, 3):
+        ct.kelp.add((6, y, 1))
+        ct.kelp.add((6, y, 3))
+    ct.kelp.add((6, 1, 0))
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent[0] in ("MOVE E", "MOVE W")
+    assert not any(line.startswith("MOVE") for line in ct.logs)
+
+
+def test_skips_pearl_in_pocket(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)     # tests fallback_dir
+    ct = FakeCt(12, 12, head=(6, 4), pearl_time=-1)
+    ct.set_body([(6, 4), (6, 5), (6, 6)])
+    for y in (1, 2, 3):
+        ct.kelp.add((6, y, 1))
+        ct.kelp.add((6, y, 3))
+    ct.kelp.add((6, 1, 0))
+    ct.pearls.add((6, 2))
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent[0] in ("MOVE E", "MOVE W")
+
+
+def _boxed(length):
+    """Head at (5, 5) facing north, body straight south, kelp on the N/E/W sides of the head."""
+    ct = FakeCt(12, 12, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5 + i) for i in range(length)])
+    for d in (0, 1, 3):
+        ct.kelp.add((5, 5, d))
+    setup(ct)
+    return ct
+
+
+def test_trapped_splits_down_to_two(monkeypatch):
+    import config
+    import hyperparameters
+    monkeypatch.setattr(config, "DEBUG", True)
+    monkeypatch.setattr(hyperparameters, "IDLE_SPLIT", False)   # else the idle split (half) comes first
+    ct = _boxed(6)
+    run_turn(ct, 1)
+    assert ct.sent == ["SPLIT 4"]
+    assert "TRAPPED split 1 4" in ct.logs
+    assert main.body.predicted == [main.m.idx(5, 6), main.m.idx(5, 5)]   # tail first: parent kept neck + head
+
+
+def test_trapped_too_short_to_split_still_moves():
+    ct = _boxed(3)
+    run_turn(ct, 1)
+    assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
+
+
+def test_trapped_at_unit_limit_still_moves():
+    ct = _boxed(6)
+    ct.unit_count = ct.unit_limit
+    run_turn(ct, 1)
+    assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
+
+
+def test_split_child_first_turn_takes_legal_step_not_pearl():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])        # facing north
+    ct.pearls.add((7, 5))                         # would turn east on a normal turn
+    setup(ct)
+    main.first_turn = True
+    run_turn(ct, 30)
+    assert ct.sent == ["MOVE N"]
+    assert main.first_turn is False
+
+
+def test_split_child_first_turn_blocked_heading_turns():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.kelp.add((5, 5, 0))                        # kelp straight ahead
+    setup(ct)
+    main.first_turn = True
+    run_turn(ct, 30)
+    assert ct.sent == ["MOVE E"]
+
+
+def test_split_child_first_turn_trapped_splits():
+    ct = _boxed(6)
+    main.first_turn = True
+    run_turn(ct, 30)
+    assert ct.sent == ["SPLIT 4"]
+
+
+def test_round_zero_first_turn_still_plans():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls.add((7, 5))
+    setup(ct)
+    main.first_turn = True
+    run_turn(ct, 0)
+    assert ct.sent == ["MOVE E"]
+
+
+# --- exploring ---
+
+def _open_no_pearl():
+    ct = FakeCt(21, 21, head=(8, 10), pearl_time=-1)
+    ct.set_body([(8, 10), (8, 11), (8, 12)])     # facing north; fallback_dir keeps heading
+    setup(ct)
+    return ct
+
+
+def test_no_pearl_sends_explorer_direction():
+    ct = _open_no_pearl()
+    main.explorer = FakeExplorer(1)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE E"]
+    assert main.explorer.calls == [(main.m.idx(8, 10), 1, 0)]
+
+
+def test_explorer_minus_one_falls_back():
+    ct = _open_no_pearl()
+    main.explorer = FakeExplorer(-1)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE N"] and len(main.explorer.calls) == 1
+
+
+def test_explore_off_uses_fallback_without_calling_explorer(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)
+    ct = _open_no_pearl()
+    main.explorer = FakeExplorer(1)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE N"] and main.explorer.calls == []
+
+
+def test_pearl_target_does_not_call_explorer():
+    ct = _open_no_pearl()
+    ct.pearls.add((10, 10))
+    ct.pearl_time = 50
+    main.explorer = FakeExplorer(3)
+    run_turn(ct, 1)
+    assert ct.sent[0] in ("MOVE N", "MOVE E") and main.explorer.calls == []
+
+
+def test_split_child_first_turn_does_not_call_explorer():
+    ct = _open_no_pearl()
+    main.explorer = FakeExplorer(1)
+    main.first_turn = True
+    run_turn(ct, 30)
+    assert ct.sent == ["MOVE N"] and main.explorer.calls == []
+
+
+def test_real_explorer_heads_for_unseen_sector():
+    from trapboard import see_all
+    ct = _open_no_pearl()
+    see_all(main.m)                               # every edge known, so the step has room
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE W"]                  # (3, 10) is the nearest centre out of view
+    assert main.explorer.goal == main.m.idx(3, 10)
