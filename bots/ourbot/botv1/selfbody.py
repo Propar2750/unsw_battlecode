@@ -28,13 +28,17 @@ Edge cases handled here:
   - unknown portal exit or kelp mid-walk: -1 placeholders keep indices right;
   - sprint longer than the body can pay: predict clamps, never raises (engine kills us);
   - engine length differs from prediction: tail restored from the dropped list, or padded/trimmed;
-  - engine head differs from prediction: walked tiles marked unknown, head fixed.
+  - engine head differs from prediction: walked tiles marked unknown, head fixed;
+  - own segments seen but not linked to the head (a fresh child's tail looping
+    back into view): put in occ for this turn, so they block like any other
+    dragon (at every step: we don't know their segment index).
 """
 from __future__ import annotations
 
 import actions
 import config
 from helper import Direction
+from mapping import pack_occ
 
 _DIR_INDEX = {Direction.NORTH: 0, Direction.EAST: 1, Direction.SOUTH: 2, Direction.WEST: 3}
 
@@ -211,6 +215,19 @@ class SelfBody:
                 m.pearl[t] = 0
         m.head_seq = seq
         m.my_length = length
+
+        # 6. own parts in view that step 5 didn't stamp (not linked to the head,
+        # and not known from history) go in occ. Map.update rewrites occ for
+        # every visible tile each turn, so they last exactly this turn.
+        # Step 4 linked n - i parts (head included): if that's every part in
+        # view, there is nothing to do.
+        if len(view) > n - i:
+            occ, team, my_id = m.occ, m.my_team, m.my_id
+            for p, d in view.items():
+                s = self_seq[p]
+                if s < 0 or seq - s >= length:     # not m.is_self(p)
+                    occ[p] = pack_occ(team, 0, d, my_id)
+
         self.tiles = tiles
         self.length = length
         self.head_seq = seq

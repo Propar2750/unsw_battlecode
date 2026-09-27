@@ -13,9 +13,10 @@ Conventions (from the design spec):
     A physical edge appears in two slots (A's E and B's W).
     Both slots are always written together.
 
-    occ holds other dragons only — our own segments never appear there.
-    Our own body lives in the self layer (self_seq / head_seq / my_length),
-    written by SelfBody (see selfbody.py), not by Map.update.
+    occ holds other dragons. Our own body lives in the self layer (self_seq /
+    head_seq / my_length), written by SelfBody (see selfbody.py), not by
+    Map.update; the one exception is an own segment in view that SelfBody
+    can't place in the body, which it puts in occ for that turn.
 """
 
 from __future__ import annotations
@@ -437,7 +438,8 @@ class Map:
             if dragon is None:
                 occ_arr[idx] = 0
             elif dragon.get_id() == my_id:
-                # our own segments live in the self layer, never in occ
+                # our own segments live in the self layer; SelfBody.update puts
+                # any it can't place in the body back in occ for this turn
                 occ_arr[idx] = 0
                 self_view[idx] = dir_map[dragon.get_dir()]
             else:
