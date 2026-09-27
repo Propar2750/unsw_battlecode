@@ -12,6 +12,9 @@ m: Map
 body: SelfBody
 first_turn = True   # this process hasn't played yet; after round 0 that means a split child
 
+SPLIT_BEFORE_ROUND = 300   # no pearl target before this round ...
+SPLIT_OVER_LENGTH = 6      # ... and longer than this: split the tail half off
+
 
 def execute_turn() -> None:
     """Step towards the nearest pearl we can survive eating; otherwise somewhere we can keep moving.
@@ -35,6 +38,13 @@ def execute_turn() -> None:
         if target:
             d = target[2]
         else:
+            # Nothing to eat early on: spend the length on a second dragon instead.
+            length = ct.get_length()
+            if now < SPLIT_BEFORE_ROUND and length > SPLIT_OVER_LENGTH and ct.can_split(length // 2):
+                if config.DEBUG:
+                    ct.output_log("IDLE split", now, length // 2)
+                actions.split(ct, length // 2)
+                return
             # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
             d = decisions.fallback_dir(m, body.tiles, head, now, heading)
     if d < 0:
