@@ -221,6 +221,63 @@ def test_astar_agrees_with_bfs_on_random_boards():
                 assert (code, p) == (UNREACHABLE, None)
 
 
+def reference_portal_tiles(m):
+    """The old _portal_tiles: a scan of every nbr slot for a linked portal crossing."""
+    geo, nbr = m._geo_nbr, m.nbr
+    entries, exits = set(), set()
+    for slot in range(len(nbr)):
+        j = nbr[slot]
+        if j >= 0 and j != geo[slot]:
+            entries.add(slot >> 2)
+            exits.add(j)
+    return entries, exits
+
+
+def test_portal_tiles_matches_full_scan_on_random_boards():
+    import random
+    rng = random.Random(2)
+    linked_seen = unlinked_seen = False
+    for _ in range(200):
+        m = make(rng.randrange(6, 20), rng.randrange(6, 20))
+        for _ in range(rng.randrange(m.n // 2)):
+            m.set_edge(rng.randrange(m.n), rng.randrange(4), 2, -1)
+        used = set()
+        for pid in range(rng.randrange(5)):
+            dirs = rng.choice(((N, S), (E, W)))         # a linked pair shares its orientation (rules)
+            for _ in range(rng.choice((1, 2))):          # one end seen (unlinked) or both
+                while True:
+                    idx, d = rng.randrange(m.n), rng.choice(dirs)
+                    slot = idx * 4 + d
+                    other = m._geo_nbr[slot] * 4 + ((d + 2) & 3)
+                    if slot not in used and other not in used:
+                        break
+                used.update((slot, other))
+                m.set_edge(idx, d, 3, pid)
+            if len(m._portals[pid]) == 2:
+                linked_seen = True
+            else:
+                unlinked_seen = True
+        assert pathfinding._portal_tiles(m) == reference_portal_tiles(m)
+    assert linked_seen and unlinked_seen
+
+
+def test_portal_tiles_unlinked_portal_contributes_nothing():
+    m = make(20, 20)
+    m.set_edge(m.idx(3, 3), E, 3, 5)
+    assert pathfinding._portal_tiles(m) == (set(), set())
+    m.set_edge(m.idx(10, 12), E, 3, 5)
+    entries, exits = pathfinding._portal_tiles(m)
+    want = {m.idx(3, 3), m.idx(4, 3), m.idx(10, 12), m.idx(11, 12)}
+    assert entries == exits == want
+
+
+def test_astar_ties_go_to_the_deeper_node():
+    m = make(32, 32)
+    s, t = m.idx(0, 0), m.idx(16, 16)               # far corner on the torus
+    code, p = astar(m, s, t, 1, max_nodes=33)       # path length 32, +1 for the start
+    assert code == FOUND and len(p) == 32 and walk(m, s, p) == t
+
+
 # --- per-turn cache ---
 
 import pathfinding  # noqa: E402

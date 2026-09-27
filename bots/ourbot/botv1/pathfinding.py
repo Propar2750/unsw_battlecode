@@ -308,16 +308,24 @@ def torus_dist(m, a: int, b: int) -> int:
 
 
 def _portal_tiles(m):
-    """(entries, exits): tiles next to a linked portal edge, and where those crossings land."""
+    """(entries, exits): tiles next to a linked portal edge, and where those crossings land.
+
+    Built from m._portals (pid -> canonical slots): a linked pid has two
+    slots, and each slot c is an edge between tiles c >> 2 and _geo_nbr[c].
+    Stepping across from either tile lands on one of the partner edge's two
+    tiles, so all four tiles are both entries and exits. Costs a few
+    bytecodes per known portal instead of a scan of every board slot.
+
+    Edge cases: unlinked pids (one slot, exit unknown) are never crossed, so
+    they contribute nothing; no linked portals gives two empty sets.
+    """
     geo = m._geo_nbr        # the board without edges; Map keeps it private but it's read-only here
-    nbr = m.nbr
-    entries, exits = set(), set()
-    for slot in range(len(nbr)):
-        j = nbr[slot]
-        if j >= 0 and j != geo[slot]:
-            entries.add(slot >> 2)
-            exits.add(j)
-    return entries, exits
+    tiles = set()
+    for slots in m._portals.values():   # Map keeps _portals private too; read-only here
+        if len(slots) == 2:
+            a, b = slots
+            tiles.update((a >> 2, geo[a], b >> 2, geo[b]))
+    return tiles, set(tiles)
 
 
 def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int = -1):
@@ -333,6 +341,8 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int
     distance to the nearest portal entry + 1 + the smallest wrapped distance
     from any portal exit to target. It never overestimates, and moving one step
     changes it by at most 1, so the first path A* finds is a shortest one.
+    Among nodes with equal f the one furthest from start is expanded first,
+    so on open ground A* runs straight at the target instead of widening.
 
     Movement rules are can_enter's, with our real body timing; max_age=-1
     means other dragons never block.
@@ -359,10 +369,10 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int
     g = {start: 0}
     parent = {start: (-1, -1)}
     closed = set()
-    heap = [(h(start), 0, start)]
+    heap = [(h(start), 0, start)]    # (f, -g, idx): equal f pops the deeper node first
     expanded = 0
     while heap:
-        _, gc, cur = heappop(heap)
+        _, ng, cur = heappop(heap)
         if cur in closed:
             continue
         expanded += 1
@@ -376,7 +386,7 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int
             dirs.reverse()
             return FOUND, dirs
         closed.add(cur)
-        t = gc + 1
+        t = 1 - ng
         base = cur * 4
         for d in range(4):
             nxt = nbr[base + d]
@@ -386,5 +396,5 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int
                 continue
             g[nxt] = t
             parent[nxt] = (cur, d)
-            heappush(heap, (t + h(nxt), t, nxt))
+            heappush(heap, (t + h(nxt), -t, nxt))
     return UNREACHABLE, None
