@@ -1,4 +1,4 @@
-"""Test scaffolding for bots/botv1.
+"""Test scaffolding for bots/ourbot/botv2.
 
 Puts the bot directory on sys.path (modules import flat: `import helper`) and
 provides FakeCt, a stand-in for helper.Controller that builds the 7x7 window
@@ -48,7 +48,7 @@ class FakeCt:
         self.unit_count = 1   # our team's dragons; can_split needs unit_count < unit_limit
         self.unit_limit = 10
 
-    # --- helper.Controller API used by botv1 ---
+    # --- helper.Controller API used by botv2 ---
     def get_id(self):
         return self.dragon_id
 
