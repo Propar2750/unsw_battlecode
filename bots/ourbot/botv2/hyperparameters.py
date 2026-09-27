@@ -16,4 +16,4 @@ PORTAL_RADIUS = 10     # an unlinked portal this close (torus distance) beats an
 ASTAR_MAX_NODES = 100  # A* expansions before a goal counts as TOO_COSTLY
 MAX_GOAL_TRIES = 1     # A* calls per turn while choosing a goal
 GOAL_SLACK = 10        # turn budget for a goal: 2 * first path length + GOAL_SLACK
-RETRY_COOLDOWN = 100   # rounds before a TOO_COSTLY / TIMEOUT goal may be picked again
+RETRY_COOLDOWN = 100   # rounds before a goal we couldn't plan or reach in time may be picked again

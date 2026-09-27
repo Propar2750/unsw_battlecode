@@ -1,7 +1,7 @@
 import decisions
 import hyperparameters
 import pathfinding
-from decisions import FOREVER, Explorer
+from decisions import Explorer
 from mapping import Map, pack_occ
 from pathfinding import FOUND, TOO_COSTLY, UNREACHABLE
 from trapboard import see_all, stamp_self, tiles
@@ -151,7 +151,7 @@ def test_unreachable_is_blacklisted_and_next_goal_tried_same_turn(monkeypatch):
     d = ex.explore_dir(m, body, head, 1, N)
     assert calls == [m.idx(3, 10), m.idx(10, 3)]     # three at 9; (10, 3) is nearest the tile ahead
     assert ex.goal == m.idx(10, 3) and d in (N, E)
-    assert ex.blacklist[m.idx(3, 10)] == FOREVER
+    assert ex.blacklist[m.idx(3, 10)] == 1 + hyperparameters.RETRY_COOLDOWN
 
 
 def test_at_most_max_goal_tries_astar_calls_per_turn(monkeypatch):
@@ -188,16 +188,14 @@ def test_too_costly_from_the_real_astar(monkeypatch):
     assert ex.blacklist[m.idx(3, 10)] == 1 + hyperparameters.RETRY_COOLDOWN
 
 
-def test_new_portal_link_clears_unreachable(monkeypatch):
+def test_unreachable_returns_after_cooldown(monkeypatch):
     m, ex, body, head = start()
     only_one_unseen(m)
     calls = count_astar(monkeypatch, {m.idx(3, 10): UNREACHABLE})
     ex.explore_dir(m, body, head, 1, N)
-    ex.explore_dir(m, body, head, 2, N)
+    ex.explore_dir(m, body, head, 100, N)
     assert len(calls) == 1
-    m.set_edge(m.idx(15, 15), E, 3, 9)
-    m.set_edge(m.idx(1, 1), E, 3, 9)                 # both ends: a new link, a new route maybe
-    ex.explore_dir(m, body, head, 3, N)
+    ex.explore_dir(m, body, head, 101, N)             # usually our body boxed us in: try again later
     assert len(calls) == 2
 
 

@@ -235,9 +235,6 @@ def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True) -> int:
 
 # --- exploring (spec: docs/specs/2026-09-28-explore-unseen-design.md) ---
 
-FOREVER = float("inf")   # blacklist "until" for UNREACHABLE goals; cleared on a new portal link
-
-
 def _block_centres(n: int, size: int) -> list:
     """Centre coordinate of each block along an axis of n tiles, blocks size wide.
 
@@ -260,10 +257,12 @@ class Explorer:
 
     The path is re-planned every call with pathfinding.astar (our real body,
     other dragons ignored, at most ASTAR_MAX_NODES expansions). A goal A*
-    can't reach is blacklisted forever (until a new portal link), a goal too
-    costly to plan or not reached within its turn budget for RETRY_COOLDOWN
-    rounds. The budget, 2 * first path length + GOAL_SLACK, is spent only on
-    calls to explore_dir, so turns spent chasing pearls pause it.
+    can't plan (UNREACHABLE or TOO_COSTLY), or not reached within its turn
+    budget, is blacklisted for RETRY_COOLDOWN rounds. UNREACHABLE is not
+    permanent: it nearly always means our own body boxes us in (a dead-end
+    corridor, say), not that the goal is walled off. The budget,
+    2 * first path length + GOAL_SLACK, is spent only on calls to
+    explore_dir, so turns spent chasing pearls pause it.
 
     One per process (per dragon); a split child builds its own.
 
@@ -271,12 +270,10 @@ class Explorer:
     blacklist (goal key -> until round), goal (key or None: the centre tile
     for a sector, ("portal", tile, crossing dir) for a portal side),
     goal_tile, goal_pid (-1 for a sector), goal_dir (crossing direction,
-    -1 for a sector), left (budget calls left, None until the first path),
-    linked (linked portal count at the last call).
+    -1 for a sector), left (budget calls left, None until the first path).
     """
 
-    __slots__ = ("centres", "seen", "blacklist", "linked",
-                 "goal", "goal_tile", "goal_pid", "goal_dir", "left")
+    __slots__ = ("centres", "seen", "blacklist", "goal", "goal_tile", "goal_pid", "goal_dir", "left")
 
     def __init__(self, m) -> None:
         size = hyperparameters.SECTOR_SIZE
@@ -285,7 +282,6 @@ class Explorer:
         self.centres = [y * w + x for y in _block_centres(m.h, size) for x in xs]
         self.seen = set()
         self.blacklist = {}
-        self.linked = 0
         self.goal = None
         self.goal_tile = -1
         self.goal_pid = -1
@@ -366,15 +362,6 @@ class Explorer:
         if head < 0 or not body_tiles:
             return -1
         bl = self.blacklist
-        linked = 0
-        for slots in m._portals.values():
-            if len(slots) == 2:
-                linked += 1
-        if linked > self.linked:
-            # a new link can open a route to a goal A* couldn't reach
-            for key in [k for k, until in bl.items() if until == FOREVER]:
-                del bl[key]
-        self.linked = linked
         if self.goal is not None and self._done(m):
             self.goal = None
         if self.goal is not None and self.left is not None and self.left <= 0:
@@ -396,8 +383,7 @@ class Explorer:
             if code == pathfinding.FOUND:
                 path = p
                 break
-            bl[self.goal] = (FOREVER if code == pathfinding.UNREACHABLE
-                             else now + hyperparameters.RETRY_COOLDOWN)
+            bl[self.goal] = now + hyperparameters.RETRY_COOLDOWN     # UNREACHABLE / TOO_COSTLY
             self.goal = None
         if path is None:
             return -1
