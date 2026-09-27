@@ -152,14 +152,24 @@ def test_astar_unreachable_beats_too_costly_when_the_open_set_empties_first():
     assert astar(m, s, t, 1, max_nodes=5) == (UNREACHABLE, None)
 
 
-def test_astar_max_age_minus_one_ignores_dragon_seen_this_round():
+def test_astar_max_age_minus_one_ignores_dragon_past_the_first_step():
     m = make()
-    s, t = m.idx(5, 5), m.idx(5, 3)
-    block = m.idx(5, 4)
+    s, t = m.idx(5, 5), m.idx(5, 2)
+    block = m.idx(5, 3)                            # two steps ahead: it will have moved
     m.occ[block] = pack_occ(1, 0, 0, 9)
     m.last_seen[block] = 1
-    assert len(astar(m, s, t, 1)[1]) == 4         # round the dragon
-    assert astar(m, s, t, 1, max_age=-1) == (FOUND, [N, N])
+    assert len(astar(m, s, t, 1)[1]) == 5         # round the dragon
+    assert astar(m, s, t, 1, max_age=-1) == (FOUND, [N, N, N])
+
+
+def test_astar_dragon_next_to_the_head_blocks_the_first_step():
+    m = make()
+    s, t = m.idx(5, 5), m.idx(5, 3)
+    block = m.idx(5, 4)                            # right in front, seen this round
+    m.occ[block] = pack_occ(1, 0, 0, 9)
+    m.last_seen[block] = 1
+    code, p = astar(m, s, t, 1, max_age=-1)
+    assert code == FOUND and p[0] != N and len(p) == 4
 
 
 def test_astar_matches_bfs_length_around_walls():

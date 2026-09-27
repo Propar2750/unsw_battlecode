@@ -328,8 +328,10 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int
     Among nodes with equal f the one furthest from start is expanded first,
     so on open ground A* runs straight at the target instead of widening.
 
-    Movement rules are can_enter's, with our real body timing; max_age=-1
-    means other dragons never block.
+    Movement rules are can_enter's, with our real body timing. Other dragons
+    block if seen within max_age rounds, except that one seen this round
+    always blocks the first step: it can't have moved yet. max_age=-1 means
+    they block nothing after that.
 
     Only worth it over bfs() for a single known target that is far away.
 
@@ -367,7 +369,9 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int
             nxt = nbr[base + d]
             if nxt < 0 or nxt in closed or t >= g.get(nxt, t + 1):
                 continue
-            if not can_enter(m, nxt, t, now, max_age):
+            # a dragon seen this round is still there for our first step (collisions are
+            # checked before anything moves); later steps follow max_age
+            if not can_enter(m, nxt, t, now, max_age if t > 1 else max(max_age, 0)):
                 continue
             g[nxt] = t
             parent[nxt] = (cur, d)

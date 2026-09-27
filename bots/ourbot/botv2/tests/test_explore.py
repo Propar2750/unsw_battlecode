@@ -215,12 +215,12 @@ def test_timeout_after_budget_of_explore_calls(monkeypatch):
 
 # --- safety ---
 
-def test_blocked_first_step_gives_minus_one_and_keeps_goal():
+def test_dragon_in_front_is_walked_round():
     m, ex, body, head = start()
     blocker = m.idx(7, 10)
     m.occ[blocker] = pack_occ(1, 0, 0, 9)
-    m.last_seen[blocker] = 1                         # seen this round: can_move says no
-    assert ex.explore_dir(m, body, head, 1, N) == -1
+    m.last_seen[blocker] = 1                         # seen this round, on the way west
+    assert ex.explore_dir(m, body, head, 1, N) == N
     assert ex.goal == m.idx(3, 10)
 
 
