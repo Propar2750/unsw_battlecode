@@ -4,6 +4,6 @@ Read as hyperparameters.X at call time (never `from hyperparameters import X`),
 so tests and tuning can change a value in one place.
 """
 
-PEARL_RADIUS = 7   # walking steps (no sprint) we look for pearls within
-ROOM_TILES = 100   # tiles a safety search must reach to call it room to keep moving
+PEARL_RADIUS = 5   # walking steps (no sprint) we look for pearls within
+ROOM_TILES = 15    # tiles a safety search must reach to call it room to keep moving
 TRAIL_GAP = 1      # spare steps when following our own trail; absorbs one surprise pearl

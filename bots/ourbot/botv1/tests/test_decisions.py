@@ -78,7 +78,7 @@ def test_own_neck_blocks_but_tail_frees():
     m = make()
     body = body_at(m, SOUTH_TAIL)
     put_pearl(m, 5, 6)                           # under our neck: not reachable at t=1
-    put_pearl(m, 2, 2)                           # farther (6 steps), still within PEARL_RADIUS
+    put_pearl(m, 2, 2)                           # 6 steps: outside PEARL_RADIUS, a distractor only
     idx, dist, _ = find_nearest_pearl(m, m.idx(5, 5), 1, body)
     assert idx == m.idx(5, 6) and dist == 3      # loop round and come back once it's free
 
