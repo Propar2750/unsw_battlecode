@@ -150,7 +150,8 @@ def test_pocket_of_kelp_and_friendly_body_is_no_way_back():
     assert safe_check(m, body, path, 5) == NO_WAY_BACK
 
 
-def test_long_dead_end_is_no_way_back():
+def test_dead_end_under_room_tiles_is_no_way_back(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "ROOM_TILES", 100)
     m = blank(20, 20)
     carve(m, [(x, 5) for x in range(2, 18)])               # 16-tile 1-wide dead end both ways
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
