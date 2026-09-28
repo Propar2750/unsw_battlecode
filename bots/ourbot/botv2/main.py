@@ -4,6 +4,7 @@ import decisions
 import helper as unswbc
 import hyperparameters
 import movement
+import pearls
 from explorer import Explorer
 from mapping import Map
 from selfbody import SelfBody
@@ -40,7 +41,7 @@ def execute_turn() -> None:
     if fresh:
         d = movement.first_safe(m, head, heading, now)
     else:
-        target = decisions.find_nearest_pearl(m, head, now, body.tiles)
+        target = pearls.find_nearest_pearl(m, head, now, body.tiles)
         if target:
             d = target[2]
         else:
