@@ -26,7 +26,7 @@ def execute_turn() -> None:
 
     With no pearl target (and no idle split) the explorer heads for unseen
     territory if EXPLORE is on, and fallback_dir picks a step when it can't.
-    If fallback_dir answers SPLIT (every step worth taking is next to an enemy
+    If fallback_dir answers SPLIT (every step worth taking is in reach of an enemy
     head), split off all but 2 segments; if that isn't legal, take fallback's
     plain answer (avoid_heads=False).
 
