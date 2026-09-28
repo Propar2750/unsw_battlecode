@@ -204,7 +204,7 @@ def test_render_markdown_contains_all_tables():
     md = render_markdown(s, {"timestamp": "20260101-000000", "tag": "t", "repeats": 1, "sandbox": False})
     for heading in ("## Leaderboard", "## Head to head", "## Per map", "## Deaths by reason", "## Errors"):
         assert heading in md
-    assert "| 1 | cb | 4 | 2 | 1 | 1 | 2.5 | 50.0% |" in md
+    assert "| 1 | cb | 4 | 2 | 1 | 1 | 2.5 | 50.0% | 15–85% |" in md
     assert "| arena | 2/2 | 0/2 |" in md
     assert "hit wall" in md and "no valid action" in md
     assert "timeout after 600s" in md
@@ -338,3 +338,28 @@ def test_match_env_strips_colour_forcing_and_pythonpath(monkeypatch):
     assert "FORCE_COLOR" not in env and "CLICOLOR_FORCE" not in env and "PYTHONPATH" not in env
     assert env["SOMETHING_ELSE"] == "kept"
     assert env["UNSWBC_PYTHON"]
+
+
+# ---------------------------------------------------------------- Wilson interval
+
+def test_wilson_interval_known_values():
+    from arena.tournament import wilson_interval
+    lo, hi = wilson_interval(19, 36)
+    assert round(lo, 3) == 0.370 and round(hi, 3) == 0.680
+    lo, hi = wilson_interval(2, 4)
+    assert round(lo, 3) == 0.150 and round(hi, 3) == 0.850
+    assert wilson_interval(0, 0) == (0.0, 1.0)
+    lo, hi = wilson_interval(0, 10)
+    assert lo == 0.0 and 0.0 < hi < 0.35
+    lo, hi = wilson_interval(10, 10)
+    assert hi == 1.0 and 0.65 < lo < 1.0
+
+
+def test_summarize_adds_win_rate_ci_and_render_shows_it():
+    s = summarize(_records())
+    assert s["leaderboard"]["cb"]["win_rate_ci"] == [0.15, 0.85]
+    assert summarize([_rec(0, "m", "x", "y", None, error="boom")])["leaderboard"]["x"]["win_rate_ci"] == [0.0, 1.0]
+    from arena.tournament import render_leaderboard
+    table = render_leaderboard(s)
+    assert "| win rate | 95% CI | pts as A |" in table
+    assert "| 50.0% | 15–85% |" in table

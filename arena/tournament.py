@@ -18,6 +18,7 @@ import concurrent.futures
 import datetime as _dt
 import itertools
 import json
+import math
 import os
 import re
 import shutil
@@ -414,6 +415,18 @@ def _add_outcome(stats: dict, pts: float) -> None:
     stats["win_rate"] = round(stats["wins"] / stats["played"], 3) if stats["played"] else 0.0
 
 
+def wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """Wilson score interval for a success rate of ``successes`` out of ``n``
+    (95% with the default ``z``).  ``n == 0`` gives ``(0.0, 1.0)``: nothing is known."""
+    if n <= 0:
+        return 0.0, 1.0
+    p = successes / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
 def summarize(records: list[dict]) -> dict:
     """Aggregate match records into leaderboard / head-to-head / per-map / deaths / sandbox tables."""
     bots: list[str] = []
@@ -469,6 +482,8 @@ def summarize(records: list[dict]) -> dict:
             if other is not None and other != bot:
                 _add_outcome(h2h[bot][other], pts)
 
+    for st in leaderboard.values():
+        st["win_rate_ci"] = [round(x, 3) for x in wilson_interval(st["wins"], st["played"])]
     for sb in sandbox.values():
         sb["mean"] = round(sb["_weighted"] / sb["turns"], 1) if sb["turns"] else None
         del sb["_weighted"]
@@ -515,6 +530,13 @@ def _dash(x) -> str:
     return "-" if x is None else str(x)
 
 
+def _fmt_ci(ci) -> str:
+    """``[0.37, 0.68]`` -> ``37–68%`` (whole percents, en dash); ``-`` when missing."""
+    if not ci:
+        return "-"
+    return f"{round(100 * ci[0])}–{round(100 * ci[1])}%"
+
+
 def _table(header: list[str], rows: list[list]) -> str:
     lines = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
     for row in rows:
@@ -524,7 +546,8 @@ def _table(header: list[str], rows: list[list]) -> str:
 
 def render_leaderboard(summary: dict) -> str:
     sb = summary.get("sandbox") or {}
-    header = ["#", "bot", "played", "wins", "draws", "losses", "points", "win rate", "pts as A", "pts as B"]
+    header = ["#", "bot", "played", "wins", "draws", "losses", "points", "win rate", "95% CI",
+              "pts as A", "pts as B"]
     if sb:
         header += ["max CPU pts/turn", "mean CPU pts/turn"]
     rows = []
@@ -532,7 +555,8 @@ def render_leaderboard(summary: dict) -> str:
         s = summary["leaderboard"][bot]
         c = summary["by_colour"][bot]
         row = [i, bot, s["played"], s["wins"], s["draws"], s["losses"], _fmt_pts(s["points"]),
-               f"{100 * s['win_rate']:.1f}%", _fmt_pts(c["A"]["points"]), _fmt_pts(c["B"]["points"])]
+               f"{100 * s['win_rate']:.1f}%", _fmt_ci(s.get("win_rate_ci")),
+               _fmt_pts(c["A"]["points"]), _fmt_pts(c["B"]["points"])]
         if sb:
             row += [_dash(sb[bot]["max"]), _dash(sb[bot]["mean"])]
         rows.append(row)
