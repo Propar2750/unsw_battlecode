@@ -688,6 +688,26 @@ def neck_directions(steps: list[tuple[int, int, int]], facing: int, neck: int | 
     return []
 
 
+def giant_threat(world: WorldMap, occ: Occupancy, head: int, d: int, enemy_heads) -> bool:
+    """Whether the step d from `head` could end in a head-on we did not choose: its
+    destination is next to one of `enemy_heads` (an enemy moves after us and may step
+    there too), or it crosses a portal onto a tile out of view (blind_step). A RISKY
+    status that comes only from a higher-id teammate is no threat: it sees our new head
+    before it moves. Edge cases: an edge or unlinked portal (destination < 0) is False.
+    """
+    dest = world.nbr[head * 4 + (d & 3)]
+    if dest < 0:
+        return False
+    if blind_step(world, occ, head, d):
+        return True
+    nbr = world.nbr
+    for h in enemy_heads:
+        base = h * 4
+        if dest in nbr[base:base + 4]:
+            return True
+    return False
+
+
 def fallback_direction(steps: list[tuple[int, int, int]], facing: int,
                        head_tiles: set[int] | None = None, team_heads: set[int] | None = None,
                        portal_dirs=None, neck_dirs=None) -> int:

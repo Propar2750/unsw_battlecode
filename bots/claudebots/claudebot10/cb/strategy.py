@@ -46,8 +46,8 @@ from .dragons import OwnBody, reconstruct
 from .geometry import DIRS, opposite
 from .hunt import sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
-                       fallback_direction, first_steps, neck_directions, pearl_at, pressing_risky, trap_limits,
-                       trap_rank)
+                       fallback_direction, first_steps, giant_threat, neck_directions, pearl_at, pressing_risky,
+                       trap_limits, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
 from .targets import score_targets
@@ -184,6 +184,17 @@ class Brain:
         # (queen_of_spades round 117: both of our dragons died on the far side of one.)
         first_dirs = [d for d in safe_dirs if status_by_dir[d] == SAFE] or safe_dirs
         enemy_heads = [dv.head for dv in dragons.values() if not dv.is_mine and dv.head is not None]
+        if 0 < cfg.giant_risky_length <= snap.length and status_by_dir[first_dirs[0]] != SAFE:
+            # a giant takes a roomy SAFE pocket over a survivable step an enemy head could
+            # also take (g06 r259: a 145-long dragon traded by a 2-long one; feat/c10-champion)
+            calm = [d for d in first_dirs if not giant_threat(world, occ, snap.head, d, enemy_heads)]
+            if calm:
+                first_dirs = calm
+            else:
+                pockets = [x for x in open_steps if x[0] == SAFE and areas[x[1]][2] >= cfg.giant_pocket_min_count]
+                if pockets:
+                    return self._commit(Decision(Move([self._best_local(pockets, areas, snap.facing, need)]),
+                                                 "giant-pocket", steps=steps, areas=areas))
         res = bfs(world, occ, snap.head, cfg.bfs_max_nodes, allowed_first=first_dirs,
                   budget=budget, min_nodes=cfg.bfs_min_nodes)
         if budget.over_soft():

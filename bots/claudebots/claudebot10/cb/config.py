@@ -137,6 +137,11 @@ class Config:
     # claudebot6 on the portal maps of arena/genmaps: 39-58% of such steps died at once,
     # against 0.3% of other target steps and 1-2% of "all-trapped" steps (lab/robust/VERSION.md).
     avoid_blind_portals: bool = True
+    # A dragon at least giant_risky_length long (0 = off) whose only survivable steps are
+    # RISKY next to an enemy head (or blind portals) takes a SAFE pocket step instead, if
+    # one reaches at least giant_pocket_min_count tiles (strategy.decide, "giant-pocket").
+    giant_risky_length: int = 0
+    giant_pocket_min_count: int = 12
     straight_bonus: float = 0.02       # tiny preference to keep facing (fewer wiggles)
 
     # --- offence (cb/hunt.py; sweeps in VERSION.md) ---
