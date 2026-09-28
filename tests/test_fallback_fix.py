@@ -6,6 +6,9 @@ even saw one dragon who could have simply split to save himself, but didnt").
   when every step is fatal, our own neck ranks below kelp and every body, above only a
   teammate's head. Full BLOCKED order: enemy head, unlinked portal (not the neck), body,
   kelp, own neck, teammate head.
+- split.trapped_split, cfg.trapped_split: on an "all-trapped" turn whose best pocket holds
+  fewer tiles than our length (tail not reached), split so the rear leaves as the child
+  (legal, viable, within split.emergency_allowed's unit reserve).
 
 Skipped for bots without these options."""
 import pytest
@@ -18,6 +21,8 @@ from cb.strategy import Brain
 from cb.vision import Part, Snapshot
 from cb.world import EDGE_KELP, EDGE_PORTAL, WorldMap
 
+needs_trapped = pytest.mark.skipif(not hasattr(Config, "trapped_split"),
+                                   reason="this bot has no trapped split")
 needs_neck = pytest.mark.skipif(not hasattr(Config, "fallback_avoid_neck"),
                                 reason="this bot has no neck rule in the all-blocked fallback")
 
@@ -146,3 +151,118 @@ def test_brain_does_not_take_the_unlinked_portal_behind_it():
     assert dec.reason == "all-blocked" and dec.action.dirs == [g.E]
     dec = Brain(Config(fallback_avoid_neck=False), world).decide(snap, Budget(10**15, 10**15))
     assert dec.action.dirs == [g.W]                  # claudebot9 took the portal: its own neck
+
+
+# ------------------------------------------------------------------ trapped split
+
+WB = HB = 16
+
+
+def J(x, y):
+    return g.idx_of(x, y, WB)
+
+
+def corridor(length=10, open_west=False, unit_count=3, walled_tail=False, extra=()):
+    """Head (5,5) facing N at the mouth of a 2-tile dead end ((5,4), (5,3); kelp on both
+    sides from (5,5) up and on the north of (5,3)); the body runs straight south to the
+    tail (5, 4 + length) in open water. open_west removes the kelp west of (5,4), so the
+    pocket opens; walled_tail puts kelp round the tail so the child has no exit."""
+    world = WorldMap(WB, HB)
+    world.last_seen = [0] * (WB * HB)
+    for y in (3, 4, 5):
+        world.set_edge(J(5, y), g.E, EDGE_KELP)
+        if not (open_west and y == 4):
+            world.set_edge(J(5, y), g.W, EDGE_KELP)
+    world.set_edge(J(5, 3), g.N, EDGE_KELP)
+    tail = J(5, (4 + length) % HB)
+    if walled_tail:
+        for d in (g.E, g.S, g.W):
+            world.set_edge(tail, d, EDGE_KELP)
+    me = [Part(J(5, (5 + i) % HB), 4, True, i == 0, g.N) for i in range(length)]
+    head = J(5, 5)
+    snap = Snapshot(100, 4, "A", length, unit_count, 64, g.N, head, me + list(extra),
+                    g.window_indices(head, 3, WB, HB), [], WB, HB)
+    return world, snap
+
+
+def decide(world, snap, **kw):
+    return Brain(Config(**kw), world).decide(snap, Budget(10**15, 10**15))
+
+
+@needs_trapped
+def test_trapped_split_saves_the_rear_from_a_pocket_smaller_than_us():
+    from cb.actions import Split
+    world, snap = corridor()
+    dec = decide(world, snap)
+    assert dec.reason == "trapped-split"
+    # pocket of 2 tiles: the parent keeps the minimum 2, the child (head on our tail) the other 8
+    assert isinstance(dec.action, Split) and dec.action.count == 8
+    dec = decide(world, snap, trapped_split=False)
+    assert dec.reason == "all-trapped" and dec.action.dirs == [g.N]
+
+
+@needs_trapped
+def test_no_trapped_split_when_a_survivable_step_exists():
+    world, snap = corridor(open_west=True)
+    dec = decide(world, snap)
+    assert dec.reason not in ("trapped-split", "all-trapped")
+    assert dec.action.dirs == [g.N]
+
+
+@needs_trapped
+def test_no_trapped_split_when_the_child_is_not_viable_or_the_split_not_allowed():
+    world, snap = corridor(walled_tail=True)
+    assert decide(world, snap).reason == "all-trapped"            # the child would be boxed in
+    world, snap = corridor(length=8, unit_count=60)                # short dragon, reserve slots
+    assert decide(world, snap).reason == "all-trapped"
+    world, snap = corridor(length=12, unit_count=60)               # long dragons may use them
+    assert decide(world, snap).reason == "trapped-split"
+    world, snap = corridor(unit_count=64)                          # unit limit: never legal
+    assert decide(world, snap).reason == "all-trapped"
+
+
+@needs_trapped
+def test_trapped_split_needs_a_pocket_smaller_than_our_length():
+    from cb.movement import build_occupancy
+    from cb.dragons import OwnBody, reconstruct
+    from cb.split import trapped_split
+    world, snap = corridor()
+    dragons, vac = reconstruct(snap, world.nbr)
+    body = OwnBody(WB, HB, world.nbr)
+    body.update(snap, dragons, [], 0)
+    occ = build_occupancy(world, snap, dragons, vac, body.vacate_table(), 0)
+    segs = body.segments
+    cfg = Config()
+    assert trapped_split(world, occ, snap, segs, cfg, (0, 2, 2)) == 8
+    assert trapped_split(world, occ, snap, segs, cfg, (0, 9, 9)) == 5       # parent keeps 9 - 4 = 5
+    assert trapped_split(world, occ, snap, segs, cfg, (0, 10, 10)) == 0     # count >= length
+    assert trapped_split(world, occ, snap, segs, cfg, (1, 2, 2)) == 0       # tail reached
+    assert trapped_split(world, occ, snap, segs, cfg, None) == 0
+    assert trapped_split(world, occ, snap, segs[:9], cfg, (0, 2, 2)) == 0   # body not known
+    assert trapped_split(world, occ, snap, segs, Config(trapped_split=False), (0, 2, 2)) == 0
+
+
+@needs_trapped
+def test_strict_trapped_split_ignores_a_pocket_only_a_foreign_head_can_close():
+    """The pocket's exit (4,4) is open water, but an enemy head (3,4) could step onto it:
+    the survival flood counts the pocket as 2 tiles. Only the loose rule splits; the strict
+    one (movement.pocket_certain) sees room once that head moves elsewhere."""
+    if not hasattr(Config, "trapped_split_strict"):
+        pytest.skip("no strict trapped split")
+    from cb.movement import pocket_certain
+    enemy = [Part(J(3 - i, 4), 7, False, i == 0, g.E) for i in range(3)]
+    world, snap = corridor(open_west=True, extra=enemy)
+    kw = dict(crowd_calm_heads=False)
+    assert decide(world, snap, **kw).reason == "all-trapped"
+    dec = decide(world, snap, trapped_split_strict=False, **kw)
+    assert dec.reason == "trapped-split" and dec.action.count == 8
+    world, snap = corridor()
+    from cb.dragons import OwnBody, reconstruct
+    from cb.movement import build_occupancy
+    dragons, vac = reconstruct(snap, world.nbr)
+    body = OwnBody(WB, HB, world.nbr)
+    body.update(snap, dragons, [], 0)
+    occ = build_occupancy(world, snap, dragons, vac, body.vacate_table(), 0)
+    assert pocket_certain(world, occ, J(5, 4), 10, 140, body.tail())
+    assert not pocket_certain(world, occ, J(5, 4), 2, 140, body.tail())    # 2 tiles hold 2
+    assert not pocket_certain(world, occ, J(5, 4), 1, 140, body.tail())

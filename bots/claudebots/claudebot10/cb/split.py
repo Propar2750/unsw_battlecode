@@ -28,7 +28,7 @@ own body. It cannot know whether it is the team's longest (no dragon sees more t
 7x7 window, and sonar reaches whoever its ray hits), so the length rule is a threshold
 every process applies alone, not a designated champion.
 """
-from .movement import split_child_viable, split_legal
+from .movement import pocket_certain, split_child_viable, split_legal
 
 
 def child_length(length: int, cfg) -> int:
@@ -184,3 +184,57 @@ def emergency_split(snap, segments: list[int], neighbours, keep_front: bool = Fa
                 best_j, best_key = j, key
     k = length - best_j if best_j else (2 if keep_front and wait else length // 2)
     return k if split_legal(length, k, snap.unit_count, snap.unit_limit) else 0
+
+
+def trapped_split(world, occ, snap, segments: list[int], cfg, pocket, dest: int = -1,
+                  budget=None) -> int:
+    """Segments to split off on an "all-trapped" turn (open steps, but every one a pocket),
+    or 0 for none. A non-zero answer is always legal (movement.split_legal) and its child
+    viable (movement.split_child_viable, as for a voluntary split).
+
+    `pocket` is the best open step's (tail reached, pearl-free room, reachable tiles), as
+    strategy's trap check reports it (areas[d]; see Brain._best_local). Walking into a
+    pocket whose tiles are fewer than our length, without reaching our own tail, is death
+    within that many turns (the flood already lets our body clear out of it on time). A
+    split keeps the head where it is for a turn and cuts the part that must fit: the
+    parent keeps the front, P = count - cfg.trapped_split_margin segments (at least 2), so
+    it fits the pocket, which only grows once the child has moved off; the child, the rear
+    length - P segments with its head on our tail, takes the bulk back the way we came.
+
+    Returns 0 when any of these fails:
+      - cfg.trapped_split is on
+      - the pocket is certain death: its tail flag is 0 and its count is below our length,
+        and with cfg.trapped_split_strict also when nobody else closes it
+        (movement.pocket_certain from `dest`, the best step's tile; skipped when dest < 0).
+        The survival flood blocks every tile a foreign head may take, so on its own the
+        count is pessimistic: claudebot10 vs claudebot9, 28 games, only about 40% of the
+        dragons whose best pocket was below their length died within 15 turns.
+      - `segments` is our whole body (the child is built from the rear)
+      - split.emergency_allowed: below the unit limit, and the unit reserve for long
+        dragons (cfg.emergency_reserve_units) is respected
+      - the child (k = length - P, k >= 2) is legal and viable: movement.split_child_viable
+        with cfg.split_child_margin, cfg.split_child_exits, cfg.crowd_child_exits_unseen
+    Edge cases: length < 4 has no legal split; a pocket of count <= margin + 2 leaves the
+    parent 2 long (the smallest legal); a count of length - 1 still splits off 2 at least
+    only if length - P >= 2.
+    """
+    if not cfg.trapped_split or pocket is None:
+        return 0
+    tail, _, count = pocket
+    length = snap.length
+    if tail or count >= length or length < 4 or len(segments) != length:
+        return 0
+    if not emergency_allowed(snap, cfg):
+        return 0
+    if cfg.trapped_split_strict and dest >= 0 and not pocket_certain(
+            world, occ, dest, length, cfg.trap_fill_cap, segments[-1], budget):
+        return 0
+    p = max(2, min(length - 2, count - cfg.trapped_split_margin))
+    k = length - p
+    if not split_legal(length, k, snap.unit_count, snap.unit_limit):
+        return 0
+    if not split_child_viable(world, occ, segments, k, cfg.split_child_margin, cfg.trap_fill_cap,
+                              cfg.trap_tail_slack, cfg.split_child_exits, budget,
+                              cfg.crowd_child_exits_unseen or None):
+        return 0
+    return k

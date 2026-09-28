@@ -24,7 +24,10 @@ taken ("all-blocked"; an unlinked portal ranks above a body or kelp with
 cfg.crowd_blind_portal_fallback, and our own neck below everything but a teammate's head
 with cfg.fallback_avoid_neck). A long dragon boxed in by a body that moves on
 soon splits off only 2 segments and waits (cfg.emergency_wait_max). When every step is open but a pocket ("all-trapped"), the step
-with the most turns left is taken (_best_local).
+with the most turns left is taken (_best_local), unless that pocket holds fewer tiles
+than our length and a split whose child is viable is allowed: then the front stays in
+the pocket and the rear leaves as the child ("trapped-split", split.trapped_split,
+cfg.trapped_split).
 
 A short dragon with a longer enemy head next to its own steps onto it ("trade": both
 die, see cb/hunt.py) before anything else is considered; that is the one deliberately
@@ -42,7 +45,7 @@ from .hunt import trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
                        fallback_direction, first_steps, neck_directions, pearl_at, pressing_risky, trap_rank)
 from .pathing import bfs, path_to
-from .split import choose_split, emergency_allowed, emergency_split
+from .split import choose_split, emergency_allowed, emergency_split, trapped_split
 from .targets import score_targets
 from .world import EDGE_PORTAL, WorldMap
 
@@ -146,8 +149,17 @@ class Brain:
             self.split_round = snap.round
             return Decision(Split(split), "split", steps=steps, areas=areas)
         if not safe_dirs:
-            # every direction is a pocket: take the roomiest and hope it opens
-            return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need)]), "all-trapped", steps=steps, areas=areas))
+            # every direction is a pocket: take the roomiest and hope it opens, unless it
+            # is too small to hold us and a split saves the rear (split.trapped_split)
+            best = self._best_local(open_steps, areas, snap.facing, need)
+            dest_of = {d: dest for _, d, dest in open_steps}
+            k = trapped_split(world, occ, snap, self.body.segments, cfg, areas.get(best), dest_of.get(best, -1),
+                              budget)
+            if k:
+                self.last_split = k
+                self.split_round = snap.round
+                return Decision(Split(k), "trapped-split", steps=steps, areas=areas)
+            return self._commit(Decision(Move([best]), "all-trapped", steps=steps, areas=areas))
 
         if occ.team_heads:
             # never take a teammate's last exit while we have another survivable step

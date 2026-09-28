@@ -82,6 +82,13 @@ class Config:
     # only a teammate's head (movement.neck_directions / fallback_direction). False =
     # claudebot9's order, where the neck tied with any body segment.
     fallback_avoid_neck: bool = True
+    # On an all-trapped turn whose best pocket has fewer tiles than our length (and does not
+    # reach our tail), split: the parent keeps count - trapped_split_margin front segments
+    # (at least 2), the child takes the rest (split.trapped_split). Needs emergency_allowed
+    # (unit limit, reserve) and a viable child. False = claudebot9 (walk in and die).
+    trapped_split: bool = True
+    trapped_split_margin: int = 4
+    trapped_split_strict: bool = True  # ... and only if the pocket is too small even with every other dragon out of the way
 
     # --- voluntary splits (split.choose_split; values from the sweeps in claudebot3/VERSION.md) ---
     split_voluntary: bool = True

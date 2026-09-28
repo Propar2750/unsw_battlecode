@@ -417,6 +417,27 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
     return (room >= need or slack >= tail_slack or is_open), slack, room, count
 
 
+def pocket_certain(world: WorldMap, occ: Occupancy, dest: int, length: int, cap: int,
+                   own_tail: int | None, budget=None) -> bool:
+    """Whether stepping onto `dest` is a pocket even when nobody else closes it: a flood
+    from dest (as trap_rank's, t0 = 1) that does not block the tiles next to foreign
+    heads (occ.risky_tiles) or lower-id teammates (occ.contested), and lets other bodies
+    leave on their reconstructed times (no occ.slack), reaches fewer than `length` tiles
+    and not our own tail (`own_tail`; None = unknown, never reached).
+    The survival flood is pessimistic on purpose (a step is safe only if it stays safe
+    whatever the heads next to it do); this is the other side: True only when the pocket
+    is too small for us even if every other dragon moves out of the way. Remembered and
+    unseen tiles stay as the survival flood treats them.
+    Edge cases: length <= 1 is False (any tile holds us); budget as in flood (an early
+    stop undercounts, which can only make this True, so callers should check the budget)."""
+    if length <= 1:
+        return False
+    free = Occupancy(occ.vacate, occ.head_tiles, set(), occ.own, occ.now, occ.remembered, occ.visible,
+                     occ.seen_only)
+    count, _, slack, is_open = flood(world, free, dest, 1, length + 1, cap, own_tail, budget, True)
+    return count < length and slack < 0 and not is_open
+
+
 def split_legal(length: int, k: int, unit_count: int, unit_limit: int) -> bool:
     """Whether `SPLIT k` is legal (documentation/official/splitting.md): the child keeps
     k >= 2 segments, the parent keeps length - k >= 2, and the team has fewer than
