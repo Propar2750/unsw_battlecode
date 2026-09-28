@@ -270,8 +270,8 @@ def trapped_split(world, occ, snap, segments: list[int], cfg, pocket, dest: int 
 
 def emergency_choice(world, occ, snap, segments: list[int], dests: list[int], cfg, budget=None) -> int:
     """The emergency split to make this turn (strategy calls it once emergency_allowed
-    said yes and every step is fatal): emergency_split with the Config's choices.
-    0 = no legal split.
+    said yes and every step is fatal): emergency_split with the Config's choices, then
+    the stuck-child rule. 0 = no legal split.
 
       - keep_front: cfg.emergency_keep_front and we are at least
         cfg.emergency_split_long_length long (claudebot5)
@@ -281,9 +281,17 @@ def emergency_choice(world, occ, snap, segments: list[int], dests: list[int], cf
         cfg.emergency_split_huge_length long, known vacate time or not. Against botv3
         halving took 30+ long dragons 176 -> 88 -> 44 -> 22 -> 11 -> 6 -> dead
         (654 halvings by 30+ dragons in 18 games); waiting pays 2 segments a turn.
+      - stuck child (cfg.emergency_stuck_child): when the split would leave the parent
+        fewer than half our segments (2k > length) and the child would have no safe,
+        survivable first step (movement.split_child_viable, exits 1, margin
+        cfg.split_child_margin), split off 2 instead: the bulk would go to a child that
+        cannot move and halves itself to death (g06 r232: parent 7, child 176, walled in
+        by an enemy). The child's head is our tail whatever k is, so a stuck bulk child
+        cannot be fixed by another k; 2 keeps the length in the parent.
+        Only with our whole body known (len(segments) == length), else unchanged.
 
-    Edge cases: every non-zero answer passes movement.split_legal; length < 4 or a team
-    at the unit limit gives 0.
+    Edge cases: every non-zero answer passes movement.split_legal (the stuck rule only
+    switches to 2 when 2 is legal); length < 4 or a team at the unit limit gives 0.
     """
     length = snap.length
     long_len = cfg.emergency_split_long_length
@@ -293,4 +301,10 @@ def emergency_choice(world, occ, snap, segments: list[int], dests: list[int], cf
     huge = cfg.emergency_split_huge_length
     if cfg.emergency_wait_huge and 0 < huge <= length:
         wait = True
-    return emergency_split(snap, segments, dests, keep_front, wait)
+    k = emergency_split(snap, segments, dests, keep_front, wait)
+    if (k > 2 and 2 * k > length and cfg.emergency_stuck_child and len(segments) == length
+            and split_legal(length, 2, snap.unit_count, snap.unit_limit)
+            and not split_child_viable(world, occ, segments, k, cfg.split_child_margin, cfg.trap_fill_cap,
+                                       cfg.trap_tail_slack, 1, budget)):
+        return 2
+    return k

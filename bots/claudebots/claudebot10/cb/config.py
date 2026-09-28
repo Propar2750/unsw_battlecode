@@ -73,6 +73,9 @@ class Config:
     # feat/c10-champion: a dragon at least emergency_split_huge_length long always waits
     # (splits off 2) rather than halving when no own segment is next to its head
     emergency_wait_huge: bool = False
+    # feat/c10-champion: an emergency split that would hand the bulk (2k > length) to a
+    # child with no safe, survivable first step splits off 2 instead (split.emergency_choice)
+    emergency_stuck_child: bool = False
     # Unit reserve for long dragons (lab/endgame/VERSION.md). A dragon shorter than
     # emergency_split_long_length may emergency-split only while the team has fewer than
     # unit_limit - emergency_reserve_units dragons, so the team never fills the unit limit
