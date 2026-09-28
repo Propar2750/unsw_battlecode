@@ -115,6 +115,9 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
         trap check); a split in a pocket is the emergency split's job, not this one
       - our head is not next to a foreign head (occ.risky_tiles): standing still for a
         turn beside an enemy head invites a head-on
+      - fewer than cfg.split_max_team_in_view (> 0) of our other heads are in view
+        (occ.team_heads): where our children already crowd, another one only takes the
+        room and the pearls the grower needs
       - the child is viable (movement.split_child_viable with
         margin cfg.split_child_margin, and cfg.crowd_child_exits_unseen exits instead of
         cfg.split_child_exits when our tail, the child's head, is out of view; 0 = off)
@@ -129,6 +132,9 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
     if grower_holds(snap, cfg, grower):
         return 0
     if len(segments) != length or not parent_safe or snap.head in occ.risky_tiles:
+        return 0
+    crowd = cfg.split_max_team_in_view
+    if crowd > 0 and len(occ.team_heads) >= crowd:
         return 0
     k = child_length(length, cfg)
     if not split_legal(length, k, snap.unit_count, snap.unit_limit):

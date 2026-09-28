@@ -13,7 +13,7 @@ from cb.actions import Split
 from cb.budget import Budget
 from cb.split import choose_split, grower_holds, is_grower
 from cb.strategy import Brain
-from cb.vision import Snapshot, observe
+from cb.vision import Part, Snapshot, observe
 from cb.world import WorldMap
 from tests.conftest import ROOT
 from tests.fakes import Board, FakeController, make_game, parse_map
@@ -73,6 +73,27 @@ def test_choose_split_respects_the_grower_threshold():
     assert choose_split(world, occ, snap, segs, cfg(), 99, True, grower=False) == 3
     assert choose_split(world, occ, snap, segs, cfg(grower=False), 99, True, grower=True) == 3
     assert choose_split(world, occ, snap, segs, cfg(), 99, True) == 3     # default: not a grower
+
+
+def teammates(n):
+    """n of our other dragons (length 2, facing E) in rows 1-3 and 7-8 of the window, heads away from ours."""
+    spots = [(7, 3), (10, 3), (7, 7), (10, 7), (7, 8), (10, 8)][:n]
+    parts = []
+    for i, (x, y) in enumerate(spots):
+        parts += [Part(y * 12 + x, 10 + i, True, True, g.E), Part(y * 12 + x - 1, 10 + i, True, False, g.E)]
+    return parts
+
+
+@pytest.mark.parametrize("crowd,n,k", [
+    (0, 4, 3),                                              # off
+    (3, 2, 3),                                              # 2 teammates in view: splits
+    (3, 3, 0),                                              # 3: crowded
+    (3, 4, 0),
+])
+def test_no_split_in_a_crowd_of_teammates(crowd, n, k):
+    world, occ, snap, segs = setup(extra=teammates(n), units=8)
+    assert len(occ.team_heads) == n
+    assert choose_split(world, occ, snap, segs, cfg(split_max_team_in_view=crowd), 99, True) == k
 
 
 # ------------------------------------------------------------------ is_grower

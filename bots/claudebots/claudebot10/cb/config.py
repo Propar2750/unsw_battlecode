@@ -115,6 +115,9 @@ class Config:
     # A process whose first turn finds it at least this long is a grower too (0 = off): the
     # piece that took the bulk in an emergency or trapped split (a voluntary child is 2 long).
     grower_inherit_length: int = 0
+    # No voluntary split while this many of our other heads are in view (0 = off): a crowd of
+    # our own children boxes the grower in (stronghold: 10 of our heads in one room).
+    split_max_team_in_view: int = 0
     grower_late_round: int = 0
     grower_late_length: int = 12
     target_checks: int = 3             # best targets whose path end is trap-checked (movement.after_path); 0 = off
