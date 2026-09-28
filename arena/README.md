@@ -9,7 +9,7 @@ in parallel, and writes a leaderboard plus per-match records.
 ```
 env -u PYTHONPATH .venv/bin/python arena/tournament.py BOT [BOT ...] \
     [--maps all|name,name] [--mapdir DIR] [--repeats N] [--jobs N] [--sandbox] [--replays] \
-    [--tag TEXT] [--timeout SECS]
+    [--tag TEXT] [--timeout SECS] [--serve [PORT]] [--host HOST]
 ```
 
 Examples:
@@ -25,6 +25,9 @@ env -u PYTHONPATH .venv/bin/python arena/tournament.py claudebot2 claudebot1 myb
 
 # one bot on its own plays itself
 env -u PYTHONPATH .venv/bin/python arena/tournament.py claudebot1
+
+# watch it in the browser while it runs (http://127.0.0.1:8765/#<stem>)
+env -u PYTHONPATH .venv/bin/python arena/tournament.py claudebot2 claudebot1 --serve
 ```
 
 | option | default | meaning |
@@ -38,33 +41,92 @@ env -u PYTHONPATH .venv/bin/python arena/tournament.py claudebot1
 | `--replays` | off | keep a `.replay` per match under `arena/results/<stem>-replays/` |
 | `--tag` | | suffix for the output files |
 | `--timeout` | 600 | seconds per match before it is recorded as an error |
+| `--serve [PORT]` | off (8765 when given without a port) | serve the live results page (below) while the run goes, and after it until Ctrl-C |
+| `--host` | `127.0.0.1` | address `--serve` listens on; `0.0.0.0` makes it reachable from the network |
 
 The harness sets `UNSWBC_PYTHON` to `<repo>/.venv/bin/python` (CPython 3.13, like the
-judge) unless it is already set, and strips `PYTHONPATH`. It always exits 0 unless
-the arguments are wrong (missing bot directory or map), so scripts can go on to read
-the results even when our bot loses.
+judge) unless it is already set, and strips `PYTHONPATH`. It also strips `FORCE_COLOR`
+and `CLICOLOR_FORCE` from the matches' environment: with them `unswbc` colours its
+result line and every match used to be recorded as `no result line`, so there is no
+need to `unset FORCE_COLOR` by hand any more. It exits 0 unless the arguments are wrong
+(missing bot directory or map) or the run was interrupted (130), so scripts can go on
+to read the results even when our bot loses.
+
+## Progress and Ctrl-C
+
+Each finished match prints a line `[done/total] <map>: <A> (A) vs <B> (B) -> <result>`.
+On a terminal a status line stays below them and ticks every second:
+
+```
+[██████░░░░] 23/36 64% · 4m12s, ETA 2m30s · frontier_new 12–11 explorer_old · 0 errors
+```
+
+(two bots: wins each; more: `leader: X 12pts`; self-play: no score). It is cleared
+before the leaderboard prints. When stdout is not a terminal (a log file, a pipe) there
+is no status line and no escape codes; each match line ends with ` · ETA 2m30s` instead.
+
+Ctrl-C stops the run cleanly: pending matches are cancelled, the running ones are
+killed (each match runs in its own process group: SIGTERM, then SIGKILL after 3 s),
+their temp copies of the bots are removed, and the results are written with
+`status: interrupted` and only the matches that finished. The exit code is 130. A
+second Ctrl-C during that cleanup exits at once.
 
 Reference sparring bots (`greedy`, `hunter`, `swarm`) live in `arena/refbots/`; see
 `arena/refbots/README.md`.
 
 ## Output
 
-Written to `arena/results/`:
+Written to `arena/results/` when the run starts, again as each match starts and
+finishes, and at the end, so they can be read while the run is going. Every write goes
+to a temp file first and is renamed into place, so a reader never sees half a file.
+(A write is put off, and caught up within a second, while the last one is too recent
+for its cost: a 200-match run is a ~70 MB JSON that takes seconds to write.)
 
-- `<timestamp>[-tag].json`: `meta` (arguments, wall time), `summary` (below) and
+- `<timestamp>[-tag].json`: `meta` (arguments, wall time, status below), `summary` (below) and
   `records`, one per match: `map`, `botA`, `botB`, `repeat`, `winner` (`A`/`B`/`draw`),
   `winner_bot`, `rounds`, `reason`, `deaths` (round, bot index, team, bot name, reason),
   `events` (other notices, e.g. `exceeded CPU limit`; also `stderr output` once per bot
   stderr block and `LOG ERROR <exception>` for our bots' caught exceptions, with the
   line in `detail`), `points` (sandbox CPU points
-  max/mean/turns per bot), `duration`, `elapsed`, `error`, `command`, `replay`.
-- `<timestamp>[-tag].md`: leaderboard (played, wins, draws, losses, points with
-  win = 1 / draw = 0.5, win rate, points as A and as B), head-to-head table,
+  max/mean/turns per bot), `duration`, `elapsed`, `error`, `command`, `replay`,
+  `started` and `finished` (local ISO times). The top-level keys are always in the order
+  `meta`, `summary`, `records`. While the run is going `records` holds the finished
+  matches only and `summary` is computed from them.
+- `<timestamp>[-tag].md`: a `status: running (23/36)` line while the run goes, then the
+  leaderboard (played, wins, draws, losses, points with win = 1 / draw = 0.5, win rate,
+  its Wilson 95% confidence interval (`95% CI`, e.g. `37–68%`; also in the JSON as
+  `summary.leaderboard[bot].win_rate_ci`, `[lo, hi]` fractions), points as A and as B), head-to-head table,
   per-map points, death reasons per bot, sandbox CPU points (with `--sandbox`) and an
   Errors table if any match crashed, timed out or printed no result line.
 - `latest.json` / `latest.md`: copies of the most recent run.
 
 The leaderboard and both paths are also printed to stdout.
+
+Run status keys in `meta` (runs from before these were added lack them):
+
+| key | meaning |
+|---|---|
+| `status` | `running`, `done` or `interrupted` |
+| `done` / `total` | matches finished / scheduled |
+| `running` | matches in progress: `index`, `map`, `botA`, `botB`, `repeat`, `started` |
+| `started` / `updated` | when the run started / when this file was written (local ISO time) |
+| `elapsed_seconds` / `wall_seconds` | seconds since the start (final: the whole run) |
+| `eta_seconds` | seconds left at the pace so far; `null` before the first match ends and once the run is over |
+
+## Live results page
+
+`arena/live.py` serves a page that lists every run in `arena/results/` and shows one
+run's progress, leaderboard and game feed, polling while it is still `running`. Either let the
+tournament serve it (`--serve`, prints `live results: http://127.0.0.1:8765/#<stem>`),
+or run it on its own to browse past runs, or watch a tournament started without
+`--serve`:
+
+```
+env -u PYTHONPATH .venv/bin/python arena/live.py [--host H] [--port P] [--results-dir DIR]
+# then open http://127.0.0.1:8765
+```
+
+If the port is taken, `--serve` prints a warning and the tournament runs anyway.
 
 ## Code layout
 
@@ -77,7 +139,11 @@ Small, engine-free functions so the pieces can be tested without `unswbc`:
   maps a display name to its directory, stored per match as `pathA`/`pathB`.
 - `run_match(match, ...) -> dict`: runs `unswbc run` once; errors become `record["error"]`.
 - `summarize(records) -> dict`: leaderboard, by-colour, head-to-head, per-map, deaths,
-  sandbox, errors.
+  sandbox, errors. `wilson_interval(successes, n)` gives each bot's `win_rate_ci`.
+- `RunState`: the run so far (finished and running matches); writes the results files
+  (`write_outputs`, atomic) as matches start and finish.
+- `eta_seconds`, `format_duration`, `format_tally`, `format_status` and `Progress`: the
+  terminal progress bar.
 - `render_markdown(summary, meta) -> str` / `render_leaderboard(summary) -> str`.
 
 Tests: `tests/test_tournament.py`, run with `./run_tests.sh -k tournament`.
