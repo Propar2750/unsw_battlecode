@@ -22,10 +22,12 @@ import math
 import os
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import tempfile
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -41,6 +43,11 @@ LENGTHS_WRAPPER = Path(__file__).resolve().parent / "unswbc_lengths.py"
 
 WIN_POINTS = 1.0
 DRAW_POINTS = 0.5
+# A results write is skipped (and retried later) until this many times the cost of the
+# previous write has passed since it ended: a 194-match run is a 68 MB JSON that takes
+# seconds to write, so writing on every match start/finish would dominate the run.
+WRITE_GAP_FACTOR = 4.0
+KILL_GRACE_SECONDS = 3.0
 
 # --------------------------------------------------------------------------
 # Parsing
@@ -226,6 +233,52 @@ def build_command(match: dict, *, sandbox: bool, replay_path: Path | None) -> li
     return cmd
 
 
+# Every live `unswbc run` (each in its own session / process group) so Ctrl-C can kill
+# them; once _STOP is set no new match is launched.
+_PROCS_LOCK = threading.Lock()
+_LIVE_PROCS: set = set()
+_STOP = threading.Event()
+
+
+def _now_iso() -> str:
+    return _dt.datetime.now().isoformat(timespec="seconds")
+
+
+def _launch(cmd: list[str], env: dict | None) -> subprocess.Popen | None:
+    """Start ``cmd`` in its own process group and register it; None once stopping."""
+    with _PROCS_LOCK:
+        if _STOP.is_set():
+            return None
+        proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env or os.environ.copy(), stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, start_new_session=True)
+        _LIVE_PROCS.add(proc)
+    return proc
+
+
+def _signal_group(proc: subprocess.Popen, sig: int) -> None:
+    try:
+        os.killpg(proc.pid, sig)  # start_new_session: the group id is the leader's pid
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def stop_matches(grace: float = KILL_GRACE_SECONDS) -> int:
+    """Launch no more matches and kill every live one: SIGTERM to each process group,
+    then SIGKILL after ``grace`` seconds (or as soon as every leader has exited, since
+    a bot process may outlive its engine).  Returns how many matches were killed."""
+    with _PROCS_LOCK:
+        _STOP.set()
+        procs = list(_LIVE_PROCS)
+    for proc in procs:
+        _signal_group(proc, signal.SIGTERM)
+    deadline = time.monotonic() + grace
+    while procs and time.monotonic() < deadline and any(p.poll() is None for p in procs):
+        time.sleep(0.05)
+    for proc in procs:
+        _signal_group(proc, signal.SIGKILL)
+    return len(procs)
+
+
 def _team_bot(match: dict, team: str | None) -> str | None:
     return {"A": match["botA"], "B": match["botB"]}.get(team or "")
 
@@ -274,26 +327,39 @@ def _run_match(match: dict, private: dict, *, sandbox: bool, replay_path: Path |
         "error": None,
         "returncode": None,
         "replay": str(replay_path) if replay_path else None,
-        "started": _dt.datetime.now().isoformat(timespec="seconds"),
+        "started": _now_iso(),
     })
     start = time.monotonic()
+
+    def ended() -> None:
+        record["duration"] = round(time.monotonic() - start, 2)
+        record["finished"] = _now_iso()
+
     try:
-        proc = subprocess.run(
-            cmd, cwd=str(ROOT), env=env or os.environ.copy(), capture_output=True,
-            text=True, timeout=timeout, check=False,
-        )
-        text = proc.stdout + "\n" + proc.stderr
-        record["returncode"] = proc.returncode
-    except subprocess.TimeoutExpired as exc:
-        record["duration"] = round(time.monotonic() - start, 2)
-        record["error"] = f"timeout after {timeout:.0f}s"
-        record["output_tail"] = _tail(_decode(exc.stdout) + "\n" + _decode(exc.stderr))
-        return record
+        proc = _launch(cmd, env)
     except OSError as exc:  # unswbc missing, permission problems, ...
-        record["duration"] = round(time.monotonic() - start, 2)
+        ended()
         record["error"] = f"failed to launch: {exc}"
         return record
-    record["duration"] = round(time.monotonic() - start, 2)
+    if proc is None:  # the tournament is being interrupted
+        ended()
+        record["error"] = "interrupted"
+        return record
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _signal_group(proc, signal.SIGKILL)
+        out, err = proc.communicate()
+        ended()
+        record["error"] = f"timeout after {timeout:.0f}s"
+        record["output_tail"] = _tail(_decode(out) + "\n" + _decode(err))
+        return record
+    finally:
+        with _PROCS_LOCK:
+            _LIVE_PROCS.discard(proc)
+    ended()
+    text = _decode(out) + "\n" + _decode(err)
+    record["returncode"] = proc.returncode
     parsed = parse_result(text)
     return _fill_from_parsed(record, parsed, text)
 
@@ -348,22 +414,36 @@ def _tail(text: str, lines: int = 30) -> str:
 
 
 def run_schedule(schedule: list[dict], *, jobs: int, sandbox: bool, replay_dir: Path | None,
-                 timeout: float, env: dict, progress=lambda line: print(line, flush=True)) -> list[dict]:
-    """Run all matches with a thread pool; records come back in schedule order."""
+                 timeout: float, env: dict, progress=lambda line: print(line, flush=True),
+                 on_start=None, on_finish=None) -> list[dict]:
+    """Run all matches with a thread pool; records come back in schedule order.
+
+    ``on_start(match)`` is called from a worker thread as a match starts;
+    ``on_finish(record)`` and ``progress(line)`` from the calling thread as one ends.
+    On KeyboardInterrupt, pending matches are cancelled, live ones killed
+    (``stop_matches``), the workers are waited for (so temp dirs get removed), records
+    completing after that are dropped, and the KeyboardInterrupt is re-raised.  A
+    second Ctrl-C during that cleanup exits at once.
+    """
     records: list[dict | None] = [None] * len(schedule)
     total = len(schedule)
+    _STOP.clear()
 
     def _replay_path(m: dict) -> Path | None:
         if replay_dir is None:
             return None
         return replay_dir / f"{m['index']:03d}-{m['map']}-{m['botA']}-vs-{m['botB']}-r{m['repeat']}.replay"
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-        futures = {
-            pool.submit(run_match, m, sandbox=sandbox, replay_path=_replay_path(m),
-                        timeout=timeout, env=env): m
-            for m in schedule
-        }
+    def _job(m: dict) -> dict | None:
+        if _STOP.is_set():
+            return None
+        if on_start is not None:
+            on_start(m)
+        return run_match(m, sandbox=sandbox, replay_path=_replay_path(m), timeout=timeout, env=env)
+
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs))
+    try:
+        futures = {pool.submit(_job, m): m for m in schedule}
         done = 0
         for fut in concurrent.futures.as_completed(futures):
             m = futures[fut]
@@ -371,10 +451,25 @@ def run_schedule(schedule: list[dict], *, jobs: int, sandbox: bool, replay_dir: 
                 rec = fut.result()
             except Exception as exc:  # belt and braces: never lose a slot
                 rec = dict(m, winner=None, error=f"harness exception: {exc!r}", deaths=[],
-                           events=[], points={}, rounds=None, reason=None, duration=None)
+                           events=[], points={}, rounds=None, reason=None, duration=None,
+                           finished=_now_iso())
+            if rec is None:
+                continue
             records[m["index"]] = rec
             done += 1
+            if on_finish is not None:
+                on_finish(rec)
             progress(f"[{done}/{total}] {_describe(rec)}")
+    except KeyboardInterrupt:
+        try:
+            _STOP.set()
+            pool.shutdown(wait=False, cancel_futures=True)
+            stop_matches()
+            pool.shutdown(wait=True)
+        except KeyboardInterrupt:
+            os._exit(130)
+        raise
+    pool.shutdown(wait=True)
     return [r for r in records if r is not None]
 
 
@@ -567,7 +662,12 @@ def render_markdown(summary: dict, meta: dict | None = None) -> str:
     meta = meta or {}
     parts = [f"# Tournament {meta.get('timestamp', '')} {meta.get('tag') or ''}".rstrip()]
     if meta:
-        bits = [f"bots: {', '.join(summary['bots'])}", f"maps: {', '.join(summary['maps'])}",
+        bits = []
+        if meta.get("status") in ("running", "interrupted"):
+            bits.append(f"status: {meta['status']} ({meta.get('done', 0)}/{meta.get('total', '?')})")
+        elif meta.get("status"):
+            bits.append(f"status: {meta['status']}")
+        bits += [f"bots: {', '.join(summary['bots'])}", f"maps: {', '.join(summary['maps'])}",
                 f"repeats: {meta.get('repeats', 1)}", f"matches: {summary['matches']}",
                 f"errors: {len(summary['errors'])}"]
         if meta.get("sandbox"):
@@ -721,16 +821,151 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return ap.parse_args(argv)
 
 
+def _write_atomic(path: Path, text: str) -> None:
+    """Write ``text`` to a temp file next to ``path``, then rename it over ``path``, so a
+    reader (the live page) never sees a half-written file."""
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def results_stem(meta: dict) -> str:
+    return meta["timestamp"] + (f"-{meta['tag']}" if meta.get("tag") else "")
+
+
 def write_outputs(records: list[dict], summary: dict, meta: dict) -> tuple[Path, Path]:
+    """Write ``<stem>.json``/``.md`` and ``latest.json``/``.md`` atomically; the JSON's
+    top-level keys are meta, summary, records in that order (readers rely on meta first)."""
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    stem = meta["timestamp"] + (f"-{meta['tag']}" if meta.get("tag") else "")
+    stem = results_stem(meta)
     json_path = RESULTS_DIR / f"{stem}.json"
     md_path = RESULTS_DIR / f"{stem}.md"
-    json_path.write_text(json.dumps({"meta": meta, "summary": summary, "records": records}, indent=2))
-    md_path.write_text(render_markdown(summary, meta))
-    shutil.copyfile(json_path, RESULTS_DIR / "latest.json")
-    shutil.copyfile(md_path, RESULTS_DIR / "latest.md")
+    text = json.dumps({"meta": meta, "summary": summary, "records": records}, indent=2)
+    md = render_markdown(summary, meta)
+    _write_atomic(json_path, text)
+    _write_atomic(md_path, md)
+    _write_atomic(RESULTS_DIR / "latest.json", text)
+    _write_atomic(RESULTS_DIR / "latest.md", md)
     return json_path, md_path
+
+
+def eta_seconds(done: int, total: int, elapsed: float) -> float | None:
+    """Seconds left at the average pace so far: None before any match has finished,
+    0 once all have."""
+    if done >= total:
+        return 0.0
+    if done <= 0:
+        return None
+    return elapsed / done * (total - done)
+
+
+class RunState:
+    """What a tournament has done so far, written to the results files as it changes.
+
+    ``match_started``/``match_finished`` may be called from any thread; every write
+    happens under ``lock``, so there is never more than one writer.  A write that comes
+    too soon after the last one (``WRITE_GAP_FACTOR`` times its cost) is left pending
+    and done by the flusher thread (``start_flusher``) or the next event.
+    """
+
+    def __init__(self, meta: dict, total: int):
+        self.lock = threading.RLock()
+        self.base_meta = dict(meta)
+        self.total = total
+        self.t0 = time.monotonic()
+        self.started = _now_iso()
+        self.status = "running"
+        self.records: dict[int, dict] = {}
+        self.running: dict[int, dict] = {}
+        self.paths: tuple[Path, Path] | None = None
+        self._dirty = False
+        self._last_end = 0.0
+        self._last_cost = 0.0
+        self._stop_flusher = threading.Event()
+
+    def elapsed(self) -> float:
+        return time.monotonic() - self.t0
+
+    @property
+    def done(self) -> int:
+        return len(self.records)
+
+    def completed(self) -> list[dict]:
+        with self.lock:
+            return [self.records[i] for i in sorted(self.records)]
+
+    def match_started(self, match: dict) -> None:
+        with self.lock:
+            if self.status != "running":
+                return
+            self.running[match["index"]] = {k: match.get(k) for k in ("index", "map", "botA", "botB", "repeat")}
+            self.running[match["index"]]["started"] = _now_iso()
+            self._request()
+
+    def match_finished(self, record: dict) -> None:
+        with self.lock:
+            if self.status != "running":
+                return
+            self.running.pop(record["index"], None)
+            self.records[record["index"]] = record
+            self._request()
+
+    def snapshot(self) -> tuple[list[dict], dict, dict]:
+        """(records, summary, meta) as they would be written now."""
+        with self.lock:
+            records = self.completed()
+            elapsed = self.elapsed()
+            meta = dict(self.base_meta)
+            meta.update({
+                "status": self.status, "done": self.done, "total": self.total,
+                "running": [self.running[i] for i in sorted(self.running)],
+                "started": self.started, "updated": _now_iso(),
+                "elapsed_seconds": round(elapsed, 1),
+                "eta_seconds": None if self.status != "running" else _round(eta_seconds(self.done, self.total, elapsed)),
+                "wall_seconds": round(elapsed, 1),
+            })
+            return records, summarize(records), meta
+
+    def write(self) -> tuple[Path, Path]:
+        with self.lock:
+            t = time.monotonic()
+            self.paths = write_outputs(*self.snapshot())
+            self._last_end = time.monotonic()
+            self._last_cost = self._last_end - t
+            self._dirty = False
+            return self.paths
+
+    def _request(self) -> None:
+        self._dirty = True
+        self.flush_if_due()
+
+    def flush_if_due(self) -> None:
+        with self.lock:
+            if self._dirty and time.monotonic() - self._last_end >= WRITE_GAP_FACTOR * self._last_cost:
+                self.write()
+
+    def start_flusher(self, interval: float = 0.5) -> None:
+        def loop():
+            while not self._stop_flusher.wait(interval):
+                self.flush_if_due()
+        threading.Thread(target=loop, name="results-flusher", daemon=True).start()
+
+    def finish(self, status: str) -> tuple[Path, Path]:
+        """Final write with ``status`` ("done" or "interrupted"); later events are ignored."""
+        self._stop_flusher.set()
+        with self.lock:
+            self.status = status
+            self.running.clear()
+            return self.write()
+
+
+def _round(x: float | None) -> float | None:
+    return None if x is None else round(x, 1)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -756,24 +991,35 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"{len(schedule)} matches: bots={names} maps={maps} repeats={args.repeats} "
           f"jobs={args.jobs} sandbox={args.sandbox}")
-    t0 = time.monotonic()
-    records = run_schedule(schedule, jobs=args.jobs, sandbox=args.sandbox, replay_dir=replay_dir,
-                           timeout=args.timeout, env=match_env())
-    wall = time.monotonic() - t0
-    summary = summarize(records)
     meta = {
         "timestamp": timestamp, "tag": tag, "bots": names, "bot_paths": args.bots, "maps": maps, "repeats": args.repeats,
         "mapdir": str(mapdir), "jobs": args.jobs, "sandbox": args.sandbox, "replays": str(replay_dir) if replay_dir else None,
-        "timeout": args.timeout, "wall_seconds": round(wall, 1), "unswbc": UNSWBC,
-        "python": match_env().get("UNSWBC_PYTHON"),
+        "timeout": args.timeout, "unswbc": UNSWBC, "python": match_env().get("UNSWBC_PYTHON"),
     }
-    json_path, md_path = write_outputs(records, summary, meta)
+    state = RunState(meta, len(schedule))
+    code = 0
+    try:
+        state.write()
+        state.start_flusher()
+        run_schedule(schedule, jobs=args.jobs, sandbox=args.sandbox, replay_dir=replay_dir,
+                     timeout=args.timeout, env=match_env(),
+                     on_start=state.match_started, on_finish=state.match_finished)
+        json_path, md_path = state.finish("done")
+    except KeyboardInterrupt:
+        try:
+            stop_matches()
+            json_path, md_path = state.finish("interrupted")
+        except KeyboardInterrupt:
+            os._exit(130)
+        print(f"\ninterrupted: {state.done}/{len(schedule)} matches finished; results keep only those")
+        code = 130
+    summary = summarize(state.completed())
     print()
     print(render_leaderboard(summary))
     if summary["errors"]:
         print(f"\n{len(summary['errors'])} match(es) errored; see the Errors section in the report.")
     print(f"\nwrote {json_path}\nwrote {md_path}")
-    return 0
+    return code
 
 
 if __name__ == "__main__":

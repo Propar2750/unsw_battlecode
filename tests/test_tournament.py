@@ -363,3 +363,147 @@ def test_summarize_adds_win_rate_ci_and_render_shows_it():
     table = render_leaderboard(s)
     assert "| win rate | 95% CI | pts as A |" in table
     assert "| 50.0% | 15–85% |" in table
+
+
+# ---------------------------------------------------------------- incremental results and Ctrl-C
+
+import json as _json  # noqa: E402
+import sys as _sys  # noqa: E402
+
+import pytest  # noqa: E402
+
+import arena.tournament as T  # noqa: E402
+
+
+def test_write_outputs_is_atomic_and_meta_comes_first(tmp_path, monkeypatch):
+    monkeypatch.setattr(T, "RESULTS_DIR", tmp_path)
+    recs = _records()
+    meta = {"timestamp": "20260101-000000", "tag": "t", "status": "running", "done": 5, "total": 9}
+    json_path, md_path = T.write_outputs(recs, summarize(recs), meta)
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "20260101-000000-t.json", "20260101-000000-t.md", "latest.json", "latest.md"]
+    text = json_path.read_text()
+    assert text.startswith('{\n  "meta": {')
+    data = _json.loads(text)
+    assert list(data) == ["meta", "summary", "records"]
+    assert (tmp_path / "latest.json").read_text() == text
+    assert "- status: running (5/9)" in md_path.read_text()
+
+
+def test_write_atomic_removes_its_temp_file_on_failure(tmp_path):
+    class Boom:
+        def __str__(self):
+            raise RuntimeError
+    with pytest.raises(TypeError):
+        T._write_atomic(tmp_path / "x.json", Boom())
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_eta_seconds():
+    assert T.eta_seconds(0, 10, 5.0) is None
+    assert T.eta_seconds(10, 10, 50.0) == 0.0
+    assert T.eta_seconds(4, 10, 20.0) == 30.0
+
+
+def test_summarize_partial_and_empty_record_lists():
+    s = summarize(_records()[:2])
+    assert s["matches"] == 2 and s["leaderboard"]["cb"]["wins"] == 2
+    empty = summarize([])
+    assert empty["ranking"] == [] and empty["matches"] == 0
+    md = render_markdown(empty, {"timestamp": "x", "status": "running", "done": 0, "total": 4})
+    assert "status: running (0/4)" in md
+
+
+def _fake_record(match, winner="A"):
+    return dict(match, winner=winner, winner_bot=match["botA"], rounds=10, reason="by elimination",
+                deaths=[], events=[], points={}, dragons={}, lengths={}, error=None, duration=0.0,
+                elapsed=0.0, started=T._now_iso(), finished=T._now_iso())
+
+
+@pytest.fixture
+def fake_arena(tmp_path, monkeypatch):
+    monkeypatch.setattr(T, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(T, "WRITE_GAP_FACTOR", 0.0)
+    yield tmp_path
+    T._STOP.clear()  # an interrupted run leaves it set
+
+
+_ARGS = ["arena/refbots/greedy", "arena/refbots/hunter", "--maps", "arena", "--repeats", "2", "--jobs", "1"]
+
+
+def test_main_writes_running_then_done(fake_arena, monkeypatch, capsys):
+    seen = []
+
+    def fake_run_match(match, **kw):
+        meta = _json.loads((fake_arena / "latest.json").read_text())["meta"]
+        seen.append(meta)
+        return _fake_record(match)
+
+    monkeypatch.setattr(T, "run_match", fake_run_match)
+    assert T.main(_ARGS) == 0
+    assert len(seen) == 4
+    for i, meta in enumerate(seen):
+        assert meta["status"] == "running" and meta["total"] == 4
+        assert i in [r["index"] for r in meta["running"]]
+        assert meta["done"] <= i
+    data = _json.loads((fake_arena / "latest.json").read_text())
+    meta = data["meta"]
+    assert (meta["status"], meta["done"], meta["running"], meta["eta_seconds"]) == ("done", 4, [], None)
+    assert len(data["records"]) == 4 and data["summary"]["matches"] == 4
+    assert "win_rate_ci" in data["summary"]["leaderboard"]["greedy"]
+    assert "[4/4]" in capsys.readouterr().out
+
+
+def test_main_ctrl_c_keeps_completed_matches_and_exits_130(fake_arena, monkeypatch, capsys):
+    calls = []
+
+    def fake_run_match(match, **kw):
+        calls.append(match["index"])
+        if match["index"] == 2:
+            raise KeyboardInterrupt
+        return _fake_record(match)
+
+    monkeypatch.setattr(T, "run_match", fake_run_match)
+    assert T.main(_ARGS) == 130
+    data = _json.loads((fake_arena / "latest.json").read_text())
+    assert data["meta"]["status"] == "interrupted"
+    assert data["meta"]["done"] == 2 and data["meta"]["running"] == []
+    assert [r["index"] for r in data["records"]] == [0, 1]
+    assert "2/4 matches finished" in capsys.readouterr().out
+    assert not [p for p in fake_arena.iterdir() if p.name.endswith(".tmp")]
+
+
+def test_run_match_timeout_kills_the_process_group_and_records_finished(monkeypatch):
+    # a stand-in for unswbc: a shell that leaves a grandchild sleeping in its group
+    monkeypatch.setattr(T, "build_command", lambda m, **kw: ["sh", "-c", "sleep 30 & echo started; wait"])
+    match = {"index": 0, "map": "m", "botA": "x", "botB": "y", "repeat": 1}
+    rec = T._run_match(match, dict(match), sandbox=False, replay_path=None, timeout=0.5, env=None)
+    assert rec["error"] == "timeout after 0s"
+    assert "started" in rec["output_tail"]
+    assert rec["finished"] and rec["duration"] < 10
+    assert not T._LIVE_PROCS
+
+
+def test_run_match_parses_output_and_records_finished(monkeypatch):
+    line = "team B wins after 7 rounds (by elimination) (0.1s)"
+    monkeypatch.setattr(T, "build_command", lambda m, **kw: [_sys.executable, "-c", f"print({line!r})"])
+    match = {"index": 0, "map": "m", "botA": "x", "botB": "y", "repeat": 1}
+    rec = T._run_match(match, dict(match), sandbox=False, replay_path=None, timeout=30, env=None)
+    assert (rec["error"], rec["winner_bot"], rec["rounds"]) == (None, "y", 7)
+    assert rec["finished"] >= rec["started"]
+
+
+def test_stop_matches_kills_live_groups_and_blocks_new_launches():
+    proc = T._launch(["sh", "-c", "trap '' TERM; sleep 30 & wait"], None)
+    try:
+        assert proc in T._LIVE_PROCS
+        assert T.stop_matches(grace=0.3) == 1
+        proc.communicate(timeout=5)
+        assert proc.returncode is not None
+        assert T._launch(["true"], None) is None
+    finally:
+        T._STOP.clear()
+        with T._PROCS_LOCK:
+            T._LIVE_PROCS.discard(proc)
+        if proc.poll() is None:
+            proc.kill()
