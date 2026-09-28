@@ -17,6 +17,9 @@ Conventions (from the design spec):
     head_seq / my_length), written by SelfBody (see selfbody.py), not by
     Map.update; the one exception is an own segment in view that SelfBody
     can't place in the body, which it puts in occ for that turn.
+
+    enemy_view lists the enemy-segment tiles in view this turn (rebuilt by
+    Map.update), so per-turn enemy logic needn't rescan the window.
 """
 
 from __future__ import annotations
@@ -96,7 +99,8 @@ class Map:
 
     Dynamic layer: last_seen, pearl, next_spawn, occ, plus pearl_tiles, the
     set of tiles that can ever hold a pearl (probable_pearl is only true
-    there). Only update writes it.
+    there), and enemy_view, the enemy-segment tiles in view this turn. Only
+    update writes it.
     """
 
     __slots__ = (
@@ -104,7 +108,7 @@ class Map:
         # static layer
         "edge", "portal_id", "nbr", "spawns",
         # dynamic layer
-        "last_seen", "pearl", "next_spawn", "occ", "pearl_tiles",
+        "last_seen", "pearl", "next_spawn", "occ", "pearl_tiles", "enemy_view",
         # identity
         "my_id", "my_team",
         # self layer (written by SelfBody only — see selfbody.py)
@@ -131,6 +135,8 @@ class Map:
         self.occ:        list[int] = [0] * n
         # tiles with a pearl seen, or a spawn tile (pearl_time >= 0), even out of view
         self.pearl_tiles: set[int] = set()
+        # enemy-segment tiles in view this turn (rebuilt by update)
+        self.enemy_view: list[int] = []
 
         # --- identity (set by update from the controller) ---
         self.my_id:   int = -1
@@ -404,8 +410,9 @@ class Map:
         edge = self.edge
 
         my_id = self.my_id = ct.get_id()
-        self.my_team = team_map[ct.get_team()]
+        my_team = self.my_team = team_map[ct.get_team()]
         self_view = self.self_view = {}
+        enemy_view = self.enemy_view = []
 
         tiles = ct.get_tiles()
         for tile in tiles:
@@ -443,12 +450,15 @@ class Map:
                 occ_arr[idx] = 0
                 self_view[idx] = dir_map[dragon.get_dir()]
             else:
+                team = team_map[dragon.get_team()]
                 occ_arr[idx] = pack_occ(
-                    team_map[dragon.get_team()],
+                    team,
                     1 if dragon.is_head() else 0,
                     dir_map[dragon.get_dir()],
                     dragon.get_id(),
                 )
+                if team != my_team:
+                    enemy_view.append(idx)
 
             # --- static layer: edges ---
             # Edges never change, and set_edge ignores a known edge re-seen with the
