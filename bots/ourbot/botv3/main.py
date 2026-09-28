@@ -17,9 +17,6 @@ body: SelfBody
 enemies: enemy_length.EnemyLengths   # the shared enemy_length.enemies (safety reads it too)
 first_turn = True   # this process hasn't played yet; after round 0 that means a split child
 
-SPLIT_BEFORE_ROUND = 75   # no pearl target before this round ...
-SPLIT_OVER_LENGTH = 4      # ... and longer than this: split the tail half off
-
 
 def execute_turn() -> None:
     """Step towards the nearest pearl we can survive eating; otherwise somewhere we can keep moving.
@@ -51,8 +48,8 @@ def execute_turn() -> None:
         else:
             # Nothing to eat early on: spend the length on a second dragon instead.
             length = ct.get_length()
-            if (hyperparameters.IDLE_SPLIT and now < SPLIT_BEFORE_ROUND
-                    and length > SPLIT_OVER_LENGTH and ct.can_split(length // 2)):
+            if (hyperparameters.IDLE_SPLIT and now < hyperparameters.SPLIT_BEFORE_ROUND
+                    and length > hyperparameters.SPLIT_OVER_LENGTH and ct.can_split(length // 2)):
                 if config.DEBUG:
                     ct.output_log("IDLE split", now, length // 2)
                 actions.split(ct, length // 2)
