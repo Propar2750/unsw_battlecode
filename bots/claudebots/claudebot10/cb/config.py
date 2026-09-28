@@ -139,6 +139,28 @@ class Config:
     sprint_max_steps: int = 8          # longest sprint searched (payment caps it further)
     sprint_max_nodes: int = 300        # simulated steps per turn, over every target
 
+    # --- small-map profile (apply_map_profile, called once by main.py; VERSION.md) ---
+    # On a map of at most small_map_area tiles the side with more dragons wins by
+    # elimination, so the fields named in _SMALL_KEYS take their small_ value (looser
+    # trap and child checks, sprint trades against any dragon longer than us), and an
+    # opening rush splits every small_split_cooldown rounds while round <=
+    # small_rush_rounds and the team has fewer than ceil(area / small_cells_per_dragon)
+    # dragons (split_cooldown_now).
+    small_map_profile: bool = True
+    small_map_area: int = 196          # 14x14; the official maps: arena 121, then 16x16 (256)
+    small_trap_fill_margin: int = 3
+    small_split_child_margin: int = 2
+    small_sprint_min_enemy: int = 3
+    small_sprint_min_gain: int = 1
+    small_sprint_min_units: int = 2
+    small_sprint_max_enemy_heads: int = 0
+    small_split_cooldown: int = 1
+    small_rush_rounds: int = 50
+    small_cells_per_dragon: int = 12
+    small_map_active: bool = False     # set by apply_map_profile, not a tuning knob
+
+    _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
+                   "sprint_min_units", "sprint_max_enemy_heads")
 
     _FIELDS = tuple(k for k, v in list(locals().items())
                     if not k.startswith("_") and not callable(v))
@@ -159,3 +181,26 @@ class Config:
         if not isinstance(other, Config):
             return NotImplemented
         return all(getattr(self, k) == getattr(other, k) for k in self._FIELDS)
+
+
+def apply_map_profile(cfg: Config, w: int, h: int) -> bool:
+    """Switches cfg to the small-map profile when cfg.small_map_profile is on and the map
+    has at most cfg.small_map_area tiles: every field in Config._SMALL_KEYS takes the
+    value of its small_ twin and cfg.small_map_active is set. Returns whether it did;
+    on a bigger map (or with the profile off) cfg is left untouched."""
+    if not cfg.small_map_profile or w * h > cfg.small_map_area:
+        return False
+    for key in Config._SMALL_KEYS:
+        setattr(cfg, key, getattr(cfg, "small_" + key))
+    cfg.small_map_active = True
+    return True
+
+
+def split_cooldown_now(cfg: Config, snap) -> int:
+    """Rounds between two voluntary splits of one dragon this turn: cfg.small_split_cooldown
+    during the small-map opening rush (profile active, snap.round <= cfg.small_rush_rounds
+    and fewer than ceil(area / cfg.small_cells_per_dragon) dragons), else cfg.split_cooldown."""
+    if (cfg.small_map_active and snap.round <= cfg.small_rush_rounds
+            and snap.unit_count * cfg.small_cells_per_dragon < snap.w * snap.h):
+        return cfg.small_split_cooldown
+    return cfg.split_cooldown
