@@ -70,6 +70,9 @@ class Config:
     # neighbour tile frees within this many turns splits off 2 segments (waits) instead
     # of its rear half (split.emergency_split `wait`; 0: off; lab/maze)
     emergency_wait_max: int = 8
+    # feat/c10-champion: a dragon at least emergency_split_huge_length long always waits
+    # (splits off 2) rather than halving when no own segment is next to its head
+    emergency_wait_huge: bool = False
     # Unit reserve for long dragons (lab/endgame/VERSION.md). A dragon shorter than
     # emergency_split_long_length may emergency-split only while the team has fewer than
     # unit_limit - emergency_reserve_units dragons, so the team never fills the unit limit

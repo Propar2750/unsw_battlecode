@@ -28,6 +28,7 @@ own body. It cannot know whether it is the team's longest (no dragon sees more t
 7x7 window, and sonar reaches whoever its ray hits), so the length rule is a threshold
 every process applies alone, not a designated champion.
 """
+from .dragons import UNKNOWN_VACATE
 from .movement import pocket_certain, split_child_viable, split_legal
 
 
@@ -265,3 +266,31 @@ def trapped_split(world, occ, snap, segments: list[int], cfg, pocket, dest: int 
                               cfg.crowd_child_exits_unseen or None):
         return 0
     return k
+
+
+def emergency_choice(world, occ, snap, segments: list[int], dests: list[int], cfg, budget=None) -> int:
+    """The emergency split to make this turn (strategy calls it once emergency_allowed
+    said yes and every step is fatal): emergency_split with the Config's choices.
+    0 = no legal split.
+
+      - keep_front: cfg.emergency_keep_front and we are at least
+        cfg.emergency_split_long_length long (claudebot5)
+      - wait: cfg.emergency_wait_max > 0 and a blocked neighbour tile (`dests`, the
+        four step destinations, -1 for an edge) frees within that many turns (lab/maze);
+        with cfg.emergency_wait_huge also whenever we are at least
+        cfg.emergency_split_huge_length long, known vacate time or not. Against botv3
+        halving took 30+ long dragons 176 -> 88 -> 44 -> 22 -> 11 -> 6 -> dead
+        (654 halvings by 30+ dragons in 18 games); waiting pays 2 segments a turn.
+
+    Edge cases: every non-zero answer passes movement.split_legal; length < 4 or a team
+    at the unit limit gives 0.
+    """
+    length = snap.length
+    long_len = cfg.emergency_split_long_length
+    keep_front = cfg.emergency_keep_front and 0 < long_len <= length
+    wait = cfg.emergency_wait_max > 0 and min(
+        (occ.vacate.get(x, 0) for x in dests if x >= 0), default=UNKNOWN_VACATE) <= cfg.emergency_wait_max
+    huge = cfg.emergency_split_huge_length
+    if cfg.emergency_wait_huge and 0 < huge <= length:
+        wait = True
+    return emergency_split(snap, segments, dests, keep_front, wait)

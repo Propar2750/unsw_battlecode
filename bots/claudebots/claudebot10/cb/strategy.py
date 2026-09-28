@@ -42,13 +42,13 @@ is checked between phases so an expensive search degrades to a safe local move.
 from .actions import Move, Split
 from .budget import Budget
 from .config import Config
-from .dragons import UNKNOWN_VACATE, OwnBody, reconstruct
+from .dragons import OwnBody, reconstruct
 from .geometry import DIRS, opposite
 from .hunt import sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
                        fallback_direction, first_steps, neck_directions, pearl_at, pressing_risky, trap_rank)
 from .pathing import bfs, path_to
-from .split import choose_split, emergency_allowed, emergency_split, trapped_split
+from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
 from .targets import score_targets
 from .world import EDGE_PORTAL, WorldMap
 
@@ -113,13 +113,9 @@ class Brain:
         if not open_steps:
             k = 0
             if emergency_allowed(snap, cfg):
-                long_len = cfg.emergency_split_long_length
-                dests = [dest for _, _, dest in steps]
-                # wait (split off 2) when a blocked neighbour tile frees soon (lab/maze)
-                wait = cfg.emergency_wait_max > 0 and min(
-                    (occ.vacate.get(x, 0) for x in dests if x >= 0), default=UNKNOWN_VACATE) <= cfg.emergency_wait_max
-                k = emergency_split(snap, self.body.segments, dests,
-                                    cfg.emergency_keep_front and 0 < long_len <= snap.length, wait)
+                # keep_front, wait and the stuck-child rule are decided in split.py
+                k = emergency_choice(world, occ, snap, self.body.segments, [dest for _, _, dest in steps],
+                                     cfg, budget)
             if k:
                 self.last_split = k
                 self.split_round = snap.round
