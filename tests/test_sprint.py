@@ -10,6 +10,7 @@ from cb import hunt
 from cb.budget import Budget
 from cb.config import Config
 from cb.dragons import reconstruct
+from cb.strategy import Brain
 from cb.vision import Part, Snapshot
 from cb.world import EDGE_KELP, EDGE_PORTAL, WorldMap
 
@@ -240,3 +241,24 @@ def test_budget_and_node_caps_stop_the_search():
     assert trade(ME4 + ENEMY6, budget=Budget(0, 0)) is None
     assert trade(ME4 + ENEMY6, sprint_max_nodes=2) is None
     assert trade(ME4 + ENEMY6, budget=Budget(10**15, 10**15)) == [N, Wd, Wd]
+
+
+def test_brain_takes_the_sprint_trade():
+    snap = snap_of(ME4 + ENEMY6, 5, I(5, 5))
+    dec = Brain(Config(split_voluntary=False), seen_world()).decide(snap, Budget(10**15, 10**15))
+    assert dec.reason == "sprint-trade" and dec.action.dirs == [N, Wd, Wd]
+    assert dec.action.to_line() == "MOVE NWW"
+    dec = Brain(Config(split_voluntary=False, sprint_attack=False), seen_world()).decide(
+        snap, Budget(10**15, 10**15))
+    assert dec.reason != "sprint-trade" and len(dec.action.dirs) == 1
+
+
+def test_brain_records_every_step_of_the_sprint():
+    brain = Brain(Config(split_voluntary=False), seen_world())
+    brain.decide(snap_of(ME4 + ENEMY6, 5, I(5, 5)), Budget(10**15, 10**15))
+    assert brain.last_moves == [N, Wd, Wd]
+    # should the engine let us live, the body follows the sprint (length 4 -> 2)
+    after = dragon(5, True, [(3, 4), (4, 4)])
+    snap = Snapshot(2, 5, "A", 2, 3, 64, Wd, I(3, 4), after, g.window_indices(I(3, 4), 3, W, H), [], W, H)
+    brain.decide(snap, Budget(10**15, 10**15))
+    assert brain.body.segments == [I(3, 4), I(4, 4)]
