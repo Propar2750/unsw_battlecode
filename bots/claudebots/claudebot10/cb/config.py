@@ -128,6 +128,17 @@ class Config:
     sprint_max_steps: int = 8          # longest sprint searched (payment caps it further)
     sprint_max_nodes: int = 300        # simulated steps per turn, over every target
 
+    # --- sprint defence (cb/threat.py) ---
+    threat_defence: bool = True        # a first step a shorter enemy could sprint onto is RISKY, not SAFE
+    threat_min_length: int = 8         # ... only for a dragon at least this long
+    threat_min_gain: int = 1           # an enemy counts if its known length <= ours - this
+    threat_max_steps: int = 8          # the longest sprint assumed
+    threat_pearl_slack: int = 1        # extra steps an enemy may pay for with pearls on the way
+    threat_hidden_extra: int = 2       # extra length assumed for an enemy not wholly in view
+    threat_max_nodes: int = 200        # tiles the threat BFS expands per turn, all enemies together
+    threat_split: bool = False         # decoy split (keep 2) when every survivable step is threatened (bench: off, see VERSION.md)
+    threat_split_min_length: int = 10  # ... only for a dragon at least this long
+
 
     _FIELDS = tuple(k for k, v in list(locals().items())
                     if not k.startswith("_") and not callable(v))
