@@ -6,6 +6,7 @@ import helper as unswbc
 import hyperparameters
 import movement
 import pearls
+from enemy_length import EnemyLengths
 from mapping import Map
 from selfbody import SelfBody
 
@@ -13,6 +14,7 @@ ct: unswbc.Controller
 game: unswbc.Game
 m: Map
 body: SelfBody
+enemies: EnemyLengths
 first_turn = True   # this process hasn't played yet; after round 0 that means a split child
 
 SPLIT_BEFORE_ROUND = 75   # no pearl target before this round ...
@@ -81,14 +83,20 @@ def execute_turn() -> None:
 
 
 def main() -> None:
-    global ct, game, m, body
+    global ct, game, m, body, enemies
     ct, game = unswbc.init()
     m = Map(*game.get_map_size())
     body = SelfBody()
+    enemies = EnemyLengths()
 
     while unswbc.update(ct, game):
         m.update(ct, game.get_round_num())   # vision -> map (pearls, edges, other dragons)
         body.update(ct, m)                   # last turn's prediction, checked -> self layer
+        enemies.update(ct, m)                # enemy segments in view -> length estimates
+        if config.DEBUG and enemies.table:
+            ct.output_log("ENEMY LEN", game.get_round_num(),
+                          " ".join(f"{i}:{'=' if s else '>='}{n}@{r}"
+                                   for i, (r, s, n) in enemies.table.items()))
         execute_turn()                       # planner: reads m + body, sends via actions
         body.predict(ct, m)                  # must run before end_turn: needs this turn's pearls
         unswbc.end_turn()

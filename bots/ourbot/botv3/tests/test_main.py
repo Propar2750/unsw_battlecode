@@ -3,6 +3,7 @@ import hyperparameters
 import main
 import pathfinding
 from conftest import FakeCt
+from enemy_length import EnemyLengths
 from helper import Direction, Game
 from mapping import Map
 from selfbody import SelfBody
@@ -13,6 +14,7 @@ def run_turn(ct, rnd):
     main.game.round_num = rnd
     main.m.update(ct, rnd)
     main.body.update(ct, main.m)
+    main.enemies.update(ct, main.m)
     main.execute_turn()
     main.body.predict(ct, main.m)
 
@@ -21,6 +23,7 @@ def setup(ct):
     pathfinding.clear_cache()
     main.m = Map(ct.w, ct.h)
     main.body = SelfBody()
+    main.enemies = EnemyLengths()
     main.first_turn = False                       # a process that has already played a turn
 
 
