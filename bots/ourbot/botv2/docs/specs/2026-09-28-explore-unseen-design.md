@@ -1,5 +1,7 @@
 # Explore Unseen Territory Design
 
+Replaced 2026-09-28 by the frontier explorer: see explorer.py (explore_dir). Kept as history.
+
 Date: 2026-09-28
 Status: design agreed in chat, implemented on `feat/explore-unseen`, not merged.
 One change: one branch, atomic commits, merged once after the user approves.

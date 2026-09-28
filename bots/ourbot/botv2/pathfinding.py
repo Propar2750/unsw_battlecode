@@ -29,7 +29,8 @@ finds the shortest path (A* too, unless a portal is a shortcut: see astar).
 BFS results are cached for the current turn (see bfs()), so find_nearest_pearl
 and any other planner can share one search instead of each running its own.
 
-astar() is for one far target (the explorer's goals). It returns (code, path)
+astar() is for one far target (unused since the explorer went frontier-based;
+kept for later planners). It returns (code, path)
 with code FOUND, UNREACHABLE or TOO_COSTLY, the last once it has expanded more
 than max_nodes nodes, so a caller can cap its CPU per search.
 """
