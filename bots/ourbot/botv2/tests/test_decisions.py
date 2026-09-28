@@ -1,8 +1,9 @@
-import decisions
 import hyperparameters
 import pathfinding
-from decisions import NO_WAY_BACK, fallback_dir, find_nearest_pearl
+import safety
+from decisions import fallback_dir, find_nearest_pearl
 from mapping import Map, pack_occ
+from safety import NO_WAY_BACK
 from trapboard import blank, carve, put_pearl, put_spawn, see_all, stamp_self, tiles
 
 N, E, S, W = 0, 1, 2, 3
@@ -257,9 +258,9 @@ def test_fallback_nothing_passes_picks_roomiest_under_room_tiles(monkeypatch):
     carve(m, [(x, 1) for x in range(131)] + [(90, 2), (90, 3)])
     body = body_at(m, [(90, 3), (90, 2), (90, 1)])
     h = m.idx(90, 1)
-    decisions.clear_cache()
+    safety.clear_cache()
     for d in (E, W):
-        code, room = decisions._safety(m, body, [m.nbr[h * 4 + d]], 1, eat=False)
+        code, room = safety._safety(m, body, [m.nbr[h * 4 + d]], 1, eat=False)
         assert code == NO_WAY_BACK and room < hyperparameters.ROOM_TILES
     assert fallback_dir(m, body, h, 1, N) == W               # heading order would try E first
 
@@ -286,12 +287,12 @@ def junction(west, east, unseen_end=None):
 def test_fallback_prefers_unknown_over_bigger_certain_trap(monkeypatch):
     monkeypatch.setattr(hyperparameters, "ROOM_TILES", 100)
     m, body, h = junction(west=8, east=10, unseen_end="W")   # east first in order, more tiles
-    decisions.clear_cache()
+    safety.clear_cache()
     assert fallback_dir(m, body, h, 1, N) == W
 
 
 def test_fallback_takes_later_room_over_earlier_unknown(monkeypatch):
     monkeypatch.setattr(hyperparameters, "ROOM_TILES", 9)
     m, body, h = junction(west=10, east=8, unseen_end="E")   # east: 7 tiles then fog; west: 9
-    decisions.clear_cache()
+    safety.clear_cache()
     assert fallback_dir(m, body, h, 1, N) == W

@@ -1,7 +1,7 @@
-import decisions
 import hyperparameters
-from decisions import NO_WAY_BACK, ROOM, UNKNOWN_NO_PATH, final_body, safe_check
+import safety
 from mapping import pack_occ
+from safety import NO_WAY_BACK, ROOM, UNKNOWN_NO_PATH, final_body, safe_check
 from trapboard import blank, carve, see_all, tiles
 
 N, E, S, W = 0, 1, 2, 3
@@ -105,7 +105,7 @@ def test_room_wins_over_unseen_edges():
     m = blank()
     carve(m, [(x, y) for x in range(6) for y in range(12)], unseen=[(5, 11, E)])
     body = tiles(m, [(0, 5), (1, 5), (2, 5)])
-    decisions.clear_cache()
+    safety.clear_cache()
     assert safe_check(m, body, [], 1, eat=False) == ROOM
 
 
@@ -206,12 +206,12 @@ def count_searches(monkeypatch):
 
 def test_same_state_twice_runs_one_search(monkeypatch):
     m = see_all(blank())
-    decisions.clear_cache()
+    safety.clear_cache()
     made = count_searches(monkeypatch)
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     path = tiles(m, [(5, 5), (6, 5)])
-    first = decisions._safety(m, body, path, 1)
-    assert decisions._safety(m, body, path, 1) == first
+    first = safety._safety(m, body, path, 1)
+    assert safety._safety(m, body, path, 1) == first
     assert safe_check(m, body, path, 1) == first[0]
     assert len(made) == 1
 
@@ -219,18 +219,18 @@ def test_same_state_twice_runs_one_search(monkeypatch):
 def test_same_final_body_by_another_route_shares_the_result(monkeypatch):
     # the key is the final body, not the arguments that led to it
     m = see_all(blank())
-    decisions.clear_cache()
+    safety.clear_cache()
     made = count_searches(monkeypatch)
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     step = tiles(m, [(5, 5)])
-    a = decisions._safety(m, body, step, 1, eat=True)                     # grows to 4
-    b = decisions._safety(m, tiles(m, [(1, 5)]) + body, step, 1, eat=False)
+    a = safety._safety(m, body, step, 1, eat=True)                     # grows to 4
+    b = safety._safety(m, tiles(m, [(1, 5)]) + body, step, 1, eat=False)
     assert a == b and len(made) == 1
 
 
 def test_any_change_of_state_runs_a_new_search(monkeypatch):
     m = see_all(blank())
-    decisions.clear_cache()
+    safety.clear_cache()
     made = count_searches(monkeypatch)
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     path = tiles(m, [(5, 5)])
@@ -241,7 +241,7 @@ def test_any_change_of_state_runs_a_new_search(monkeypatch):
     safe_check(m, body, path, 2)                                       # (cached)
     safe_check(see_all(blank()), body, path, 2)                        # Map
     assert len(made) == 5
-    decisions.clear_cache()
+    safety.clear_cache()
     safe_check(m, body, path, 1)
     assert len(made) == 6
 
@@ -268,12 +268,12 @@ def test_cached_results_match_uncached_on_random_states():
             queries.append((path, rng.random() < 0.5))
         queries += queries                                   # every state asked twice
         rng.shuffle(queries)
-        decisions.clear_cache()
-        cached = [decisions._safety(m, body, p, 1, e) for p, e in queries]
+        safety.clear_cache()
+        cached = [safety._safety(m, body, p, 1, e) for p, e in queries]
         fresh = []
         for p, e in queries:
-            decisions.clear_cache()
-            fresh.append(decisions._safety(m, body, p, 1, e))
+            safety.clear_cache()
+            fresh.append(safety._safety(m, body, p, 1, e))
         assert cached == fresh
 
 
@@ -297,13 +297,13 @@ def test_big_open_region_is_room_and_stops_at_room_tiles(monkeypatch):
     m, body = snake_board()
     head = body[-1]
     step = m.nbr[head * 4 + S]
-    decisions.clear_cache()
-    code, count = decisions._safety(m, body, [step], 1, eat=False)
+    safety.clear_cache()
+    code, count = safety._safety(m, body, [step], 1, eat=False)
     assert code == ROOM and count == hyperparameters.ROOM_TILES
     # without the rule the same state needs many more tiles before the trail proves it
     monkeypatch.setattr(hyperparameters, "ROOM_TILES", 10 ** 9)
-    decisions.clear_cache()
-    code, count = decisions._safety(m, body, [step], 1, eat=False)
+    safety.clear_cache()
+    code, count = safety._safety(m, body, [step], 1, eat=False)
     assert count > 200
 
 
@@ -330,29 +330,29 @@ def corridor_board(free, w=150, seen=True):
 def test_pocket_under_room_tiles_is_no_way_back(monkeypatch):
     monkeypatch.setattr(hyperparameters, "ROOM_TILES", 100)
     m, body = corridor_board(90)
-    decisions.clear_cache()
-    code, count = decisions._safety(m, body, [], 1, eat=False)
+    safety.clear_cache()
+    code, count = safety._safety(m, body, [], 1, eat=False)
     assert code == NO_WAY_BACK and count == 90
 
 
 def test_room_exactly_at_room_tiles(monkeypatch):
     m, body = corridor_board(90)                             # exactly 90 tiles reachable
     monkeypatch.setattr(hyperparameters, "ROOM_TILES", 90)
-    decisions.clear_cache()
-    assert decisions._safety(m, body, [], 1, eat=False) == (ROOM, 90)
+    safety.clear_cache()
+    assert safety._safety(m, body, [], 1, eat=False) == (ROOM, 90)
     monkeypatch.setattr(hyperparameters, "ROOM_TILES", 91)
-    decisions.clear_cache()
-    assert decisions._safety(m, body, [], 1, eat=False) == (NO_WAY_BACK, 90)
+    safety.clear_cache()
+    assert safety._safety(m, body, [], 1, eat=False) == (NO_WAY_BACK, 90)
 
 
 def test_room_behind_unseen_edges_is_unknown():
     m, body = corridor_board(120, seen=False)
-    decisions.clear_cache()
-    code, count = decisions._safety(m, body, [], 1, eat=False)
+    safety.clear_cache()
+    code, count = safety._safety(m, body, [], 1, eat=False)
     assert code == UNKNOWN_NO_PATH and count < 10            # only the seen stub counts
 
 
 def test_same_room_fully_seen_is_room():
     m, body = corridor_board(120)
-    decisions.clear_cache()
+    safety.clear_cache()
     assert safe_check(m, body, [], 1, eat=False) == ROOM     # known risk: a long dead end passes
