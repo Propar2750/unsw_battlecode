@@ -54,10 +54,11 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
     same as without the flag.
 
     Edge cases: a step through a portal with an unknown exit can't be
-    simulated, so it's only taken if nothing else was checked. It is never
-    next to an enemy head, so with avoid_heads it is taken when the other
-    steps are all next to one, but a split wins if another step was checked
-    and is NO_WAY_BACK. No body_tiles: the first legal direction (with
+    simulated, so it's only taken if nothing else was checked. With
+    avoid_heads and some step next to an enemy head, it counts like
+    UNKNOWN_NO_PATH instead (never next to an enemy head, not a certain
+    trap): it beats a split when the other clear steps are all NO_WAY_BACK
+    or there are none. No body_tiles: the first legal direction (with
     avoid_heads, the first one not next to an enemy head, else SPLIT).
     """
     if head < 0:
@@ -73,5 +74,8 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
             if not clear:
                 return SPLIT
             d, code = _pick(m, body_tiles, head, now, clear)
-            return SPLIT if code == safety.NO_WAY_BACK else d
+            if code != safety.NO_WAY_BACK:
+                return d
+            # a portal step with an unknown exit isn't a certain trap: take it over a split
+            return next((c for c in clear if m.nbr[base + c] < 0), SPLIT)
     return _pick(m, body_tiles, head, now, dirs)[0]

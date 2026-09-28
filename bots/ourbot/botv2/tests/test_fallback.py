@@ -217,12 +217,12 @@ def test_unlinked_portal_is_taken_when_nothing_clear_was_checked():
     assert fallback_dir(m, body, h, 1, N) == E
 
 
-def test_unlinked_portal_loses_to_a_split_when_a_checked_direction_is_a_trap():
-    # today's rule: a portal step is only taken if nothing else was checked
+def test_unlinked_portal_beats_a_split_when_a_checked_direction_is_a_trap():
+    # next to an enemy head, a portal step (landing unknown, not a certain trap) beats splitting
     m, body, h = pocket_beside_head()
     m.set_edge(h, W, 3, 7)                            # W: a portal with an unknown exit
     safety.clear_cache()
-    assert fallback_dir(m, body, h, 1, N) == SPLIT
+    assert fallback_dir(m, body, h, 1, N) == W
 
 
 def test_enemy_heads_and_no_legal_direction_is_minus_one():
