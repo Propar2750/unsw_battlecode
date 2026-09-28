@@ -1,0 +1,18 @@
+"""Every tunable number for botv3's planner, in one place.
+
+Read as hyperparameters.X at call time (never `from hyperparameters import X`),
+so tests and tuning can change a value in one place.
+"""
+
+PEARL_RADIUS = 5   # walking steps (no sprint) we look for pearls within
+ROOM_TILES = 50    # tiles a safety search must reach to call it room to keep moving
+TRAIL_GAP = 1      # spare steps when following our own trail; absorbs one surprise pearl
+IDLE_SPLIT = False  # split the tail half off when long with no pearl target early on (main.py)
+
+# Enemy heads (safety.enemy_check): don't step our head next to an enemy head when we could split instead
+HEAD_SPLIT_MIN_LENGTH = 7   # enemy_check only applies from this length (we must be able to split instead)
+
+# Exploring (explorer.explore_dir; history: docs/specs/2026-09-28-explore-unseen-design.md)
+EXPLORE = True         # head for unseen tiles or unlinked portals when there is no pearl target (main.py)
+EXPLORE_RADIUS = 20    # walking steps the explorer's BFS looks for unknown tiles / unlinked portals within
+EXPLORE_TRIES = 7      # candidates (nearest first) whose first step is tried before giving up
