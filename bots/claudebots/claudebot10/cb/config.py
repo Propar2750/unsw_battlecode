@@ -78,6 +78,10 @@ class Config:
     # within 3 of the team's longest) happened with the team at the 64-dragon limit.
     # 0 = off (claudebot8).
     emergency_reserve_units: int = 8
+    # All-blocked fallback ranks a step into our own neck below kelp and every body, above
+    # only a teammate's head (movement.neck_directions / fallback_direction). False =
+    # claudebot9's order, where the neck tied with any body segment.
+    fallback_avoid_neck: bool = True
 
     # --- voluntary splits (split.choose_split; values from the sweeps in claudebot3/VERSION.md) ---
     split_voluntary: bool = True

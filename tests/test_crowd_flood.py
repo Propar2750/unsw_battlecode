@@ -214,7 +214,8 @@ def test_brain_all_blocked_without_the_portal_rule_is_claudebot6():
     parent = [Part(I(5, 7), 3, True, True, g.N), Part(I(5, 8), 3, True, False, g.N)]
     snap = Snapshot(125, 9, "A", 2, 12, 64, g.E, head, me + parent,
                     g.window_indices(head, 3, W, H), [], W, H)
-    dec = Brain(Config(crowd_blind_portal_fallback=False), world).decide(snap, Budget(10**15, 10**15))
+    kw = {"fallback_avoid_neck": False} if hasattr(Config, "fallback_avoid_neck") else {}
+    dec = Brain(Config(crowd_blind_portal_fallback=False, **kw), world).decide(snap, Budget(10**15, 10**15))
     assert dec.reason == "all-blocked" and dec.action.dirs == [g.S]
 
 

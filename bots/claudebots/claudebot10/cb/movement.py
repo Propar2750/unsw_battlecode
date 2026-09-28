@@ -623,9 +623,32 @@ def trap_safe(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: i
     return safe, count
 
 
+def neck_directions(steps: list[tuple[int, int, int]], facing: int, neck: int | None) -> list[int]:
+    """The directions of `steps` (first_steps' (status, direction, destination)) that
+    squeeze our head into our own neck, the segment right behind it (movement.md: "a move
+    which often proves fatal"; it always is: the neck is there during our move).
+
+    `neck` is the neck's tile (OwnBody.segments[1]) or None when unknown. The steps whose
+    destination is that tile are the neck; when none is (the head has just come out of a
+    portal whose other end we have not linked: the step back crosses it, destination -1),
+    the reverse of `facing` is, provided its destination is not a known tile (facing is
+    the direction from the neck to the head, so the step back crosses the edge the head
+    came in by, portal or not). Edge cases: neck None and a known back destination still
+    gives the reverse (we do not know better); an empty `steps` gives []."""
+    if neck is not None and neck >= 0:
+        dirs = [d for _, d, dest in steps if dest == neck]
+        if dirs:
+            return dirs
+    back = opposite(facing)
+    for _, d, dest in steps:
+        if d == back and (dest < 0 or neck is None or neck < 0):
+            return [back]
+    return []
+
+
 def fallback_direction(steps: list[tuple[int, int, int]], facing: int,
                        head_tiles: set[int] | None = None, team_heads: set[int] | None = None,
-                       portal_dirs=None) -> int:
+                       portal_dirs=None, neck_dirs=None) -> int:
     """The least bad direction when planning failed: SAFE before RISKY before BLOCKED,
     keep facing when tied, and never the reverse unless everything else is blocked
     (a RISKY sideways step beats a SAFE reverse: reversing squeezes into our own neck).
@@ -638,22 +661,36 @@ def fallback_direction(steps: list[tuple[int, int, int]], facing: int,
     until teammate heads ranked last. lab/crowd: a split child born with kelp on two
     sides, its parent's head on the third and an unlinked portal on the fourth took the
     kelp, "hit a wall".) With `portal_dirs` empty (cfg.crowd_blind_portal_fallback off)
-    an unlinked portal ranks with kelp, below a body: claudebot6's order exactly."""
+    an unlinked portal ranks with kelp, below a body: claudebot6's order exactly.
+
+    `neck_dirs` (neck_directions; strategy passes it with cfg.fallback_avoid_neck) are
+    the BLOCKED steps into our own neck: they rank below kelp and every body, above only
+    a teammate's head. So the full BLOCKED order, best first: enemy head (both die),
+    unlinked portal that is not our neck (unknown, may be free), body segment (ours or
+    another dragon's: every segment in view is still there while we move, the tail
+    included, so a tail about to leave is no better), kelp, our own neck, a teammate's
+    head (kills two of ours). Our neck is as fatal as a body or kelp, but it is the one
+    move that looks like a bug (claudebot10, documentation/onlyhuman/claudebotproblems.md:
+    "moving its head into own neck"), and an unlinked portal behind us is our neck, not an
+    unknown (the head just came through it). Ties keep facing, then N, E, S, W order."""
     best, best_key = facing, (-1, -1, -1, -1)
     back = opposite(facing)
     heads = head_tiles or ()
     team = team_heads or ()
     portals = portal_dirs or ()
+    necks = neck_dirs or ()
     for status, d, dest in steps:
         if status == BLOCKED:
             if dest in team:
                 rank = 0
+            elif d in necks:
+                rank = 1
             elif dest in heads:
-                rank = 4
+                rank = 5
             elif dest < 0:
-                rank = 3 if d in portals else 1
+                rank = 4 if d in portals else 2
             else:
-                rank = 2
+                rank = 3
             key = (0, rank, 0, 1 if d == facing else 0)
         else:
             key = (1 if d == back else 2, 0, status, 1 if d == facing else 0)
