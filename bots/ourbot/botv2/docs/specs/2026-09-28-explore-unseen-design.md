@@ -258,3 +258,42 @@ Merge only after the user approves.
 - Revisiting least-recently-seen areas once everything is seen.
 - Spreading teammates across different sectors.
 - Coverage metrics.
+
+## Changes after testing (branch `fix/explore-overnight`, 2026-09-28)
+
+Traced games (per-turn bytecodes per phase, every explorer decision) of botv2
+against botv1 on the official maps and the generated portal maps showed where
+the design above went wrong. What the explorer does now:
+
+1. **A\* heuristic is plain torus distance.** The portal-aware heuristic cost
+   ~3000 bytecodes per node on portal-heavy maps, over 100M points per call
+   (this was "fix 2"). Paths through a portal shortcut may be longer than
+   the shortest; UNREACHABLE is unchanged.
+2. **A goal gets its turn budget when picked**: 2 * torus distance +
+   GOAL_SLACK, one per explore_dir call. It is dropped when seen or linked,
+   and blacklisted for RETRY_COOLDOWN when the budget runs out.
+3. **UNREACHABLE keeps the goal** (the call returns -1). Nearly every
+   UNREACHABLE (all but 4 of ~4000) meant our own body boxed us in, e.g. the
+   head at the end of a dead-end corridor, not that the goal was walled off.
+   Blacklisting then threw away good goals. The budget ends goals that
+   really are walled off. TOO_COSTLY is still blacklisted at once.
+4. **A dragon in view blocks A\*'s first step** (collisions are checked
+   before anything moves). Further steps still ignore dragons.
+5. **The first step may lead into the unknown**: refused only if safe_check
+   says NO_WAY_BACK. Requiring ROOM refused 43% of explore calls, since
+   stepping towards unseen edges rarely proves room.
+6. **Unlinked portals count as unseen edges in the safety search**, not
+   kelp, so a pocket ending in a portal is UNKNOWN_NO_PATH rather than a
+   certain trap and the explorer can reach the portal.
+7. **On the portal tile the explorer always crosses.** Requiring ROOM where
+   we stand blocked 102 of 239 crossings, mostly in pockets where crossing
+   is the only way on.
+
+Measured (traced, seed 1, 34 games against botv1), before -> after 2-7:
+explorer steps taken 11.4k -> 16.3k, goals blacklisted 4.5k -> 0.8k,
+coverage by round 300 0.69 -> 0.75, portal crossings 176 -> 243. The
+explorer's own CPU is at most ~19M points per turn.
+
+Known risk: about 1 crossing in 10 on the generated portal mazes (1.5% on
+the official maps) lands on a dragon and dies. The exit of an unlinked
+portal can't be seen before crossing.

@@ -23,8 +23,8 @@ Not modelled (callers should allow some slack):
 
 Search results only store tiles that were actually reached. A tile that was
 blocked at an early step can still be reached later by a longer path, once our
-tail has left it. Blocking only ever gets less strict as t grows, so BFS and
-A* still find the shortest path.
+tail has left it. Blocking only ever gets less strict as t grows, so BFS still
+finds the shortest path (A* too, unless a portal is a shortcut: see astar).
 
 BFS results are cached for the current turn (see bfs()), so find_nearest_pearl
 and any other planner can share one search instead of each running its own.
@@ -99,7 +99,8 @@ class Search:
     dist. `found` is the answer to the most recent goal query, -1 if none.
 
     `unseen_skipped` is True once a known_only search has left out an edge we
-    haven't seen. While it stays False, the optimistic search from the same
+    haven't seen, or a portal whose exit we haven't seen (both lead somewhere
+    unknown). While it stays False, the optimistic search from the same
     state (which only differs by crossing those edges) would reach the same
     tiles in the same order and meet the same loop edges, so a caller can
     reuse this search's answer for it (decisions._safety does, for failed checks).
@@ -219,6 +220,8 @@ class Search:
             for d in range(4):
                 nxt = nbr[base + d]
                 if nxt < 0:
+                    if nxt == -2 and edge is not None:
+                        self.unseen_skipped = True  # known_only: an unlinked portal leads somewhere unseen
                     continue
                 if edge is not None and edge[base + d] == 0:
                     self.unseen_skipped = True      # known_only: an unseen edge was left out
@@ -307,29 +310,8 @@ def torus_dist(m, a: int, b: int) -> int:
     return min(dx, w - dx) + min(dy, h - dy)
 
 
-def _portal_tiles(m):
-    """(entries, exits): tiles next to a linked portal edge, and where those crossings land.
-
-    Built from m._portals (pid -> canonical slots): a linked pid has two
-    slots, and each slot c is an edge between tiles c >> 2 and _geo_nbr[c].
-    Stepping across from either tile lands on one of the partner edge's two
-    tiles, so all four tiles are both entries and exits. Costs a few
-    bytecodes per known portal instead of a scan of every board slot.
-
-    Edge cases: unlinked pids (one slot, exit unknown) are never crossed, so
-    they contribute nothing; no linked portals gives two empty sets.
-    """
-    geo = m._geo_nbr        # the board without edges; Map keeps it private but it's read-only here
-    tiles = set()
-    for slots in m._portals.values():   # Map keeps _portals private too; read-only here
-        if len(slots) == 2:
-            a, b = slots
-            tiles.update((a >> 2, geo[a], b >> 2, geo[b]))
-    return tiles, set(tiles)
-
-
 def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int = -1):
-    """Shortest path from start to target: (code, path).
+    """A path from start to target: (code, path).
 
     code is FOUND (path is a list of directions), UNREACHABLE (the open set
     emptied; path is None) or TOO_COSTLY (more than max_nodes nodes expanded
@@ -337,15 +319,19 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int
     popped and not already closed, the target included. max_nodes < 0 means
     no limit.
 
-    Heuristic: the smaller of the direct wrapped distance, and the wrapped
-    distance to the nearest portal entry + 1 + the smallest wrapped distance
-    from any portal exit to target. It never overestimates, and moving one step
-    changes it by at most 1, so the first path A* finds is a shortest one.
+    Heuristic: the wrapped distance to target, one call per node. It ignores
+    portals, so where a portal is a shortcut it can overestimate and the path
+    found may be longer than the shortest one; it is still a real path, and
+    UNREACHABLE still means the open set emptied. A portal-aware heuristic
+    (the nearest portal entry per node) cost up to ~3000 bytecodes per node
+    on portal-heavy maps, over 100M points per call.
     Among nodes with equal f the one furthest from start is expanded first,
     so on open ground A* runs straight at the target instead of widening.
 
-    Movement rules are can_enter's, with our real body timing; max_age=-1
-    means other dragons never block.
+    Movement rules are can_enter's, with our real body timing. Other dragons
+    block if seen within max_age rounds, except that one seen this round
+    always blocks the first step: it can't have moved yet. max_age=-1 means
+    they block nothing after that.
 
     Only worth it over bfs() for a single known target that is far away.
 
@@ -356,20 +342,11 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int
         return UNREACHABLE, None
     if start == target:
         return FOUND, []
-    entries, exits = _portal_tiles(m)
-    via_exit = min((torus_dist(m, e, target) for e in exits), default=0) + 1
-
-    def h(a):
-        d = torus_dist(m, a, target)
-        if entries:
-            d = min(d, min(torus_dist(m, p, a) for p in entries) + via_exit)
-        return d
-
     nbr = m.nbr
     g = {start: 0}
     parent = {start: (-1, -1)}
     closed = set()
-    heap = [(h(start), 0, start)]    # (f, -g, idx): equal f pops the deeper node first
+    heap = [(torus_dist(m, start, target), 0, start)]    # (f, -g, idx): equal f pops the deeper node first
     expanded = 0
     while heap:
         _, ng, cur = heappop(heap)
@@ -392,9 +369,11 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int
             nxt = nbr[base + d]
             if nxt < 0 or nxt in closed or t >= g.get(nxt, t + 1):
                 continue
-            if not can_enter(m, nxt, t, now, max_age):
+            # a dragon seen this round is still there for our first step (collisions are
+            # checked before anything moves); later steps follow max_age
+            if not can_enter(m, nxt, t, now, max_age if t > 1 else max(max_age, 0)):
                 continue
             g[nxt] = t
             parent[nxt] = (cur, d)
-            heappush(heap, (t + h(nxt), -t, nxt))
+            heappush(heap, (t + torus_dist(m, nxt, target), -t, nxt))
     return UNREACHABLE, None

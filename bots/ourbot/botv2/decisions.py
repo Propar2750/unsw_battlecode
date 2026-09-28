@@ -235,9 +235,6 @@ def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True) -> int:
 
 # --- exploring (spec: docs/specs/2026-09-28-explore-unseen-design.md) ---
 
-FOREVER = float("inf")   # blacklist "until" for UNREACHABLE goals; cleared on a new portal link
-
-
 def _block_centres(n: int, size: int) -> list:
     """Centre coordinate of each block along an axis of n tiles, blocks size wide.
 
@@ -259,11 +256,14 @@ class Explorer:
     tile index.
 
     The path is re-planned every call with pathfinding.astar (our real body,
-    other dragons ignored, at most ASTAR_MAX_NODES expansions). A goal A*
-    can't reach is blacklisted forever (until a new portal link), a goal too
-    costly to plan or not reached within its turn budget for RETRY_COOLDOWN
-    rounds. The budget, 2 * first path length + GOAL_SLACK, is spent only on
-    calls to explore_dir, so turns spent chasing pearls pause it.
+    other dragons ignored past the first step, at most ASTAR_MAX_NODES
+    expansions). A picked goal gets a turn budget of 2 * its torus distance
+    + GOAL_SLACK, spent one per explore_dir call, so turns spent chasing
+    pearls pause it. A goal too costly to plan (TOO_COSTLY), or not reached
+    within its budget, is blacklisted for RETRY_COOLDOWN rounds.
+    UNREACHABLE keeps the goal: it nearly always means our own body or a
+    dragon boxes us in for now (a dead-end corridor, say), not that the goal
+    is walled off, and the budget ends a goal that really is.
 
     One per process (per dragon); a split child builds its own.
 
@@ -271,12 +271,10 @@ class Explorer:
     blacklist (goal key -> until round), goal (key or None: the centre tile
     for a sector, ("portal", tile, crossing dir) for a portal side),
     goal_tile, goal_pid (-1 for a sector), goal_dir (crossing direction,
-    -1 for a sector), left (budget calls left, None until the first path),
-    linked (linked portal count at the last call).
+    -1 for a sector), left (budget calls left).
     """
 
-    __slots__ = ("centres", "seen", "blacklist", "linked",
-                 "goal", "goal_tile", "goal_pid", "goal_dir", "left")
+    __slots__ = ("centres", "seen", "blacklist", "goal", "goal_tile", "goal_pid", "goal_dir", "left")
 
     def __init__(self, m) -> None:
         size = hyperparameters.SECTOR_SIZE
@@ -285,7 +283,6 @@ class Explorer:
         self.centres = [y * w + x for y in _block_centres(m.h, size) for x in xs]
         self.seen = set()
         self.blacklist = {}
-        self.linked = 0
         self.goal = None
         self.goal_tile = -1
         self.goal_pid = -1
@@ -348,13 +345,14 @@ class Explorer:
 
         Each call: drop the goal if done; blacklist it (TIMEOUT) if its budget
         is used up; then make up to MAX_GOAL_TRIES A* calls, picking a new
-        goal whenever there is none and blacklisting each goal A* can't plan.
-        The first step of the path is taken only if movement.can_move allows
-        it and safe_check (no eating) says ROOM after it. On a portal goal's
-        own tile the crossing direction is taken if can_move allows it and
-        safe_check says ROOM where we stand (the far side can't be checked).
-        A blocked step keeps the goal. Every call that ends holding a goal
-        uses one call of its budget.
+        goal whenever there is none and blacklisting each TOO_COSTLY one. An
+        UNREACHABLE goal is kept and the call gives -1.
+        The first step of the path is taken if movement.can_move allows it
+        and safe_check (no eating) after it is not NO_WAY_BACK: UNKNOWN_NO_PATH
+        is fine, since exploring means stepping towards edges we haven't seen.
+        On a portal goal's own tile the crossing direction is returned. A
+        blocked step keeps the goal. Every call that ends holding a goal uses
+        one call of its budget.
 
         body_tiles: our body, tail first, head last (SelfBody.tiles).
 
@@ -366,18 +364,9 @@ class Explorer:
         if head < 0 or not body_tiles:
             return -1
         bl = self.blacklist
-        linked = 0
-        for slots in m._portals.values():
-            if len(slots) == 2:
-                linked += 1
-        if linked > self.linked:
-            # a new link can open a route to a goal A* couldn't reach
-            for key in [k for k, until in bl.items() if until == FOREVER]:
-                del bl[key]
-        self.linked = linked
         if self.goal is not None and self._done(m):
             self.goal = None
-        if self.goal is not None and self.left is not None and self.left <= 0:
+        if self.goal is not None and self.left <= 0:
             bl[self.goal] = now + hyperparameters.RETRY_COOLDOWN     # TIMEOUT
             self.goal = None
         path = None
@@ -387,7 +376,7 @@ class Explorer:
                 if pick is None:
                     return -1
                 self.goal, self.goal_tile, self.goal_pid, self.goal_dir = pick
-                self.left = None
+                self.left = 2 * pathfinding.torus_dist(m, head, self.goal_tile) + hyperparameters.GOAL_SLACK
             if self.goal_pid >= 0 and head == self.goal_tile:
                 path = []                         # on the portal tile: cross it below
                 break
@@ -396,25 +385,25 @@ class Explorer:
             if code == pathfinding.FOUND:
                 path = p
                 break
-            bl[self.goal] = (FOREVER if code == pathfinding.UNREACHABLE
-                             else now + hyperparameters.RETRY_COOLDOWN)
+            if code == pathfinding.UNREACHABLE:
+                break                             # boxed in for now (our body, a dragon): the budget decides
+            bl[self.goal] = now + hyperparameters.RETRY_COOLDOWN     # TOO_COSTLY
             self.goal = None
+        if self.goal is None:
+            return -1
+        self.left -= 1
         if path is None:
             return -1
-        if self.left is None:
-            self.left = 2 * len(path) + hyperparameters.GOAL_SLACK
-        self.left -= 1
         if self.goal_pid >= 0 and head == self.goal_tile:
-            d = self.goal_dir
-            if (movement.can_move(m, head, d, now)
-                    and safe_check(m, body_tiles, [], now, eat=False) == ROOM):
-                return d
-            return -1
+            # Cross. Stepping into an unlinked portal is always legal (movement.why_not)
+            # and where we land can't be checked; portals often sit at the end of a
+            # pocket, where crossing is the way on.
+            return self.goal_dir
         if not path:
             return -1
         d = path[0]
         nxt = m.nbr[head * 4 + d]
         if (movement.can_move(m, head, d, now)
-                and safe_check(m, body_tiles, [nxt], now, eat=False) == ROOM):
+                and safe_check(m, body_tiles, [nxt], now, eat=False) != NO_WAY_BACK):
             return d
         return -1

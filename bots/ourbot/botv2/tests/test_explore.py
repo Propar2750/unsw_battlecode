@@ -1,7 +1,7 @@
 import decisions
 import hyperparameters
 import pathfinding
-from decisions import FOREVER, Explorer
+from decisions import Explorer
 from mapping import Map, pack_occ
 from pathfinding import FOUND, TOO_COSTLY, UNREACHABLE
 from trapboard import see_all, stamp_self, tiles
@@ -117,7 +117,7 @@ def test_portal_beyond_radius_ranks_by_distance(monkeypatch):
     assert ex.goal == ("portal", m.idx(8, 6), N)
 
 
-def test_on_the_portal_tile_crosses_only_with_room(monkeypatch):
+def test_on_the_portal_tile_crosses_even_in_a_pocket(monkeypatch):
     m = make()
     ex = Explorer(m)
     body = body_at(m, [(8, 6), (8, 5), (8, 4)])
@@ -127,9 +127,8 @@ def test_on_the_portal_tile_crosses_only_with_room(monkeypatch):
     calls = count_astar(monkeypatch)
     assert ex.explore_dir(m, body, head, 1, N) == N
     assert ex.goal == ("portal", head, N) and calls == []   # no A* while standing on it
-    monkeypatch.setattr(decisions, "safe_check", lambda *a, **k: decisions.UNKNOWN_NO_PATH)
-    assert ex.explore_dir(m, body, head, 2, N) == -1
-    assert ex.goal == ("portal", head, N)                    # kept
+    monkeypatch.setattr(decisions, "safe_check", lambda *a, **k: decisions.NO_WAY_BACK)
+    assert ex.explore_dir(m, body, head, 2, N) == N          # no room here: crossing is the way on
 
 
 def test_portal_goal_done_once_linked():
@@ -144,20 +143,28 @@ def test_portal_goal_done_once_linked():
 
 # --- blacklist ---
 
-def test_unreachable_is_blacklisted_and_next_goal_tried_same_turn(monkeypatch):
+def test_too_costly_is_blacklisted_and_next_goal_tried_same_turn(monkeypatch):
     monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
     m, ex, body, head = start()
-    calls = count_astar(monkeypatch, {m.idx(3, 10): UNREACHABLE})
+    calls = count_astar(monkeypatch, {m.idx(3, 10): TOO_COSTLY})
     d = ex.explore_dir(m, body, head, 1, N)
     assert calls == [m.idx(3, 10), m.idx(10, 3)]     # three at 9; (10, 3) is nearest the tile ahead
     assert ex.goal == m.idx(10, 3) and d in (N, E)
-    assert ex.blacklist[m.idx(3, 10)] == FOREVER
+    assert ex.blacklist[m.idx(3, 10)] == 1 + hyperparameters.RETRY_COOLDOWN
+
+
+def test_unreachable_keeps_the_goal(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
+    m, ex, body, head = start()
+    calls = count_astar(monkeypatch, {m.idx(3, 10): UNREACHABLE})
+    assert ex.explore_dir(m, body, head, 1, N) == -1  # boxed in for now: wait, don't try another
+    assert calls == [m.idx(3, 10)] and ex.goal == m.idx(3, 10) and not ex.blacklist
 
 
 def test_at_most_max_goal_tries_astar_calls_per_turn(monkeypatch):
     monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
     m, ex, body, head = start()
-    calls = count_astar(monkeypatch, default=UNREACHABLE)
+    calls = count_astar(monkeypatch, default=TOO_COSTLY)
     assert ex.explore_dir(m, body, head, 1, N) == -1
     assert len(calls) == 2
     ex.explore_dir(m, body, head, 1, N)
@@ -188,17 +195,16 @@ def test_too_costly_from_the_real_astar(monkeypatch):
     assert ex.blacklist[m.idx(3, 10)] == 1 + hyperparameters.RETRY_COOLDOWN
 
 
-def test_new_portal_link_clears_unreachable(monkeypatch):
+def test_unreachable_goal_times_out(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "GOAL_SLACK", 0)
     m, ex, body, head = start()
     only_one_unseen(m)
-    calls = count_astar(monkeypatch, {m.idx(3, 10): UNREACHABLE})
-    ex.explore_dir(m, body, head, 1, N)
-    ex.explore_dir(m, body, head, 2, N)
-    assert len(calls) == 1
-    m.set_edge(m.idx(15, 15), E, 3, 9)
-    m.set_edge(m.idx(1, 1), E, 3, 9)                 # both ends: a new link, a new route maybe
-    ex.explore_dir(m, body, head, 3, N)
-    assert len(calls) == 2
+    goal = m.idx(3, 10)                              # torus distance 5: budget 10 calls
+    count_astar(monkeypatch, {goal: UNREACHABLE})
+    for now in range(1, 11):
+        assert ex.explore_dir(m, body, head, now, N) == -1 and ex.goal == goal
+    ex.explore_dir(m, body, head, 11, N)
+    assert ex.goal is None and ex.blacklist[goal] == 11 + hyperparameters.RETRY_COOLDOWN
 
 
 # --- timeout ---
@@ -218,16 +224,22 @@ def test_timeout_after_budget_of_explore_calls(monkeypatch):
 
 # --- safety ---
 
-def test_blocked_first_step_gives_minus_one_and_keeps_goal():
+def test_dragon_in_front_is_walked_round():
     m, ex, body, head = start()
     blocker = m.idx(7, 10)
     m.occ[blocker] = pack_occ(1, 0, 0, 9)
-    m.last_seen[blocker] = 1                         # seen this round: can_move says no
-    assert ex.explore_dir(m, body, head, 1, N) == -1
+    m.last_seen[blocker] = 1                         # seen this round, on the way west
+    assert ex.explore_dir(m, body, head, 1, N) == N
     assert ex.goal == m.idx(3, 10)
 
 
-def test_first_step_without_room_gives_minus_one_and_keeps_goal(monkeypatch):
+def test_first_step_into_the_unknown_is_taken(monkeypatch):
+    monkeypatch.setattr(decisions, "safe_check", lambda *a, **k: decisions.UNKNOWN_NO_PATH)
+    m, ex, body, head = start()
+    assert ex.explore_dir(m, body, head, 1, N) == W   # no proven room yet: the fog may open up
+
+
+def test_first_step_into_a_known_trap_gives_minus_one_and_keeps_goal(monkeypatch):
     monkeypatch.setattr(decisions, "safe_check", lambda *a, **k: decisions.NO_WAY_BACK)
     m, ex, body, head = start()
     assert ex.explore_dir(m, body, head, 1, N) == -1
@@ -252,7 +264,7 @@ def test_everything_seen():
 def test_everything_blacklisted(monkeypatch):
     monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
     m, ex, body, head = start()
-    calls = count_astar(monkeypatch, default=UNREACHABLE)
+    calls = count_astar(monkeypatch, default=TOO_COSTLY)
     for _ in range(4):                               # 8 unseen centres, 2 per call
         assert ex.explore_dir(m, body, head, 1, N) == -1
     assert len(calls) == 8
