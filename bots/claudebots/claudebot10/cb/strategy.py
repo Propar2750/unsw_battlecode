@@ -50,7 +50,7 @@ from .hunt import sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
                        fallback_direction, first_steps, neck_directions, pearl_at, pressing_risky, trap_rank)
 from .pathing import bfs, path_to
-from .split import choose_split, emergency_allowed, emergency_split, trapped_split
+from .split import choose_split, emergency_allowed, emergency_split, is_grower, trapped_split
 from .targets import score_targets
 from .world import EDGE_PORTAL, WorldMap
 
@@ -75,14 +75,15 @@ class Brain:
         self.last_moves: list[int] = []
         self.last_split = 0
         self.split_round = None     # round of our last split (see decide); None before the first turn
-        self.grower = None          # first turn was round 0 (split.grower_holds); None before the first turn
+        self.grower = None          # split.is_grower on the first turn; None before it
 
     def decide(self, snap, budget: Budget) -> Decision:
         cfg, world = self.cfg, self.world
         if self.grower is None:
             # an original dragon's process starts at round 0; a split child's (or a process
-            # restarted after a CPU timeout) later (split.grower_holds)
-            self.grower = snap.round == 0
+            # restarted after a CPU timeout) later, and it is a grower only if it starts long
+            # (split.is_grower, split.grower_holds)
+            self.grower = is_grower(snap.round, snap.length, cfg)
         dragons, vacate = reconstruct(snap, world.nbr)
         self.body.update(snap, dragons, self.last_moves, self.last_split)
         self.last_moves, self.last_split = [], 0

@@ -101,7 +101,7 @@ class Config:
     split_cooldown: int = 5            # rounds between two splits of one dragon (a new child waits too)
     split_child_margin: int = 4        # the child's first step needs room for k + this
     split_child_exits: int = 1         # safe, survivable first steps the child must have
-    # Grower role (split.grower_holds; feat/c10-grower). A process whose first turn is round 0
+    # Grower role (split.is_grower, split.grower_holds; feat/c10-grower). A process whose first turn is round 0
     # (an original dragon, or one restarted at round 0) is the "grower": it makes no voluntary
     # split once it is at least grower_min_length long (with grower_never_split, at any
     # length), so the team keeps one long dragon for the round-500 tiebreak even where pearls
@@ -112,6 +112,9 @@ class Config:
     grower_min_length: int = 10
     grower_never_split: bool = False
     grower_min_team: int = 0           # ... or once the team has at least this many dragons (0 = off)
+    # A process whose first turn finds it at least this long is a grower too (0 = off): the
+    # piece that took the bulk in an emergency or trapped split (a voluntary child is 2 long).
+    grower_inherit_length: int = 0
     grower_late_round: int = 0
     grower_late_length: int = 12
     target_checks: int = 3             # best targets whose path end is trap-checked (movement.after_path); 0 = off

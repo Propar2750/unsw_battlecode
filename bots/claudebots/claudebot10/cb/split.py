@@ -46,10 +46,28 @@ def child_length(length: int, cfg) -> int:
     return min(k, length // 2)
 
 
+def is_grower(first_round: int, first_length: int, cfg) -> bool:
+    """Whether this process is a grower (strategy asks once, on its first turn): its first
+    turn is round 0 (an original dragon), or it starts at least cfg.grower_inherit_length
+    long (> 0).
+
+    The second rule: an emergency or trapped split can leave the parent 2 long and hand
+    the bulk to the child (stronghold, gt5 vs botv3: the 14-long original kept 2 and its
+    12-long child, a fresh process and so no grower, split itself down 10+2, 8+2 at once).
+    A voluntary split's child is cfg.split_child_length (2) long, so it never qualifies.
+    Edge cases: a process restarted after round 0 (CPU timeout) is a grower only through
+    its length; the result does not depend on cfg.grower (grower_holds checks that).
+    """
+    if first_round == 0:
+        return True
+    inherit = cfg.grower_inherit_length
+    return 0 < inherit <= first_length
+
+
 def grower_holds(snap, cfg, grower: bool) -> bool:
     """Whether the grower rule forbids a voluntary split this turn (choose_split asks).
 
-    True when cfg.grower is on, `grower` (strategy: this process's first turn was round 0)
+    True when cfg.grower is on, `grower` (strategy: is_grower on this process's first turn)
     and either cfg.grower_never_split, snap.length >= cfg.grower_min_length, or the team
     has at least cfg.grower_min_team dragons (> 0; the grower splits off the first few
     children itself, so a team that starts small still gets its spare lives); or, for any

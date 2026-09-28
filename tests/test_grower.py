@@ -11,7 +11,7 @@ if not hasattr(Config, "grower"):
 from cb import geometry as g
 from cb.actions import Split
 from cb.budget import Budget
-from cb.split import choose_split, grower_holds
+from cb.split import choose_split, grower_holds, is_grower
 from cb.strategy import Brain
 from cb.vision import Snapshot, observe
 from cb.world import WorldMap
@@ -75,6 +75,22 @@ def test_choose_split_respects_the_grower_threshold():
     assert choose_split(world, occ, snap, segs, cfg(), 99, True) == 3     # default: not a grower
 
 
+# ------------------------------------------------------------------ is_grower
+
+@pytest.mark.parametrize("first_round,first_length,inherit,grower", [
+    (0, 3, 0, True),                                        # an original
+    (0, 14, 6, True),
+    (37, 2, 0, False),                                      # a voluntary child
+    (37, 12, 0, False),                                     # a long child, inheritance off
+    (37, 12, 6, True),                                      # ... on: it took the bulk
+    (37, 5, 6, False),
+    (37, 2, 2, True),                                       # threshold is inclusive
+    (120, 3, 6, False),                                     # a short process restarted mid-game
+])
+def test_is_grower(first_round, first_length, inherit, grower):
+    assert is_grower(first_round, first_length, cfg(grower_inherit_length=inherit)) is grower
+
+
 # ------------------------------------------------------------------ Brain: who is the grower
 
 def first_decision(rnd, **kw):
@@ -112,6 +128,8 @@ def test_a_child_is_no_grower_and_splits_as_before():
 def test_a_restarted_process_is_no_grower_and_the_role_sticks():
     brain, _ = first_decision(120)                          # an original restarted after a CPU timeout
     assert brain.grower is False
+    brain, _ = first_decision(120, grower_inherit_length=6)  # ... unless it starts long
+    assert brain.grower is True
     brain, _ = first_decision(0)
     board = open_board()
     board.dragons[0] = (0, list(COMPACT))
