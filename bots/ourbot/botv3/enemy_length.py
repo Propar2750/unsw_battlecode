@@ -11,8 +11,8 @@ in view, and sometimes prove the count is the whole dragon.
         sure=False  the length is at least est_length_min
 
 Per turn, update(ct, m) — after Map.update and SelfBody.update:
-    1. scan the 49 window tiles' occ; group enemy segments by id
-       (facing per tile, plus the head tile if it is in view);
+    1. read the enemy-segment tiles Map.update listed in m.enemy_view; group
+       them by id (facing per tile from occ, plus the head tile if in view);
     2. per enemy id, walk tail-ward from the head: the next segment is a
        same-id, not yet visited neighbour p of the current tile t whose facing
        leads back to t (nbr[p*4+facing[p]] == t). nbr is symmetric and
@@ -25,8 +25,10 @@ Per turn, update(ct, m) — after Map.update and SelfBody.update:
        record; nothing is ever deleted.
 
 Edge cases handled here:
-  - teammates and our own id (an own segment SelfBody couldn't link, put in
-    occ for this turn) are skipped: no table entry;
+  - teammates and our own id get no table entry: enemy_view holds enemy
+    segments only, and an own segment SelfBody couldn't link is put in occ
+    (with our team) after Map.update, so it is never in enemy_view;
+  - no enemy in view (enemy_view empty): return at once, table untouched;
   - head facing into its own body: the head starts in `visited`, so it is
     never taken as a successor even though its facing points at a segment;
   - coiled / looped body (2x2 loop, U-turn): `visited` holds every walked
@@ -44,8 +46,8 @@ Edge cases handled here:
     neighbour; an unknown exit (nbr == -2) or an exit out of view -> unsure;
   - board wrap: window tiles and nbr both wrap, so chains crossing the board
     edge walk normally;
-  - boards narrower than 7: the window repeats tiles; grouping by tile index
-    counts each segment once.
+  - boards narrower than 7: the window repeats tiles, so enemy_view can hold
+    an idx twice; grouping into a dict by tile index counts each segment once.
 """
 from __future__ import annotations
 
@@ -61,44 +63,31 @@ class EnemyLengths:
         """Re-estimate every enemy dragon in the 7x7 window around our head.
 
         Called once per turn after SelfBody.update (so occ holds this turn's
-        view). `now` is the round Map.update stamped on the visible tiles.
+        view). Reads m.enemy_view, the enemy-segment tiles Map.update listed
+        this turn (teammates and our own id are never in it). `now` is the
+        round Map.update stamped on the visible tiles.
         """
-        w, h = m.w, m.h
+        enemy_view = m.enemy_view
+        if not enemy_view:
+            return
         occ = m.occ
         last_seen = m.last_seen
         nbr = m.nbr
-        my_team = m.my_team
-        my_id = m.my_id
-
-        pos = ct.get_position()
-        hx, hy = pos.x, pos.y
-        now = last_seen[hy * w + hx]
+        now = last_seen[enemy_view[0]]            # every listed tile was stamped this turn
 
         # 1. enemy segments in view, grouped by id: id -> {idx: facing}, id -> head idx
-        cols = [(hx + dx) % w for dx in range(-3, 4)]
+        #    (a dict by idx dedupes tiles the window repeats on narrow boards)
         segs: dict[int, dict[int, int]] = {}
         heads: dict[int, int] = {}
-        for dy in range(-3, 4):
-            base = ((hy + dy) % h) * w
-            for x in cols:
-                idx = base + x
-                v = occ[idx]
-                if not v:
-                    continue
-                if ((v >> 1) & 1) == my_team:
-                    continue                      # teammate
-                did = v >> 5
-                if did == my_id:
-                    continue                      # our own unlinked segment
-                f = segs.get(did)
-                if f is None:
-                    f = segs[did] = {}
-                f[idx] = (v >> 3) & 3
-                if (v >> 2) & 1:
-                    heads[did] = idx
-
-        if not segs:
-            return
+        for idx in enemy_view:
+            v = occ[idx]
+            did = v >> 5
+            f = segs.get(did)
+            if f is None:
+                f = segs[did] = {}
+            f[idx] = (v >> 3) & 3
+            if (v >> 2) & 1:
+                heads[did] = idx
 
         table = self.table
         for did, facing in segs.items():
