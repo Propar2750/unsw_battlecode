@@ -1,6 +1,6 @@
 import hyperparameters
 import safety
-from fallback import fallback_dir
+from fallback import SPLIT, fallback_dir
 from mapping import pack_occ
 from safety import NO_WAY_BACK
 from trapboard import blank, carve, see_all, stamp_self, tiles
@@ -117,3 +117,118 @@ def test_fallback_takes_later_room_over_earlier_unknown(monkeypatch):
     m, body, h = junction(west=10, east=8, unseen_end="E")   # east: 7 tiles then fog; west: 9
     safety.clear_cache()
     assert fallback_dir(m, body, h, 1, N) == W
+
+
+# --- fallback_dir: enemy heads (safety.enemy_check) ---
+
+LONG = [(6, 5 + i) for i in range(6, -1, -1)]     # 7 long, tail first, head (6, 5) facing north
+
+
+def long_open(body=LONG):
+    m = see_all(blank(20, 20))
+    m.my_team = 0
+    return m, body_at(m, body), m.idx(*body[-1])
+
+
+def enemy_head(m, x, y, is_head=1, now=1):
+    m.occ[m.idx(x, y)] = pack_occ(1, is_head, 0, 9)
+    m.last_seen[m.idx(x, y)] = now
+
+
+def test_clear_direction_beats_one_next_to_an_enemy_head():
+    m, body, h = long_open()
+    enemy_head(m, 5, 4)                               # next to N's (6, 4) and W's (5, 5)
+    assert fallback_dir(m, body, h, 1, N) == E
+    assert fallback_dir(m, body, h, 1, N, avoid_heads=False) == N
+
+
+def test_every_legal_direction_next_to_an_enemy_head_splits():
+    m, body, h = long_open()
+    enemy_head(m, 5, 4)
+    enemy_head(m, 7, 4)                               # N, E and W all next to a head; S is the neck
+    assert fallback_dir(m, body, h, 1, N) == SPLIT
+    assert fallback_dir(m, body, h, 1, N, avoid_heads=False) == N
+
+
+def test_short_snake_ignores_enemy_heads():
+    m, body, h = long_open(LONG[1:])                  # 6 long
+    enemy_head(m, 5, 4)
+    enemy_head(m, 7, 4)
+    assert fallback_dir(m, body, h, 1, N) == N
+
+
+def test_enemy_body_or_old_sighting_is_not_a_head_threat():
+    m, body, h = long_open()
+    enemy_head(m, 5, 4, is_head=0)
+    enemy_head(m, 7, 4, now=0)
+    assert fallback_dir(m, body, h, 1, N) == N
+
+
+def pocket_beside_head(unseen_end=False):
+    """20 x 20, head (5, 5) facing north, 7 long, body straight south. North (5, 4) is in an
+    open area, rows 0..4, with an enemy head on (4, 4) next to it. East is a 2-tile dead end
+    (6, 5), (7, 5), kelp on its north side, its far edge left unseen if unseen_end. West is
+    kelp."""
+    m = blank(20, 20)
+    body_xy = [(5, 11 - i) for i in range(7)]
+    open_xy = body_xy + [(6, 5), (7, 5)] + [(x, y) for x in range(12) for y in range(5)]
+    carve(m, open_xy, unseen=[(7, 5, E)] if unseen_end else [])
+    m.set_edge(m.idx(6, 5), N, 2, -1)
+    m.set_edge(m.idx(7, 5), N, 2, -1)
+    m.my_team = 0
+    body = body_at(m, body_xy)
+    enemy_head(m, 4, 4)
+    return m, body, m.idx(5, 5)
+
+
+def test_clear_directions_all_certain_traps_split():
+    m, body, h = pocket_beside_head()
+    safety.clear_cache()
+    assert safety.safe_check(m, body, [m.idx(6, 5)], 1, eat=False) == NO_WAY_BACK
+    assert fallback_dir(m, body, h, 1, N) == SPLIT
+    assert fallback_dir(m, body, h, 1, N, avoid_heads=False) == N     # room up there
+
+
+def test_clear_unknown_no_path_is_taken_over_a_split():
+    m, body, h = pocket_beside_head(unseen_end=True)
+    safety.clear_cache()
+    assert fallback_dir(m, body, h, 1, N) == E
+    assert fallback_dir(m, body, h, 1, N, avoid_heads=False) == N
+
+
+def test_no_enemy_head_near_keeps_todays_roomiest_trap():
+    # like test_fallback_all_unsafe_picks_most_room, 7 long, an enemy head far away
+    m = blank(20, 20)
+    body_xy = [(10, 7 - i) for i in range(7)]         # head (10, 1) facing north into kelp
+    carve(m, [(x, 1) for x in range(5, 14)] + body_xy)   # west: 5 tiles, east: 3
+    m.my_team = 0
+    body = body_at(m, body_xy)
+    enemy_head(m, 0, 15)
+    h = m.idx(10, 1)
+    safety.clear_cache()
+    assert fallback_dir(m, body, h, 1, N) == W
+    assert fallback_dir(m, body, h, 1, N, avoid_heads=False) == W
+
+
+def test_unlinked_portal_is_taken_when_nothing_clear_was_checked():
+    m, body, h = long_open()
+    enemy_head(m, 5, 4)                               # N and W next to a head
+    m.set_edge(h, E, 3, 7)                            # E: a portal with an unknown exit
+    assert fallback_dir(m, body, h, 1, N) == E
+
+
+def test_unlinked_portal_beats_a_split_when_a_checked_direction_is_a_trap():
+    # next to an enemy head, a portal step (landing unknown, not a certain trap) beats splitting
+    m, body, h = pocket_beside_head()
+    m.set_edge(h, W, 3, 7)                            # W: a portal with an unknown exit
+    safety.clear_cache()
+    assert fallback_dir(m, body, h, 1, N) == W
+
+
+def test_enemy_heads_and_no_legal_direction_is_minus_one():
+    m, body, h = long_open()
+    enemy_head(m, 5, 4)
+    for d in (N, E, W):
+        m.set_edge(h, d, 2, -1)
+    assert fallback_dir(m, body, h, 1, N) == -1
+    assert fallback_dir(m, body, -1, 1, N) == -1

@@ -9,6 +9,9 @@ ROOM_TILES = 50    # tiles a safety search must reach to call it room to keep mo
 TRAIL_GAP = 1      # spare steps when following our own trail; absorbs one surprise pearl
 IDLE_SPLIT = False  # split the tail half off when long with no pearl target early on (main.py)
 
+# Enemy heads (safety.enemy_check): don't step our head next to an enemy head when we could split instead
+HEAD_SPLIT_MIN_LENGTH = 7   # enemy_check only applies from this length (we must be able to split instead)
+
 # Exploring (explorer.explore_dir; history: docs/specs/2026-09-28-explore-unseen-design.md)
 EXPLORE = True         # head for unseen tiles or unlinked portals when there is no pearl target (main.py)
 EXPLORE_RADIUS = 20    # walking steps the explorer's BFS looks for unknown tiles / unlinked portals within

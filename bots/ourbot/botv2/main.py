@@ -24,6 +24,9 @@ def execute_turn() -> None:
 
     With no pearl target (and no idle split) the explorer heads for unseen
     territory if EXPLORE is on, and fallback_dir picks a step when it can't.
+    If fallback_dir answers SPLIT (every step worth taking is next to an enemy
+    head), split off all but 2 segments; if that isn't legal, take fallback's
+    plain answer (avoid_heads=False).
 
     A split child's first turn (first turn of the process, round > 0) has already
     paid for the imports, so it skips the searches and takes any legal step.
@@ -58,6 +61,14 @@ def execute_turn() -> None:
             if d < 0:
                 # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
                 d = fallback.fallback_dir(m, body.tiles, head, now, heading)
+                if d == fallback.SPLIT:
+                    child_size = ct.get_length() - 2
+                    if ct.can_split(child_size):
+                        if config.DEBUG:
+                            ct.output_log("HEAD split", now, child_size)
+                        actions.split(ct, child_size)
+                        return
+                    d = fallback.fallback_dir(m, body.tiles, head, now, heading, avoid_heads=False)
     if d < 0:
         child_size = ct.get_length() - 2
         if ct.can_split(child_size):
