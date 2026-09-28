@@ -21,4 +21,12 @@ against gptbot and botv3 (bots/ourbot/botv3), by adding attacking (sprint head-o
 
 ## Results
 
+- claudebot10 @ 016a1d6 (sprint trades + fallback fixes), 14 official maps x 2 colours x 2 repeats
+  (`20260929-021044-c10-atk-fix-official`): **vs gptbot 45-11 (80.4%)**, **vs botv3 36-20 (64.3%)**.
+  Every game lost on autarky, dilemma, stronghold, trauma vs botv3 (stronghold/trauma vs gptbot too),
+  always on the length tiebreak: our peak longest there is 4-17 (voluntary splits keep every dragon short).
+- Sprint defence (feat/c10-sprint-defence, not merged): on top of sprint trades, bench A/B cut short at
+  336/582 games (`20260929-002502-c10-def-ab`): defence on vs off 48-64; vs gptbot 79-33 (on) vs 87-25 (off).
+  Negative, not merged.
+
 (filled in as they land)
