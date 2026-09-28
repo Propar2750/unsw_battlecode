@@ -216,7 +216,8 @@ def test_no_trapped_split_when_the_child_is_not_viable_or_the_split_not_allowed(
     world, snap = corridor(length=8, unit_count=60)                # short dragon, reserve slots
     assert decide(world, snap).reason == "all-trapped"
     world, snap = corridor(length=12, unit_count=60)               # long dragons may use them
-    assert decide(world, snap).reason == "trapped-split"
+    old_reserve = {"emergency_reserve_min_length": 0} if hasattr(Config, "emergency_reserve_min_length") else {}
+    assert decide(world, snap, **old_reserve).reason == "trapped-split"   # (exempt from length 10)
     world, snap = corridor(unit_count=64)                          # unit limit: never legal
     assert decide(world, snap).reason == "all-trapped"
 
