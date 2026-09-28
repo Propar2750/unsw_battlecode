@@ -1,8 +1,8 @@
+import explorer
 import hyperparameters
 import main
 import pathfinding
 from conftest import FakeCt
-from explorer import Explorer
 from helper import Direction, Game
 from mapping import Map
 from selfbody import SelfBody
@@ -21,20 +21,19 @@ def setup(ct):
     pathfinding.clear_cache()
     main.m = Map(ct.w, ct.h)
     main.body = SelfBody()
-    main.explorer = Explorer(main.m)
     main.first_turn = False                       # a process that has already played a turn
 
 
-class FakeExplorer:
-    """Stands in for explorer.Explorer: records calls, answers a fixed direction."""
+def fake_explore(monkeypatch, d):
+    """Stands in for explorer.explore_dir: records calls, answers a fixed direction. Returns the calls."""
+    calls = []
 
-    def __init__(self, d):
-        self.d = d
-        self.calls = []
+    def fake(m, body_tiles, head, now, heading):
+        calls.append((head, now, heading))
+        return d
 
-    def explore_dir(self, m, body_tiles, head, now, heading):
-        self.calls.append((head, now, heading))
-        return self.d
+    monkeypatch.setattr(explorer, "explore_dir", fake)
+    return calls
 
 
 def test_turns_towards_visible_pearl():
@@ -189,50 +188,51 @@ def _open_no_pearl():
     return ct
 
 
-def test_no_pearl_sends_explorer_direction():
+def test_no_pearl_sends_explorer_direction(monkeypatch):
     ct = _open_no_pearl()
-    main.explorer = FakeExplorer(1)
+    calls = fake_explore(monkeypatch, 1)
     run_turn(ct, 1)
     assert ct.sent == ["MOVE E"]
-    assert main.explorer.calls == [(main.m.idx(8, 10), 1, 0)]
+    assert calls == [(main.m.idx(8, 10), 1, 0)]
 
 
-def test_explorer_minus_one_falls_back():
+def test_explorer_minus_one_falls_back(monkeypatch):
     ct = _open_no_pearl()
-    main.explorer = FakeExplorer(-1)
+    calls = fake_explore(monkeypatch, -1)
     run_turn(ct, 1)
-    assert ct.sent == ["MOVE N"] and len(main.explorer.calls) == 1
+    assert ct.sent == ["MOVE N"] and len(calls) == 1
 
 
 def test_explore_off_uses_fallback_without_calling_explorer(monkeypatch):
     monkeypatch.setattr(hyperparameters, "EXPLORE", False)
     ct = _open_no_pearl()
-    main.explorer = FakeExplorer(1)
+    calls = fake_explore(monkeypatch, 1)
     run_turn(ct, 1)
-    assert ct.sent == ["MOVE N"] and main.explorer.calls == []
+    assert ct.sent == ["MOVE N"] and calls == []
 
 
-def test_pearl_target_does_not_call_explorer():
+def test_pearl_target_does_not_call_explorer(monkeypatch):
     ct = _open_no_pearl()
     ct.pearls.add((10, 10))
     ct.pearl_time = 50
-    main.explorer = FakeExplorer(3)
+    calls = fake_explore(monkeypatch, 3)
     run_turn(ct, 1)
-    assert ct.sent[0] in ("MOVE N", "MOVE E") and main.explorer.calls == []
+    assert ct.sent[0] in ("MOVE N", "MOVE E") and calls == []
 
 
-def test_split_child_first_turn_does_not_call_explorer():
+def test_split_child_first_turn_does_not_call_explorer(monkeypatch):
     ct = _open_no_pearl()
-    main.explorer = FakeExplorer(1)
+    calls = fake_explore(monkeypatch, 1)
     main.first_turn = True
     run_turn(ct, 30)
-    assert ct.sent == ["MOVE N"] and main.explorer.calls == []
+    assert ct.sent == ["MOVE N"] and calls == []
 
 
-def test_real_explorer_heads_for_unseen_sector():
+def test_real_explorer_heads_for_nearest_unseen_tile():
     from trapboard import see_all
     ct = _open_no_pearl()
     see_all(main.m)                               # every edge known, so the step has room
+    main.m.last_seen = [0] * main.m.n
+    main.m.last_seen[main.m.idx(12, 10)] = -1     # the only tile never seen, 4 steps east
     run_turn(ct, 1)
-    assert ct.sent == ["MOVE W"]                  # (3, 10) is the nearest centre out of view
-    assert main.explorer.goal == main.m.idx(3, 10)
+    assert ct.sent == ["MOVE E"]                  # fallback_dir would keep heading north

@@ -1,24 +1,26 @@
+import explorer
 import hyperparameters
 import pathfinding
+import pearls
 import safety
-from explorer import Explorer
-from mapping import Map, pack_occ
-from pathfinding import FOUND, TOO_COSTLY, UNREACHABLE
-from trapboard import see_all, stamp_self, tiles
+from mapping import Map
+from trapboard import put_spawn, see_all, stamp_self, tiles
 
 N, E, S, W = 0, 1, 2, 3
+KELP, PORTAL = 2, 3
 
 
 def make(w=21, h=21):
-    """Every edge seen open (so safety checks find room), no tile seen yet."""
+    """Every edge seen open (so safety checks find room), every tile seen except those unseen() marks."""
     m = Map(w, h)
     m.next_spawn = [-1] * m.n
+    m.last_seen = [0] * m.n
     return see_all(m)
 
 
-def see(m, xys, now=0):
+def unseen(m, xys):
     for x, y in xys:
-        m.last_seen[m.idx(x, y)] = now
+        m.last_seen[m.idx(x, y)] = -1
 
 
 def body_at(m, xys_tail_first):
@@ -27,246 +29,159 @@ def body_at(m, xys_tail_first):
     return b
 
 
-# 21x21: sector centres at x, y in (3, 10, 17). Head (8, 10) facing north, (10, 10) seen.
+# 21x21, head (8, 10) facing north, body straight south.
 HEAD = (8, 10)
 BODY = [(8, 12), (8, 11), (8, 10)]
 
 
-def start(m=None):
-    m = m or make()
-    see(m, [(10, 10)])
-    return m, Explorer(m), body_at(m, BODY), m.idx(*HEAD)
+def start(unknown=(), body=BODY):
+    m = make()
+    unseen(m, unknown)
+    return m, body_at(m, body), m.idx(*body[-1])
 
 
-def count_astar(monkeypatch, codes=None, default=FOUND):
-    """Wrap pathfinding.astar: record targets, and fake the code for targets in codes."""
-    real = pathfinding.astar
+def fake_safety(monkeypatch, bad=(), code=safety.NO_WAY_BACK):
+    """safe_check gives `code` for a one-step check onto a tile in bad, ROOM otherwise. Returns the calls."""
     calls = []
-    codes = codes or {}
 
-    def fake(m, s, t, now, max_age=0, max_nodes=-1):
-        calls.append(t)
-        code = codes.get(t, default)
-        return real(m, s, t, now, max_age, max_nodes) if code == FOUND else (code, None)
+    def fake(m, body_tiles, path_tiles, now, eat=True):
+        calls.append(list(path_tiles))
+        return code if path_tiles and path_tiles[-1] in bad else safety.ROOM
 
-    monkeypatch.setattr(pathfinding, "astar", fake)
+    monkeypatch.setattr(safety, "safe_check", fake)
     return calls
 
 
-# --- sectors ---
+# --- choosing by walking distance ---
 
-def test_sectors_11x11_are_7_and_4_wide():
-    m = Map(11, 11)
-    assert sorted(Explorer(m).centres) == sorted(m.idx(x, y) for y in (3, 9) for x in (3, 9))
-
-
-def test_sectors_64x64_nine_7_wide_and_one_1_wide():
-    m = Map(64, 64)
-    xs = [3, 10, 17, 24, 31, 38, 45, 52, 59, 63]
-    assert sorted(Explorer(m).centres) == sorted(m.idx(x, y) for y in xs for x in xs)
+def test_nearest_unknown_by_walking_distance_wins():
+    # (8, 8) is 2 away in a straight line but walled on its S, E and W sides:
+    # the walk round to its north side is 6. (11, 10) is a 3-step walk east.
+    m, body, head = start([(8, 8), (11, 10)])
+    for d in (S, E, W):
+        m.set_edge(m.idx(8, 8), d, KELP, -1)
+    assert explorer.explore_dir(m, body, head, 1, N) == E
 
 
-# --- goal choice ---
-
-def test_heads_for_nearest_unseen_centre():
-    m, ex, body, head = start()
-    assert ex.explore_dir(m, body, head, 1, N) == W
-    assert ex.goal == m.idx(3, 10)
-
-
-def test_equal_distance_goes_to_the_centre_ahead():
-    # 13x7: blocks x 0..6 (centre 3) and 7..12 (centre 10); from x=0 both are 3 away
-    for heading, tail, want in ((E, [(11, 3), (12, 3)], (3, 3)), (W, [(2, 3), (1, 3)], (10, 3))):
-        m = make(13, 7)
-        ex = Explorer(m)
-        body = body_at(m, tail + [(0, 3)])
-        assert ex.explore_dir(m, body, m.idx(0, 3), 1, heading) == heading
-        assert ex.goal == m.idx(*want)
+def test_unlinked_portal_counts_one_more_than_its_tile():
+    # portal tile (8, 7) is 3 away, so the portal counts as 4; the unknown (11, 10) is 3
+    m, body, head = start([(11, 10)])
+    m.set_edge(m.idx(8, 7), N, PORTAL, 7)
+    assert explorer.explore_dir(m, body, head, 1, N) == E
+    # an unknown tile 5 away loses to the portal at 4
+    m, body, head = start([(13, 10)])
+    m.set_edge(m.idx(8, 7), N, PORTAL, 7)
+    assert explorer.explore_dir(m, body, head, 1, N) == N
 
 
-def test_seen_centre_is_dropped_and_skipped():
-    m, ex, body, head = start()
-    ex.explore_dir(m, body, head, 1, N)
-    goal = ex.goal
-    m.last_seen[goal] = 1
-    ex.explore_dir(m, body, head, 2, N)
-    assert ex.goal != goal and goal in ex.seen
-    ex.goal = None
-    ex.explore_dir(m, body, head, 3, N)
-    assert ex.goal != goal
+def test_portal_found_first_in_bfs_order_still_sorts_after_a_nearer_unknown():
+    # BFS reaches portal tile (8, 8) (counts 3) before unknown tile (10, 10) (2), both at depth 2
+    m, body, head = start([(10, 10)])
+    m.set_edge(m.idx(8, 8), N, PORTAL, 7)
+    assert explorer.explore_dir(m, body, head, 1, N) == E
 
 
-# --- ranking C: portals ---
-
-def test_unlinked_portal_within_radius_beats_nearer_sector():
-    m, ex, body, head = start()
-    m.set_edge(m.idx(8, 4), N, 3, 7)                 # 6 away; sector (3, 10) is 5
-    assert ex.explore_dir(m, body, head, 1, N) == N
-    assert ex.goal == ("portal", m.idx(8, 4), N)
-
-
-def test_portal_beyond_radius_ranks_by_distance(monkeypatch):
-    monkeypatch.setattr(hyperparameters, "PORTAL_RADIUS", 3)
-    m, ex, body, head = start()
-    m.set_edge(m.idx(8, 4), N, 3, 7)                 # 6 away: the sector at 5 wins
-    assert ex.explore_dir(m, body, head, 1, N) == W
-    assert ex.goal == m.idx(3, 10)
-    m, ex, body, head = start()
-    m.set_edge(m.idx(8, 6), N, 3, 7)                 # 4 away: nearer than the sector
-    ex.explore_dir(m, body, head, 1, N)
-    assert ex.goal == ("portal", m.idx(8, 6), N)
+def test_equal_distance_prefers_the_heading():
+    # unknown (8, 7) north and (11, 10) east, both 3 away; BFS alone would pick north
+    m, body, head = start([(8, 7), (11, 10)], body=[(6, 10), (7, 10), (8, 10)])
+    assert explorer.explore_dir(m, body, head, 1, E) == E
+    m, body, head = start([(8, 7), (11, 10)])
+    assert explorer.explore_dir(m, body, head, 1, N) == N
 
 
-def test_on_the_portal_tile_crosses_even_in_a_pocket(monkeypatch):
-    m = make()
-    ex = Explorer(m)
-    body = body_at(m, [(8, 6), (8, 5), (8, 4)])
-    head = m.idx(8, 4)
-    m.set_edge(head, N, 3, 7)
-    see(m, [(3, 3), (10, 3), (3, 10), (10, 10)])
-    calls = count_astar(monkeypatch)
-    assert ex.explore_dir(m, body, head, 1, N) == N
-    assert ex.goal == ("portal", head, N) and calls == []   # no A* while standing on it
+# --- trying candidates ---
+
+def test_rejected_first_step_falls_through_to_another_direction(monkeypatch):
+    # (8, 7) north at 3 and (8, 6) north at 4 both start N; (12, 10) east at 4 starts E
+    m, body, head = start([(8, 7), (8, 6), (12, 10)])
+    calls = fake_safety(monkeypatch, bad={m.idx(8, 9)})
+    assert explorer.explore_dir(m, body, head, 1, N) == E
+    assert calls == [[m.idx(8, 9)], [m.idx(9, 10)]]   # N checked once, not again for (8, 6)
+
+
+def test_unknown_no_path_is_accepted(monkeypatch):
+    m, body, head = start([(8, 7)])
+    fake_safety(monkeypatch, bad={m.idx(8, 9)}, code=safety.UNKNOWN_NO_PATH)
+    assert explorer.explore_dir(m, body, head, 1, N) == N
+
+
+def test_first_step_movement_refuses_is_not_taken(monkeypatch):
+    import movement
+    m, body, head = start([(8, 7), (12, 10)])
+    real = movement.can_move
+    monkeypatch.setattr(movement, "can_move", lambda m_, h, d, now: d != N and real(m_, h, d, now))
+    assert explorer.explore_dir(m, body, head, 1, N) == E
+
+
+def test_all_rejected_gives_minus_one(monkeypatch):
+    m, body, head = start([(8, 7), (11, 10)])
     monkeypatch.setattr(safety, "safe_check", lambda *a, **k: safety.NO_WAY_BACK)
-    assert ex.explore_dir(m, body, head, 2, N) == N          # no room here: crossing is the way on
+    assert explorer.explore_dir(m, body, head, 1, N) == -1
 
 
-def test_portal_goal_done_once_linked():
-    m, ex, body, head = start()
-    m.set_edge(m.idx(8, 4), N, 3, 7)
-    ex.explore_dir(m, body, head, 1, N)
-    assert ex.goal == ("portal", m.idx(8, 4), N)
-    m.set_edge(m.idx(15, 17), N, 3, 7)               # the other end seen elsewhere
-    ex.explore_dir(m, body, head, 2, N)
-    assert ex.goal == m.idx(3, 10)
+def test_tries_cap(monkeypatch):
+    m, body, head = start([(8, 7), (12, 10)])
+    fake_safety(monkeypatch, bad={m.idx(8, 9)})
+    monkeypatch.setattr(hyperparameters, "EXPLORE_TRIES", 1)
+    assert explorer.explore_dir(m, body, head, 1, N) == -1       # only (8, 7) collected, and rejected
+    monkeypatch.setattr(hyperparameters, "EXPLORE_TRIES", 2)
+    assert explorer.explore_dir(m, body, head, 2, N) == E
 
 
-# --- blacklist ---
-
-def test_too_costly_is_blacklisted_and_next_goal_tried_same_turn(monkeypatch):
-    monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
-    m, ex, body, head = start()
-    calls = count_astar(monkeypatch, {m.idx(3, 10): TOO_COSTLY})
-    d = ex.explore_dir(m, body, head, 1, N)
-    assert calls == [m.idx(3, 10), m.idx(10, 3)]     # three at 9; (10, 3) is nearest the tile ahead
-    assert ex.goal == m.idx(10, 3) and d in (N, E)
-    assert ex.blacklist[m.idx(3, 10)] == 1 + hyperparameters.RETRY_COOLDOWN
+def test_search_stops_once_tries_candidates_are_found(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE_TRIES", 1)
+    m, body, head = start([(8, 7)])                              # 3 away
+    assert explorer.explore_dir(m, body, head, 1, N) == N
+    assert max(pathfinding.bfs(m, head, 1, max_dist=0).dist.values()) <= 4   # not EXPLORE_RADIUS deep
 
 
-def test_unreachable_keeps_the_goal(monkeypatch):
-    monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
-    m, ex, body, head = start()
-    calls = count_astar(monkeypatch, {m.idx(3, 10): UNREACHABLE})
-    assert ex.explore_dir(m, body, head, 1, N) == -1  # boxed in for now: wait, don't try another
-    assert calls == [m.idx(3, 10)] and ex.goal == m.idx(3, 10) and not ex.blacklist
+# --- unlinked portal under the head ---
 
-
-def test_at_most_max_goal_tries_astar_calls_per_turn(monkeypatch):
-    monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
-    m, ex, body, head = start()
-    calls = count_astar(monkeypatch, default=TOO_COSTLY)
-    assert ex.explore_dir(m, body, head, 1, N) == -1
-    assert len(calls) == 2
-    ex.explore_dir(m, body, head, 1, N)
-    assert len(calls) == 4 and len(set(calls)) == 4  # untried ones wait for the next call
-
-
-def only_one_unseen(m):
-    see(m, [(x, y) for y in (3, 10, 17) for x in (3, 10, 17) if (x, y) != (3, 10)])
-
-
-def test_too_costly_returns_after_cooldown(monkeypatch):
-    m, ex, body, head = start()
-    only_one_unseen(m)
-    calls = count_astar(monkeypatch, {m.idx(3, 10): TOO_COSTLY})
-    assert ex.explore_dir(m, body, head, 1, N) == -1
-    assert ex.blacklist[m.idx(3, 10)] == 1 + hyperparameters.RETRY_COOLDOWN
-    ex.explore_dir(m, body, head, 100, N)
-    assert len(calls) == 1
-    ex.explore_dir(m, body, head, 101, N)
-    assert len(calls) == 2
-
-
-def test_too_costly_from_the_real_astar(monkeypatch):
-    monkeypatch.setattr(hyperparameters, "ASTAR_MAX_NODES", 2)
-    m, ex, body, head = start()
-    only_one_unseen(m)
-    assert ex.explore_dir(m, body, head, 1, N) == -1
-    assert ex.blacklist[m.idx(3, 10)] == 1 + hyperparameters.RETRY_COOLDOWN
-
-
-def test_unreachable_goal_times_out(monkeypatch):
-    monkeypatch.setattr(hyperparameters, "GOAL_SLACK", 0)
-    m, ex, body, head = start()
-    only_one_unseen(m)
-    goal = m.idx(3, 10)                              # torus distance 5: budget 10 calls
-    count_astar(monkeypatch, {goal: UNREACHABLE})
-    for now in range(1, 11):
-        assert ex.explore_dir(m, body, head, now, N) == -1 and ex.goal == goal
-    ex.explore_dir(m, body, head, 11, N)
-    assert ex.goal is None and ex.blacklist[goal] == 11 + hyperparameters.RETRY_COOLDOWN
-
-
-# --- timeout ---
-
-def test_timeout_after_budget_of_explore_calls(monkeypatch):
-    monkeypatch.setattr(hyperparameters, "GOAL_SLACK", 0)
-    m, ex, body, head = start()
-    goal = m.idx(3, 10)                              # 5 steps: budget 2 * 5 + 0 = 10 calls
-    now = 1
-    for _ in range(10):
-        assert ex.explore_dir(m, body, head, now, N) == W and ex.goal == goal
-        now += 3                                     # rounds without a call cost nothing
-    ex.explore_dir(m, body, head, now, N)
-    assert ex.goal != goal
-    assert ex.blacklist[goal] == now + hyperparameters.RETRY_COOLDOWN
-
-
-# --- safety ---
-
-def test_dragon_in_front_is_walked_round():
-    m, ex, body, head = start()
-    blocker = m.idx(7, 10)
-    m.occ[blocker] = pack_occ(1, 0, 0, 9)
-    m.last_seen[blocker] = 1                         # seen this round, on the way west
-    assert ex.explore_dir(m, body, head, 1, N) == N
-    assert ex.goal == m.idx(3, 10)
-
-
-def test_first_step_into_the_unknown_is_taken(monkeypatch):
-    monkeypatch.setattr(safety, "safe_check", lambda *a, **k: safety.UNKNOWN_NO_PATH)
-    m, ex, body, head = start()
-    assert ex.explore_dir(m, body, head, 1, N) == W   # no proven room yet: the fog may open up
-
-
-def test_first_step_into_a_known_trap_gives_minus_one_and_keeps_goal(monkeypatch):
+def test_on_an_unlinked_portal_tile_crosses(monkeypatch):
+    m, body, head = start()
+    m.set_edge(head, N, PORTAL, 7)
     monkeypatch.setattr(safety, "safe_check", lambda *a, **k: safety.NO_WAY_BACK)
-    m, ex, body, head = start()
-    assert ex.explore_dir(m, body, head, 1, N) == -1
-    assert ex.goal == m.idx(3, 10)
+    assert explorer.explore_dir(m, body, head, 1, N) == N         # no safety check on a crossing
+
+
+def test_head_portal_counts_as_one_step_and_ties_go_to_the_heading():
+    # crossing E from the head is 1 step; the unknown tile north is 1 step too
+    m, body, head = start([(8, 9)])
+    m.set_edge(head, E, PORTAL, 7)
+    assert explorer.explore_dir(m, body, head, 1, N) == N
+    m, body, head = start([(8, 7)])
+    m.set_edge(head, E, PORTAL, 7)
+    assert explorer.explore_dir(m, body, head, 1, N) == E
 
 
 # --- nothing to do ---
 
+def test_nothing_within_radius(monkeypatch):
+    m, body, head = start([(8, 7)])
+    monkeypatch.setattr(hyperparameters, "EXPLORE_RADIUS", 2)
+    assert explorer.explore_dir(m, body, head, 1, N) == -1
+    monkeypatch.setattr(hyperparameters, "EXPLORE_RADIUS", 3)
+    assert explorer.explore_dir(m, body, head, 2, N) == N
+
+
+def test_everything_seen_no_portals():
+    m, body, head = start()
+    assert explorer.explore_dir(m, body, head, 1, N) == -1
+
+
 def test_unknown_head_or_empty_body():
-    m, ex, body, head = start()
-    assert ex.explore_dir(m, body, -1, 1, N) == -1
-    assert ex.explore_dir(m, [], head, 1, N) == -1
-    assert ex.goal is None
+    m, body, head = start([(8, 7)])
+    assert explorer.explore_dir(m, body, -1, 1, N) == -1
+    assert explorer.explore_dir(m, [], head, 1, N) == -1
 
 
-def test_everything_seen():
-    m, ex, body, head = start()
-    m.last_seen = [0] * m.n
-    assert ex.explore_dir(m, body, head, 1, N) == -1
+# --- shared per-turn search ---
 
-
-def test_everything_blacklisted(monkeypatch):
-    monkeypatch.setattr(hyperparameters, "MAX_GOAL_TRIES", 2)
-    m, ex, body, head = start()
-    calls = count_astar(monkeypatch, default=TOO_COSTLY)
-    for _ in range(4):                               # 8 unseen centres, 2 per call
-        assert ex.explore_dir(m, body, head, 1, N) == -1
-    assert len(calls) == 8
-    assert ex.explore_dir(m, body, head, 1, N) == -1
-    assert len(calls) == 8
+def test_after_the_pearl_search_in_the_same_turn():
+    # the pearl search stops at PEARL_RADIUS; the explorer carries the cached search on
+    m, body, head = start([(8, 2), (14, 10)])                    # 8 north, 6 east
+    put_spawn(m, 0, 0, 1000)                                     # a pearl tile, so the pearl BFS runs
+    assert pearls.find_nearest_pearl(m, head, 1, body) is None
+    s = pathfinding.bfs(m, head, 1, max_dist=0)
+    assert max(s.dist.values()) <= hyperparameters.PEARL_RADIUS + 1
+    assert explorer.explore_dir(m, body, head, 1, N) == E
