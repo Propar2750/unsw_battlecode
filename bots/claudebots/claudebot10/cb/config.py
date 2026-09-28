@@ -182,10 +182,19 @@ class Config:
     small_split_cooldown: int = 1
     small_rush_rounds: int = 50
     small_cells_per_dragon: int = 12
+    # The champion rules (feat/c10-champion) were tuned vs botv3 on big maps and lost the
+    # small ones (g02_tiny_maze 2-6, g04_thin_tall 1-7 on the bench): small maps keep the
+    # pre-champion unit reserve (8, exemption at emergency_split_long_length), voluntary
+    # splits ignore it, and no stuck-child rule.
+    small_emergency_reserve_units: int = 8
+    small_emergency_reserve_min_length: int = 0
+    small_split_respect_reserve: bool = False
+    small_emergency_stuck_child: bool = False
     small_map_active: bool = False     # set by apply_map_profile, not a tuning knob
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
-                   "sprint_min_units", "sprint_max_enemy_heads")
+                   "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
+                   "emergency_reserve_min_length", "split_respect_reserve", "emergency_stuck_child")
 
     _FIELDS = tuple(k for k, v in list(locals().items())
                     if not k.startswith("_") and not callable(v))
