@@ -11,6 +11,7 @@ IDLE_SPLIT = False  # split the tail half off when long with no pearl target ear
 
 # Enemy heads (safety.enemy_check): don't step our head next to an enemy head when we could split instead
 HEAD_SPLIT_MIN_LENGTH = 7   # enemy_check only applies from this length (we must be able to split instead)
+SPRINT_KILL_MIN_LENGTH = 3  # an enemy head 2 steps away counts once its known minimum length is this (it can sprint 2 steps)
 
 # Exploring (explorer.explore_dir; history: docs/specs/2026-09-28-explore-unseen-design.md)
 EXPLORE = True         # head for unseen tiles or unlinked portals when there is no pearl target (main.py)
