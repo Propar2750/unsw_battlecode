@@ -4,6 +4,7 @@ import decisions
 import helper as unswbc
 import hyperparameters
 import movement
+from explorer import Explorer
 from mapping import Map
 from selfbody import SelfBody
 
@@ -11,7 +12,7 @@ ct: unswbc.Controller
 game: unswbc.Game
 m: Map
 body: SelfBody
-explorer: decisions.Explorer
+explorer: Explorer
 first_turn = True   # this process hasn't played yet; after round 0 that means a split child
 
 SPLIT_BEFORE_ROUND = 75   # no pearl target before this round ...
@@ -73,7 +74,7 @@ def main() -> None:
     ct, game = unswbc.init()
     m = Map(*game.get_map_size())
     body = SelfBody()
-    explorer = decisions.Explorer(m)
+    explorer = Explorer(m)
 
     while unswbc.update(ct, game):
         m.update(ct, game.get_round_num())   # vision -> map (pearls, edges, other dragons)

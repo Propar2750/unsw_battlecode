@@ -1,7 +1,7 @@
 import hyperparameters
 import pathfinding
 import safety
-from decisions import Explorer
+from explorer import Explorer
 from mapping import Map, pack_occ
 from pathfinding import FOUND, TOO_COSTLY, UNREACHABLE
 from trapboard import see_all, stamp_self, tiles

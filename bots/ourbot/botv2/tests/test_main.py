@@ -1,8 +1,8 @@
-import decisions
 import hyperparameters
 import main
 import pathfinding
 from conftest import FakeCt
+from explorer import Explorer
 from helper import Direction, Game
 from mapping import Map
 from selfbody import SelfBody
@@ -21,12 +21,12 @@ def setup(ct):
     pathfinding.clear_cache()
     main.m = Map(ct.w, ct.h)
     main.body = SelfBody()
-    main.explorer = decisions.Explorer(main.m)
+    main.explorer = Explorer(main.m)
     main.first_turn = False                       # a process that has already played a turn
 
 
 class FakeExplorer:
-    """Stands in for decisions.Explorer: records calls, answers a fixed direction."""
+    """Stands in for explorer.Explorer: records calls, answers a fixed direction."""
 
     def __init__(self, d):
         self.d = d
