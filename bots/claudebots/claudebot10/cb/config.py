@@ -147,7 +147,7 @@ class Config:
     # small_rush_rounds and the team has fewer than ceil(area / small_cells_per_dragon)
     # dragons (split_cooldown_now).
     small_map_profile: bool = True
-    small_map_area: int = 196          # 14x14; the official maps: arena 121, then 16x16 (256)
+    small_map_area: int = 256          # 16x16: arena, Colosseum, default_small among the official maps
     small_trap_fill_margin: int = 3
     small_split_child_margin: int = 2
     small_sprint_min_enemy: int = 3

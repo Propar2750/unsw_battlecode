@@ -28,7 +28,7 @@ def snap(rnd, units, w=11, h=11):
 
 # ------------------------------------------------------------------ apply_map_profile
 
-@pytest.mark.parametrize("w,h", [(10, 10), (11, 11), (12, 12), (14, 14)])
+@pytest.mark.parametrize("w,h", [(10, 10), (11, 11), (12, 12), (14, 14), (16, 16)])
 def test_profile_applies_at_or_below_the_area(w, h):
     cfg = Config()
     assert w * h <= cfg.small_map_area
@@ -39,7 +39,7 @@ def test_profile_applies_at_or_below_the_area(w, h):
     assert cfg.sprint_max_enemy_heads == cfg.small_sprint_max_enemy_heads
 
 
-@pytest.mark.parametrize("w,h", [(16, 16), (11, 18), (32, 32), (64, 64)])
+@pytest.mark.parametrize("w,h", [(17, 16), (11, 24), (20, 20), (32, 32), (64, 64)])
 def test_profile_leaves_bigger_maps_untouched(w, h):
     cfg = Config()
     assert w * h > cfg.small_map_area
