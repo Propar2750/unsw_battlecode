@@ -419,7 +419,8 @@ def test_enemy_head_behind_kelp_or_unlinked_portal_does_not_count():
     assert not safety.enemy_check(m, idx, 5)
 
 
-def test_diagonal_enemy_head_does_not_count():
+def test_diagonal_enemy_head_without_a_length_does_not_count():
+    # no enemy_length record: 2 steps away but not known to sprint
     m, idx = head_board()
     for x, y in [(4, 4), (6, 4), (4, 6), (6, 6)]:
         put_part(m, x, y)
@@ -441,3 +442,192 @@ def test_enemy_check_length_gate(monkeypatch):
     assert safety.enemy_check(m, idx, 5)
     monkeypatch.setattr(hyperparameters, "HEAD_SPLIT_MIN_LENGTH", 8)
     assert not safety.enemy_check(m, idx, 5)
+
+
+# --- enemy_check: heads 2 steps away (a 2-step sprint) ---
+
+import enemy_length  # noqa: E402
+from trapboard import stamp_self  # noqa: E402
+
+
+def known_length(est_min, sure=False, did=9, now=5):
+    """Record an enemy length in the shared table, as enemy_length.update would (put_part uses id 9)."""
+    enemy_length.enemies.table[did] = (now, sure, est_min)
+
+
+def test_head_two_steps_straight_counts_from_min_length_3():
+    m, idx = head_board()
+    put_part(m, 5, 3)
+    known_length(3)
+    assert safety.enemy_check(m, idx, 5)
+    known_length(3, sure=True)
+    assert safety.enemy_check(m, idx, 5)
+
+
+def test_head_two_steps_too_short_to_sprint_does_not_count():
+    m, idx = head_board()
+    put_part(m, 5, 3)
+    known_length(2, sure=True)
+    assert not safety.enemy_check(m, idx, 5)
+    known_length(2, sure=False)                              # might be longer: trust the minimum
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_head_two_steps_min_length_is_a_hyperparameter(monkeypatch):
+    m, idx = head_board()
+    put_part(m, 5, 3)
+    known_length(3)
+    monkeypatch.setattr(hyperparameters, "SPRINT_KILL_MIN_LENGTH", 4)
+    assert not safety.enemy_check(m, idx, 5)
+    known_length(4)
+    assert safety.enemy_check(m, idx, 5)
+
+
+def test_head_two_steps_without_a_length_record_does_not_count():
+    m, idx = head_board()
+    put_part(m, 5, 3)
+    assert not safety.enemy_check(m, idx, 5)
+    known_length(10, did=8)                                  # another dragon's record
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_diagonal_head_with_sprint_length_counts():
+    for x, y in [(4, 4), (6, 4), (4, 6), (6, 6)]:
+        m, idx = head_board()
+        put_part(m, x, y)
+        known_length(3)
+        assert safety.enemy_check(m, idx, 5)
+
+
+def test_enemy_head_on_the_tile_itself_does_not_count():
+    # a route out and back onto idx is not a sprint towards it (can_move refuses the step anyway)
+    m, idx = head_board()
+    put_part(m, 5, 5)
+    known_length(5)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_head_three_steps_away_does_not_count():
+    m, idx = head_board()
+    put_part(m, 5, 2)
+    put_part(m, 7, 4)
+    known_length(20)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_kelp_on_the_only_route_blocks_the_sprint():
+    m, idx = head_board()
+    put_part(m, 5, 3)
+    known_length(5)
+    assert safety.enemy_check(m, idx, 5)
+    m.set_edge(idx, N, 2, -1)                                # kelp between (5, 5) and the middle (5, 4)
+    assert not safety.enemy_check(m, idx, 5)
+    m, idx = head_board()
+    put_part(m, 5, 3)
+    m.set_edge(m.idx(5, 4), N, 2, -1)                        # kelp between the middle and the head
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_enemy_body_on_the_middle_tile_blocks_the_sprint():
+    m, idx = head_board()
+    put_part(m, 5, 3)
+    put_part(m, 5, 4, is_head=0)
+    known_length(5)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_segment_seen_last_round_on_the_middle_tile_does_not_block():
+    m, idx = head_board()
+    put_part(m, 5, 3)
+    put_part(m, 5, 4, is_head=0, seen=4)
+    known_length(5)
+    assert safety.enemy_check(m, idx, 5)
+
+
+def test_our_body_on_the_middle_tile_blocks_the_sprint():
+    m, idx = head_board()
+    # our head at (6, 5), next to the checked tile; (5, 4) is a body segment, not the tail
+    stamp_self(m, tiles(m, [(2, 4), (3, 4), (4, 4), (5, 4), (6, 4), (7, 4), (7, 5), (6, 5)]))
+    assert m.is_self(m.idx(5, 4)) and m.my_length == 8
+    put_part(m, 5, 3)
+    known_length(5)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_our_tail_on_the_middle_tile_blocks_the_sprint_known_limit():
+    # the tail moves away this turn, so the sprint is possible, but it is missed (see docstring)
+    m, idx = head_board()
+    stamp_self(m, tiles(m, [(5, 4), (6, 4), (7, 4), (8, 4), (8, 5), (7, 5), (6, 5)]))
+    put_part(m, 5, 3)
+    known_length(5)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_diagonal_head_needs_one_open_route():
+    blockers = [
+        lambda m: m.set_edge(m.idx(5, 5), N, 2, -1),         # kelp into (5, 4)
+        lambda m: put_part(m, 5, 4, is_head=0),              # enemy body on (5, 4)
+        lambda m: stamp_self(m, tiles(m, [(2, 3), (3, 3), (4, 3), (4, 4), (5, 4), (5, 3), (6, 3)])),
+    ]
+    for block in blockers:
+        m, idx = head_board()
+        put_part(m, 6, 4)
+        known_length(3)
+        block(m)
+        assert m.my_length >= 7
+        assert safety.enemy_check(m, idx, 5)                 # still open via (6, 5)
+        m.set_edge(m.idx(6, 5), N, 2, -1)                    # kelp between (6, 5) and the head
+        assert not safety.enemy_check(m, idx, 5)
+
+
+def test_head_two_steps_through_a_linked_portal():
+    m, idx = head_board()
+    m.set_edge(idx, E, 3, 1)
+    m.set_edge(m.idx(9, 9), E, 3, 1)
+    far = m.nbr[idx * 4 + E]                                 # the portal's exit tile
+    beyond = m.nbr[far * 4 + S]
+    fx, fy = m.xy(far)
+    assert beyond == m.idx(fx, fy + 1)                       # plain step on from the exit, 4+ tiles from idx
+    put_part(m, fx, fy + 1)
+    known_length(3)
+    assert safety.enemy_check(m, idx, 5)
+    known_length(2)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_head_two_steps_behind_an_unlinked_portal_does_not_count():
+    m, idx = head_board()
+    m.set_edge(idx, N, 3, 1)                                 # unlinked: nbr < 0
+    put_part(m, 5, 3)
+    known_length(5)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_teammate_head_two_steps_away_does_not_count():
+    m, idx = head_board()
+    put_part(m, 5, 3, team=0)
+    known_length(5)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_enemy_head_two_steps_seen_last_round_does_not_count():
+    m, idx = head_board()
+    put_part(m, 5, 3, seen=4)
+    known_length(5, now=4)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_enemy_body_two_steps_away_does_not_count():
+    m, idx = head_board()
+    put_part(m, 5, 3, is_head=0)
+    known_length(5)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_two_step_rule_length_gate():
+    m, idx = head_board(length=6)
+    put_part(m, 5, 3)
+    known_length(5)
+    assert not safety.enemy_check(m, idx, 5)
+    m.my_length = 7
+    assert safety.enemy_check(m, idx, 5)

@@ -8,6 +8,7 @@ A snake trapped after all can still split its way out (main.py), so the check
 only asks for a little room, not room for the whole body. Tunable numbers
 live in hyperparameters.py.
 """
+import enemy_length
 import hyperparameters
 import pathfinding
 
@@ -125,19 +126,34 @@ def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True) -> int:
 
 
 def enemy_check(m, idx: int, now: int) -> bool:
-    """True if a head on idx would be next to an enemy dragon's head seen this round.
+    """True if an enemy dragon's head seen this round could reach idx this turn.
 
-    "Next to" means one step away over idx's 4 edges as m.nbr has them: a
-    linked portal counts (its exit tile is adjacent), kelp and unlinked
-    portals don't, and diagonals don't. Only a head counts, of an enemy
-    (not a teammate), seen this round (last_seen == now).
+    1 step: a head next to idx. "Next to" means one step away over idx's 4
+    edges as m.nbr has them: a linked portal counts (its exit tile is
+    adjacent), kelp and unlinked portals don't, and diagonals don't. Only a
+    head counts, of an enemy (not a teammate), seen this round
+    (last_seen == now).
+
+    2 steps: a head two steps away over m.nbr (straight, round a corner, or
+    through a linked portal) that can sprint 2 steps, when the middle tile is
+    passable for it: no dragon segment seen there this round and none of our
+    own body (m.blocked_by_dragon). nbr links are symmetric, so a head we
+    reach from idx in 2 steps reaches idx in 2 steps. It can sprint 2 steps
+    once its length is at least SPRINT_KILL_MIN_LENGTH (a sprint of x steps
+    costs x-1 segments); the length is the minimum in enemy_length.enemies
+    (main updates it before planning), ignoring `sure`. A head with no record
+    there doesn't count.
 
     Only applies once we are HEAD_SPLIT_MIN_LENGTH long: then a split is the
     alternative to stepping there. Shorter than that it is always False.
-    Cost: at most 4 lookups, no cache.
+    Cost: at most 4 + 16 lookups, no cache.
 
     Edge cases: idx < 0 (unknown or unlinked portal step) -> False. An enemy
     head on idx itself doesn't count (can_move already refuses that step).
+    A 2-step route back through idx itself doesn't count.
+
+    Known limit: our own tail tile counts as blocked though it moves away
+    this turn, so a sprint route through our tail is missed.
     """
     if idx < 0 or m.my_length < hyperparameters.HEAD_SPLIT_MIN_LENGTH:
         return False
@@ -148,4 +164,21 @@ def enemy_check(m, idx: int, now: int) -> bool:
         n = nbr[base + d]
         if n >= 0 and occ[n] & 4 and m.is_enemy(n, now, 0):   # bit 2: is_head (mapping.pack_occ)
             return True
+    # 2 steps: an enemy head behind a passable middle tile, long enough to sprint to idx
+    table = enemy_length.enemies.table
+    min_len = hyperparameters.SPRINT_KILL_MIN_LENGTH
+    for d in range(4):
+        n = nbr[base + d]
+        if n < 0 or m.blocked_by_dragon(n, now, 0):
+            continue
+        nb = n * 4
+        for d2 in range(4):
+            n2 = nbr[nb + d2]
+            if n2 < 0 or n2 == idx:
+                continue
+            v = occ[n2]
+            if v & 4 and m.is_enemy(n2, now, 0):
+                rec = table.get(v >> 5)                        # occ >> 5: dragon id
+                if rec is not None and rec[2] >= min_len:      # (last_seen, sure, est_length_min)
+                    return True
     return False
