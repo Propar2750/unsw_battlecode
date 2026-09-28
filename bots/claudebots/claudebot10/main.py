@@ -70,7 +70,7 @@ _preload_compiled("cb", _CB_MODULES)
 
 from cb import protocol
 from cb.budget import Budget
-from cb.config import Config
+from cb.config import Config, apply_map_profile
 from cb.strategy import Brain
 from cb.vision import observe_turn
 from cb.world import WorldMap
@@ -107,6 +107,7 @@ def emergency_move(turn) -> None:
 def main() -> None:
     turn = protocol.init()
     cfg = Config()
+    apply_map_profile(cfg, turn.width, turn.height)
     world = WorldMap(turn.width, turn.height)
     brain = Brain(cfg, world)
     budget = Budget(cfg.budget_soft_ns, cfg.budget_hard_ns, cfg.budget_search_ns)

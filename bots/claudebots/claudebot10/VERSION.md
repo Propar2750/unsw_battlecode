@@ -19,6 +19,15 @@ against gptbot and botv3 (bots/ourbot/botv3), by adding attacking (sprint head-o
   steps) and every one ended in a head-to-head death that round. Estimated cost of a search
   on random boards: mean ~0.6M, worst ~9M points.
 
+- **Small-map profile** (feat/c10-smallmap; config.apply_map_profile, config.split_cooldown_now).
+  On small maps the side with more dragons wins by elimination (claudebot10 was 18-18 vs gptbot
+  there; gptbot splits 2+2 with no cooldown). On a map of at most `small_map_area` = 256 tiles
+  (arena 11x11, Colosseum and default_small 16x16 among the official maps), main.py switches cfg
+  to: trap_fill_margin 3, split_child_margin 2, sprint_min_enemy 3, sprint_min_gain 1,
+  sprint_min_units 2, sprint_max_enemy_heads 0 (no limit); and an opening rush: split cooldown 1
+  (a fresh split child too) while round <= 50 and the team has fewer than ceil(area / 12)
+  dragons, then the normal 5. `small_map_profile = False` turns it all off.
+
 ## Results
 
 - claudebot10 @ 016a1d6 (sprint trades + fallback fixes), 14 official maps x 2 colours x 2 repeats
@@ -29,4 +38,19 @@ against gptbot and botv3 (bots/ourbot/botv3), by adding attacking (sprint head-o
   336/582 games (`20260929-002502-c10-def-ab`): defence on vs off 48-64; vs gptbot 79-33 (on) vs 87-25 (off).
   Negative, not merged.
 
+- Small-map profile (feat/c10-smallmap), vs an unmodified copy (c10base):
+  - 7 small maps (arena/bench g01/g02 tiny open/maze + s1 seeds, g03_small_portals,
+    g22_crowded_small, arena) x 2 colours x 2 repeats (`sm-small`): **vs gptbot 23-5** (c10base
+    9-19 in the same run), vs c10base 26-2.
+  - Threshold 196 vs 256 on Colosseum + default_small (`sm-256`, `sm-256b`, 3 + 6 repeats): 256 beat
+    196 28-8 head to head; vs gptbot 35-1 (196: 36-0), vs botv3 12-0 (both). Kept 256.
+  - Medium maps with the profile up to 700 tiles (c10_700) against 256: devil, dilemma, trophy
+    x 2 repeats (`sm-med-official`): vs gptbot 11-1 (256: 12-0), vs botv3 8-4 (8-4), head to head
+    8-4; g11_coils x3 seeds + g13_rich_pearls x 1 repeat (`sm-med-bench`): vs gptbot 7-1 (7-1),
+    vs botv3 8-0 (8-0), head to head 7-1. Stronger in the mirror, no gain against the targets:
+    not adopted (small sample).
+  - 14 official maps x 2 colours x 2 repeats at 5c510dd (`sm-official-gpt`, `sm-official-v3`):
+    **vs gptbot 47-9**, **vs botv3 38-18** (016a1d6: 45-11, 36-20). arena, Colosseum, default_small
+    12/12 against each; the other 11 maps run the same code as before (the losses are the same
+    length-tiebreak maps as above).
 (filled in as they land)

@@ -41,7 +41,7 @@ is checked between phases so an expensive search degrades to a safe local move.
 """
 from .actions import Move, Split
 from .budget import Budget
-from .config import Config
+from .config import Config, split_cooldown_now
 from .dragons import UNKNOWN_VACATE, OwnBody, reconstruct
 from .geometry import DIRS, opposite
 from .hunt import sprint_trade, trade_direction
@@ -148,12 +148,15 @@ class Brain:
                 safe_dirs.append(d)
         if budget.over_hard():
             return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need)]), "budget-hard", steps=steps, areas=areas))
+        # choose_split compares against cfg.split_cooldown; the small-map rush's shorter
+        # cooldown (config.split_cooldown_now) is passed as extra rounds since the split
+        cooldown = split_cooldown_now(cfg, snap)
         if self.split_round is None:
             # a dragon of the opening may split at once; a new process (a split child, or a
-            # restart) waits cfg.split_cooldown rounds first
-            self.split_round = snap.round - (cfg.split_cooldown if snap.round == 0 else 0)
-        split = choose_split(world, occ, snap, self.body.segments, cfg, snap.round - self.split_round,
-                             bool(safe_dirs), budget)
+            # restart) waits the cooldown first
+            self.split_round = snap.round - (cooldown if snap.round == 0 else 0)
+        split = choose_split(world, occ, snap, self.body.segments, cfg,
+                             snap.round - self.split_round + cfg.split_cooldown - cooldown, bool(safe_dirs), budget)
         if split:
             self.last_split = split
             self.split_round = snap.round
