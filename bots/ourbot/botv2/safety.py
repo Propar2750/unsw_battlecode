@@ -122,3 +122,30 @@ def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True) -> int:
     An empty path checks the current state.
     """
     return _safety(m, body_tiles, path_tiles, now, eat)[0]
+
+
+def enemy_check(m, idx: int, now: int) -> bool:
+    """True if a head on idx would be next to an enemy dragon's head seen this round.
+
+    "Next to" means one step away over idx's 4 edges as m.nbr has them: a
+    linked portal counts (its exit tile is adjacent), kelp and unlinked
+    portals don't, and diagonals don't. Only a head counts, of an enemy
+    (not a teammate), seen this round (last_seen == now).
+
+    Only applies once we are HEAD_SPLIT_MIN_LENGTH long: then a split is the
+    alternative to stepping there. Shorter than that it is always False.
+    Cost: at most 4 lookups, no cache.
+
+    Edge cases: idx < 0 (unknown or unlinked portal step) -> False. An enemy
+    head on idx itself doesn't count (can_move already refuses that step).
+    """
+    if idx < 0 or m.my_length < hyperparameters.HEAD_SPLIT_MIN_LENGTH:
+        return False
+    nbr = m.nbr
+    occ = m.occ
+    base = idx * 4
+    for d in range(4):
+        n = nbr[base + d]
+        if n >= 0 and occ[n] & 4 and m.is_enemy(n, now, 0):   # bit 2: is_head (mapping.pack_occ)
+            return True
+    return False

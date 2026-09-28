@@ -356,3 +356,88 @@ def test_same_room_fully_seen_is_room():
     m, body = corridor_board(120)
     safety.clear_cache()
     assert safe_check(m, body, [], 1, eat=False) == ROOM     # known risk: a long dead end passes
+
+
+# --- enemy_check ---
+
+def head_board(length=7, now=5):
+    """Open 12x12 board seen this round, we are team 0 and `length` long. Tile (5, 5) is checked."""
+    m = see_all(blank(now=now))
+    m.my_team = 0
+    m.my_length = length
+    return m, m.idx(5, 5)
+
+
+def put_part(m, x, y, team=1, is_head=1, seen=5):
+    i = m.idx(x, y)
+    m.occ[i] = pack_occ(team, is_head, 0, 9)
+    m.last_seen[i] = seen
+    return i
+
+
+def test_enemy_head_next_to_the_tile():
+    for x, y in [(5, 4), (6, 5), (5, 6), (4, 5)]:
+        m, idx = head_board()
+        put_part(m, x, y)
+        assert safety.enemy_check(m, idx, 5)
+
+
+def test_teammate_head_does_not_count():
+    m, idx = head_board()
+    put_part(m, 5, 4, team=0)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_enemy_body_segment_does_not_count():
+    m, idx = head_board()
+    put_part(m, 5, 4, is_head=0)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_enemy_head_seen_last_round_does_not_count():
+    m, idx = head_board()
+    put_part(m, 5, 4, seen=4)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_enemy_head_through_a_linked_portal():
+    m, idx = head_board()
+    m.set_edge(idx, E, 3, 1)
+    m.set_edge(m.idx(9, 9), E, 3, 1)
+    far = m.nbr[idx * 4 + E]
+    assert far >= 0 and far != m.idx(6, 5)
+    put_part(m, *m.xy(far))
+    assert safety.enemy_check(m, idx, 5)
+
+
+def test_enemy_head_behind_kelp_or_unlinked_portal_does_not_count():
+    m, idx = head_board()
+    m.set_edge(idx, N, 2, -1)
+    m.set_edge(idx, E, 3, 1)
+    put_part(m, 5, 4)
+    put_part(m, 6, 5)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_diagonal_enemy_head_does_not_count():
+    m, idx = head_board()
+    for x, y in [(4, 4), (6, 4), (4, 6), (6, 6)]:
+        put_part(m, x, y)
+    assert not safety.enemy_check(m, idx, 5)
+
+
+def test_enemy_check_unknown_tile():
+    m, idx = head_board()
+    put_part(m, 5, 4)
+    assert not safety.enemy_check(m, -1, 5)
+    assert not safety.enemy_check(m, -2, 5)
+
+
+def test_enemy_check_length_gate(monkeypatch):
+    m, idx = head_board(length=6)
+    put_part(m, 5, 4)
+    assert not safety.enemy_check(m, idx, 5)
+    m.my_length = 7
+    assert safety.enemy_check(m, idx, 5)
+    monkeypatch.setattr(hyperparameters, "HEAD_SPLIT_MIN_LENGTH", 8)
+    assert not safety.enemy_check(m, idx, 5)
