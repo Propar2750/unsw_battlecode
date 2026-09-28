@@ -43,14 +43,19 @@ from .actions import Move, Split
 from .budget import Budget
 from .config import Config
 from .dragons import UNKNOWN_VACATE, OwnBody, reconstruct
+from .enemies import EnemyLengths
 from .geometry import DIRS, opposite
-from .hunt import sprint_trade, trade_direction
+from .hunt import approach_target, sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
                        fallback_direction, first_steps, neck_directions, pearl_at, pressing_risky, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_split, trapped_split
 from .targets import score_targets
 from .world import EDGE_PORTAL, WorldMap
+
+
+def _score(t) -> float:
+    return t.score
 
 
 class Decision:
@@ -73,10 +78,13 @@ class Brain:
         self.last_moves: list[int] = []
         self.last_split = 0
         self.split_round = None     # round of our last split (see decide); None before the first turn
+        self.enemies = EnemyLengths()   # enemy length bounds across turns (cfg.enemy_memory)
 
     def decide(self, snap, budget: Budget) -> Decision:
         cfg, world = self.cfg, self.world
         dragons, vacate = reconstruct(snap, world.nbr)
+        if cfg.enemy_memory:
+            self.enemies.update(snap.round, dragons, cfg.enemy_trail)
         self.body.update(snap, dragons, self.last_moves, self.last_split)
         self.last_moves, self.last_split = [], 0
         occ = build_occupancy(world, snap, dragons, vacate, self.body.vacate_table(), cfg.occupancy_stale_turns,
@@ -100,7 +108,8 @@ class Brain:
 
         if cfg.sprint_attack:
             # a certain head-on with a longer enemy dragon, in one step or a sprint (cb/hunt.py)
-            trade = sprint_trade(world, snap, dragons, self.body.segments, cfg, budget)
+            trade = sprint_trade(world, snap, dragons, self.body.segments, cfg, budget,
+                                 self.enemies if cfg.enemy_memory else None)
             if trade:
                 return self._commit(Decision(Move(trade), "trade" if len(trade) == 1 else "sprint-trade",
                                              steps=steps))
@@ -192,6 +201,11 @@ class Brain:
             return self._commit(Decision(Move([self._best_local([x for x in open_steps if x[1] in safe_dirs], areas, snap.facing, need)]), "budget-soft", steps=steps, areas=areas))
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
                                 limit=max(1, cfg.target_checks))
+        if cfg.giant_approach:
+            # a giant enemy head in view but out of sprint reach: walk up to it (cb/hunt.py)
+            near = approach_target(world, snap, dragons, res, cfg, self.enemies if cfg.enemy_memory else None)
+            if near is not None:
+                targets = sorted(targets + [near], key=_score, reverse=True)[:max(1, cfg.target_checks)]
         for best in targets:
             if cfg.target_checks <= 0 or budget.over_soft():
                 return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))

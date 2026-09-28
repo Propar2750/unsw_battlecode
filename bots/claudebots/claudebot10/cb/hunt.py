@@ -45,8 +45,18 @@ Rules:
   - we are at most cfg.sprint_attack_max_length long, and our team has at least
     cfg.sprint_min_units dragons;
   - at most cfg.sprint_max_enemy_heads enemy heads are in view (0: no limit);
-  - the target is an enemy head whose known length (visible segments) is at least
-    max(cfg.sprint_min_enemy, our length + cfg.sprint_min_gain);
+  - giants (cfg.sprint_giant): a target whose known length is at least
+    min(cfg.sprint_giant_length, 2 * our length + 10) relaxes the three gates above: any
+    number of enemy heads in view (in a crowd only giants are targets), a team of
+    cfg.sprint_giant_min_units dragons, and our length up to cfg.sprint_giant_max_length
+    as long as the giant is at least 3x our length. Between strong bots the round-500
+    tiebreak is the longest dragon, and a team of many short dragons loses little by
+    spending one on a dragon many times its length;
+  - the target is an enemy head whose known length is at least
+    max(cfg.sprint_min_enemy, our length + cfg.sprint_min_gain); known length is its
+    visible segment count, or with cfg.enemy_memory the larger of that and this
+    dragon's remembered lower bound for its id (cb/enemies.py: bigger counts seen on
+    earlier turns, and the trail bound that sees giants);
   - the path has at most min(cfg.sprint_max_steps, what we can pay) steps: a dragon
     of length L pays for L - 1 steps, plus one per pearl eaten on the way (a pearl
     detour is allowed); it never enters a teammate's head, another enemy's head or
@@ -57,6 +67,13 @@ Rules:
     budget.over_soft(); a search cut short returns the best found so far or None;
   - choice: the largest known enemy length, then the fewest steps, then the first
     directions in N, E, S, W order.
+Approach (approach_target, cfg.giant_approach): a giant enemy head (as above) in view but
+out of sprint reach is worth walking towards: a target on the reached tile next to its
+head nearest to us, valued cfg.giant_approach_value / (distance + 1) against the pearl and
+explore targets of cb/targets.py (a visible pearl is 1.0). Strategy trap-checks it like any
+other target. Only a dragon that could sprint-trade with it (short, team of
+cfg.sprint_giant_min_units) approaches. Next to its head, a later turn's sprint trade (or
+its own step into us) takes it.
 Edge cases: own_segments that do not start at our head (no history yet) are replaced
 by the head alone, and our visible segments not in the list then count as static
 bodies (conservative); an empty window or no qualifying head returns None.
@@ -65,6 +82,7 @@ from heapq import heappop, heappush
 
 from .geometry import DIRS
 from .sprint import HEAD_ON, OK, advance
+from .targets import KIND_APPROACH, Target
 
 
 def trade_direction(world, snap, dragons: dict, cfg) -> int | None:
@@ -98,28 +116,41 @@ def trade_direction(world, snap, dragons: dict, cfg) -> int | None:
 
 
 
-def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None) -> list[int] | None:
+def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None, memory=None) -> list[int] | None:
     """The directions of the best certain (sprint) head-on with a worthwhile enemy head,
     or None. See the module docstring for the rules."""
     if not (cfg.trade_enabled and cfg.sprint_attack):
         return None
     length = snap.length
-    if length > cfg.sprint_attack_max_length or snap.unit_count < cfg.sprint_min_units:
+    short = length <= cfg.sprint_attack_max_length
+    normal = short and snap.unit_count >= cfg.sprint_min_units
+    giant = (cfg.sprint_giant and snap.unit_count >= cfg.sprint_giant_min_units
+             and (short or length <= cfg.sprint_giant_max_length))
+    if not (normal or giant):
         return None
     my_id = snap.my_id
     targets = []
-    n_enemy = 0
+    n_enemy = n_giant = 0
     need = max(cfg.sprint_min_enemy, length + cfg.sprint_min_gain)
+    giant_at = min(cfg.sprint_giant_length, 2 * length + 10)
+    rnd, keep = snap.round, cfg.enemy_memory_rounds
     for dv in dragons.values():
         if not dv.is_mine and dv.head is not None:
             n_enemy += 1
-            known = len(dv.parts)
-            if known >= need:
-                targets.append((-known, dv.dragon_id, dv.head))
+            known = memory.estimate(dv, rnd, keep) if memory is not None else len(dv.parts)
+            if known < need:
+                continue
+            if giant and known >= giant_at and (short or known >= 3 * length):
+                n_giant += 1
+                targets.append((-known, dv.dragon_id, dv.head, True))
+            elif normal:
+                targets.append((-known, dv.dragon_id, dv.head, False))
     if not targets:
         return None
     if cfg.sprint_max_enemy_heads and n_enemy > cfg.sprint_max_enemy_heads:
-        return None
+        if not n_giant:
+            return None
+        targets = [t for t in targets if t[3]]     # a crowd: only a giant is worth a life
     visible = set(snap.visible)
     head = snap.head
     if not own_segments or own_segments[0] != head:
@@ -145,7 +176,7 @@ def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None) -> 
     nbr = world.nbr
     nodes = [cfg.sprint_max_nodes]
     best = None                     # (-known, steps, dirs)
-    for neg_known, did, thead in targets:
+    for neg_known, did, thead, _ in targets:
         if best is not None and neg_known > best[0]:
             break                   # a longer target already has a path
         if nodes[0] <= 0 or (budget is not None and budget.over_soft()):
@@ -225,3 +256,32 @@ def _search(nbr, body, length, target_id, dist, h0, max_steps, n_pearls, blocked
             break
     nodes[0] = left
     return best
+
+
+def approach_target(world, snap, dragons: dict, res, cfg, memory=None):
+    """A Target next to the head of the nearest reachable giant enemy dragon in view, or
+    None. `res` is this turn's pathing.bfs result. See the module docstring."""
+    if not (cfg.giant_approach and cfg.trade_enabled and cfg.sprint_attack and cfg.sprint_giant):
+        return None
+    length = snap.length
+    if length > cfg.sprint_attack_max_length or snap.unit_count < cfg.sprint_giant_min_units:
+        return None
+    giant_at = min(cfg.sprint_giant_length, 2 * length + 10)
+    rnd, keep = snap.round, cfg.enemy_memory_rounds
+    nbr = world.nbr
+    dist = res.dist
+    best, best_d = -1, 1 << 30
+    for dv in dragons.values():
+        if dv.is_mine or dv.head is None:
+            continue
+        known = memory.estimate(dv, rnd, keep) if memory is not None else len(dv.parts)
+        if known < giant_at:
+            continue
+        b = dv.head * 4
+        for p in nbr[b:b + 4]:
+            d = dist.get(p) if p >= 0 else None
+            if d is not None and 0 < d < best_d:
+                best, best_d = p, d
+    if best < 0:
+        return None
+    return Target(cfg.giant_approach_value / (best_d + 1.0), best, KIND_APPROACH, best_d, res.first[best])

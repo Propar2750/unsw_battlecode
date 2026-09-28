@@ -138,6 +138,22 @@ class Config:
     sprint_max_enemy_heads: int = 3    # ... at most this many enemy heads in view (0: no limit)
     sprint_max_steps: int = 8          # longest sprint searched (payment caps it further)
     sprint_max_nodes: int = 300        # simulated steps per turn, over every target
+    # Giant hunting (cb/enemies.py, hunt.sprint_trade; VERSION.md "giant hunt"). A target's
+    # known length is max(visible segments, this dragon's remembered lower bound for its id).
+    enemy_memory: bool = True          # remember enemy length bounds across turns
+    enemy_trail: bool = True           # ... including the trail bound (head seen on a tile its body still covers)
+    enemy_memory_rounds: int = 40      # a bound not raised or confirmed for this long is forgotten
+    # A giant target (known length >= sprint_giant_length, or >= 2 * ours + 10) relaxes the
+    # gates: no enemy-head crowd limit, sprint_giant_min_units dragons suffice, and we may be up
+    # to sprint_giant_max_length long while the target is at least 3x our length.
+    sprint_giant: bool = True
+    sprint_giant_length: int = 40
+    sprint_giant_max_length: int = 30
+    sprint_giant_min_units: int = 2
+    # Walk towards a giant enemy head in view but out of sprint reach (hunt.approach_target):
+    # a target next to its head worth this much (a visible pearl is value_visible_pearl).
+    giant_approach: bool = False
+    giant_approach_value: float = 2.0
 
 
     _FIELDS = tuple(k for k, v in list(locals().items())

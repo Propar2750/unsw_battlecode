@@ -7,6 +7,7 @@ from .geometry import manhattan
 from .world import SPAWN_NEVER, WorldMap
 
 KIND_VISIBLE, KIND_REMEMBERED, KIND_PREDICTED, KIND_EXPLORE = 0, 1, 2, 3
+KIND_APPROACH = 4                   # next to a giant enemy head (hunt.approach_target)
 _SCORE = itemgetter(0)
 
 
