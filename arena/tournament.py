@@ -1201,7 +1201,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n{len(summary['errors'])} match(es) errored; see the Errors section in the report.")
     print(f"\nwrote {json_path}\nwrote {md_path}")
     if server is not None:
-        print(f"done; still serving at {url} — Ctrl-C to exit", flush=True)
+        print(f"{"interrupted" if code else "done"}; still serving at {url} — Ctrl-C to exit", flush=True)
         _wait_for_ctrl_c()
         server.shutdown()
         server.server_close()
