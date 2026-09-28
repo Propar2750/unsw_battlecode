@@ -50,7 +50,9 @@ def grower_holds(snap, cfg, grower: bool) -> bool:
     """Whether the grower rule forbids a voluntary split this turn (choose_split asks).
 
     True when cfg.grower is on, `grower` (strategy: this process's first turn was round 0)
-    and either cfg.grower_never_split or snap.length >= cfg.grower_min_length; or, for any
+    and either cfg.grower_never_split, snap.length >= cfg.grower_min_length, or the team
+    has at least cfg.grower_min_team dragons (> 0; the grower splits off the first few
+    children itself, so a team that starts small still gets its spare lives); or, for any
     dragon, when 0 < cfg.grower_late_round <= snap.round and snap.length >=
     cfg.grower_late_length.
 
@@ -65,7 +67,8 @@ def grower_holds(snap, cfg, grower: bool) -> bool:
     if not cfg.grower:
         return False
     length = snap.length
-    if grower and (cfg.grower_never_split or length >= cfg.grower_min_length):
+    if grower and (cfg.grower_never_split or length >= cfg.grower_min_length
+                   or 0 < cfg.grower_min_team <= snap.unit_count):
         return True
     late = cfg.grower_late_round
     return 0 < late <= snap.round and length >= cfg.grower_late_length

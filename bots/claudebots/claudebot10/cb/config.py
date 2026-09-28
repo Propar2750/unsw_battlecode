@@ -111,6 +111,7 @@ class Config:
     grower: bool = False
     grower_min_length: int = 10
     grower_never_split: bool = False
+    grower_min_team: int = 0           # ... or once the team has at least this many dragons (0 = off)
     grower_late_round: int = 0
     grower_late_length: int = 12
     target_checks: int = 3             # best targets whose path end is trap-checked (movement.after_path); 0 = off

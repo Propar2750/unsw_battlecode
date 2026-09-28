@@ -29,8 +29,8 @@ def cfg(**kw):
     return Config(**base)
 
 
-def snap_of(length, rnd=100):
-    return Snapshot(rnd, 0, "A", length, 1, 64, g.E, 0, [], [], [], 12, 12)
+def snap_of(length, rnd=100, units=1):
+    return Snapshot(rnd, 0, "A", length, units, 64, g.E, 0, [], [], [], 12, 12)
 
 
 def big():
@@ -54,6 +54,16 @@ def big():
 ])
 def test_grower_holds(kw, length, rnd, grower, holds):
     assert grower_holds(snap_of(length, rnd), cfg(**kw), grower) is holds
+
+
+@pytest.mark.parametrize("min_team,units,grower,holds", [
+    (0, 40, True, False),                                   # off
+    (3, 2, True, False),                                    # team still small: the grower splits
+    (3, 3, True, True),                                     # enough spare lives: it grows
+    (3, 30, False, False),                                  # children are unaffected
+])
+def test_grower_min_team(min_team, units, grower, holds):
+    assert grower_holds(snap_of(5, 100, units), cfg(grower_min_team=min_team), grower) is holds
 
 
 def test_choose_split_respects_the_grower_threshold():
