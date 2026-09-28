@@ -78,6 +78,12 @@ class Config:
     # within 3 of the team's longest) happened with the team at the 64-dragon limit.
     # 0 = off (claudebot8).
     emergency_reserve_units: int = 8
+    # feat/c10-champion: the reserve exempts only dragons at least this long (0: use
+    # emergency_split_long_length, i.e. claudebot10's 10). Against botv3 the team sits at
+    # 61-64 dragons and 450 self-hit deaths of dragons that had been 30+ long happened
+    # at 64/64, where no split is legal. Voluntary splits obey the same reserve
+    # (split_respect_reserve).
+    emergency_reserve_min_length: int = 0
     # All-blocked fallback ranks a step into our own neck below kelp and every body, above
     # only a teammate's head (movement.neck_directions / fallback_direction). False =
     # claudebot9's order, where the neck tied with any body segment.
@@ -97,6 +103,7 @@ class Config:
     split_child_length: int = 2        # segments the child takes ...
     split_child_ratio: float = 0.0     # ... or int(length * ratio) if larger (capped at length // 2)
     split_max_units: int = 16          # only while the team has fewer dragons than this
+    split_respect_reserve: bool = True  # ... and never inside the emergency unit reserve (split.reserve_blocks)
     split_stop_round: int = 400        # no voluntary split from this round on (length tiebreak)
     split_cooldown: int = 5            # rounds between two splits of one dragon (a new child waits too)
     split_child_margin: int = 4        # the child's first step needs room for k + this

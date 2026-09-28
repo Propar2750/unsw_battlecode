@@ -57,6 +57,8 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
       - snap.round < cfg.split_stop_round (late game: the length tiebreak counts the
         longest dragon, and a split only shortens us)
       - snap.unit_count < min(cfg.split_max_units, snap.unit_limit)
+      - with cfg.split_respect_reserve, the unit reserve does not hold us back
+        (reserve_blocks: the last slots are kept for long dragons' emergency splits)
       - cfg.split_min_length <= snap.length <= cfg.split_max_length (a dragon past
         the maximum is left to grow: the round-500 tiebreak is the longest dragon)
       - rounds_since_split >= cfg.split_cooldown (a new process starts at 0 turns: a
@@ -75,6 +77,8 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
         return 0
     if snap.unit_count >= min(cfg.split_max_units, snap.unit_limit):
         return 0
+    if cfg.split_respect_reserve and reserve_blocks(snap, cfg):
+        return 0
     length = snap.length
     if not cfg.split_min_length <= length <= cfg.split_max_length or rounds_since_split < cfg.split_cooldown:
         return 0
@@ -88,6 +92,29 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
                               cfg.crowd_child_exits_unseen or None):
         return 0
     return k
+
+
+def reserve_blocks(snap, cfg) -> bool:
+    """Whether the unit reserve forbids this dragon a split this turn: True when
+    cfg.emergency_reserve_units > 0, the team has at least unit_limit - reserve dragons,
+    and we are shorter than the exemption length. That length is
+    cfg.emergency_reserve_min_length, or cfg.emergency_split_long_length when that is
+    <= 0 (claudebot10's rule); an exemption length <= 0 exempts nobody.
+
+    Why (feat/c10-champion, vs botv3): the team fills the 64 slots with short children
+    and a boxed-in giant then has no legal split: 450 deaths by self-hit of dragons that
+    had been 30+ long, all at 64/64. The last `reserve` slots are kept for giants.
+
+    Edge cases: reserve <= 0 never blocks; unit_count == unit_limit - reserve - 1 is
+    not blocked; a dragon exactly the exemption length is exempt.
+    """
+    reserve = cfg.emergency_reserve_units
+    if reserve <= 0 or snap.unit_count < snap.unit_limit - reserve:
+        return False
+    exempt = cfg.emergency_reserve_min_length
+    if exempt <= 0:
+        exempt = cfg.emergency_split_long_length
+    return not 0 < exempt <= snap.length
 
 
 def emergency_allowed(snap, cfg) -> bool:
@@ -115,6 +142,8 @@ def emergency_allowed(snap, cfg) -> bool:
     the team has unit_limit - reserve dragons or more: the last `reserve` unit slots are
     kept for long dragons, which otherwise die on all-blocked turns at the unit limit
     where no split is legal (the tiebreak counts the longest living dragon).
+    feat/c10-champion: the exemption length is cfg.emergency_reserve_min_length when
+    that is > 0 (see reserve_blocks).
 
     Edge cases: emergency_split_long_length <= 0 disables the exemption (claudebot3's
     rule); a dragon shorter than 4 gets True here but emergency_split still returns 0
@@ -122,9 +151,7 @@ def emergency_allowed(snap, cfg) -> bool:
     """
     if not cfg.emergency_split or snap.unit_count >= snap.unit_limit:
         return False
-    reserve = cfg.emergency_reserve_units
-    if (reserve > 0 and snap.unit_count >= snap.unit_limit - reserve
-            and not 0 < cfg.emergency_split_long_length <= snap.length):
+    if reserve_blocks(snap, cfg):
         return False
     if snap.unit_count < cfg.emergency_split_max_units:
         return True
