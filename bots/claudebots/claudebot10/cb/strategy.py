@@ -21,9 +21,13 @@ When every first step is fatal, a split (split.emergency_split) keeps the head w
 is for a turn instead ("emergency-split", when split.emergency_allowed: a small team,
 or a long dragon whatever the team size); otherwise the least bad step is
 taken ("all-blocked"; an unlinked portal ranks above a body or kelp with
-cfg.crowd_blind_portal_fallback). A long dragon boxed in by a body that moves on
+cfg.crowd_blind_portal_fallback, and our own neck below everything but a teammate's head
+with cfg.fallback_avoid_neck). A long dragon boxed in by a body that moves on
 soon splits off only 2 segments and waits (cfg.emergency_wait_max). When every step is open but a pocket ("all-trapped"), the step
-with the most turns left is taken (_best_local).
+with the most turns left is taken (_best_local), unless that pocket holds fewer tiles
+than our length and a split whose child is viable is allowed: then the front stays in
+the pocket and the rear leaves as the child ("trapped-split", split.trapped_split,
+cfg.trapped_split).
 
 A short dragon with a longer enemy head next to its own steps onto it ("trade": both
 die, see cb/hunt.py) before anything else is considered; with cfg.sprint_attack an
@@ -42,9 +46,9 @@ from .dragons import UNKNOWN_VACATE, OwnBody, reconstruct
 from .geometry import DIRS, opposite
 from .hunt import sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
-                       fallback_direction, first_steps, pearl_at, pressing_risky, trap_rank)
+                       fallback_direction, first_steps, neck_directions, pearl_at, pressing_risky, trap_rank)
 from .pathing import bfs, path_to
-from .split import choose_split, emergency_allowed, emergency_split
+from .split import choose_split, emergency_allowed, emergency_split, trapped_split
 from .targets import score_targets
 from .world import EDGE_PORTAL, WorldMap
 
@@ -123,8 +127,12 @@ class Brain:
             portals = None
             if cfg.crowd_blind_portal_fallback:
                 portals = [d for _, d, dest in steps if dest < 0 and world.edge[snap.head * 4 + d] == EDGE_PORTAL]
+            necks = None
+            if cfg.fallback_avoid_neck:
+                segs = self.body.segments
+                necks = neck_directions(steps, snap.facing, segs[1] if len(segs) > 1 else None)
             return self._commit(Decision(Move([fallback_direction(steps, snap.facing, occ.head_tiles, occ.team_heads,
-                                                                  portals)]), "all-blocked", steps=steps))
+                                                                  portals, necks)]), "all-blocked", steps=steps))
 
         # trap check per open step
         areas = {}
@@ -151,8 +159,17 @@ class Brain:
             self.split_round = snap.round
             return Decision(Split(split), "split", steps=steps, areas=areas)
         if not safe_dirs:
-            # every direction is a pocket: take the roomiest and hope it opens
-            return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need)]), "all-trapped", steps=steps, areas=areas))
+            # every direction is a pocket: take the roomiest and hope it opens, unless it
+            # is too small to hold us and a split saves the rear (split.trapped_split)
+            best = self._best_local(open_steps, areas, snap.facing, need)
+            dest_of = {d: dest for _, d, dest in open_steps}
+            k = trapped_split(world, occ, snap, self.body.segments, cfg, areas.get(best), dest_of.get(best, -1),
+                              budget)
+            if k:
+                self.last_split = k
+                self.split_round = snap.round
+                return Decision(Split(k), "trapped-split", steps=steps, areas=areas)
+            return self._commit(Decision(Move([best]), "all-trapped", steps=steps, areas=areas))
 
         if occ.team_heads:
             # never take a teammate's last exit while we have another survivable step

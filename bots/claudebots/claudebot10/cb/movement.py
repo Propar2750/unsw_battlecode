@@ -417,6 +417,27 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
     return (room >= need or slack >= tail_slack or is_open), slack, room, count
 
 
+def pocket_certain(world: WorldMap, occ: Occupancy, dest: int, length: int, cap: int,
+                   own_tail: int | None, budget=None) -> bool:
+    """Whether stepping onto `dest` is a pocket even when nobody else closes it: a flood
+    from dest (as trap_rank's, t0 = 1) that does not block the tiles next to foreign
+    heads (occ.risky_tiles) or lower-id teammates (occ.contested), and lets other bodies
+    leave on their reconstructed times (no occ.slack), reaches fewer than `length` tiles
+    and not our own tail (`own_tail`; None = unknown, never reached).
+    The survival flood is pessimistic on purpose (a step is safe only if it stays safe
+    whatever the heads next to it do); this is the other side: True only when the pocket
+    is too small for us even if every other dragon moves out of the way. Remembered and
+    unseen tiles stay as the survival flood treats them.
+    Edge cases: length <= 1 is False (any tile holds us); budget as in flood (an early
+    stop undercounts, which can only make this True, so callers should check the budget)."""
+    if length <= 1:
+        return False
+    free = Occupancy(occ.vacate, occ.head_tiles, set(), occ.own, occ.now, occ.remembered, occ.visible,
+                     occ.seen_only)
+    count, _, slack, is_open = flood(world, free, dest, 1, length + 1, cap, own_tail, budget, True)
+    return count < length and slack < 0 and not is_open
+
+
 def split_legal(length: int, k: int, unit_count: int, unit_limit: int) -> bool:
     """Whether `SPLIT k` is legal (documentation/official/splitting.md): the child keeps
     k >= 2 segments, the parent keeps length - k >= 2, and the team has fewer than
@@ -623,9 +644,32 @@ def trap_safe(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: i
     return safe, count
 
 
+def neck_directions(steps: list[tuple[int, int, int]], facing: int, neck: int | None) -> list[int]:
+    """The directions of `steps` (first_steps' (status, direction, destination)) that
+    squeeze our head into our own neck, the segment right behind it (movement.md: "a move
+    which often proves fatal"; it always is: the neck is there during our move).
+
+    `neck` is the neck's tile (OwnBody.segments[1]) or None when unknown. The steps whose
+    destination is that tile are the neck; when none is (the head has just come out of a
+    portal whose other end we have not linked: the step back crosses it, destination -1),
+    the reverse of `facing` is, provided its destination is not a known tile (facing is
+    the direction from the neck to the head, so the step back crosses the edge the head
+    came in by, portal or not). Edge cases: neck None and a known back destination still
+    gives the reverse (we do not know better); an empty `steps` gives []."""
+    if neck is not None and neck >= 0:
+        dirs = [d for _, d, dest in steps if dest == neck]
+        if dirs:
+            return dirs
+    back = opposite(facing)
+    for _, d, dest in steps:
+        if d == back and (dest < 0 or neck is None or neck < 0):
+            return [back]
+    return []
+
+
 def fallback_direction(steps: list[tuple[int, int, int]], facing: int,
                        head_tiles: set[int] | None = None, team_heads: set[int] | None = None,
-                       portal_dirs=None) -> int:
+                       portal_dirs=None, neck_dirs=None) -> int:
     """The least bad direction when planning failed: SAFE before RISKY before BLOCKED,
     keep facing when tied, and never the reverse unless everything else is blocked
     (a RISKY sideways step beats a SAFE reverse: reversing squeezes into our own neck).
@@ -638,22 +682,36 @@ def fallback_direction(steps: list[tuple[int, int, int]], facing: int,
     until teammate heads ranked last. lab/crowd: a split child born with kelp on two
     sides, its parent's head on the third and an unlinked portal on the fourth took the
     kelp, "hit a wall".) With `portal_dirs` empty (cfg.crowd_blind_portal_fallback off)
-    an unlinked portal ranks with kelp, below a body: claudebot6's order exactly."""
+    an unlinked portal ranks with kelp, below a body: claudebot6's order exactly.
+
+    `neck_dirs` (neck_directions; strategy passes it with cfg.fallback_avoid_neck) are
+    the BLOCKED steps into our own neck: they rank below kelp and every body, above only
+    a teammate's head. So the full BLOCKED order, best first: enemy head (both die),
+    unlinked portal that is not our neck (unknown, may be free), body segment (ours or
+    another dragon's: every segment in view is still there while we move, the tail
+    included, so a tail about to leave is no better), kelp, our own neck, a teammate's
+    head (kills two of ours). Our neck is as fatal as a body or kelp, but it is the one
+    move that looks like a bug (claudebot10, documentation/onlyhuman/claudebotproblems.md:
+    "moving its head into own neck"), and an unlinked portal behind us is our neck, not an
+    unknown (the head just came through it). Ties keep facing, then N, E, S, W order."""
     best, best_key = facing, (-1, -1, -1, -1)
     back = opposite(facing)
     heads = head_tiles or ()
     team = team_heads or ()
     portals = portal_dirs or ()
+    necks = neck_dirs or ()
     for status, d, dest in steps:
         if status == BLOCKED:
             if dest in team:
                 rank = 0
+            elif d in necks:
+                rank = 1
             elif dest in heads:
-                rank = 4
+                rank = 5
             elif dest < 0:
-                rank = 3 if d in portals else 1
+                rank = 4 if d in portals else 2
             else:
-                rank = 2
+                rank = 3
             key = (0, rank, 0, 1 if d == facing else 0)
         else:
             key = (1 if d == back else 2, 0, status, 1 if d == facing else 0)
