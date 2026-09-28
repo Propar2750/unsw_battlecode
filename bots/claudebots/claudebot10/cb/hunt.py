@@ -67,6 +67,13 @@ Rules:
     budget.over_soft(); a search cut short returns the best found so far or None;
   - choice: the largest known enemy length, then the fewest steps, then the first
     directions in N, E, S, W order.
+Approach (approach_target, cfg.giant_approach): a giant enemy head (as above) in view but
+out of sprint reach is worth walking towards: a target on the reached tile next to its
+head nearest to us, valued cfg.giant_approach_value / (distance + 1) against the pearl and
+explore targets of cb/targets.py (a visible pearl is 1.0). Strategy trap-checks it like any
+other target. Only a dragon that could sprint-trade with it (short, team of
+cfg.sprint_giant_min_units) approaches. Next to its head, a later turn's sprint trade (or
+its own step into us) takes it.
 Edge cases: own_segments that do not start at our head (no history yet) are replaced
 by the head alone, and our visible segments not in the list then count as static
 bodies (conservative); an empty window or no qualifying head returns None.
@@ -75,6 +82,7 @@ from heapq import heappop, heappush
 
 from .geometry import DIRS
 from .sprint import HEAD_ON, OK, advance
+from .targets import KIND_APPROACH, Target
 
 
 def trade_direction(world, snap, dragons: dict, cfg) -> int | None:
@@ -248,3 +256,32 @@ def _search(nbr, body, length, target_id, dist, h0, max_steps, n_pearls, blocked
             break
     nodes[0] = left
     return best
+
+
+def approach_target(world, snap, dragons: dict, res, cfg, memory=None):
+    """A Target next to the head of the nearest reachable giant enemy dragon in view, or
+    None. `res` is this turn's pathing.bfs result. See the module docstring."""
+    if not (cfg.giant_approach and cfg.trade_enabled and cfg.sprint_attack and cfg.sprint_giant):
+        return None
+    length = snap.length
+    if length > cfg.sprint_attack_max_length or snap.unit_count < cfg.sprint_giant_min_units:
+        return None
+    giant_at = min(cfg.sprint_giant_length, 2 * length + 10)
+    rnd, keep = snap.round, cfg.enemy_memory_rounds
+    nbr = world.nbr
+    dist = res.dist
+    best, best_d = -1, 1 << 30
+    for dv in dragons.values():
+        if dv.is_mine or dv.head is None:
+            continue
+        known = memory.estimate(dv, rnd, keep) if memory is not None else len(dv.parts)
+        if known < giant_at:
+            continue
+        b = dv.head * 4
+        for p in nbr[b:b + 4]:
+            d = dist.get(p) if p >= 0 else None
+            if d is not None and 0 < d < best_d:
+                best, best_d = p, d
+    if best < 0:
+        return None
+    return Target(cfg.giant_approach_value / (best_d + 1.0), best, KIND_APPROACH, best_d, res.first[best])

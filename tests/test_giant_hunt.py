@@ -200,3 +200,40 @@ def test_a_longer_dragon_of_ours_only_trades_for_three_times_its_length():
     assert long_trade(30, 90) == [N, Wd, Wd]
     assert long_trade(31, 93) is None                          # longer than sprint_giant_max_length
     assert long_trade(17, 51, sprint_giant=False) is None
+
+
+# ------------------------------------------------------------------ approach
+
+def test_a_short_dragon_walks_up_to_a_giant_head_out_of_sprint_reach():
+    from cb.targets import KIND_APPROACH
+    me = dragon(5, True, [(5, 5), (5, 6)])                     # length 2: pays for one step only
+    big = dragon(7, False, [(2, 5), (2, 4), (2, 3), (2, 2)])   # tail on the window edge
+    snap = snap_of(me + big, 5, I(5, 5))
+    for approach, kind in ((True, KIND_APPROACH), (False, None)):
+        brain = Brain(Config(split_voluntary=False, giant_approach=approach), seen_world())
+        brain.enemies.table[7] = [1, 50, False]
+        dec = brain.decide(snap, Budget(10**15, 10**15))
+        if kind is None:
+            assert dec.target is None or dec.target.kind != KIND_APPROACH
+        else:
+            assert dec.reason == "target" and dec.target.kind == kind
+            assert dec.target.idx == I(3, 5) and dec.target.dist == 2 and dec.action.dirs == [Wd]
+
+
+def test_no_approach_to_a_small_enemy_or_for_a_long_dragon():
+    from cb.pathing import bfs
+    from cb.movement import build_occupancy
+    me = dragon(5, True, [(5, 5), (5, 6)])
+    big = dragon(7, False, [(2, 5), (2, 4), (2, 3), (2, 2)])
+    snap = snap_of(me + big, 5, I(5, 5))
+    world = seen_world()
+    dragons, vacate = reconstruct(snap)
+    occ = build_occupancy(world, snap, dragons, vacate, {}, 3, True)
+    res = bfs(world, occ, snap.head, 200)
+    cfg = Config(giant_approach=True)
+    assert hunt.approach_target(world, snap, dragons, res, cfg, giant(50)).idx == I(3, 5)
+    assert hunt.approach_target(world, snap, dragons, res, cfg, giant(13)) is None      # < 2 * 2 + 10
+    assert hunt.approach_target(world, snap, dragons, res, cfg, None) is None
+    assert hunt.approach_target(world, snap, dragons, res, Config(), giant(50)) is None  # off
+    snap.length = 17
+    assert hunt.approach_target(world, snap, dragons, res, cfg, giant(99)) is None      # too long

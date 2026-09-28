@@ -139,6 +139,10 @@ class Config:
     sprint_giant_length: int = 40
     sprint_giant_max_length: int = 30
     sprint_giant_min_units: int = 2
+    # Walk towards a giant enemy head in view but out of sprint reach (hunt.approach_target):
+    # a target next to its head worth this much (a visible pearl is value_visible_pearl).
+    giant_approach: bool = False
+    giant_approach_value: float = 2.0
 
 
     _FIELDS = tuple(k for k, v in list(locals().items())

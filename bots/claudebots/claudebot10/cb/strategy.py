@@ -41,13 +41,17 @@ from .config import Config
 from .dragons import UNKNOWN_VACATE, OwnBody, reconstruct
 from .enemies import EnemyLengths
 from .geometry import DIRS, opposite
-from .hunt import sprint_trade, trade_direction
+from .hunt import approach_target, sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
                        fallback_direction, first_steps, pearl_at, pressing_risky, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_split
 from .targets import score_targets
 from .world import EDGE_PORTAL, WorldMap
+
+
+def _score(t) -> float:
+    return t.score
 
 
 class Decision:
@@ -180,6 +184,11 @@ class Brain:
             return self._commit(Decision(Move([self._best_local([x for x in open_steps if x[1] in safe_dirs], areas, snap.facing, need)]), "budget-soft", steps=steps, areas=areas))
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
                                 limit=max(1, cfg.target_checks))
+        if cfg.giant_approach:
+            # a giant enemy head in view but out of sprint reach: walk up to it (cb/hunt.py)
+            near = approach_target(world, snap, dragons, res, cfg, self.enemies if cfg.enemy_memory else None)
+            if near is not None:
+                targets = sorted(targets + [near], key=_score, reverse=True)[:max(1, cfg.target_checks)]
         for best in targets:
             if cfg.target_checks <= 0 or budget.over_soft():
                 return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))
