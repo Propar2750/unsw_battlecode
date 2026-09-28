@@ -236,3 +236,58 @@ def test_real_explorer_heads_for_nearest_unseen_tile():
     main.m.last_seen[main.m.idx(12, 10)] = -1     # the only tile never seen, 4 steps east
     run_turn(ct, 1)
     assert ct.sent == ["MOVE E"]                  # fallback_dir would keep heading north
+
+
+# --- fallback asks for a split (enemy heads) ---
+
+def _heads_all_round():
+    """7 long, head (5, 5) facing north, body south. Enemy heads on (4, 4) and (6, 4): the
+    north, east and west steps all land next to one. No pearls."""
+    from helper import Team
+    ct = FakeCt(12, 12, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5 + i) for i in range(7)])
+    ct.place([(4, 4), (4, 3)], 7, Team.B)
+    ct.place([(6, 4), (6, 3)], 8, Team.B)
+    setup(ct)
+    return ct
+
+
+def record_fallback(monkeypatch):
+    """Wraps fallback.fallback_dir: records (avoid_heads, answer) per call. Returns the calls."""
+    import fallback
+    real = fallback.fallback_dir
+    calls = []
+
+    def rec(*a, **k):
+        d = real(*a, **k)
+        calls.append((k.get("avoid_heads", True), d))
+        return d
+
+    monkeypatch.setattr(fallback, "fallback_dir", rec)
+    return calls
+
+
+def test_fallback_split_sends_split_down_to_two(monkeypatch):
+    import config
+    import fallback
+    monkeypatch.setattr(config, "DEBUG", True)
+    fake_explore(monkeypatch, -1)
+    calls = record_fallback(monkeypatch)
+    ct = _heads_all_round()
+    run_turn(ct, 1)
+    assert calls == [(True, fallback.SPLIT)]
+    assert ct.sent == ["SPLIT 5"]
+    assert "HEAD split 1 5" in ct.logs
+
+
+def test_fallback_split_not_legal_moves_the_plain_fallback(monkeypatch):
+    import fallback
+    from conftest import DIRS
+    fake_explore(monkeypatch, -1)
+    calls = record_fallback(monkeypatch)
+    ct = _heads_all_round()
+    ct.unit_count = ct.unit_limit
+    run_turn(ct, 1)
+    assert [c[0] for c in calls] == [True, False] and calls[0][1] == fallback.SPLIT
+    assert calls[1][1] >= 0
+    assert ct.sent == ["MOVE " + DIRS[calls[1][1]].value]

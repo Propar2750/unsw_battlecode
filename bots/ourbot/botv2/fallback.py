@@ -5,8 +5,37 @@ Nothing here sends an action; callers pass the result to actions.py.
 import movement
 import safety
 
+SPLIT = -2   # fallback_dir's answer when every step worth taking is next to an enemy head: main splits
 
-def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0) -> int:
+
+def _pick(m, body_tiles, head: int, now: int, dirs) -> tuple:
+    """(direction, code) chosen from the legal dirs (non-empty), as fallback_dir describes.
+
+    code is the chosen step's safe_check code, or -1 if nothing was checked
+    (no body_tiles, or every direction a portal step with an unknown exit).
+    """
+    if not body_tiles:
+        return dirs[0], -1
+    unknown = -1
+    best, best_room = dirs[0], -1
+    for d in dirs:
+        nxt = m.nbr[head * 4 + d]
+        if nxt < 0:
+            continue
+        code, room = safety._safety(m, body_tiles, [nxt], now, eat=False)
+        if code == safety.ROOM:
+            return d, code
+        if code == safety.UNKNOWN_NO_PATH:
+            if unknown < 0:
+                unknown = d
+        elif room > best_room:
+            best, best_room = d, room
+    if unknown >= 0:
+        return unknown, safety.UNKNOWN_NO_PATH
+    return best, (safety.NO_WAY_BACK if best_room >= 0 else -1)
+
+
+def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_heads: bool = True) -> int:
     """A direction to step in when no pearl is worth taking: somewhere we can keep moving.
 
     Tries the directions movement.can_move accepts, starting from heading and
@@ -16,9 +45,20 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0) -> int:
     most tiles, so a trapped snake still heads for the roomiest side.
     Returns -1 only if no direction is legal (main then splits).
 
+    avoid_heads: legal steps onto a tile next to an enemy head
+    (safety.enemy_check, only from HEAD_SPLIT_MIN_LENGTH on) are left out, and
+    the rest are chosen from as above, but only a ROOM or UNKNOWN_NO_PATH step
+    is returned. If none qualifies, returns SPLIT: main splits instead, since
+    a split beats both a head next to an enemy head and a certain trap. With
+    no step next to an enemy head, or avoid_heads False, the answer is the
+    same as without the flag.
+
     Edge cases: a step through a portal with an unknown exit can't be
-    simulated, so it's only taken if nothing else was checked. No body_tiles:
-    the first legal direction.
+    simulated, so it's only taken if nothing else was checked. It is never
+    next to an enemy head, so with avoid_heads it is taken when the other
+    steps are all next to one, but a split wins if another step was checked
+    and is NO_WAY_BACK. No body_tiles: the first legal direction (with
+    avoid_heads, the first one not next to an enemy head, else SPLIT).
     """
     if head < 0:
         return -1
@@ -26,20 +66,12 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0) -> int:
             if movement.can_move(m, head, d, now)]
     if not dirs:
         return -1
-    if not body_tiles:
-        return dirs[0]
-    unknown = -1
-    best, best_room = dirs[0], -1
-    for d in dirs:
-        nxt = m.nbr[head * 4 + d]
-        if nxt < 0:
-            continue
-        code, room = safety._safety(m, body_tiles, [nxt], now, eat=False)
-        if code == safety.ROOM:
-            return d
-        if code == safety.UNKNOWN_NO_PATH:
-            if unknown < 0:
-                unknown = d
-        elif room > best_room:
-            best, best_room = d, room
-    return unknown if unknown >= 0 else best
+    if avoid_heads:
+        base = head * 4
+        clear = [d for d in dirs if not safety.enemy_check(m, m.nbr[base + d], now)]
+        if len(clear) < len(dirs):
+            if not clear:
+                return SPLIT
+            d, code = _pick(m, body_tiles, head, now, clear)
+            return SPLIT if code == safety.NO_WAY_BACK else d
+    return _pick(m, body_tiles, head, now, dirs)[0]
