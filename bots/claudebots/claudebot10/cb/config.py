@@ -116,6 +116,17 @@ class Config:
     trade_min_enemy: int = 4           # ... and at least this many
     trade_min_units: int = 3           # ... and only while our team has at least this many dragons
     trade_max_enemy_heads: int = 2     # ... and at most this many enemy heads are in view (0: no limit; lab/tight)
+    # Sprint trades (hunt.sprint_trade): a head-on with an enemy head up to
+    # sprint_max_steps steps away, reached by one sprinting MOVE. On, it replaces the
+    # adjacent-only trade above (whose gates then no longer apply; trade_enabled still does).
+    sprint_attack: bool = True
+    sprint_attack_max_length: int = 16  # ... only while we are at most this long
+    sprint_min_enemy: int = 5          # ... the enemy has at least this many segments in view
+    sprint_min_gain: int = 2           # ... and at least our length + this many
+    sprint_min_units: int = 3          # ... our team has at least this many dragons
+    sprint_max_enemy_heads: int = 3    # ... at most this many enemy heads in view (0: no limit)
+    sprint_max_steps: int = 8          # longest sprint searched (payment caps it further)
+    sprint_max_nodes: int = 300        # simulated steps per turn, over every target
 
 
     _FIELDS = tuple(k for k, v in list(locals().items())

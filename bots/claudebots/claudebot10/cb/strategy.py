@@ -2,7 +2,7 @@
 
     observe (done by caller) -> reconstruct dragons -> occupancy (+ the flood's crowd
     rules: foreign body slack, calm heads on small maps) -> legal first steps
-    -> head-on trade (hunt.trade_direction) -> trap check per step -> BFS -> score
+    -> head-on trade (hunt.sprint_trade, or trade_direction) -> trap check per step -> BFS -> score
     targets -> trap check at the end of the path to each of the best cfg.target_checks
     targets -> pick -> Action
 
@@ -26,8 +26,11 @@ soon splits off only 2 segments and waits (cfg.emergency_wait_max). When every s
 with the most turns left is taken (_best_local).
 
 A short dragon with a longer enemy head next to its own steps onto it ("trade": both
-die, see cb/hunt.py) before anything else is considered; that is the one deliberately
-fatal move, and it is decided in hunt.py, never here.
+die, see cb/hunt.py) before anything else is considered; with cfg.sprint_attack an
+enemy head a few steps away is reached by one sprinting MOVE ("sprint-trade",
+hunt.sprint_trade). That is the one deliberately fatal move, and it is decided in
+hunt.py, never here. _commit records every direction of a sprint, so OwnBody.update
+follows it should the engine let us live.
 
 Every phase has a fallback so a turn always ends with a legal action, and the budget
 is checked between phases so an expensive search degrades to a safe local move.
@@ -37,7 +40,7 @@ from .budget import Budget
 from .config import Config
 from .dragons import UNKNOWN_VACATE, OwnBody, reconstruct
 from .geometry import DIRS, opposite
-from .hunt import trade_direction
+from .hunt import sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
                        fallback_direction, first_steps, pearl_at, pressing_risky, trap_rank)
 from .pathing import bfs, path_to
@@ -91,10 +94,17 @@ class Brain:
             if sighted:
                 open_steps = sighted
 
-        trade = trade_direction(world, snap, dragons, cfg)
-        if trade is not None:
-            # a certain head-on with a longer enemy dragon (cb/hunt.py)
-            return self._commit(Decision(Move([trade]), "trade", steps=steps))
+        if cfg.sprint_attack:
+            # a certain head-on with a longer enemy dragon, in one step or a sprint (cb/hunt.py)
+            trade = sprint_trade(world, snap, dragons, self.body.segments, cfg, budget)
+            if trade:
+                return self._commit(Decision(Move(trade), "trade" if len(trade) == 1 else "sprint-trade",
+                                             steps=steps))
+        else:
+            trade = trade_direction(world, snap, dragons, cfg)
+            if trade is not None:
+                # a certain head-on with a longer, adjacent enemy dragon (cb/hunt.py)
+                return self._commit(Decision(Move([trade]), "trade", steps=steps))
 
         if not open_steps:
             k = 0
