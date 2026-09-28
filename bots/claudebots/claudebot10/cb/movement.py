@@ -337,6 +337,27 @@ def reachable_area(world: WorldMap, occ: Occupancy, start: int, t0: int, need: i
     return count, slack >= want_slack
 
 
+def trap_limits(length: int, margin: int, cap: int, big_length: int, big_ratio: float,
+                big_cap_max: int) -> tuple[int, int]:
+    """(margin, cap) for the survival flood (trap_rank, after_path) of a dragon `length`
+    long, given the base margin and flood cap.
+
+    A dragon at least `big_length` long (> 0; 0 = off) gets a stricter check:
+    margin + int(length * big_ratio), and a cap of max(cap, min(big_cap_max, 2 * length)),
+    so its pocket test sees a region about twice its size before calling it "open".
+    Why (feat/c10-champion, vs botv3): our 100-180 long dragons coil into their own
+    zig-zags in pearl rooms (g06 r232: a 183-long dragon walled itself in), and with a cap
+    of 140 a region is "open" as soon as 140 tiles were counted, which is less than the
+    dragon. Only big dragons, which are few, pay for the larger floods.
+
+    Edge cases: a cap already above big_cap_max is kept; big_ratio 0 leaves the margin.
+    """
+    if 0 < big_length <= length:
+        margin += int(length * big_ratio)
+        cap = max(cap, min(big_cap_max, 2 * length))
+    return margin, cap
+
+
 def trap_rank(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: int, cap: int,
               own_tail: int | None, tail_slack: int = 0, budget=None) -> tuple[bool, int, int, int]:
     """How survivable moving onto `dest` this turn is: (safe, tail_slack_reached, room, count).

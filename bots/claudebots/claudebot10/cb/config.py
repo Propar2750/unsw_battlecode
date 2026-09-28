@@ -37,6 +37,12 @@ class Config:
     trap_fill_margin: int = 8          # reachable area must be >= length + margin
     trap_fill_ratio: float = 0.0       # ... + int(length * ratio)
     trap_fill_cap: int = 140           # never flood more nodes than this per candidate
+    # Big dragons (movement.trap_limits; feat/c10-champion): at least big_length long (0 = off),
+    # margin + int(length * big_trap_margin_ratio) and a flood cap of
+    # max(trap_fill_cap, min(big_trap_cap_max, 2 * length)).
+    big_length: int = 0
+    big_trap_margin_ratio: float = 0.25
+    big_trap_cap_max: int = 300
     trap_tail_slack: int = 1           # "tail reachable" needs this many spare steps (pearls we could still eat)
     occupancy_stale_turns: int = 3     # remembered (unseen) segments older than this are ignored
     flood_seen_only: bool = True       # survival flood counts never-seen tiles but does not expand them

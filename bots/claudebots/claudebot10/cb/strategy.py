@@ -46,7 +46,8 @@ from .dragons import OwnBody, reconstruct
 from .geometry import DIRS, opposite
 from .hunt import sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
-                       fallback_direction, first_steps, neck_directions, pearl_at, pressing_risky, trap_rank)
+                       fallback_direction, first_steps, neck_directions, pearl_at, pressing_risky, trap_limits,
+                       trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
 from .targets import score_targets
@@ -134,11 +135,12 @@ class Brain:
         areas = {}
         safe_dirs = []
         own_tail = self.body.tail() if self.body.complete else None
-        margin = cfg.trap_fill_margin + int(snap.length * cfg.trap_fill_ratio)
+        margin, cap = trap_limits(snap.length, cfg.trap_fill_margin + int(snap.length * cfg.trap_fill_ratio),
+                                  cfg.trap_fill_cap, cfg.big_length, cfg.big_trap_margin_ratio, cfg.big_trap_cap_max)
         need = max(2, snap.length + margin)
         for s, d, dest in open_steps:
             ok, slack, room, count = trap_rank(world, occ, dest, snap.length, margin,
-                                               cfg.trap_fill_cap, own_tail, cfg.trap_tail_slack, budget)
+                                               cap, own_tail, cfg.trap_tail_slack, budget)
             areas[d] = (1 if slack >= 0 else 0, room, count)
             if ok:
                 safe_dirs.append(d)
@@ -195,7 +197,7 @@ class Brain:
             if path is None:
                 continue
             ok = after_path(world, occ, self.body.segments, snap.length, path, margin,
-                            cfg.trap_fill_cap, cfg.trap_tail_slack, budget)[0]
+                            cap, cfg.trap_tail_slack, budget)[0]
             if ok:
                 return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))
         safe_open = [x for x in open_steps if x[1] in safe_dirs]
