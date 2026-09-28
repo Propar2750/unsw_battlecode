@@ -1,0 +1,806 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arena live</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #f0f1f4;
+  --border: #e1e4e9;
+  --text: #171a20;
+  --muted: #646b78;
+  --faint: #9aa1ad;
+  --accent: #6246ea;
+  --accent-soft: rgba(98, 70, 234, 0.12);
+  --win: #1f6fe0;
+  --loss: #d9670b;
+  --danger-bg: #fff4e8;
+  --danger-border: #f2b57a;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1116;
+    --surface: #161920;
+    --surface-2: #1d212a;
+    --border: #2a2f3a;
+    --text: #e7e9ee;
+    --muted: #9199a8;
+    --faint: #626a79;
+    --accent: #a597ff;
+    --accent-soft: rgba(165, 151, 255, 0.16);
+    --win: #62a8ff;
+    --loss: #f59a3c;
+    --danger-bg: #2a1d10;
+    --danger-border: #7a4a1c;
+    --shadow: none;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.num, td, th, .kv, .progress-text, select { font-variant-numeric: tabular-nums; }
+
+/* top bar */
+.bar {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.brand { font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
+.brand::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+  background: var(--accent); margin-right: 8px; vertical-align: 1px;
+}
+#picker {
+  flex: 1 1 260px; min-width: 0; max-width: 560px;
+  font: inherit; color: var(--text); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
+}
+#picker:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.conn { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.conn .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); margin-right: 6px; vertical-align: 1px; }
+.conn.ok .dot { background: var(--win); }
+.conn.bad .dot { background: var(--loss); }
+
+.banner {
+  margin: 12px 16px 0; padding: 9px 12px; border-radius: 8px;
+  background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--text);
+}
+.banner strong { color: var(--loss); }
+
+main { max-width: 1240px; margin: 0 auto; padding: 14px 16px 48px; }
+.empty-state { color: var(--muted); padding: 40px 0; text-align: center; }
+
+/* run header */
+.run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 4px 0 10px; }
+.run-head h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted); background: var(--surface-2);
+}
+.pill.running { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+.pill.running::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
+.pill.interrupted { color: var(--loss); border-color: var(--danger-border); background: var(--danger-bg); }
+.pill.interrupted::before { content: "■"; font-size: 9px; }
+.pill.done::before { content: "✓"; }
+@keyframes pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .pill.running::before { animation: none; } }
+
+.kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 18px; margin: 0 0 14px; }
+.kv div { min-width: 0; }
+.kv dt { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.kv dd { margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kv dd.wrap { white-space: normal; overflow-wrap: anywhere; }
+
+/* cards */
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 14px; min-width: 0;
+}
+.card h2 {
+  font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase;
+  letter-spacing: 0.06em; margin: 0 0 8px; display: flex; gap: 8px; align-items: baseline;
+}
+.card h2 .sub { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--faint); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 14px; }
+.grid2 > .card { margin-bottom: 14px; }
+@media (max-width: 420px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* progress */
+.progress-track { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--border); }
+.progress-fill { height: 100%; background: var(--accent); border-radius: 5px 0 0 5px; transition: width 0.4s ease; }
+.progress-fill.done { background: var(--faint); }
+.progress-text { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; color: var(--muted); }
+.progress-text b { color: var(--text); font-weight: 600; }
+
+/* tables */
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: middle; }
+th { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface); }
+tr:last-child > td { border-bottom: none; }
+td.n, th.n { text-align: right; }
+td.c, th.c { text-align: center; }
+td.muted, .muted { color: var(--muted); }
+td.rank { color: var(--faint); width: 1%; }
+td.bot { font-weight: 600; }
+td.tint { text-align: center; }
+td.diag { text-align: center; color: var(--faint); }
+.small { font-size: 12px; }
+
+/* win-rate interval */
+.wr { display: flex; align-items: center; gap: 8px; }
+.wr .val { min-width: 44px; text-align: right; }
+.ci { position: relative; width: 84px; height: 10px; flex: none; }
+.ci::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 2px; background: var(--surface-2); border-radius: 1px; }
+.ci .mid { position: absolute; top: 0; width: 1px; height: 10px; background: var(--border); left: 50%; }
+.ci .band { position: absolute; top: 3px; height: 4px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 2px; }
+.ci .pt { position: absolute; top: 0; width: 3px; height: 10px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.ci-text { color: var(--muted); font-size: 12px; min-width: 60px; }
+
+/* game feed */
+.winner { font-weight: 650; color: var(--win); }
+.winner::after { content: " ✓"; }
+.loser { color: var(--muted); }
+.vs { color: var(--faint); margin: 0 5px; }
+.tag-draw { font-size: 11px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); margin-left: 6px; }
+.err { color: var(--loss); font-weight: 600; }
+.err::before { content: "✕ "; }
+tr.errrow td { white-space: normal; background: var(--danger-bg); }
+details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+details pre {
+  margin: 6px 0 2px; padding: 8px 10px; max-height: 320px; overflow: auto;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre;
+}
+.toggle {
+  font: inherit; font-size: 12px; color: var(--accent); background: none; border: 1px solid var(--border);
+  border-radius: 6px; padding: 3px 10px; cursor: pointer; margin-top: 8px;
+}
+.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.inprog { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 14px; }
+.inprog li { display: flex; gap: 8px; align-items: baseline; min-width: 0; padding: 4px 0; border-bottom: 1px dashed var(--border); }
+.inprog .map { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inprog .who { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.inprog .for { color: var(--text); margin-left: auto; }
+.legend { color: var(--faint); font-size: 12px; margin-top: 6px; }
+.legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 4px 0 10px; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">Arena live</div>
+  <select id="picker" aria-label="Tournament run"></select>
+  <div id="conn" class="conn"><span class="dot"></span><span id="ago">connecting…</span></div>
+</header>
+<div id="banner" class="banner" role="alert" hidden></div>
+<main id="main">
+  <div class="empty-state" id="empty">Loading runs…</div>
+</main>
+<script>
+"use strict";
+(function () {
+  var RUNS_EVERY = 5000, RUN_EVERY = 2000, FEED_LIMIT = 200;
+
+  var state = {
+    runs: [],
+    stem: null,            // selected run
+    follow: !location.hash, // no explicit hash: follow the newest run
+    run: null,             // last /api/run payload for `stem`
+    runText: null,         // raw text, to skip identical re-renders
+    runKey: null,          // updated|size of the run when it was loaded
+    runStem: null,
+    runError: null,
+    receivedAt: 0,         // ms when `run` arrived
+    lastOk: 0,             // ms of the last successful request
+    failing: false,
+    showAll: false,
+    openDetails: new Set(),
+    runInFlight: false,
+  };
+
+  // ------------------------------------------------------------ helpers
+  function el(tag, props) {
+    var node = document.createElement(tag);
+    if (props) {
+      for (var k in props) {
+        var v = props[k];
+        if (v == null) continue;
+        if (k === "text") node.textContent = v;
+        else if (k === "cls") node.className = v;
+        else if (k === "style") for (var s in v) node.style.setProperty(s, v[s]);
+        else if (k === "data") for (var d in v) node.dataset[d] = v[d];
+        else node.setAttribute(k, v);
+      }
+    }
+    for (var i = 2; i < arguments.length; i++) append(node, arguments[i]);
+    return node;
+  }
+  function append(node, child) {
+    if (child == null || child === false) return;
+    if (Array.isArray(child)) { child.forEach(function (c) { append(node, c); }); return; }
+    node.appendChild(typeof child === "object" ? child : document.createTextNode(String(child)));
+  }
+  function isObj(x) { return x && typeof x === "object" && !Array.isArray(x); }
+  function num(x) { return typeof x === "number" && isFinite(x); }
+  function fmtPts(x) { return num(x) ? String(Math.round(x * 100) / 100) : "–"; }
+  function pct(x, digits) { return num(x) ? (100 * x).toFixed(digits == null ? 1 : digits) + "%" : "–"; }
+  function dash(x) { return x == null || x === "" ? "–" : String(x); }
+  function fmtDur(s) {
+    if (!num(s)) return "–";
+    s = Math.max(0, Math.round(s));
+    if (s < 60) return s + "s";
+    var m = Math.floor(s / 60), sec = s % 60;
+    if (m < 60) return m + "m " + String(sec).padStart(2, "0") + "s";
+    var h = Math.floor(m / 60);
+    return h + "h " + String(m % 60).padStart(2, "0") + "m";
+  }
+  function fmtBig(n) {
+    if (!num(n)) return "–";
+    if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + "M";
+    if (Math.abs(n) >= 1e4) return (n / 1e3).toFixed(1) + "k";
+    return String(Math.round(n));
+  }
+  function parseTime(s) {
+    if (typeof s !== "string" || !s) return NaN;
+    var m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(s);
+    if (m) return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+    return Date.parse(s); // ISO without offset = local time
+  }
+  function clock(ms) {
+    if (!num(ms)) return "–";
+    var d = new Date(ms);
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map(function (x) { return String(x).padStart(2, "0"); }).join(":");
+  }
+  function dateTime(ms) {
+    if (!num(ms)) return "–";
+    var d = new Date(ms), today = new Date();
+    var sameDay = d.toDateString() === today.toDateString();
+    return (sameDay ? "today " : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " ") + clock(ms);
+  }
+  function statusOf(meta) { return (isObj(meta) && meta.status) || "done"; }
+  function ratioTint(ratio) {
+    // Blue for > 0.5, orange for < 0.5, strength by distance from even. Text always shown.
+    if (!num(ratio)) return null;
+    var d = Math.max(-1, Math.min(1, (ratio - 0.5) * 2));
+    var p = Math.round(Math.abs(d) * 42);
+    if (p === 0) return null;
+    return { background: "color-mix(in srgb, var(" + (d > 0 ? "--win" : "--loss") + ") " + p + "%, transparent)" };
+  }
+  function table(head, rows, opts) {
+    opts = opts || {};
+    var thead = el("thead", null, el("tr", null, head.map(function (h) {
+      return typeof h === "string" ? el("th", { text: h }) : el("th", { cls: h.cls, title: h.title, text: h.text });
+    })));
+    var tbody = el("tbody", null, rows);
+    return el("div", { cls: "scroll", data: { key: opts.key || "" } }, el("table", null, thead, tbody));
+  }
+  function td(text, cls, extra) {
+    var props = { cls: cls || null };
+    if (extra) for (var k in extra) props[k] = extra[k];
+    var node = el("td", props);
+    append(node, text);
+    return node;
+  }
+  function card(id, title, sub, body) {
+    return el("section", { cls: "card", id: id }, el("h2", null, title, sub ? el("span", { cls: "sub", text: sub }) : null), body);
+  }
+
+  // ------------------------------------------------------------ fetching
+  function getJSON(url) {
+    return fetch(url, { cache: "no-store" }).then(function (r) {
+      return r.text().then(function (t) {
+        if (!r.ok) {
+          var err = new Error("HTTP " + r.status); err.status = r.status;
+          try { err.message = JSON.parse(t).error || err.message; } catch (e) { /* not json */ }
+          throw err;
+        }
+        return { text: t, data: JSON.parse(t) };
+      });
+    });
+  }
+  function markOk() { state.lastOk = Date.now(); state.failing = false; renderConn(); }
+  function markFail(e) {
+    if (e && e.status) return; // the server answered; not a connectivity problem
+    state.failing = true; renderConn();
+  }
+
+  function pollRuns() {
+    return getJSON("/api/runs").then(function (res) {
+      markOk();
+      state.runs = Array.isArray(res.data) ? res.data : [];
+      if (state.follow && state.runs.length && state.stem !== state.runs[0].stem) {
+        selectRun(state.runs[0].stem, false);
+      } else if (!state.stem && state.runs.length) {
+        selectRun(state.runs[0].stem, false);
+      }
+      renderPicker();
+      var entry = currentEntry();
+      if (entry && state.run && state.runStem === state.stem && statusOf(state.run.meta) !== "running"
+          && entryKey(entry) !== state.runKey) {
+        pollRun();
+      }
+      if (!state.runs.length) renderEmpty("No results yet in arena/results.");
+    }).catch(markFail);
+  }
+
+  function pollRun() {
+    var stem = state.stem;
+    if (!stem || state.runInFlight) return;
+    state.runInFlight = true;
+    var entry = currentEntry();
+    var key = entry ? entryKey(entry) : null;
+    getJSON("/api/run/" + encodeURIComponent(stem)).then(function (res) {
+      markOk();
+      if (stem !== state.stem) return;
+      state.runError = null;
+      state.runKey = key;
+      state.receivedAt = Date.now();
+      if (res.text === state.runText && state.runStem === stem) { tick(); return; }
+      state.run = res.data; state.runText = res.text; state.runStem = stem;
+      syncEntry(entry, res.data && res.data.meta);
+      render();
+      renderPicker();
+    }).catch(function (e) {
+      if (stem !== state.stem) return;
+      if (e && e.status === 404) { state.runError = e.message || "run not found"; state.run = null; state.runText = null; render(); }
+      markFail(e);
+    }).then(function () { state.runInFlight = false; });
+  }
+
+  function currentEntry() {
+    for (var i = 0; i < state.runs.length; i++) if (state.runs[i].stem === state.stem) return state.runs[i];
+    return null;
+  }
+  function syncEntry(entry, meta) {
+    // The run list polls slower than the run; keep the picker label in step with what is shown.
+    if (!entry || !isObj(meta)) return;
+    entry.status = statusOf(meta);
+    if (num(meta.done)) entry.done = meta.done;
+    if (num(meta.total)) entry.total = meta.total;
+  }
+  function entryKey(e) { return (e.updated || "") + "|" + (e.size || 0); }
+
+  function selectRun(stem, fromUser) {
+    if (fromUser) state.follow = false;
+    if (stem === state.stem) return;
+    state.stem = stem;
+    state.run = null; state.runText = null; state.runStem = null; state.runKey = null; state.runError = null;
+    state.showAll = false; state.openDetails = new Set();
+    window.scrollTo(0, 0);
+    renderLoading();
+    pollRun();
+  }
+
+  // ------------------------------------------------------------ rendering: chrome
+  var picker = document.getElementById("picker");
+  var mainEl = document.getElementById("main");
+
+  function runLabel(r) {
+    var status = r.status || "?";
+    var count = num(r.done) && num(r.total) ? " " + r.done + "/" + r.total : "";
+    return (status === "running" ? "● " : "") + r.stem + " — " + status + count;
+  }
+  function renderPicker() {
+    if (document.activeElement === picker) return; // don't rebuild under an open dropdown
+    var want = state.runs.map(function (r) { return r.stem; });
+    var have = Array.prototype.map.call(picker.options, function (o) { return o.value; });
+    var extra = state.stem && want.indexOf(state.stem) < 0; // hash names a run not in the list
+    if (extra) want = [state.stem].concat(want);
+    if (want.join("\n") !== have.join("\n")) {
+      picker.replaceChildren();
+      want.forEach(function (s) { picker.appendChild(el("option", { value: s })); });
+    }
+    Array.prototype.forEach.call(picker.options, function (o) {
+      var r = null;
+      for (var i = 0; i < state.runs.length; i++) if (state.runs[i].stem === o.value) { r = state.runs[i]; break; }
+      var label = r ? runLabel(r) : o.value + " — not found";
+      if (o.textContent !== label) o.textContent = label;
+    });
+    if (state.stem && picker.value !== state.stem) picker.value = state.stem;
+  }
+  picker.addEventListener("change", function () {
+    if (picker.value) location.hash = encodeURIComponent(picker.value);
+  });
+  window.addEventListener("hashchange", function () {
+    var stem = decodeURIComponent(location.hash.slice(1));
+    if (stem) { selectRun(stem, true); renderPicker(); }
+    else { state.follow = true; if (state.runs.length) selectRun(state.runs[0].stem, false); renderPicker(); }
+  });
+
+  function renderConn() {
+    var conn = document.getElementById("conn"), ago = document.getElementById("ago");
+    var banner = document.getElementById("banner");
+    conn.className = "conn " + (state.failing ? "bad" : state.lastOk ? "ok" : "");
+    if (!state.lastOk) ago.textContent = state.failing ? "server unreachable" : "connecting…";
+    else ago.textContent = "updated " + fmtDur((Date.now() - state.lastOk) / 1000) + " ago";
+    if (state.failing) {
+      banner.hidden = false;
+      banner.replaceChildren(el("strong", { text: "Server unreachable. " }),
+        state.lastOk ? "Showing data from " + clock(state.lastOk) + "; retrying every few seconds. "
+                     : "Is arena/live.py running? Retrying every few seconds. ",
+        el("span", { cls: "muted", text: "Start it with: env -u PYTHONPATH .venv/bin/python arena/live.py" }));
+    } else if (!banner.hidden) {
+      banner.hidden = true; banner.replaceChildren();
+    }
+  }
+
+  function renderEmpty(msg) {
+    if (state.run) return;
+    mainEl.replaceChildren(el("div", { cls: "empty-state", text: msg }));
+  }
+  function renderLoading() { mainEl.replaceChildren(el("div", { cls: "empty-state", text: "Loading " + state.stem + "…" })); }
+
+  // ------------------------------------------------------------ rendering: run
+  function render() {
+    if (state.runError) {
+      document.title = "Arena live";
+      mainEl.replaceChildren(el("div", { cls: "empty-state", text: state.runError }));
+      return;
+    }
+    var run = state.run;
+    if (!run) return;
+    var scrollY = window.scrollY;
+    var scrolls = {};
+    mainEl.querySelectorAll(".scroll[data-key]").forEach(function (n) { scrolls[n.dataset.key] = [n.scrollLeft, n.scrollTop]; });
+
+    var meta = isObj(run.meta) ? run.meta : {};
+    var summary = isObj(run.summary) ? run.summary : {};
+    var games = Array.isArray(run.games) ? run.games : [];
+    var nodes = [];
+    try {
+      nodes = [
+        renderHeader(meta, summary, games),
+        renderProgress(meta, summary, games),
+        renderInProgress(meta),
+        renderLeaderboard(meta, summary),
+        el("div", { cls: "grid2" }, renderH2H(summary), renderPerMap(summary)),
+        renderFeed(games),
+        el("div", { cls: "grid2" }, renderDeaths(summary), renderNotices(summary), renderSandbox(summary)),
+      ];
+    } catch (e) {
+      nodes = [el("div", { cls: "empty-state", text: "Could not render this run: " + e.message })];
+      if (window.console) console.error(e);
+    }
+    mainEl.replaceChildren();
+    append(mainEl, nodes);
+
+    mainEl.querySelectorAll(".scroll[data-key]").forEach(function (n) {
+      var s = scrolls[n.dataset.key]; if (s) { n.scrollLeft = s[0]; n.scrollTop = s[1]; }
+    });
+    window.scrollTo(window.scrollX, scrollY);
+    tick();
+  }
+
+  function renderHeader(meta, summary, games) {
+    var status = statusOf(meta);
+    var stem = state.stem;
+    var bots = Array.isArray(meta.bots) ? meta.bots : Array.isArray(summary.bots) ? summary.bots : [];
+    var maps = Array.isArray(meta.maps) ? meta.maps : Array.isArray(summary.maps) ? summary.maps : [];
+    var started = parseTime(meta.started);
+    if (!num(started)) started = parseTime(meta.timestamp);
+    var errors = Array.isArray(summary.errors) ? summary.errors.length : games.filter(function (g) { return g.error; }).length;
+    var items = [
+      ["bots", bots.join(", ") || "–", true],
+      ["maps", maps.length ? maps.length + ": " + maps.join(", ") : "–", false, maps.join("\n")],
+      ["repeats", dash(meta.repeats)],
+      ["jobs", dash(meta.jobs)],
+      ["sandbox", meta.sandbox == null ? "–" : meta.sandbox ? "yes" : "no"],
+      ["started", dateTime(started)],
+      [status === "running" ? "elapsed" : "wall time", status === "running" ? elapsedNode(meta) : fmtDur(num(meta.wall_seconds) ? meta.wall_seconds : meta.elapsed_seconds)],
+      ["errors", String(errors)],
+    ];
+    return el("div", null,
+      el("div", { cls: "run-head" },
+        el("h1", { text: stem }),
+        el("span", { cls: "pill " + status, text: status })),
+      el("dl", { cls: "kv" }, items.map(function (it) {
+        return el("div", null, el("dt", { text: it[0] }), el("dd", { cls: it[2] ? "wrap" : null, title: it[3] || (typeof it[1] === "string" ? it[1] : null) }, it[1]));
+      })));
+  }
+
+  function runningSince(meta) {
+    var started = parseTime(meta.started);
+    if (num(started)) return started;
+    if (num(meta.elapsed_seconds)) return state.receivedAt - meta.elapsed_seconds * 1000;
+    return NaN;
+  }
+  function elapsedNode(meta) {
+    var since = runningSince(meta);
+    return num(since) ? el("span", { data: { since: String(since) } }) : "–";
+  }
+
+  function renderProgress(meta, summary, games) {
+    var status = statusOf(meta);
+    var done = num(meta.done) ? meta.done : num(summary.matches) ? summary.matches : games.length;
+    var total = num(meta.total) ? meta.total : status === "done" ? done : null;
+    var frac = num(total) && total > 0 ? Math.min(1, done / total) : status === "done" ? 1 : 0;
+    var bits = [el("span", null, el("b", { text: done + (num(total) ? " / " + total : "") }), " games")];
+    bits.push(el("span", null, el("b", { text: pct(frac, 0) })));
+    if (status === "running") {
+      bits.push(el("span", null, "elapsed ", el("b", null, elapsedNode(meta))));
+      var eta = meta.eta_seconds;
+      if (num(eta)) {
+        var base = parseTime(meta.updated);
+        if (!num(base) || base > Date.now()) base = state.receivedAt;
+        bits.push(el("span", null, "ETA ", el("b", { data: { until: String(base + eta * 1000) } })));
+      } else {
+        bits.push(el("span", null, "ETA ", el("b", { text: "–" })));
+      }
+      var running = Array.isArray(meta.running) ? meta.running.length : 0;
+      bits.push(el("span", null, el("b", { text: String(running) }), " in progress"));
+    } else {
+      var wall = num(meta.wall_seconds) ? meta.wall_seconds : meta.elapsed_seconds;
+      if (num(wall)) bits.push(el("span", null, "took ", el("b", { text: fmtDur(wall) })));
+      if (status === "interrupted") bits.push(el("span", { cls: "err", text: "stopped before the end" }));
+    }
+    return card("progress", "Progress", null, [
+      el("div", { cls: "progress-track", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(num(total) ? total : done), "aria-valuenow": String(done) },
+        el("div", { cls: "progress-fill" + (status === "running" ? "" : " done"), style: { width: (100 * frac).toFixed(1) + "%" } })),
+      el("div", { cls: "progress-text" }, bits),
+    ]);
+  }
+
+  function renderInProgress(meta) {
+    var running = Array.isArray(meta.running) ? meta.running : [];
+    if (statusOf(meta) !== "running" || !running.length) return null;
+    var items = running.slice().sort(function (a, b) { return (a.index || 0) - (b.index || 0); }).map(function (m) {
+      var since = parseTime(m.started);
+      return el("li", null,
+        el("span", { cls: "map", text: dash(m.map) }),
+        el("span", { cls: "who", title: dash(m.botA) + " vs " + dash(m.botB) + " (repeat " + dash(m.repeat) + ")" },
+          dash(m.botA), el("span", { cls: "vs", text: "vs" }), dash(m.botB), m.repeat != null ? el("span", { cls: "muted", text: " · r" + m.repeat }) : null),
+        el("span", { cls: "for" }, num(since) ? el("span", { data: { since: String(since) } }) : "–"));
+    });
+    return card("inprogress", "In progress", running.length + " matches", el("ul", { cls: "inprog" }, items));
+  }
+
+  function ciBar(wr, ci) {
+    var hasCi = Array.isArray(ci) && ci.length === 2 && num(ci[0]) && num(ci[1]);
+    var bar = el("span", { cls: "ci", "aria-hidden": "true" }, el("span", { cls: "mid" }));
+    if (hasCi) bar.appendChild(el("span", { cls: "band", style: { left: (100 * ci[0]).toFixed(1) + "%", width: Math.max(0.5, 100 * (ci[1] - ci[0])).toFixed(1) + "%" } }));
+    if (num(wr)) bar.appendChild(el("span", { cls: "pt", style: { left: (100 * wr).toFixed(1) + "%" } }));
+    return el("div", { cls: "wr" },
+      el("span", { cls: "val", text: pct(wr) }),
+      bar,
+      hasCi ? el("span", { cls: "ci-text", title: "Wilson 95% interval", text: Math.round(100 * ci[0]) + "–" + Math.round(100 * ci[1]) + "%" }) : null);
+  }
+
+  function renderLeaderboard(meta, summary) {
+    var lb = isObj(summary.leaderboard) ? summary.leaderboard : {};
+    var ranking = Array.isArray(summary.ranking) ? summary.ranking : Object.keys(lb);
+    ranking = ranking.filter(function (b) { return isObj(lb[b]); });
+    if (!ranking.length) return card("leaderboard", "Leaderboard", null, el("div", { cls: "muted", text: "No finished games yet." }));
+    var colour = isObj(summary.by_colour) ? summary.by_colour : {};
+    var sb = isObj(summary.sandbox) && Object.keys(summary.sandbox).length ? summary.sandbox : null;
+    var head = ["#", "bot", { text: "played", cls: "n" }, { text: "W", cls: "n", title: "wins" }, { text: "D", cls: "n", title: "draws" },
+      { text: "L", cls: "n", title: "losses" }, { text: "pts", cls: "n" }, { text: "win rate · 95% CI", title: "wins / played, with the Wilson 95% interval when available" },
+      { text: "pts as A", cls: "n" }, { text: "pts as B", cls: "n" }];
+    if (sb) head.push({ text: "CPU max", cls: "n", title: "max sandbox CPU points per turn" }, { text: "CPU mean", cls: "n", title: "mean sandbox CPU points per turn" });
+    var rows = ranking.map(function (b, i) {
+      var s = lb[b], c = isObj(colour[b]) ? colour[b] : {};
+      var r = el("tr", null,
+        td(String(i + 1), "rank n"), td(b, "bot"), td(dash(s.played), "n"),
+        td(dash(s.wins), "n"), td(dash(s.draws), "n"), td(dash(s.losses), "n"),
+        td(fmtPts(s.points), "n"), td(ciBar(s.win_rate, s.win_rate_ci)),
+        td(isObj(c.A) ? fmtPts(c.A.points) : "–", "n muted"), td(isObj(c.B) ? fmtPts(c.B.points) : "–", "n muted"));
+      if (sb) {
+        var x = isObj(sb[b]) ? sb[b] : {};
+        r.appendChild(td(fmtBig(x.max), "n", { title: dash(x.max) }));
+        r.appendChild(td(fmtBig(x.mean), "n", { title: dash(x.mean) }));
+      }
+      return r;
+    });
+    return card("leaderboard", "Leaderboard", "win 1 · draw 0.5", table(head, rows, { key: "lb" }));
+  }
+
+  function legend() {
+    return el("div", { cls: "legend" }, "tint: score ratio",
+      el("span", { cls: "sw", style: { background: "color-mix(in srgb, var(--win) 42%, transparent)" } }), "ahead",
+      el("span", { cls: "sw", style: { background: "color-mix(in srgb, var(--loss) 42%, transparent)" } }), "behind");
+  }
+
+  function renderH2H(summary) {
+    var h = isObj(summary.head_to_head) ? summary.head_to_head : null;
+    var bots = Array.isArray(summary.ranking) ? summary.ranking : h ? Object.keys(h) : [];
+    if (!h || bots.length < 2) return null;
+    var rows = bots.map(function (b) {
+      var r = el("tr", null, td(b, "bot"));
+      bots.forEach(function (o) {
+        if (o === b) { r.appendChild(td("—", "diag")); return; }
+        var s = isObj(h[b]) && isObj(h[b][o]) ? h[b][o] : null;
+        if (!s || !s.played) { r.appendChild(td("–", "diag")); return; }
+        r.appendChild(td(s.wins + "-" + s.draws + "-" + s.losses, "tint", {
+          style: ratioTint(s.points / s.played),
+          title: b + " vs " + o + ": " + fmtPts(s.points) + " pts in " + s.played + " games (" + pct(s.points / s.played, 0) + ")",
+        }));
+      });
+      return r;
+    });
+    return card("h2h", "Head to head", "row vs column · W-D-L", [table(["bot \\ vs"].concat(bots.map(function (b) { return { text: b, cls: "c" }; })), rows, { key: "h2h" }), legend()]);
+  }
+
+  function renderPerMap(summary) {
+    var pm = isObj(summary.per_map) ? summary.per_map : null;
+    if (!pm) return null;
+    var maps = Array.isArray(summary.maps) ? summary.maps : Object.keys(pm);
+    var bots = Array.isArray(summary.ranking) ? summary.ranking : Array.isArray(summary.bots) ? summary.bots : [];
+    if (!maps.length || !bots.length) return null;
+    var rows = maps.map(function (m) {
+      var r = el("tr", null, td(m, "bot"));
+      bots.forEach(function (b) {
+        var s = isObj(pm[m]) && isObj(pm[m][b]) ? pm[m][b] : null;
+        if (!s || !s.played) { r.appendChild(td("–", "diag")); return; }
+        r.appendChild(td(fmtPts(s.points) + "/" + s.played, "tint", { style: ratioTint(s.points / s.played), title: b + " on " + m + ": " + pct(s.points / s.played, 0) }));
+      });
+      return r;
+    });
+    return card("permap", "Per map", "points / played", [table(["map"].concat(bots.map(function (b) { return { text: b, cls: "c" }; })), rows, { key: "pm" }), legend()]);
+  }
+
+  function gameSortKey(g) { return parseTime(g.finished); }
+  function lengthsText(v) {
+    if (!isObj(v)) return "–";
+    return [v.longest, v.total, v.alive, v.peak].map(dash).join("/");
+  }
+  function sideNode(name, team, g) {
+    var cls = null;
+    if (!g.error && g.winner && g.winner !== "draw") cls = g.winner === team ? "winner" : "loser";
+    else if (!g.error && !g.winner && g.winner_bot && g.winner_bot !== "draw") cls = g.winner_bot === name ? "winner" : "loser";
+    return el("span", { cls: cls, title: name + " as " + team }, dash(name));
+  }
+
+  function renderFeed(games) {
+    var sorted = games.slice().sort(function (a, b) {
+      var fa = gameSortKey(a), fb = gameSortKey(b);
+      if (num(fa) && num(fb) && fa !== fb) return fb - fa;
+      if (num(fa) !== num(fb)) return num(fa) ? -1 : 1;
+      return (b.index || 0) - (a.index || 0);
+    });
+    var shown = state.showAll ? sorted : sorted.slice(0, FEED_LIMIT);
+    var hasLengths = games.some(function (g) { return isObj(g.lengths) && (g.lengths.A || g.lengths.B); });
+    var head = [{ text: "#", cls: "n" }, "finished", "map", "A vs B", { text: "rounds", cls: "n" }, "reason"];
+    if (hasLengths) head.push({ text: "lengths A · B", title: "final longest/total/alive/peak for each side (peak: the longest any dragon of that side ever was)" });
+    head.push({ text: "time", cls: "n", title: "match wall time" });
+    var ncol = head.length;
+    var rows = [];
+    shown.forEach(function (g) {
+      var draw = !g.error && (g.winner === "draw" || g.winner_bot === "draw");
+      var matchup = el("span", null, sideNode(g.botA, "A", g), el("span", { cls: "vs", text: "vs" }), sideNode(g.botB, "B", g),
+        draw ? el("span", { cls: "tag-draw", text: "draw" }) : null,
+        g.repeat != null ? el("span", { cls: "muted small", text: " · r" + g.repeat }) : null);
+      var r = el("tr", null,
+        td(dash(g.index), "n muted"),
+        td(g.finished ? clock(parseTime(g.finished)) : "–", "muted", { title: g.finished || null }),
+        td(dash(g.map)), td(matchup),
+        td(g.error ? "–" : dash(g.rounds), "n"),
+        td(g.error ? el("span", { cls: "err", text: "error" }) : dash(g.reason), g.error ? null : "muted"));
+      if (hasLengths) {
+        var ln = isObj(g.lengths) ? g.lengths : {};
+        r.appendChild(td(lengthsText(ln.A) + " · " + lengthsText(ln.B), "muted small"));
+      }
+      r.appendChild(td(num(g.duration) ? g.duration.toFixed(1) + "s" : "–", "n muted"));
+      rows.push(r);
+      if (g.error) {
+        var cell = el("td", { colspan: String(ncol) }, el("div", { cls: "err", text: String(g.error) }));
+        if (g.output_tail) {
+          var key = String(g.index != null ? g.index : (g.map + "|" + g.botA + "|" + g.botB + "|" + g.repeat));
+          var det = el("details", null, el("summary", { text: "output tail" }), el("pre", { text: String(g.output_tail) }));
+          if (state.openDetails.has(key)) det.open = true;
+          det.addEventListener("toggle", function () {
+            if (det.open) state.openDetails.add(key); else state.openDetails.delete(key);
+          });
+          cell.appendChild(det);
+        }
+        rows.push(el("tr", { cls: "errrow" }, cell));
+      }
+    });
+    var body = [];
+    if (!games.length) body.push(el("div", { cls: "muted", text: "No finished games yet." }));
+    else body.push(table(head, rows, { key: "feed" }));
+    if (sorted.length > FEED_LIMIT) {
+      var btn = el("button", { cls: "toggle", type: "button", text: state.showAll ? "show latest " + FEED_LIMIT : "show all " + sorted.length });
+      btn.addEventListener("click", function () { state.showAll = !state.showAll; render(); });
+      body.push(btn);
+    }
+    var errs = games.filter(function (g) { return g.error; }).length;
+    return card("feed", "Games", games.length + " finished, newest first" + (errs ? " · " + errs + " errored" : ""), body);
+  }
+
+  function countTable(id, title, sub, data, bots, extraCols) {
+    if (!isObj(data)) return null;
+    var cols = [];
+    bots.forEach(function (b) { if (isObj(data[b])) Object.keys(data[b]).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); }); });
+    if (!cols.length) return null;
+    cols.sort();
+    var head = ["bot"].concat(cols.map(function (c) { return { text: c, cls: "n" }; }), [{ text: "total", cls: "n" }]);
+    if (extraCols) head = head.concat(extraCols.head);
+    var rows = bots.map(function (b) {
+      var d = isObj(data[b]) ? data[b] : {};
+      var total = 0;
+      var r = el("tr", null, td(b, "bot"));
+      cols.forEach(function (c) { var v = d[c] || 0; total += num(v) ? v : 0; r.appendChild(td(String(v), "n" + (v ? "" : " muted"))); });
+      r.appendChild(td(String(total), "n"));
+      if (extraCols) extraCols.cells(b, d).forEach(function (c) { r.appendChild(c); });
+      return r;
+    });
+    return card(id, title, sub, table(head, rows, { key: id }));
+  }
+  function botsOf(summary) {
+    return Array.isArray(summary.ranking) ? summary.ranking : Array.isArray(summary.bots) ? summary.bots : [];
+  }
+  function renderDeaths(summary) {
+    var dragons = isObj(summary.dragons) && Object.keys(summary.dragons).some(function (k) { return summary.dragons[k]; }) ? summary.dragons : null;
+    var extra = dragons ? {
+      head: [{ text: "dragons", cls: "n", title: "dragons fielded, split children included" }, { text: "self/dragon", cls: "n", title: "\"hit itself\" deaths per dragon" }],
+      cells: function (b, d) {
+        var n = dragons[b] || 0, hits = d["hit itself"] || 0;
+        return [td(String(n), "n"), td(n ? (hits / n).toFixed(3) : "–", "n muted")];
+      },
+    } : null;
+    return countTable("deaths", "Deaths by reason", null, summary.deaths, botsOf(summary), extra);
+  }
+  function renderNotices(summary) {
+    return countTable("notices", "Other notices", "engine lines per bot", summary.events, botsOf(summary));
+  }
+  function renderSandbox(summary) {
+    var sb = isObj(summary.sandbox) ? summary.sandbox : null;
+    if (!sb || !Object.keys(sb).length) return null;
+    var bots = botsOf(summary).filter(function (b) { return isObj(sb[b]); });
+    if (!bots.length) bots = Object.keys(sb);
+    var rows = bots.map(function (b) {
+      var s = sb[b] || {};
+      return el("tr", null, td(b, "bot"), td(fmtBig(s.max), "n", { title: dash(s.max) }), td(fmtBig(s.mean), "n", { title: dash(s.mean) }), td(dash(s.turns), "n muted"));
+    });
+    return card("sandbox", "Sandbox CPU", "points per turn", table(["bot", { text: "max", cls: "n" }, { text: "mean", cls: "n" }, { text: "turns", cls: "n" }], rows, { key: "sandbox" }));
+  }
+
+  // ------------------------------------------------------------ clocks
+  function tick() {
+    var now = Date.now();
+    document.querySelectorAll("[data-since]").forEach(function (n) {
+      var t = fmtDur((now - Number(n.dataset.since)) / 1000);
+      if (n.textContent !== t) n.textContent = t;
+    });
+    document.querySelectorAll("[data-until]").forEach(function (n) {
+      var left = (Number(n.dataset.until) - now) / 1000;
+      var t = left > 0 ? fmtDur(left) : "any moment";
+      if (n.textContent !== t) n.textContent = t;
+    });
+    renderConn();
+    var meta = state.run && isObj(state.run.meta) ? state.run.meta : null;
+    var title = "Arena live";
+    if (meta && statusOf(meta) === "running" && num(meta.done) && num(meta.total)) title = meta.done + "/" + meta.total + " · Arena live";
+    if (document.title !== title) document.title = title;
+  }
+
+  // ------------------------------------------------------------ start
+  var initial = decodeURIComponent(location.hash.slice(1));
+  if (initial) selectRun(initial, true);
+  pollRuns();
+  setInterval(pollRuns, RUNS_EVERY);
+  setInterval(function () {
+    if (!state.stem) return;
+    if (!state.run || state.runStem !== state.stem || statusOf(state.run.meta) === "running") pollRun();
+  }, RUN_EVERY);
+  setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>

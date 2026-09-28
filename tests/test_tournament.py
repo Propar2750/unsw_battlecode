@@ -204,7 +204,7 @@ def test_render_markdown_contains_all_tables():
     md = render_markdown(s, {"timestamp": "20260101-000000", "tag": "t", "repeats": 1, "sandbox": False})
     for heading in ("## Leaderboard", "## Head to head", "## Per map", "## Deaths by reason", "## Errors"):
         assert heading in md
-    assert "| 1 | cb | 4 | 2 | 1 | 1 | 2.5 | 50.0% |" in md
+    assert "| 1 | cb | 4 | 2 | 1 | 1 | 2.5 | 50.0% | 15–85% |" in md
     assert "| arena | 2/2 | 0/2 |" in md
     assert "hit wall" in md and "no valid action" in md
     assert "timeout after 600s" in md
@@ -324,3 +324,329 @@ def test_parse_bot_stderr_and_log_error_become_events():
     assert [(e["round"], e["bot"], e["team"], e["text"]) for e in r["events"]] == [
         (3, 2, "A", "LOG ERROR KeyError"), (4, 1, "B", "stderr output")]
     assert r["events"][1]["detail"].startswith("Traceback")
+
+
+# ---------------------------------------------------------------- match environment
+
+def test_match_env_strips_colour_forcing_and_pythonpath(monkeypatch):
+    from arena.tournament import match_env
+    monkeypatch.setenv("FORCE_COLOR", "3")
+    monkeypatch.setenv("CLICOLOR_FORCE", "1")
+    monkeypatch.setenv("PYTHONPATH", "/opt/ros")
+    monkeypatch.setenv("SOMETHING_ELSE", "kept")
+    env = match_env()
+    assert "FORCE_COLOR" not in env and "CLICOLOR_FORCE" not in env and "PYTHONPATH" not in env
+    assert env["SOMETHING_ELSE"] == "kept"
+    assert env["UNSWBC_PYTHON"]
+
+
+# ---------------------------------------------------------------- Wilson interval
+
+def test_wilson_interval_known_values():
+    from arena.tournament import wilson_interval
+    lo, hi = wilson_interval(19, 36)
+    assert round(lo, 3) == 0.370 and round(hi, 3) == 0.680
+    lo, hi = wilson_interval(2, 4)
+    assert round(lo, 3) == 0.150 and round(hi, 3) == 0.850
+    assert wilson_interval(0, 0) == (0.0, 1.0)
+    lo, hi = wilson_interval(0, 10)
+    assert lo == 0.0 and 0.0 < hi < 0.35
+    lo, hi = wilson_interval(10, 10)
+    assert hi == 1.0 and 0.65 < lo < 1.0
+
+
+def test_summarize_adds_win_rate_ci_and_render_shows_it():
+    s = summarize(_records())
+    assert s["leaderboard"]["cb"]["win_rate_ci"] == [0.15, 0.85]
+    assert summarize([_rec(0, "m", "x", "y", None, error="boom")])["leaderboard"]["x"]["win_rate_ci"] == [0.0, 1.0]
+    from arena.tournament import render_leaderboard
+    table = render_leaderboard(s)
+    assert "| win rate | 95% CI | pts as A |" in table
+    assert "| 50.0% | 15–85% |" in table
+
+
+# ---------------------------------------------------------------- incremental results and Ctrl-C
+
+import json as _json  # noqa: E402
+import sys as _sys  # noqa: E402
+
+import pytest  # noqa: E402
+
+import arena.tournament as T  # noqa: E402
+
+
+def test_write_outputs_is_atomic_and_meta_comes_first(tmp_path, monkeypatch):
+    monkeypatch.setattr(T, "RESULTS_DIR", tmp_path)
+    recs = _records()
+    meta = {"timestamp": "20260101-000000", "tag": "t", "status": "running", "done": 5, "total": 9}
+    json_path, md_path = T.write_outputs(recs, summarize(recs), meta)
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "20260101-000000-t.json", "20260101-000000-t.md", "latest.json", "latest.md"]
+    text = json_path.read_text()
+    assert text.startswith('{\n  "meta": {')
+    data = _json.loads(text)
+    assert list(data) == ["meta", "summary", "records"]
+    assert (tmp_path / "latest.json").read_text() == text
+    assert "- status: running (5/9)" in md_path.read_text()
+
+
+def test_write_atomic_removes_its_temp_file_on_failure(tmp_path):
+    class Boom:
+        def __str__(self):
+            raise RuntimeError
+    with pytest.raises(TypeError):
+        T._write_atomic(tmp_path / "x.json", Boom())
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_eta_seconds():
+    assert T.eta_seconds(0, 10, 5.0) is None
+    assert T.eta_seconds(10, 10, 50.0) == 0.0
+    assert T.eta_seconds(4, 10, 20.0) == 30.0
+
+
+def test_summarize_partial_and_empty_record_lists():
+    s = summarize(_records()[:2])
+    assert s["matches"] == 2 and s["leaderboard"]["cb"]["wins"] == 2
+    empty = summarize([])
+    assert empty["ranking"] == [] and empty["matches"] == 0
+    md = render_markdown(empty, {"timestamp": "x", "status": "running", "done": 0, "total": 4})
+    assert "status: running (0/4)" in md
+
+
+def _fake_record(match, winner="A"):
+    return dict(match, winner=winner, winner_bot=match["botA"], rounds=10, reason="by elimination",
+                deaths=[], events=[], points={}, dragons={}, lengths={}, error=None, duration=0.0,
+                elapsed=0.0, started=T._now_iso(), finished=T._now_iso())
+
+
+@pytest.fixture
+def fake_arena(tmp_path, monkeypatch):
+    monkeypatch.setattr(T, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(T, "WRITE_GAP_FACTOR", 0.0)
+    yield tmp_path
+    T._STOP.clear()  # an interrupted run leaves it set
+
+
+_ARGS = ["arena/refbots/greedy", "arena/refbots/hunter", "--maps", "arena", "--repeats", "2", "--jobs", "1"]
+
+
+def test_main_writes_running_then_done(fake_arena, monkeypatch, capsys):
+    seen = []
+
+    def fake_run_match(match, **kw):
+        meta = _json.loads((fake_arena / "latest.json").read_text())["meta"]
+        seen.append(meta)
+        return _fake_record(match)
+
+    monkeypatch.setattr(T, "run_match", fake_run_match)
+    assert T.main(_ARGS) == 0
+    assert len(seen) == 4
+    for i, meta in enumerate(seen):
+        assert meta["status"] == "running" and meta["total"] == 4
+        assert i in [r["index"] for r in meta["running"]]
+        assert meta["done"] <= i
+    data = _json.loads((fake_arena / "latest.json").read_text())
+    meta = data["meta"]
+    assert (meta["status"], meta["done"], meta["running"], meta["eta_seconds"]) == ("done", 4, [], None)
+    assert len(data["records"]) == 4 and data["summary"]["matches"] == 4
+    assert "win_rate_ci" in data["summary"]["leaderboard"]["greedy"]
+    assert "[4/4]" in capsys.readouterr().out
+
+
+def test_main_ctrl_c_keeps_completed_matches_and_exits_130(fake_arena, monkeypatch, capsys):
+    calls = []
+
+    def fake_run_match(match, **kw):
+        calls.append(match["index"])
+        if match["index"] == 2:
+            raise KeyboardInterrupt
+        return _fake_record(match)
+
+    monkeypatch.setattr(T, "run_match", fake_run_match)
+    assert T.main(_ARGS) == 130
+    data = _json.loads((fake_arena / "latest.json").read_text())
+    assert data["meta"]["status"] == "interrupted"
+    assert data["meta"]["done"] == 2 and data["meta"]["running"] == []
+    assert [r["index"] for r in data["records"]] == [0, 1]
+    assert "2/4 matches finished" in capsys.readouterr().out
+    assert not [p for p in fake_arena.iterdir() if p.name.endswith(".tmp")]
+
+
+def test_run_match_timeout_kills_the_process_group_and_records_finished(monkeypatch):
+    # a stand-in for unswbc: a shell that leaves a grandchild sleeping in its group
+    monkeypatch.setattr(T, "build_command", lambda m, **kw: ["sh", "-c", "sleep 30 & echo started; wait"])
+    match = {"index": 0, "map": "m", "botA": "x", "botB": "y", "repeat": 1}
+    rec = T._run_match(match, dict(match), sandbox=False, replay_path=None, timeout=0.5, env=None)
+    assert rec["error"] == "timeout after 0s"
+    assert "started" in rec["output_tail"]
+    assert rec["finished"] and rec["duration"] < 10
+    assert not T._LIVE_PROCS
+
+
+def test_run_match_parses_output_and_records_finished(monkeypatch):
+    line = "team B wins after 7 rounds (by elimination) (0.1s)"
+    monkeypatch.setattr(T, "build_command", lambda m, **kw: [_sys.executable, "-c", f"print({line!r})"])
+    match = {"index": 0, "map": "m", "botA": "x", "botB": "y", "repeat": 1}
+    rec = T._run_match(match, dict(match), sandbox=False, replay_path=None, timeout=30, env=None)
+    assert (rec["error"], rec["winner_bot"], rec["rounds"]) == (None, "y", 7)
+    assert rec["finished"] >= rec["started"]
+
+
+def test_stop_matches_kills_live_groups_and_blocks_new_launches():
+    proc = T._launch(["sh", "-c", "trap '' TERM; sleep 30 & wait"], None)
+    try:
+        assert proc in T._LIVE_PROCS
+        assert T.stop_matches(grace=0.3) == 1
+        proc.communicate(timeout=5)
+        assert proc.returncode is not None
+        assert T._launch(["true"], None) is None
+    finally:
+        T._STOP.clear()
+        with T._PROCS_LOCK:
+            T._LIVE_PROCS.discard(proc)
+        if proc.poll() is None:
+            proc.kill()
+
+
+# ---------------------------------------------------------------- terminal progress
+
+def test_format_duration():
+    assert T.format_duration(42) == "42s"
+    assert T.format_duration(252) == "4m12s"
+    assert T.format_duration(3780) == "1h03m"
+    assert T.format_duration(0) == "0s"
+    assert T.format_duration(None) == "?"
+
+
+def test_format_tally():
+    assert T.format_tally(["a", "b"], {"a": 12, "b": 11}, {}) == "a 12–11 b"
+    assert T.format_tally(["a", "b"], {}, {}) == "a 0–0 b"
+    assert T.format_tally(["a", "b", "c"], {"b": 12}, {"a": 3.5, "b": 12.0, "c": 1}) == "leader: b 12pts"
+    assert T.format_tally(["a", "b", "c"], {}, {}) is None
+    assert T.format_tally(["solo"], {"solo": 3}, {"solo": 4.0}) is None
+
+
+def test_format_status_and_truncation():
+    line = T.format_status(23, 36, 252, 150, "frontier_new 12–11 explorer_old", 0, 200)
+    assert line == "[██████░░░░] 23/36 64% · 4m12s, ETA 2m30s · frontier_new 12–11 explorer_old · 0 errors"
+    assert T.format_status(0, 4, 3, None, None, 1, 200) == "[░░░░░░░░░░] 0/4 0% · 3s, ETA ? · 1 error"
+    short = T.format_status(23, 36, 252, 150, "frontier_new 12–11 explorer_old", 0, 30)
+    assert len(short) == 30 and short.endswith("…")
+
+
+class _Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_progress_without_a_tty_appends_eta_and_writes_no_escapes():
+    import io
+    out, clock = io.StringIO(), _Clock()
+    p = T.Progress(4, ["x", "y"], stream=out, clock=clock)
+    assert p.tty is False
+    p.start()
+    clock.t = 10.0
+    rec = _fake_record({"index": 0, "map": "m", "botA": "x", "botB": "y", "repeat": 1})
+    p.record(rec)
+    p.line("[1/4] m: x (A) vs y (B) -> x wins")
+    p.record(dict(rec, error="timeout after 600s", winner=None))
+    p.line("[2/4] m: boom")
+    p.redraw()
+    p.close()
+    assert out.getvalue() == ("[1/4] m: x (A) vs y (B) -> x wins · ETA 30s\n"
+                              "[2/4] m: boom · ETA 10s\n")
+    assert (p.wins, p.errors) == ({"x": 1}, 1)
+    assert "x 1–0 y" in p.status(200)
+
+
+def test_progress_on_a_tty_keeps_the_status_line_at_the_bottom():
+    import io
+    out, clock = io.StringIO(), _Clock()
+    p = T.Progress(2, ["x", "y"], stream=out, tty=True, clock=clock)
+    p.record(_fake_record({"index": 0, "map": "m", "botA": "x", "botB": "y", "repeat": 1}))
+    p.line("[1/2] first")
+    p.close()
+    text = out.getvalue()
+    assert text.startswith("\r\x1b[K[1/2] first\n[█████░░░░░] 1/2 50%")
+    assert text.endswith("\r\x1b[K")
+
+
+# ---------------------------------------------------------------- --serve / --host
+
+def test_serve_and_host_arguments():
+    assert (T.parse_args(["x"]).serve, T.parse_args(["x"]).host) == (None, "127.0.0.1")
+    assert T.parse_args(["x", "--serve"]).serve == T.DEFAULT_LIVE_PORT == 8765
+    assert T.parse_args(["x", "--serve", "9000", "--host", "0.0.0.0"]).serve == 9000
+    assert T.parse_args(["x", "--serve", "--host", "0.0.0.0"]).host == "0.0.0.0"
+
+
+def test_live_url_shows_loopback_for_wildcard_hosts():
+    assert T.live_url("127.0.0.1", 8765, "20260101-000000-t") == "http://127.0.0.1:8765/#20260101-000000-t"
+    assert T.live_url("0.0.0.0", 9000, "s") == "http://127.0.0.1:9000/#s"
+    assert T.live_url("myhost", 1, "s") == "http://myhost:1/#s"
+
+
+class _FakeServer:
+    def __init__(self, port):
+        self.server_address = ("127.0.0.1", port)
+        self.closed = False
+
+    def shutdown(self):
+        pass
+
+    def server_close(self):
+        self.closed = True
+
+
+def _fake_live(monkeypatch, start_server):
+    import types
+    mod = types.ModuleType("live")
+    mod.DEFAULT_PORT = 8765
+    mod.start_server = start_server
+    monkeypatch.setitem(_sys.modules, "live", mod)
+    monkeypatch.setitem(_sys.modules, "arena.live", mod)
+    import arena
+    monkeypatch.setattr(arena, "live", mod, raising=False)
+    return mod
+
+
+def test_main_serve_starts_the_server_after_the_first_write_and_waits_at_the_end(fake_arena, monkeypatch, capsys):
+    calls, servers, waited = [], [], []
+
+    def start_server(results_dir, host, port):
+        calls.append((results_dir, host, port, (results_dir / "latest.json").exists()))
+        servers.append(_FakeServer(4321))
+        return servers[-1]
+
+    _fake_live(monkeypatch, start_server)
+    monkeypatch.setattr(T, "run_match", lambda m, **kw: _fake_record(m))
+    monkeypatch.setattr(T, "_wait_for_ctrl_c", lambda: waited.append(True))
+    assert T.main(_ARGS + ["--serve", "--host", "0.0.0.0"]) == 0
+    assert calls == [(fake_arena, "0.0.0.0", 8765, True)]
+    out = capsys.readouterr().out
+    stem = _json.loads((fake_arena / "latest.json").read_text())["meta"]["timestamp"]
+    assert f"live results: http://127.0.0.1:4321/#{stem}" in out and "reachable from the network" in out
+    assert f"done; still serving at http://127.0.0.1:4321/#{stem} — Ctrl-C to exit" in out
+    assert waited == [True] and servers[0].closed
+
+
+def test_main_serve_port_busy_warns_and_runs_the_tournament(fake_arena, monkeypatch, capsys):
+    def start_server(results_dir, host, port):
+        raise OSError("Address already in use")
+
+    _fake_live(monkeypatch, start_server)
+    monkeypatch.setattr(T, "run_match", lambda m, **kw: _fake_record(m))
+    monkeypatch.setattr(T, "_wait_for_ctrl_c", lambda: pytest.fail("must not wait without a server"))
+    assert T.main(_ARGS + ["--serve", "9999"]) == 0
+    out = capsys.readouterr().out
+    assert "warning: cannot serve live results on 127.0.0.1:9999" in out and "[4/4]" in out
+    assert _json.loads((fake_arena / "latest.json").read_text())["meta"]["status"] == "done"
+
+
+def test_default_live_port_matches_live_module():
+    live = pytest.importorskip("arena.live")
+    assert live.DEFAULT_PORT == T.DEFAULT_LIVE_PORT
