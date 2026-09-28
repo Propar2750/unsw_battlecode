@@ -3,7 +3,7 @@ import hyperparameters
 import pathfinding
 import pearls
 import safety
-from mapping import Map
+from mapping import Map, pack_occ
 from trapboard import put_spawn, see_all, stamp_self, tiles
 
 N, E, S, W = 0, 1, 2, 3
@@ -133,6 +133,47 @@ def test_search_stops_once_tries_candidates_are_found(monkeypatch):
     m, body, head = start([(8, 7)])                              # 3 away
     assert explorer.explore_dir(m, body, head, 1, N) == N
     assert max(pathfinding.bfs(m, head, 1, max_dist=0).dist.values()) <= 4   # not EXPLORE_RADIUS deep
+
+
+# --- enemy heads (safety.enemy_check) ---
+
+LONG_BODY = [(8, 16 - i) for i in range(7)]      # 7 long, head (8, 10) facing north
+
+
+def enemy_head(m, x, y, now=1, is_head=1):
+    m.my_team = 0
+    i = m.idx(x, y)
+    m.occ[i] = pack_occ(1, is_head, 0, 9)
+    m.last_seen[i] = now
+
+
+def test_step_next_to_an_enemy_head_is_rejected_for_the_next_candidate():
+    # (8, 7) north at 3 starts N onto (8, 9), next to the enemy head (7, 9); (12, 10) east at 4
+    m, body, head = start([(8, 7), (12, 10)], body=LONG_BODY)
+    enemy_head(m, 7, 9)
+    assert explorer.explore_dir(m, body, head, 1, N) == E
+
+
+def test_every_candidate_next_to_an_enemy_head_gives_minus_one():
+    # (9, 9) is next to both first steps: (8, 9) north and (9, 10) east
+    m, body, head = start([(8, 7), (12, 10)], body=LONG_BODY)
+    enemy_head(m, 9, 9)
+    assert explorer.explore_dir(m, body, head, 1, N) == -1
+
+
+def test_enemy_body_segment_or_old_sighting_is_not_a_head_threat():
+    m, body, head = start([(8, 7), (12, 10)], body=LONG_BODY)
+    enemy_head(m, 9, 9, is_head=0)
+    assert explorer.explore_dir(m, body, head, 1, N) == N
+    m, body, head = start([(8, 7), (12, 10)], body=LONG_BODY)
+    enemy_head(m, 9, 9, now=0)
+    assert explorer.explore_dir(m, body, head, 1, N) == N
+
+
+def test_short_snake_ignores_enemy_heads():
+    m, body, head = start([(8, 7), (12, 10)], body=[(8, 16 - i) for i in range(6)])
+    enemy_head(m, 9, 9)
+    assert explorer.explore_dir(m, body, head, 1, N) == N
 
 
 # --- unlinked portal under the head ---

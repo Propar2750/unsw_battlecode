@@ -25,11 +25,14 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
     are then sorted by distance, then first step == heading, then BFS
     order, and the first EXPLORE_TRIES are tried in turn.
 
-    A candidate's first step d is taken if movement.can_move allows it and
-    safe_check (no eating) after it is not NO_WAY_BACK: UNKNOWN_NO_PATH is
-    fine, since exploring means stepping towards edges we haven't seen.
-    Crossing an unlinked portal from the head tile only needs can_move:
-    where we land can't be simulated. A rejected d is not checked again.
+    A candidate's first step d is taken if movement.can_move allows it,
+    safe_check (no eating) after it is not NO_WAY_BACK (UNKNOWN_NO_PATH is
+    fine, since exploring means stepping towards edges we haven't seen), and
+    safety.enemy_check says the tile isn't next to an enemy head (only from
+    HEAD_SPLIT_MIN_LENGTH on; fallback_dir decides between such a step and a
+    split). Crossing an unlinked portal from the head tile only needs
+    can_move: where we land can't be simulated, so it is never flagged as
+    next to an enemy head either. A rejected d is not checked again.
 
     body_tiles: our body, tail first, head last (SelfBody.tiles).
 
@@ -37,8 +40,9 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
       - head < 0 or no body_tiles: -1;
       - nothing unseen and no unlinked portal within EXPLORE_RADIUS
         (e.g. the whole map seen): -1;
-      - every candidate's first step rejected: -1, even if a candidate
-        beyond the first EXPLORE_TRIES would pass;
+      - every candidate's first step rejected (e.g. all next to an enemy
+        head): -1, even if a candidate beyond the first EXPLORE_TRIES
+        would pass;
       - stopping at EXPLORE_TRIES collected is an approximation: a portal
         collected at depth t counts as t + 1, so it can beat an unseen tile
         at depth t that the BFS hadn't reached yet, and a tie at the last
@@ -77,7 +81,8 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
             continue
         nxt = nbr[base + d]
         if movement.can_move(m, head, d, now) and (
-                nxt == -2 or safety.safe_check(m, body_tiles, [nxt], now, eat=False) != safety.NO_WAY_BACK):
+                nxt == -2 or (not safety.enemy_check(m, nxt, now)     # cheap, so first
+                              and safety.safe_check(m, body_tiles, [nxt], now, eat=False) != safety.NO_WAY_BACK)):
             return d
         rejected.add(d)
     return -1
