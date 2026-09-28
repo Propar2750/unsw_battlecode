@@ -1,9 +1,11 @@
 import actions
 import config
-import decisions
+import fallback
 import helper as unswbc
 import hyperparameters
 import movement
+import pearls
+from explorer import Explorer
 from mapping import Map
 from selfbody import SelfBody
 
@@ -11,7 +13,7 @@ ct: unswbc.Controller
 game: unswbc.Game
 m: Map
 body: SelfBody
-explorer: decisions.Explorer
+explorer: Explorer
 first_turn = True   # this process hasn't played yet; after round 0 that means a split child
 
 SPLIT_BEFORE_ROUND = 75   # no pearl target before this round ...
@@ -39,7 +41,7 @@ def execute_turn() -> None:
     if fresh:
         d = movement.first_safe(m, head, heading, now)
     else:
-        target = decisions.find_nearest_pearl(m, head, now, body.tiles)
+        target = pearls.find_nearest_pearl(m, head, now, body.tiles)
         if target:
             d = target[2]
         else:
@@ -56,7 +58,7 @@ def execute_turn() -> None:
                 d = explorer.explore_dir(m, body.tiles, head, now, heading)
             if d < 0:
                 # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
-                d = decisions.fallback_dir(m, body.tiles, head, now, heading)
+                d = fallback.fallback_dir(m, body.tiles, head, now, heading)
     if d < 0:
         child_size = ct.get_length() - 2
         if ct.can_split(child_size):
@@ -73,7 +75,7 @@ def main() -> None:
     ct, game = unswbc.init()
     m = Map(*game.get_map_size())
     body = SelfBody()
-    explorer = decisions.Explorer(m)
+    explorer = Explorer(m)
 
     while unswbc.update(ct, game):
         m.update(ct, game.get_round_num())   # vision -> map (pearls, edges, other dragons)

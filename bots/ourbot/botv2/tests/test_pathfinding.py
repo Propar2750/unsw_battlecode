@@ -328,7 +328,7 @@ def test_found_is_per_query():
 
 
 def test_find_nearest_pearl_uses_the_cache():
-    from decisions import find_nearest_pearl
+    from pearls import find_nearest_pearl
     from trapboard import put_pearl, see_all
     m = see_all(make())
     m.next_spawn = [-1] * m.n

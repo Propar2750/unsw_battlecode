@@ -103,7 +103,7 @@ class Search:
     unknown). While it stays False, the optimistic search from the same
     state (which only differs by crossing those edges) would reach the same
     tiles in the same order and meet the same loop edges, so a caller can
-    reuse this search's answer for it (decisions._safety does, for failed checks).
+    reuse this search's answer for it (safety._safety does, for failed checks).
     """
 
     __slots__ = ("m", "start", "now", "max_age", "body", "known_only", "dist", "parent",

@@ -1,7 +1,7 @@
-import decisions
 import hyperparameters
 import pathfinding
-from decisions import Explorer
+import safety
+from explorer import Explorer
 from mapping import Map, pack_occ
 from pathfinding import FOUND, TOO_COSTLY, UNREACHABLE
 from trapboard import see_all, stamp_self, tiles
@@ -127,7 +127,7 @@ def test_on_the_portal_tile_crosses_even_in_a_pocket(monkeypatch):
     calls = count_astar(monkeypatch)
     assert ex.explore_dir(m, body, head, 1, N) == N
     assert ex.goal == ("portal", head, N) and calls == []   # no A* while standing on it
-    monkeypatch.setattr(decisions, "safe_check", lambda *a, **k: decisions.NO_WAY_BACK)
+    monkeypatch.setattr(safety, "safe_check", lambda *a, **k: safety.NO_WAY_BACK)
     assert ex.explore_dir(m, body, head, 2, N) == N          # no room here: crossing is the way on
 
 
@@ -234,13 +234,13 @@ def test_dragon_in_front_is_walked_round():
 
 
 def test_first_step_into_the_unknown_is_taken(monkeypatch):
-    monkeypatch.setattr(decisions, "safe_check", lambda *a, **k: decisions.UNKNOWN_NO_PATH)
+    monkeypatch.setattr(safety, "safe_check", lambda *a, **k: safety.UNKNOWN_NO_PATH)
     m, ex, body, head = start()
     assert ex.explore_dir(m, body, head, 1, N) == W   # no proven room yet: the fog may open up
 
 
 def test_first_step_into_a_known_trap_gives_minus_one_and_keeps_goal(monkeypatch):
-    monkeypatch.setattr(decisions, "safe_check", lambda *a, **k: decisions.NO_WAY_BACK)
+    monkeypatch.setattr(safety, "safe_check", lambda *a, **k: safety.NO_WAY_BACK)
     m, ex, body, head = start()
     assert ex.explore_dir(m, body, head, 1, N) == -1
     assert ex.goal == m.idx(3, 10)

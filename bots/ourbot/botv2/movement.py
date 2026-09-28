@@ -1,10 +1,10 @@
 """Last check before a step is sent: is this one-step move safe?
 
-Planners (pathfinding / decisions) should never pick an unsafe move. This is
-a safety net: step() checks the move and, if it's bad, logs it (under DEBUG)
-and sends the first safe direction instead, so a planner bug costs a detour
-rather than the dragon. Seeing a "MOVE bad" line in a replay means earlier
-logic let something through that it shouldn't have.
+Planners (pathfinding / pearls / explorer / fallback) should never pick an
+unsafe move. This is a safety net: step() checks the move and, if it's bad,
+logs it (under DEBUG) and sends the first safe direction instead, so a planner
+bug costs a detour rather than the dragon. Seeing a "MOVE bad" line in a
+replay means earlier logic let something through that it shouldn't have.
 
 A move from head in direction d (N=0 E=1 S=2 W=3) is bad if:
   - it crosses kelp (the engine kills us: hit wall);
