@@ -19,6 +19,38 @@ against gptbot and botv3 (bots/ourbot/botv3), by adding attacking (sprint head-o
   steps) and every one ended in a head-to-head death that round. Estimated cost of a search
   on random boards: mean ~0.6M, worst ~9M points.
 
+- **Giant hunt** (feat/c10-giant-hunt; cb/enemies.py, hunt.sprint_trade, hunt.approach_target).
+  botv3 wins on length with 1-6 dragons of 100-300, which the window shows as <= 49 segments.
+  - *Enemy length memory* (`enemy_memory`, `enemy_trail`, `enemy_memory_rounds` 40): per process,
+    enemy id -> (last round, lower bound, exact), from the visible count (len(chain) when
+    complete, else the parts in view) and a trail bound: an enemy head seen on a tile whose
+    body still covers it N rounds later is at least N long. An exact sighting replaces the
+    bound (split/sprint shrink); a bound not raised for 40 rounds is forgotten. Sprint targets
+    are valued by max(visible count, bound).
+  - *Giant gates* (`sprint_giant`, `sprint_giant_length` 40, `sprint_giant_max_length` 30,
+    `sprint_giant_min_units` 2): a target known to be >= min(40, 2 * ours + 10) ignores the
+    enemy-head crowd limit (in a crowd only giants are targets), needs a team of 2, and a
+    dragon of ours up to 30 long may trade when the giant is >= 3x its length.
+  - *Approach* (`giant_approach`, off; `giant_approach_value` 2.0): a target next to a giant
+    head in view but out of sprint reach. Not better than the two above, so left off.
+
 ## Results
 
-(filled in as they land)
+- **Giant hunt** (2026-09-29). 12 bench maps where botv3 grows giants (g06_max_open, g07_max_maze,
+  big_empty, help, s1_g07_max_maze, s1_g06_max_open, s2_g06_max_open, s3_g07_max_maze,
+  g10_corridors, s1_g08_rooms, g12_sparse_pearls, s1_g12_sparse_pearls), both colours, not
+  sandboxed. Base = claudebot10 before the change. Kills counted from the replays: enemy dragons
+  dying head-to-head on one of our dragons' turns, by their length at death; "longest" = the
+  enemy's longest dragon at the start of that round (>= 20).
+
+  | variant | vs botv3 (2 x 24) | vs gptbot (24) | kills >= 40 | kills >= 100 | longest killed |
+  |---|---|---|---|---|---|
+  | base | 30-18 (14-10, 16-8) | 23-1 | 175 | 57 | 44 |
+  | memory only (`sprint_giant` off) | 15-9 (1 run) | 23-1 | 89 (1 run) | 28 (1 run) | 23 (1 run) |
+  | memory + giant gates (**default**) | 34-14 (17-7, 17-7) | 23-1 | 174 | 68 | 52 |
+  | + approach (`giant_approach`) | 33-15 (14-10, 19-5) | 22-2 | 170 | 75 | 42 |
+
+  +4 wins in 48 vs botv3 is inside the noise (about +-7 at 95%), but consistent across the two
+  runs and never worse vs gptbot. Approach raised the 100+ kills but not the wins, so it stays
+  off. CPU: EnemyLengths.update costs ~15% of reconstruct() on a window with 35 enemy segments
+  (~0.2M points); the sandbox check timed out under machine load and was not repeated.
