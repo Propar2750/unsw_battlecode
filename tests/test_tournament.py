@@ -507,3 +507,69 @@ def test_stop_matches_kills_live_groups_and_blocks_new_launches():
             T._LIVE_PROCS.discard(proc)
         if proc.poll() is None:
             proc.kill()
+
+
+# ---------------------------------------------------------------- terminal progress
+
+def test_format_duration():
+    assert T.format_duration(42) == "42s"
+    assert T.format_duration(252) == "4m12s"
+    assert T.format_duration(3780) == "1h03m"
+    assert T.format_duration(0) == "0s"
+    assert T.format_duration(None) == "?"
+
+
+def test_format_tally():
+    assert T.format_tally(["a", "b"], {"a": 12, "b": 11}, {}) == "a 12–11 b"
+    assert T.format_tally(["a", "b"], {}, {}) == "a 0–0 b"
+    assert T.format_tally(["a", "b", "c"], {"b": 12}, {"a": 3.5, "b": 12.0, "c": 1}) == "leader: b 12pts"
+    assert T.format_tally(["a", "b", "c"], {}, {}) is None
+    assert T.format_tally(["solo"], {"solo": 3}, {"solo": 4.0}) is None
+
+
+def test_format_status_and_truncation():
+    line = T.format_status(23, 36, 252, 150, "frontier_new 12–11 explorer_old", 0, 200)
+    assert line == "[██████░░░░] 23/36 64% · 4m12s, ETA 2m30s · frontier_new 12–11 explorer_old · 0 errors"
+    assert T.format_status(0, 4, 3, None, None, 1, 200) == "[░░░░░░░░░░] 0/4 0% · 3s, ETA ? · 1 error"
+    short = T.format_status(23, 36, 252, 150, "frontier_new 12–11 explorer_old", 0, 30)
+    assert len(short) == 30 and short.endswith("…")
+
+
+class _Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_progress_without_a_tty_appends_eta_and_writes_no_escapes():
+    import io
+    out, clock = io.StringIO(), _Clock()
+    p = T.Progress(4, ["x", "y"], stream=out, clock=clock)
+    assert p.tty is False
+    p.start()
+    clock.t = 10.0
+    rec = _fake_record({"index": 0, "map": "m", "botA": "x", "botB": "y", "repeat": 1})
+    p.record(rec)
+    p.line("[1/4] m: x (A) vs y (B) -> x wins")
+    p.record(dict(rec, error="timeout after 600s", winner=None))
+    p.line("[2/4] m: boom")
+    p.redraw()
+    p.close()
+    assert out.getvalue() == ("[1/4] m: x (A) vs y (B) -> x wins · ETA 30s\n"
+                              "[2/4] m: boom · ETA 10s\n")
+    assert (p.wins, p.errors) == ({"x": 1}, 1)
+    assert "x 1–0 y" in p.status(200)
+
+
+def test_progress_on_a_tty_keeps_the_status_line_at_the_bottom():
+    import io
+    out, clock = io.StringIO(), _Clock()
+    p = T.Progress(2, ["x", "y"], stream=out, tty=True, clock=clock)
+    p.record(_fake_record({"index": 0, "map": "m", "botA": "x", "botB": "y", "repeat": 1}))
+    p.line("[1/2] first")
+    p.close()
+    text = out.getvalue()
+    assert text.startswith("\r\x1b[K[1/2] first\n[█████░░░░░] 1/2 50%")
+    assert text.endswith("\r\x1b[K")

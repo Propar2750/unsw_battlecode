@@ -968,6 +968,137 @@ def _round(x: float | None) -> float | None:
     return None if x is None else round(x, 1)
 
 
+# --------------------------------------------------------------------------
+# Terminal progress
+# --------------------------------------------------------------------------
+
+
+def format_duration(secs: float | None) -> str:
+    """``42s``, ``4m12s``, ``1h03m``; ``?`` for None."""
+    if secs is None:
+        return "?"
+    secs = max(0, int(round(secs)))
+    if secs < 60:
+        return f"{secs}s"
+    if secs < 3600:
+        return f"{secs // 60}m{secs % 60:02d}s"
+    return f"{secs // 3600}h{secs % 3600 // 60:02d}m"
+
+
+def format_tally(bots: list[str], wins: dict[str, int], points: dict[str, float]) -> str | None:
+    """The score so far for the status line: ``A 12–11 B`` (wins) for two bots,
+    ``leader: X 12pts`` for more, None for self-play or before any result."""
+    if len(bots) == 2:
+        a, b = bots
+        return f"{a} {wins.get(a, 0)}–{wins.get(b, 0)} {b}"
+    if len(bots) > 2 and points:
+        leader = max(bots, key=lambda x: (points.get(x, 0.0), wins.get(x, 0)))
+        return f"leader: {leader} {_fmt_pts(points.get(leader, 0.0))}pts"
+    return None
+
+
+def format_status(done: int, total: int, elapsed: float, eta: float | None, tally: str | None,
+                  errors: int, width: int, bar: int = 10) -> str:
+    """One status line, e.g. ``[██████░░░░] 23/36 64% · 4m12s, ETA 2m30s · a 12–11 b · 0 errors``,
+    cut to ``width`` characters."""
+    frac = done / total if total else 1.0
+    filled = min(bar, round(bar * frac))
+    parts = [f"[{'█' * filled}{'░' * (bar - filled)}] {done}/{total} {round(100 * frac)}%",
+             f"{format_duration(elapsed)}, ETA {format_duration(eta)}"]
+    if tally:
+        parts.append(tally)
+    parts.append(f"{errors} error{'' if errors == 1 else 's'}")
+    text = " · ".join(parts)
+    if width > 0 and len(text) > width:
+        text = text[: max(0, width - 1)] + "…"
+    return text
+
+
+class Progress:
+    """Per-match lines plus, on a terminal, a status line that stays at the bottom.
+
+    On a TTY each match line is printed above the status line (which is cleared and
+    redrawn), and a daemon ticker redraws it once a second so elapsed/ETA keep moving
+    during long matches.  Otherwise no escape codes are written and each match line
+    ends with `` · ETA 2m30s``.  Everything happens under one lock.
+    """
+
+    def __init__(self, total: int, bots: list[str], stream=None, tty: bool | None = None,
+                 clock=time.monotonic):
+        self.stream = stream if stream is not None else sys.stdout
+        self.tty = self.stream.isatty() if tty is None else tty
+        self.total = total
+        self.bots = list(dict.fromkeys(bots))
+        self.clock = clock
+        self.t0 = clock()
+        self.done = 0
+        self.errors = 0
+        self.wins: dict[str, int] = {}
+        self.points: dict[str, float] = {}
+        self.lock = threading.Lock()
+        self._stop = threading.Event()
+        self._shown = False
+
+    def start(self) -> None:
+        """Draw the status line and start the ticker (TTY only)."""
+        if not self.tty:
+            return
+        self.redraw()
+
+        def tick():
+            while not self._stop.wait(1.0):
+                self.redraw()
+        threading.Thread(target=tick, name="progress-ticker", daemon=True).start()
+
+    def record(self, rec: dict) -> None:
+        """Count a finished match (call before ``line`` for it)."""
+        with self.lock:
+            self.done += 1
+            if rec.get("error") or rec.get("winner") is None:
+                self.errors += 1
+                return
+            for team, bot in (("A", rec["botA"]), ("B", rec["botB"])):
+                pts = _points_for_team(rec, team)
+                self.points[bot] = self.points.get(bot, 0.0) + pts
+                if pts == WIN_POINTS:
+                    self.wins[bot] = self.wins.get(bot, 0) + 1
+
+    def eta(self) -> float | None:
+        return eta_seconds(self.done, self.total, self.clock() - self.t0)
+
+    def status(self, width: int | None = None) -> str:
+        if width is None:
+            width = shutil.get_terminal_size().columns - 1
+        return format_status(self.done, self.total, self.clock() - self.t0, self.eta(),
+                             format_tally(self.bots, self.wins, self.points), self.errors, width)
+
+    def line(self, text: str) -> None:
+        """Print one per-match line."""
+        with self.lock:
+            if self.tty:
+                self.stream.write(f"\r\x1b[K{text}\n{self.status()}")
+                self._shown = True
+            else:
+                self.stream.write(f"{text} · ETA {format_duration(self.eta())}\n")
+            self.stream.flush()
+
+    def redraw(self) -> None:
+        with self.lock:
+            if self.tty and not self._stop.is_set():
+                self.stream.write(f"\r\x1b[K{self.status()}")
+                self.stream.flush()
+                self._shown = True
+
+    def close(self) -> None:
+        """Stop the ticker and clear the status line (safe to call twice)."""
+        self._stop.set()
+        with self.lock:
+            if self.tty and self._shown:
+                self.stream.write("\r\x1b[K")
+                self.stream.flush()
+                self._shown = False
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     for bot in args.bots:
@@ -997,16 +1128,25 @@ def main(argv: list[str] | None = None) -> int:
         "timeout": args.timeout, "unswbc": UNSWBC, "python": match_env().get("UNSWBC_PYTHON"),
     }
     state = RunState(meta, len(schedule))
+    progress = Progress(len(schedule), names)
+
+    def on_finish(rec: dict) -> None:
+        state.match_finished(rec)
+        progress.record(rec)
+
     code = 0
     try:
         state.write()
         state.start_flusher()
+        progress.start()
         run_schedule(schedule, jobs=args.jobs, sandbox=args.sandbox, replay_dir=replay_dir,
-                     timeout=args.timeout, env=match_env(),
-                     on_start=state.match_started, on_finish=state.match_finished)
+                     timeout=args.timeout, env=match_env(), progress=progress.line,
+                     on_start=state.match_started, on_finish=on_finish)
+        progress.close()
         json_path, md_path = state.finish("done")
     except KeyboardInterrupt:
         try:
+            progress.close()
             stop_matches()
             json_path, md_path = state.finish("interrupted")
         except KeyboardInterrupt:
