@@ -10,6 +10,9 @@ in view, and sometimes prove the count is the whole dragon.
         sure=True   est_length_min is the exact length (round last_seen)
         sure=False  the length is at least est_length_min
 
+One shared instance, `enemies` (module bottom): main updates it each turn
+before planning, and safety.enemy_check reads its table.
+
 Per turn, update(ct, m) — after Map.update and SelfBody.update:
     1. read the enemy-segment tiles Map.update listed in m.enemy_view; group
        them by id (facing per tile from occ, plus the head tile if in view);
@@ -123,3 +126,8 @@ class EnemyLengths:
                             break
             # 4. overwrite this id's record
             table[did] = (now, sure, seen)
+
+
+# The one table for this process: main updates it each turn before planning,
+# safety reads its table.
+enemies = EnemyLengths()

@@ -1,9 +1,9 @@
+import enemy_length
 import explorer
 import hyperparameters
 import main
 import pathfinding
 from conftest import FakeCt
-from enemy_length import EnemyLengths
 from helper import Direction, Game
 from mapping import Map
 from selfbody import SelfBody
@@ -23,7 +23,8 @@ def setup(ct):
     pathfinding.clear_cache()
     main.m = Map(ct.w, ct.h)
     main.body = SelfBody()
-    main.enemies = EnemyLengths()
+    enemy_length.enemies.table.clear()
+    main.enemies = enemy_length.enemies
     main.first_turn = False                       # a process that has already played a turn
 
 

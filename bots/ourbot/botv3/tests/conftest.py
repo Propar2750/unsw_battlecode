@@ -2,7 +2,8 @@
 
 Puts the bot directory on sys.path (modules import flat: `import helper`) and
 provides FakeCt, a stand-in for helper.Controller that builds the 7x7 window
-from a dict board and doubles as a tiny "engine" for multi-turn tests.
+from a dict board and doubles as a tiny "engine" for multi-turn tests. An autouse
+fixture empties the shared enemy table (enemy_length.enemies) around every test.
 """
 import os
 import sys
@@ -11,12 +12,24 @@ BOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BOT_DIR not in sys.path:
     sys.path.insert(0, BOT_DIR)
 
+import pytest  # noqa: E402
+
+import enemy_length  # noqa: E402
 from helper import Direction, DragonPart, Edge, EdgeType, Position, Team, Tile  # noqa: E402
 
 DIRS = [Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST]   # by int N=0 E=1 S=2 W=3
 OFF = [(0, -1), (1, 0), (0, 1), (-1, 0)]
 _EMPTY_H = Edge(True, EdgeType.EMPTY)
 _EMPTY_V = Edge(False, EdgeType.EMPTY)
+
+
+@pytest.fixture(autouse=True)
+def fresh_enemy_table():
+    """Every test starts with an empty shared enemy table (enemy_length.enemies), so no
+    test sees lengths another test left behind."""
+    enemy_length.enemies.table.clear()
+    yield
+    enemy_length.enemies.table.clear()
 
 
 def dir_between(a, b, w, h):
