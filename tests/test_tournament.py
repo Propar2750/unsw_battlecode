@@ -573,3 +573,80 @@ def test_progress_on_a_tty_keeps_the_status_line_at_the_bottom():
     text = out.getvalue()
     assert text.startswith("\r\x1b[K[1/2] first\n[█████░░░░░] 1/2 50%")
     assert text.endswith("\r\x1b[K")
+
+
+# ---------------------------------------------------------------- --serve / --host
+
+def test_serve_and_host_arguments():
+    assert (T.parse_args(["x"]).serve, T.parse_args(["x"]).host) == (None, "127.0.0.1")
+    assert T.parse_args(["x", "--serve"]).serve == T.DEFAULT_LIVE_PORT == 8765
+    assert T.parse_args(["x", "--serve", "9000", "--host", "0.0.0.0"]).serve == 9000
+    assert T.parse_args(["x", "--serve", "--host", "0.0.0.0"]).host == "0.0.0.0"
+
+
+def test_live_url_shows_loopback_for_wildcard_hosts():
+    assert T.live_url("127.0.0.1", 8765, "20260101-000000-t") == "http://127.0.0.1:8765/#20260101-000000-t"
+    assert T.live_url("0.0.0.0", 9000, "s") == "http://127.0.0.1:9000/#s"
+    assert T.live_url("myhost", 1, "s") == "http://myhost:1/#s"
+
+
+class _FakeServer:
+    def __init__(self, port):
+        self.server_address = ("127.0.0.1", port)
+        self.closed = False
+
+    def shutdown(self):
+        pass
+
+    def server_close(self):
+        self.closed = True
+
+
+def _fake_live(monkeypatch, start_server):
+    import types
+    mod = types.ModuleType("live")
+    mod.DEFAULT_PORT = 8765
+    mod.start_server = start_server
+    monkeypatch.setitem(_sys.modules, "live", mod)
+    monkeypatch.setitem(_sys.modules, "arena.live", mod)
+    import arena
+    monkeypatch.setattr(arena, "live", mod, raising=False)
+    return mod
+
+
+def test_main_serve_starts_the_server_after_the_first_write_and_waits_at_the_end(fake_arena, monkeypatch, capsys):
+    calls, servers, waited = [], [], []
+
+    def start_server(results_dir, host, port):
+        calls.append((results_dir, host, port, (results_dir / "latest.json").exists()))
+        servers.append(_FakeServer(4321))
+        return servers[-1]
+
+    _fake_live(monkeypatch, start_server)
+    monkeypatch.setattr(T, "run_match", lambda m, **kw: _fake_record(m))
+    monkeypatch.setattr(T, "_wait_for_ctrl_c", lambda: waited.append(True))
+    assert T.main(_ARGS + ["--serve", "--host", "0.0.0.0"]) == 0
+    assert calls == [(fake_arena, "0.0.0.0", 8765, True)]
+    out = capsys.readouterr().out
+    stem = _json.loads((fake_arena / "latest.json").read_text())["meta"]["timestamp"]
+    assert f"live results: http://127.0.0.1:4321/#{stem}" in out and "reachable from the network" in out
+    assert f"done; still serving at http://127.0.0.1:4321/#{stem} — Ctrl-C to exit" in out
+    assert waited == [True] and servers[0].closed
+
+
+def test_main_serve_port_busy_warns_and_runs_the_tournament(fake_arena, monkeypatch, capsys):
+    def start_server(results_dir, host, port):
+        raise OSError("Address already in use")
+
+    _fake_live(monkeypatch, start_server)
+    monkeypatch.setattr(T, "run_match", lambda m, **kw: _fake_record(m))
+    monkeypatch.setattr(T, "_wait_for_ctrl_c", lambda: pytest.fail("must not wait without a server"))
+    assert T.main(_ARGS + ["--serve", "9999"]) == 0
+    out = capsys.readouterr().out
+    assert "warning: cannot serve live results on 127.0.0.1:9999" in out and "[4/4]" in out
+    assert _json.loads((fake_arena / "latest.json").read_text())["meta"]["status"] == "done"
+
+
+def test_default_live_port_matches_live_module():
+    live = pytest.importorskip("arena.live")
+    assert live.DEFAULT_PORT == T.DEFAULT_LIVE_PORT

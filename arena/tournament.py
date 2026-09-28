@@ -48,6 +48,7 @@ DRAW_POINTS = 0.5
 # seconds to write, so writing on every match start/finish would dominate the run.
 WRITE_GAP_FACTOR = 4.0
 KILL_GRACE_SECONDS = 3.0
+DEFAULT_LIVE_PORT = 8765  # arena/live.py DEFAULT_PORT; kept here so --help does not import it
 
 # --------------------------------------------------------------------------
 # Parsing
@@ -818,7 +819,44 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--replays", action="store_true", help="write a .replay per match under arena/results/")
     ap.add_argument("--tag", default="", help="suffix for the output file names")
     ap.add_argument("--timeout", type=float, default=600.0, help="seconds per match")
+    ap.add_argument("--serve", nargs="?", type=int, const=DEFAULT_LIVE_PORT, default=None, metavar="PORT",
+                    help=f"serve the live results page (arena/live.py) on PORT (default {DEFAULT_LIVE_PORT}) "
+                         "while the tournament runs, and after it until Ctrl-C")
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="address --serve listens on (0.0.0.0 to reach it from the network)")
     return ap.parse_args(argv)
+
+
+def live_url(host: str, port: int, stem: str) -> str:
+    """The live page for run ``stem``; a wildcard listen address is shown as 127.0.0.1."""
+    shown = "127.0.0.1" if host in ("0.0.0.0", "", "::") else host
+    return f"http://{shown}:{port}/#{stem}"
+
+
+def _serve_live(host: str, port: int, stem: str):
+    """Start arena/live.py's server on RESULTS_DIR; returns (server, url), or
+    (None, None) with a warning when the port cannot be bound."""
+    try:
+        from arena import live
+    except ImportError:  # run as a script: sys.path[0] is arena/
+        import live
+    try:
+        server = live.start_server(RESULTS_DIR, host, port)
+    except OSError as exc:
+        print(f"warning: cannot serve live results on {host}:{port} ({exc}); carrying on without it")
+        return None, None
+    url = live_url(host, server.server_address[1], stem)
+    note = f" (listening on {host}: reachable from the network)" if host in ("0.0.0.0", "", "::") else ""
+    print(f"live results: {url}{note}", flush=True)
+    return server, url
+
+
+def _wait_for_ctrl_c() -> None:
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
 
 
 def _write_atomic(path: Path, text: str) -> None:
@@ -1135,8 +1173,11 @@ def main(argv: list[str] | None = None) -> int:
         progress.record(rec)
 
     code = 0
+    server = url = None
     try:
         state.write()
+        if args.serve is not None:
+            server, url = _serve_live(args.host, args.serve, results_stem(meta))
         state.start_flusher()
         progress.start()
         run_schedule(schedule, jobs=args.jobs, sandbox=args.sandbox, replay_dir=replay_dir,
@@ -1159,6 +1200,11 @@ def main(argv: list[str] | None = None) -> int:
     if summary["errors"]:
         print(f"\n{len(summary['errors'])} match(es) errored; see the Errors section in the report.")
     print(f"\nwrote {json_path}\nwrote {md_path}")
+    if server is not None:
+        print(f"done; still serving at {url} — Ctrl-C to exit", flush=True)
+        _wait_for_ctrl_c()
+        server.shutdown()
+        server.server_close()
     return code
 
 
