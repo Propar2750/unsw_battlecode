@@ -324,3 +324,17 @@ def test_parse_bot_stderr_and_log_error_become_events():
     assert [(e["round"], e["bot"], e["team"], e["text"]) for e in r["events"]] == [
         (3, 2, "A", "LOG ERROR KeyError"), (4, 1, "B", "stderr output")]
     assert r["events"][1]["detail"].startswith("Traceback")
+
+
+# ---------------------------------------------------------------- match environment
+
+def test_match_env_strips_colour_forcing_and_pythonpath(monkeypatch):
+    from arena.tournament import match_env
+    monkeypatch.setenv("FORCE_COLOR", "3")
+    monkeypatch.setenv("CLICOLOR_FORCE", "1")
+    monkeypatch.setenv("PYTHONPATH", "/opt/ros")
+    monkeypatch.setenv("SOMETHING_ELSE", "kept")
+    env = match_env()
+    assert "FORCE_COLOR" not in env and "CLICOLOR_FORCE" not in env and "PYTHONPATH" not in env
+    assert env["SOMETHING_ELSE"] == "kept"
+    assert env["UNSWBC_PYTHON"]

@@ -670,8 +670,12 @@ def resolve_maps(spec: str, mapdir: Path = MAPS_DIR) -> list[str]:
 
 
 def match_env() -> dict:
+    """The environment each match runs in: ours minus PYTHONPATH (the ROS install
+    pollutes it) and minus FORCE_COLOR / CLICOLOR_FORCE, which make unswbc colour its
+    result line so ``parse_result`` finds no result line in any match."""
     env = os.environ.copy()
-    env.pop("PYTHONPATH", None)
+    for key in ("PYTHONPATH", "FORCE_COLOR", "CLICOLOR_FORCE"):
+        env.pop(key, None)
     env.setdefault("UNSWBC_PYTHON", sys.executable)
     return env
 
