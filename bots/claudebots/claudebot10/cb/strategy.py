@@ -14,6 +14,11 @@ the best target is taken unchecked.
 A voluntary split (split.choose_split) is considered once the trap check has run: it
 needs a survivable step for the parent and a viable child, and replaces the move.
 
+Sprint defence (cb/threat.py, a dragon of cfg.threat_min_length or more): a SAFE first
+step a shorter enemy could sprint onto is RISKY; when every survivable step is such a
+tile, the dragon splits off all but 2 segments ("threat-split") so a head-on only
+takes the 2-long head; no voluntary split while our own head is in sprint reach.
+
 A step through a portal onto a tile outside the window ("blind", movement.blind_step)
 is only considered when no other step is open (cfg.avoid_blind_portals).
 
@@ -43,6 +48,7 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_split
 from .targets import score_targets
+from .threat import decoy_split, defence_threats, mark_steps
 from .world import EDGE_PORTAL, WorldMap
 
 
@@ -82,6 +88,9 @@ class Brain:
                 and (not cfg.crowd_calm_max_area or snap.w * snap.h <= cfg.crowd_calm_max_area)):
             occ.flood_risky = pressing_risky(world, occ, cfg.crowd_calm_max_free)
         steps = first_steps(world, occ, snap.head)
+        # sprint defence (cb/threat.py): a step a shorter enemy can sprint onto is RISKY
+        threats = defence_threats(world, snap, dragons, occ, self.body.segments, cfg, budget)
+        steps = mark_steps(steps, threats, SAFE, RISKY)
         open_steps = [(s, d, dest) for s, d, dest in steps if s != BLOCKED]
         if cfg.avoid_blind_portals and len(open_steps) > 1:
             # a portal step onto an unseen tile is the last resort before a fatal one:
@@ -134,8 +143,13 @@ class Brain:
             # a dragon of the opening may split at once; a new process (a split child, or a
             # restart) waits cfg.split_cooldown rounds first
             self.split_round = snap.round - (cfg.split_cooldown if snap.round == 0 else 0)
-        split = choose_split(world, occ, snap, self.body.segments, cfg, snap.round - self.split_round,
-                             bool(safe_dirs), budget)
+        split = decoy_split(world, occ, snap, self.body.segments, cfg, threats, open_steps, safe_dirs, budget)
+        if split:
+            self.last_split = split
+            self.split_round = snap.round
+            return Decision(Split(split), "threat-split", steps=steps, areas=areas)
+        split = 0 if snap.head in threats else choose_split(
+            world, occ, snap, self.body.segments, cfg, snap.round - self.split_round, bool(safe_dirs), budget)
         if split:
             self.last_split = split
             self.split_round = snap.round
