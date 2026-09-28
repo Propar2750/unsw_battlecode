@@ -182,42 +182,43 @@ def _cornered(n=12):
 
 
 def test_decoy_split_when_every_survivable_step_is_threatened():
-    dec = decide(_cornered(), split_voluntary=False)
+    dec = decide(_cornered(), split_voluntary=False, threat_split=True)
     assert dec.reason == "threat-split"
     assert dec.action.count == 10
 
 
 def test_no_decoy_split_with_an_unthreatened_step():
     parts = body(me_line(12), 5, True) + body(straight(6, 7, 3, g.E), 7, False)   # E is free
-    dec = decide(parts, split_voluntary=False)
+    dec = decide(parts, split_voluntary=False, threat_split=True)
     assert dec.reason != "threat-split" and dec.action.dirs == [g.E]
 
 
 def test_no_decoy_split_when_the_child_head_is_threatened():
     parts = _cornered() + body(straight(6, 3, 3, g.E), 9, False)   # reaches our tail (8,3)
-    assert decide(parts, split_voluntary=False).reason != "threat-split"
+    assert decide(parts, split_voluntary=False, threat_split=True).reason != "threat-split"
 
 
 def test_decoy_split_switches_and_thresholds():
+    assert decide(_cornered(), split_voluntary=False).reason != "threat-split"   # off by default
     assert decide(_cornered(), split_voluntary=False, threat_split=False).reason != "threat-split"
-    assert decide(_cornered(), split_voluntary=False, threat_split_min_length=13).reason != "threat-split"
-    assert decide(_cornered(), split_voluntary=False, threat_defence=False).reason != "threat-split"
+    assert decide(_cornered(), split_voluntary=False, threat_split=True, threat_split_min_length=13).reason != "threat-split"
+    assert decide(_cornered(), split_voluntary=False, threat_split=True, threat_defence=False).reason != "threat-split"
 
 
 def test_decoy_split_legality_and_unit_reserve():
-    assert decide(_cornered(), units=63, limit=64, split_voluntary=False).reason == "threat-split"
-    assert decide(_cornered(), units=64, limit=64, split_voluntary=False).reason != "threat-split"
+    assert decide(_cornered(), units=63, limit=64, split_voluntary=False, threat_split=True).reason == "threat-split"
+    assert decide(_cornered(), units=64, limit=64, split_voluntary=False, threat_split=True).reason != "threat-split"
     # the reserve: a dragon shorter than emergency_split_long_length leaves the last slots
-    assert decide(_cornered(), units=60, limit=64, split_voluntary=False,
+    assert decide(_cornered(), units=60, limit=64, split_voluntary=False, threat_split=True,
                   emergency_split_long_length=13).reason != "threat-split"
-    assert decide(_cornered(), units=55, limit=64, split_voluntary=False,
+    assert decide(_cornered(), units=55, limit=64, split_voluntary=False, threat_split=True,
                   emergency_split_long_length=13).reason == "threat-split"
 
 
 def test_brain_decoy_split_bookkeeping():
     world = seen_world()
     snap = snap_of(_cornered())
-    brain = Brain(Config(split_voluntary=False), world)
+    brain = Brain(Config(split_voluntary=False, threat_split=True), world)
     dec = brain.decide(snap, Budget(10**15, 10**15))
     assert dec.reason == "threat-split"
     assert brain.last_split == 10 and brain.split_round == snap.round and brain.last_moves == []

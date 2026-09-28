@@ -14,7 +14,8 @@ Use (strategy.decide, only for a dragon at least cfg.threat_min_length long):
     treat threatened tiles as walls (lab-notes/guard.md: filtering steps near enemy
     heads cost the bench 88-106);
   - a voluntary split never happens while our head is threatened (we stand still);
-  - decoy_split: when every survivable step is threatened, split off all but 2
+  - decoy_split (cfg.threat_split, off by default: it lost the bench, VERSION.md):
+    when every survivable step is threatened, split off all but 2
     segments so the enemy can only trade with a 2-long head while the bulk lives on as
     the child whose head is at our old tail.
 

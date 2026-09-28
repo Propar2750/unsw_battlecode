@@ -125,7 +125,7 @@ class Config:
     threat_pearl_slack: int = 1        # extra steps an enemy may pay for with pearls on the way
     threat_hidden_extra: int = 2       # extra length assumed for an enemy not wholly in view
     threat_max_nodes: int = 200        # tiles the threat BFS expands per turn, all enemies together
-    threat_split: bool = True          # decoy split (keep 2) when every survivable step is threatened
+    threat_split: bool = False         # decoy split (keep 2) when every survivable step is threatened (bench: off, see VERSION.md)
     threat_split_min_length: int = 10  # ... only for a dragon at least this long
 
 

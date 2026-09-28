@@ -15,8 +15,8 @@ A voluntary split (split.choose_split) is considered once the trap check has run
 needs a survivable step for the parent and a viable child, and replaces the move.
 
 Sprint defence (cb/threat.py, a dragon of cfg.threat_min_length or more): a SAFE first
-step a shorter enemy could sprint onto is RISKY; when every survivable step is such a
-tile, the dragon splits off all but 2 segments ("threat-split") so a head-on only
+step a shorter enemy could sprint onto is RISKY; with cfg.threat_split, when every
+survivable step is such a tile, it splits off all but 2 segments ("threat-split") so a head-on only
 takes the 2-long head; no voluntary split while our own head is in sprint reach.
 
 A step through a portal onto a tile outside the window ("blind", movement.blind_step)
