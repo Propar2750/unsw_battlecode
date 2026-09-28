@@ -33,8 +33,38 @@ Rules (trade_direction):
   - the most valuable target wins (largest known enemy length), ties in N, E, S, W order.
 Edge cases: no enemy head adjacent, or none worth it, returns None. The step is always
 fatal for us by design; strategy takes it only from this function's answer.
+
+Sprint trades (sprint_trade, used instead of trade_direction when cfg.sprint_attack is
+on; cfg.trade_enabled stays the master switch for both): the same idea over a MOVE of
+several steps (documentation/official/movement.md "Sprinting"). Nothing moves during
+our turn, so an enemy head we can reach by a legal sprint is still there when we
+arrive: the head-on is as certain as an adjacent one. Every step is simulated exactly
+(cb/sprint.py: the pay rule, our own body as each step leaves it, pearls eaten on the
+way, portals), and only tiles in the window are entered.
+Rules:
+  - we are at most cfg.sprint_attack_max_length long, and our team has at least
+    cfg.sprint_min_units dragons;
+  - at most cfg.sprint_max_enemy_heads enemy heads are in view (0: no limit);
+  - the target is an enemy head whose known length (visible segments) is at least
+    max(cfg.sprint_min_enemy, our length + cfg.sprint_min_gain);
+  - the path has at most min(cfg.sprint_max_steps, what we can pay) steps: a dragon
+    of length L pays for L - 1 steps, plus one per pearl eaten on the way (a pearl
+    detour is allowed); it never enters a teammate's head, another enemy's head or
+    any body, and ends on the target's head;
+  - search: best-first over body states (A*, the heuristic a BFS distance from the
+    target over free visible tiles, which ignores our own moving body so it never
+    overestimates), capped at cfg.sprint_max_nodes simulated steps and by
+    budget.over_soft(); a search cut short returns the best found so far or None;
+  - choice: the largest known enemy length, then the fewest steps, then the first
+    directions in N, E, S, W order.
+Edge cases: own_segments that do not start at our head (no history yet) are replaced
+by the head alone, and our visible segments not in the list then count as static
+bodies (conservative); an empty window or no qualifying head returns None.
 """
+from heapq import heappop, heappush
+
 from .geometry import DIRS
+from .sprint import HEAD_ON, OK, advance
 
 
 def trade_direction(world, snap, dragons: dict, cfg) -> int | None:
@@ -66,3 +96,132 @@ def trade_direction(world, snap, dragons: dict, cfg) -> int | None:
             best, best_len = d, known
     return best
 
+
+
+def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None) -> list[int] | None:
+    """The directions of the best certain (sprint) head-on with a worthwhile enemy head,
+    or None. See the module docstring for the rules."""
+    if not (cfg.trade_enabled and cfg.sprint_attack):
+        return None
+    length = snap.length
+    if length > cfg.sprint_attack_max_length or snap.unit_count < cfg.sprint_min_units:
+        return None
+    my_id = snap.my_id
+    targets = []
+    n_enemy = 0
+    need = max(cfg.sprint_min_enemy, length + cfg.sprint_min_gain)
+    for dv in dragons.values():
+        if not dv.is_mine and dv.head is not None:
+            n_enemy += 1
+            known = len(dv.parts)
+            if known >= need:
+                targets.append((-known, dv.dragon_id, dv.head))
+    if not targets:
+        return None
+    if cfg.sprint_max_enemy_heads and n_enemy > cfg.sprint_max_enemy_heads:
+        return None
+    visible = set(snap.visible)
+    head = snap.head
+    if not own_segments or own_segments[0] != head:
+        own_segments = (head,)
+    body = tuple(own_segments[:length])
+    own = set(body)
+    heads = {}
+    blocked = set()
+    for p in snap.parts:
+        if p.dragon_id == my_id:
+            if p.idx not in own:
+                blocked.add(p.idx)
+        else:
+            blocked.add(p.idx)
+            if p.is_head:
+                heads[p.idx] = p.dragon_id
+    pearl = world.pearl
+    pearls = {i for i in visible if pearl[i]}
+    max_steps = min(cfg.sprint_max_steps, length - 1 + len(pearls))
+    if max_steps < 1:
+        return None
+    targets.sort()
+    nbr = world.nbr
+    nodes = [cfg.sprint_max_nodes]
+    best = None                     # (-known, steps, dirs)
+    for neg_known, did, thead in targets:
+        if best is not None and neg_known > best[0]:
+            break                   # a longer target already has a path
+        if nodes[0] <= 0 or (budget is not None and budget.over_soft()):
+            break
+        dist = _distances(nbr, thead, visible, blocked, max_steps)
+        h0 = dist.get(head)
+        if h0 is None or h0 > max_steps:
+            continue
+        found = _search(nbr, body, length, did, dist, h0, max_steps, len(pearls), blocked, heads,
+                        pearls, visible, nodes, budget)
+        if found is not None:
+            key = (neg_known, len(found), found)
+            if best is None or key < best:
+                best = key
+    return list(best[2]) if best is not None else None
+
+
+def _distances(nbr, target: int, visible, blocked, limit: int) -> dict:
+    """Steps from each visible tile to `target` over tiles holding no foreign segment
+    (our own body is ignored: it moves), up to `limit`. Portals and kelp are symmetric,
+    so the reverse BFS follows nbr forwards."""
+    dist = {target: 0}
+    frontier = [target]
+    k = 0
+    while frontier and k < limit:
+        k += 1
+        nxt = []
+        for c in frontier:
+            b = c * 4
+            for p in nbr[b:b + 4]:
+                if p >= 0 and p not in dist and p in visible and p not in blocked:
+                    dist[p] = k
+                    nxt.append(p)
+        frontier = nxt
+    return dist
+
+
+def _search(nbr, body, length, target_id, dist, h0, max_steps, n_pearls, blocked, heads, pearls,
+            visible, nodes, budget):
+    """A* over (body, length, eaten) states from `body` to a head-on with target_id.
+    Returns the shortest path found (ties: first in N, E, S, W order) or None.
+    `nodes` is a one-element list of simulated steps left, shared across targets."""
+    heap = [(h0, 0, 0, (), body, length, ())]
+    seen = {}
+    serial = 0
+    best = None
+    left = nodes[0]
+    while heap:
+        f, _, _, path, b, ln, eaten = heappop(heap)
+        if best is not None and f > len(best):
+            break                   # nothing left can reach the target in fewer steps
+        k = len(path) + 1
+        for d in DIRS:
+            if left <= 0:
+                break
+            left -= 1
+            if not left & 15 and budget is not None and budget.over_soft():
+                left = 0
+                break
+            status, nb, nl, ne, victim = advance(nbr, b, ln, eaten, k, d, blocked, heads, pearls, visible)
+            if status == OK:
+                h = dist.get(nb[0])
+                # one more step needs a paid segment each: nl - 2 more, plus uneaten pearls
+                if h is None or k + h > max_steps or h > nl - 2 + n_pearls - len(ne):
+                    continue
+                key = (nb, nl, ne)
+                if seen.get(key, 99) <= k:
+                    continue
+                seen[key] = k
+                serial += 1
+                heappush(heap, (k + h, -k, serial, path + (d,), nb, nl, ne))
+            elif status == HEAD_ON and victim == target_id:
+                cand = path + (d,)
+                if best is None or (len(cand), cand) < (len(best), best):
+                    best = cand
+        if left <= 0:
+            break
+    nodes[0] = left
+    return best

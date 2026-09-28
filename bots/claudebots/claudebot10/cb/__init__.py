@@ -2,7 +2,7 @@
 
 Layering (a module only imports modules to its left):
 
-    config, geometry < world < dragons, pathing < movement, targets < strategy < main
+    config, geometry < world < dragons, pathing, sprint < movement, targets, hunt < strategy < main
     protocol reads the engine's stdin (main.py uses it instead of the official helper,
     which costs ~12M points to import in the judge); vision parses its window, or the
     official helper's objects, and writes into world; nothing else touches either.
