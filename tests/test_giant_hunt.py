@@ -149,3 +149,54 @@ def test_brain_feeds_the_memory_each_turn():
     brain = Brain(Config(split_voluntary=False, enemy_memory=False), seen_world())
     brain.decide(snap_of(ME4 + dragon(7, False, [(2, 8), (1, 8)]), 5, I(5, 5)), Budget(10**15, 10**15))
     assert not brain.enemies.table
+
+
+# ------------------------------------------------------------------ giant gates
+
+def giant(bound, rnd=1):
+    mem = enemies.EnemyLengths()
+    mem.table[7] = [rnd, bound, False]
+    return mem
+
+
+CROWD = dragon(20, False, [(8, 8), (8, 7)]) + dragon(21, False, [(2, 8), (2, 7)]) \
+    + dragon(22, False, [(8, 2), (8, 1)])
+
+
+def test_a_giant_ignores_the_crowd_limit():
+    assert trade(ME4 + ENEMY6 + CROWD) is None                                   # 4 enemy heads
+    assert trade(ME4 + ENEMY6 + CROWD, memory=giant(17)) is None                 # 17 < 2 * 4 + 10
+    assert trade(ME4 + ENEMY6 + CROWD, memory=giant(18)) == [N, Wd, Wd]
+    assert trade(ME4 + ENEMY6 + CROWD, memory=giant(18), sprint_giant=False) is None
+    assert trade(ME4 + ENEMY6 + CROWD, memory=giant(18), sprint_giant_length=19) == [N, Wd, Wd]
+
+
+def test_in_a_crowd_only_giants_are_targets():
+    near = dragon(8, False, [(5, 6), (4, 6), (3, 6), (3, 7), (4, 7), (5, 7)])    # adjacent, 6 long
+    assert trade(ME4 + near + CROWD[:4]) == [S]                                  # 3 heads: no crowd
+    assert trade(ME4 + near + CROWD) is None
+    assert trade(ME4 + ENEMY6 + near + CROWD, memory=giant(18)) == [N, Wd, Wd]
+
+
+def test_a_giant_needs_only_two_units():
+    assert trade(ME4 + ENEMY6, units=2) is None
+    assert trade(ME4 + ENEMY6, units=2, memory=giant(18)) == [N, Wd, Wd]
+    assert trade(ME4 + ENEMY6, units=1, memory=giant(18)) is None
+    assert trade(ME4 + ENEMY6, units=2, memory=giant(18), sprint_giant_min_units=3) is None
+
+
+def long_trade(length, bound, **cfg):
+    """Dragon 5 is `length` long with only its first 4 segments in view."""
+    parts = ME4 + ENEMY6
+    snap = Snapshot(1, 5, "A", length, 3, 64, Wd, I(5, 5), parts, g.window_indices(I(5, 5), 3, W, H), [], W, H)
+    dragons, _ = reconstruct(snap)
+    return hunt.sprint_trade(seen_world(), snap, dragons, [p.idx for p in ME4], Config(**cfg), None, giant(bound))
+
+
+def test_a_longer_dragon_of_ours_only_trades_for_three_times_its_length():
+    assert long_trade(16, 40) == [N, Wd, Wd]                   # short: the giant line (40) is enough
+    assert long_trade(17, 50) is None                          # 50 < 3 * 17
+    assert long_trade(17, 51) == [N, Wd, Wd]
+    assert long_trade(30, 90) == [N, Wd, Wd]
+    assert long_trade(31, 93) is None                          # longer than sprint_giant_max_length
+    assert long_trade(17, 51, sprint_giant=False) is None

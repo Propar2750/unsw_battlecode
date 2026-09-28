@@ -132,6 +132,13 @@ class Config:
     enemy_memory: bool = True          # remember enemy length bounds across turns
     enemy_trail: bool = True           # ... including the trail bound (head seen on a tile its body still covers)
     enemy_memory_rounds: int = 40      # a bound not raised or confirmed for this long is forgotten
+    # A giant target (known length >= sprint_giant_length, or >= 2 * ours + 10) relaxes the
+    # gates: no enemy-head crowd limit, sprint_giant_min_units dragons suffice, and we may be up
+    # to sprint_giant_max_length long while the target is at least 3x our length.
+    sprint_giant: bool = True
+    sprint_giant_length: int = 40
+    sprint_giant_max_length: int = 30
+    sprint_giant_min_units: int = 2
 
 
     _FIELDS = tuple(k for k, v in list(locals().items())

@@ -45,6 +45,13 @@ Rules:
   - we are at most cfg.sprint_attack_max_length long, and our team has at least
     cfg.sprint_min_units dragons;
   - at most cfg.sprint_max_enemy_heads enemy heads are in view (0: no limit);
+  - giants (cfg.sprint_giant): a target whose known length is at least
+    min(cfg.sprint_giant_length, 2 * our length + 10) relaxes the three gates above: any
+    number of enemy heads in view (in a crowd only giants are targets), a team of
+    cfg.sprint_giant_min_units dragons, and our length up to cfg.sprint_giant_max_length
+    as long as the giant is at least 3x our length. Between strong bots the round-500
+    tiebreak is the longest dragon, and a team of many short dragons loses little by
+    spending one on a dragon many times its length;
   - the target is an enemy head whose known length is at least
     max(cfg.sprint_min_enemy, our length + cfg.sprint_min_gain); known length is its
     visible segment count, or with cfg.enemy_memory the larger of that and this
@@ -107,23 +114,35 @@ def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None, mem
     if not (cfg.trade_enabled and cfg.sprint_attack):
         return None
     length = snap.length
-    if length > cfg.sprint_attack_max_length or snap.unit_count < cfg.sprint_min_units:
+    short = length <= cfg.sprint_attack_max_length
+    normal = short and snap.unit_count >= cfg.sprint_min_units
+    giant = (cfg.sprint_giant and snap.unit_count >= cfg.sprint_giant_min_units
+             and (short or length <= cfg.sprint_giant_max_length))
+    if not (normal or giant):
         return None
     my_id = snap.my_id
     targets = []
-    n_enemy = 0
+    n_enemy = n_giant = 0
     need = max(cfg.sprint_min_enemy, length + cfg.sprint_min_gain)
+    giant_at = min(cfg.sprint_giant_length, 2 * length + 10)
     rnd, keep = snap.round, cfg.enemy_memory_rounds
     for dv in dragons.values():
         if not dv.is_mine and dv.head is not None:
             n_enemy += 1
             known = memory.estimate(dv, rnd, keep) if memory is not None else len(dv.parts)
-            if known >= need:
-                targets.append((-known, dv.dragon_id, dv.head))
+            if known < need:
+                continue
+            if giant and known >= giant_at and (short or known >= 3 * length):
+                n_giant += 1
+                targets.append((-known, dv.dragon_id, dv.head, True))
+            elif normal:
+                targets.append((-known, dv.dragon_id, dv.head, False))
     if not targets:
         return None
     if cfg.sprint_max_enemy_heads and n_enemy > cfg.sprint_max_enemy_heads:
-        return None
+        if not n_giant:
+            return None
+        targets = [t for t in targets if t[3]]     # a crowd: only a giant is worth a life
     visible = set(snap.visible)
     head = snap.head
     if not own_segments or own_segments[0] != head:
@@ -149,7 +168,7 @@ def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None, mem
     nbr = world.nbr
     nodes = [cfg.sprint_max_nodes]
     best = None                     # (-known, steps, dirs)
-    for neg_known, did, thead in targets:
+    for neg_known, did, thead, _ in targets:
         if best is not None and neg_known > best[0]:
             break                   # a longer target already has a path
         if nodes[0] <= 0 or (budget is not None and budget.over_soft()):
