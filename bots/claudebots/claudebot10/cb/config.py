@@ -37,6 +37,13 @@ class Config:
     trap_fill_margin: int = 8          # reachable area must be >= length + margin
     trap_fill_ratio: float = 0.0       # ... + int(length * ratio)
     trap_fill_cap: int = 140           # never flood more nodes than this per candidate
+    # Big dragons (movement.trap_limits; feat/c10-champion): at least big_length long (0 = off),
+    # margin + int(length * big_trap_margin_ratio) and a flood cap of
+    # max(trap_fill_cap, min(big_trap_cap_max, 2 * length)). Off: at 60 it lost 13-23 to
+    # claudebot10 and 18-18 on top of the other champion rules (VERSION.md).
+    big_length: int = 0
+    big_trap_margin_ratio: float = 0.25
+    big_trap_cap_max: int = 300
     trap_tail_slack: int = 1           # "tail reachable" needs this many spare steps (pearls we could still eat)
     occupancy_stale_turns: int = 3     # remembered (unseen) segments older than this are ignored
     flood_seen_only: bool = True       # survival flood counts never-seen tiles but does not expand them
@@ -70,14 +77,26 @@ class Config:
     # neighbour tile frees within this many turns splits off 2 segments (waits) instead
     # of its rear half (split.emergency_split `wait`; 0: off; lab/maze)
     emergency_wait_max: int = 8
+    # feat/c10-champion: a dragon at least emergency_split_huge_length long always waits
+    # (splits off 2) rather than halving when no own segment is next to its head
+    emergency_wait_huge: bool = True
+    # feat/c10-champion: an emergency split that would hand the bulk (2k > length) to a
+    # child with no safe, survivable first step splits off 2 instead (split.emergency_choice)
+    emergency_stuck_child: bool = True
     # Unit reserve for long dragons (lab/endgame/VERSION.md). A dragon shorter than
     # emergency_split_long_length may emergency-split only while the team has fewer than
     # unit_limit - emergency_reserve_units dragons, so the team never fills the unit limit
     # with short children and a long dragon boxed in still has a legal split. claudebot8
     # vs claudebot7: 210 of 211 all-blocked deaths of a near-longest dragon (>= 10 long,
     # within 3 of the team's longest) happened with the team at the 64-dragon limit.
-    # 0 = off (claudebot8).
-    emergency_reserve_units: int = 8
+    # 0 = off (claudebot8). feat/c10-champion: 12 (swept 8 / 12 / 16 with the exemption at 48).
+    emergency_reserve_units: int = 12
+    # feat/c10-champion: the reserve exempts only dragons at least this long (0: use
+    # emergency_split_long_length, i.e. claudebot10's 10). Against botv3 the team sits at
+    # 61-64 dragons and 450 self-hit deaths of dragons that had been 30+ long happened
+    # at 64/64, where no split is legal. Voluntary splits obey the same reserve
+    # (split_respect_reserve).
+    emergency_reserve_min_length: int = 48
     # All-blocked fallback ranks a step into our own neck below kelp and every body, above
     # only a teammate's head (movement.neck_directions / fallback_direction). False =
     # claudebot9's order, where the neck tied with any body segment.
@@ -97,6 +116,7 @@ class Config:
     split_child_length: int = 2        # segments the child takes ...
     split_child_ratio: float = 0.0     # ... or int(length * ratio) if larger (capped at length // 2)
     split_max_units: int = 16          # only while the team has fewer dragons than this
+    split_respect_reserve: bool = True  # ... and never inside the emergency unit reserve (split.reserve_blocks)
     split_stop_round: int = 400        # no voluntary split from this round on (length tiebreak)
     split_cooldown: int = 5            # rounds between two splits of one dragon (a new child waits too)
     split_child_margin: int = 4        # the child's first step needs room for k + this
@@ -118,6 +138,11 @@ class Config:
     # claudebot6 on the portal maps of arena/genmaps: 39-58% of such steps died at once,
     # against 0.3% of other target steps and 1-2% of "all-trapped" steps (lab/robust/VERSION.md).
     avoid_blind_portals: bool = True
+    # A dragon at least giant_risky_length long (0 = off) whose only survivable steps are
+    # RISKY next to an enemy head (or blind portals) takes a SAFE pocket step instead, if
+    # one reaches at least giant_pocket_min_count tiles (strategy.decide, "giant-pocket").
+    giant_risky_length: int = 48
+    giant_pocket_min_count: int = 12
     straight_bonus: float = 0.02       # tiny preference to keep facing (fewer wiggles)
 
     # --- offence (cb/hunt.py; sweeps in VERSION.md) ---

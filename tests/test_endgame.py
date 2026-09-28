@@ -12,6 +12,10 @@ if not hasattr(split_mod, "emergency_allowed"):
 from cb.actions import Move, Split
 from cb.budget import Budget
 from cb.config import Config
+
+# feat/c10-champion moved the reserve exemption to 48 by default; these tests pin claudebot8's
+# rule (exempt from emergency_split_long_length on)
+OLD_RESERVE = {"emergency_reserve_min_length": 0} if hasattr(Config, "emergency_reserve_min_length") else {}
 from cb.movement import split_legal
 from cb.split import emergency_allowed, emergency_split
 from cb.strategy import Brain
@@ -33,7 +37,7 @@ def snap(length, unit_count=1, unit_limit=64):
 
 def cfg(**kw):
     base = dict(emergency_split=True, emergency_split_max_units=8, emergency_split_long_length=10,
-                emergency_split_long_max_units=32, emergency_keep_front=True)
+                emergency_split_long_max_units=32, emergency_keep_front=True, **OLD_RESERVE)
     base.update(kw)
     return Config(**base)
 

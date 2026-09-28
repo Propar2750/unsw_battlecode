@@ -28,6 +28,7 @@ own body. It cannot know whether it is the team's longest (no dragon sees more t
 7x7 window, and sonar reaches whoever its ray hits), so the length rule is a threshold
 every process applies alone, not a designated champion.
 """
+from .dragons import UNKNOWN_VACATE
 from .movement import pocket_certain, split_child_viable, split_legal
 
 
@@ -57,6 +58,8 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
       - snap.round < cfg.split_stop_round (late game: the length tiebreak counts the
         longest dragon, and a split only shortens us)
       - snap.unit_count < min(cfg.split_max_units, snap.unit_limit)
+      - with cfg.split_respect_reserve, the unit reserve does not hold us back
+        (reserve_blocks: the last slots are kept for long dragons' emergency splits)
       - cfg.split_min_length <= snap.length <= cfg.split_max_length (a dragon past
         the maximum is left to grow: the round-500 tiebreak is the longest dragon)
       - rounds_since_split >= cfg.split_cooldown (a new process starts at 0 turns: a
@@ -75,6 +78,8 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
         return 0
     if snap.unit_count >= min(cfg.split_max_units, snap.unit_limit):
         return 0
+    if cfg.split_respect_reserve and reserve_blocks(snap, cfg):
+        return 0
     length = snap.length
     if not cfg.split_min_length <= length <= cfg.split_max_length or rounds_since_split < cfg.split_cooldown:
         return 0
@@ -88,6 +93,29 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
                               cfg.crowd_child_exits_unseen or None):
         return 0
     return k
+
+
+def reserve_blocks(snap, cfg) -> bool:
+    """Whether the unit reserve forbids this dragon a split this turn: True when
+    cfg.emergency_reserve_units > 0, the team has at least unit_limit - reserve dragons,
+    and we are shorter than the exemption length. That length is
+    cfg.emergency_reserve_min_length, or cfg.emergency_split_long_length when that is
+    <= 0 (claudebot10's rule); an exemption length <= 0 exempts nobody.
+
+    Why (feat/c10-champion, vs botv3): the team fills the 64 slots with short children
+    and a boxed-in giant then has no legal split: 450 deaths by self-hit of dragons that
+    had been 30+ long, all at 64/64. The last `reserve` slots are kept for giants.
+
+    Edge cases: reserve <= 0 never blocks; unit_count == unit_limit - reserve - 1 is
+    not blocked; a dragon exactly the exemption length is exempt.
+    """
+    reserve = cfg.emergency_reserve_units
+    if reserve <= 0 or snap.unit_count < snap.unit_limit - reserve:
+        return False
+    exempt = cfg.emergency_reserve_min_length
+    if exempt <= 0:
+        exempt = cfg.emergency_split_long_length
+    return not 0 < exempt <= snap.length
 
 
 def emergency_allowed(snap, cfg) -> bool:
@@ -115,6 +143,8 @@ def emergency_allowed(snap, cfg) -> bool:
     the team has unit_limit - reserve dragons or more: the last `reserve` unit slots are
     kept for long dragons, which otherwise die on all-blocked turns at the unit limit
     where no split is legal (the tiebreak counts the longest living dragon).
+    feat/c10-champion: the exemption length is cfg.emergency_reserve_min_length when
+    that is > 0 (see reserve_blocks).
 
     Edge cases: emergency_split_long_length <= 0 disables the exemption (claudebot3's
     rule); a dragon shorter than 4 gets True here but emergency_split still returns 0
@@ -122,9 +152,7 @@ def emergency_allowed(snap, cfg) -> bool:
     """
     if not cfg.emergency_split or snap.unit_count >= snap.unit_limit:
         return False
-    reserve = cfg.emergency_reserve_units
-    if (reserve > 0 and snap.unit_count >= snap.unit_limit - reserve
-            and not 0 < cfg.emergency_split_long_length <= snap.length):
+    if reserve_blocks(snap, cfg):
         return False
     if snap.unit_count < cfg.emergency_split_max_units:
         return True
@@ -237,4 +265,46 @@ def trapped_split(world, occ, snap, segments: list[int], cfg, pocket, dest: int 
                               cfg.trap_tail_slack, cfg.split_child_exits, budget,
                               cfg.crowd_child_exits_unseen or None):
         return 0
+    return k
+
+
+def emergency_choice(world, occ, snap, segments: list[int], dests: list[int], cfg, budget=None) -> int:
+    """The emergency split to make this turn (strategy calls it once emergency_allowed
+    said yes and every step is fatal): emergency_split with the Config's choices, then
+    the stuck-child rule. 0 = no legal split.
+
+      - keep_front: cfg.emergency_keep_front and we are at least
+        cfg.emergency_split_long_length long (claudebot5)
+      - wait: cfg.emergency_wait_max > 0 and a blocked neighbour tile (`dests`, the
+        four step destinations, -1 for an edge) frees within that many turns (lab/maze);
+        with cfg.emergency_wait_huge also whenever we are at least
+        cfg.emergency_split_huge_length long, known vacate time or not. Against botv3
+        halving took 30+ long dragons 176 -> 88 -> 44 -> 22 -> 11 -> 6 -> dead
+        (654 halvings by 30+ dragons in 18 games); waiting pays 2 segments a turn.
+      - stuck child (cfg.emergency_stuck_child): when the split would leave the parent
+        fewer than half our segments (2k > length) and the child would have no safe,
+        survivable first step (movement.split_child_viable, exits 1, margin
+        cfg.split_child_margin), split off 2 instead: the bulk would go to a child that
+        cannot move and halves itself to death (g06 r232: parent 7, child 176, walled in
+        by an enemy). The child's head is our tail whatever k is, so a stuck bulk child
+        cannot be fixed by another k; 2 keeps the length in the parent.
+        Only with our whole body known (len(segments) == length), else unchanged.
+
+    Edge cases: every non-zero answer passes movement.split_legal (the stuck rule only
+    switches to 2 when 2 is legal); length < 4 or a team at the unit limit gives 0.
+    """
+    length = snap.length
+    long_len = cfg.emergency_split_long_length
+    keep_front = cfg.emergency_keep_front and 0 < long_len <= length
+    wait = cfg.emergency_wait_max > 0 and min(
+        (occ.vacate.get(x, 0) for x in dests if x >= 0), default=UNKNOWN_VACATE) <= cfg.emergency_wait_max
+    huge = cfg.emergency_split_huge_length
+    if cfg.emergency_wait_huge and 0 < huge <= length:
+        wait = True
+    k = emergency_split(snap, segments, dests, keep_front, wait)
+    if (k > 2 and 2 * k > length and cfg.emergency_stuck_child and len(segments) == length
+            and split_legal(length, 2, snap.unit_count, snap.unit_limit)
+            and not split_child_viable(world, occ, segments, k, cfg.split_child_margin, cfg.trap_fill_cap,
+                                       cfg.trap_tail_slack, 1, budget)):
+        return 2
     return k

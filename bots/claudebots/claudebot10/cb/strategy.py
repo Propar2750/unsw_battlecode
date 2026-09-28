@@ -42,13 +42,14 @@ is checked between phases so an expensive search degrades to a safe local move.
 from .actions import Move, Split
 from .budget import Budget
 from .config import Config, split_cooldown_now
-from .dragons import UNKNOWN_VACATE, OwnBody, reconstruct
+from .dragons import OwnBody, reconstruct
 from .geometry import DIRS, opposite
 from .hunt import sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
-                       fallback_direction, first_steps, neck_directions, pearl_at, pressing_risky, trap_rank)
+                       fallback_direction, first_steps, giant_threat, neck_directions, pearl_at, pressing_risky,
+                       trap_limits, trap_rank)
 from .pathing import bfs, path_to
-from .split import choose_split, emergency_allowed, emergency_split, trapped_split
+from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
 from .targets import score_targets
 from .world import EDGE_PORTAL, WorldMap
 
@@ -113,13 +114,9 @@ class Brain:
         if not open_steps:
             k = 0
             if emergency_allowed(snap, cfg):
-                long_len = cfg.emergency_split_long_length
-                dests = [dest for _, _, dest in steps]
-                # wait (split off 2) when a blocked neighbour tile frees soon (lab/maze)
-                wait = cfg.emergency_wait_max > 0 and min(
-                    (occ.vacate.get(x, 0) for x in dests if x >= 0), default=UNKNOWN_VACATE) <= cfg.emergency_wait_max
-                k = emergency_split(snap, self.body.segments, dests,
-                                    cfg.emergency_keep_front and 0 < long_len <= snap.length, wait)
+                # keep_front, wait and the stuck-child rule are decided in split.py
+                k = emergency_choice(world, occ, snap, self.body.segments, [dest for _, _, dest in steps],
+                                     cfg, budget)
             if k:
                 self.last_split = k
                 self.split_round = snap.round
@@ -138,11 +135,12 @@ class Brain:
         areas = {}
         safe_dirs = []
         own_tail = self.body.tail() if self.body.complete else None
-        margin = cfg.trap_fill_margin + int(snap.length * cfg.trap_fill_ratio)
+        margin, cap = trap_limits(snap.length, cfg.trap_fill_margin + int(snap.length * cfg.trap_fill_ratio),
+                                  cfg.trap_fill_cap, cfg.big_length, cfg.big_trap_margin_ratio, cfg.big_trap_cap_max)
         need = max(2, snap.length + margin)
         for s, d, dest in open_steps:
             ok, slack, room, count = trap_rank(world, occ, dest, snap.length, margin,
-                                               cfg.trap_fill_cap, own_tail, cfg.trap_tail_slack, budget)
+                                               cap, own_tail, cfg.trap_tail_slack, budget)
             areas[d] = (1 if slack >= 0 else 0, room, count)
             if ok:
                 safe_dirs.append(d)
@@ -189,6 +187,17 @@ class Brain:
         # (queen_of_spades round 117: both of our dragons died on the far side of one.)
         first_dirs = [d for d in safe_dirs if status_by_dir[d] == SAFE] or safe_dirs
         enemy_heads = [dv.head for dv in dragons.values() if not dv.is_mine and dv.head is not None]
+        if 0 < cfg.giant_risky_length <= snap.length and status_by_dir[first_dirs[0]] != SAFE:
+            # a giant takes a roomy SAFE pocket over a survivable step an enemy head could
+            # also take (g06 r259: a 145-long dragon traded by a 2-long one; feat/c10-champion)
+            calm = [d for d in first_dirs if not giant_threat(world, occ, snap.head, d, enemy_heads)]
+            if calm:
+                first_dirs = calm
+            else:
+                pockets = [x for x in open_steps if x[0] == SAFE and areas[x[1]][2] >= cfg.giant_pocket_min_count]
+                if pockets:
+                    return self._commit(Decision(Move([self._best_local(pockets, areas, snap.facing, need)]),
+                                                 "giant-pocket", steps=steps, areas=areas))
         res = bfs(world, occ, snap.head, cfg.bfs_max_nodes, allowed_first=first_dirs,
                   budget=budget, min_nodes=cfg.bfs_min_nodes)
         if budget.over_soft():
@@ -202,7 +211,7 @@ class Brain:
             if path is None:
                 continue
             ok = after_path(world, occ, self.body.segments, snap.length, path, margin,
-                            cfg.trap_fill_cap, cfg.trap_tail_slack, budget)[0]
+                            cap, cfg.trap_tail_slack, budget)[0]
             if ok:
                 return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))
         safe_open = [x for x in open_steps if x[1] in safe_dirs]

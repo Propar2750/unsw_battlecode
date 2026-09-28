@@ -18,6 +18,22 @@ against gptbot and botv3 (bots/ourbot/botv3), by adding attacking (sprint head-o
   claudebot9 17-11. A debug copy traded 707 times in 56 games (587 of them sprints of 2-8
   steps) and every one ended in a head-to-head death that round. Estimated cost of a search
   on random boards: mean ~0.6M, worst ~9M points.
+- **Champion survival** (feat/c10-champion; cb/split.py, cb/movement.py, Brain.decide). Against botv3
+  we lost only on the round-500 longest-dragon tiebreak: our 30+ dragons lost their length to
+  emergency splits (halving cascades, bulk handed to a stuck child) and to self-hits at 64/64
+  dragons, where no split is legal. Defaults on:
+  - `emergency_reserve_units` 12 + `emergency_reserve_min_length` 48 (split.reserve_blocks): a
+    dragon shorter than 48 may not emergency- or trapped-split once the team has 52+ dragons;
+    voluntary splits obey the reserve too (`split_respect_reserve`). Swept 8 / 12 / 16.
+  - `emergency_wait_huge`: a dragon >= `emergency_split_huge_length` (48) with no own segment
+    next to its head splits off 2 (waits) instead of halving (split.emergency_choice).
+  - `emergency_stuck_child`: a split that would leave the parent under half our length, with a
+    child that has no safe survivable first step, splits off 2 instead.
+  - `giant_risky_length` 48: a giant whose only survivable steps are next to an enemy head (or
+    blind portals) takes a SAFE pocket of >= `giant_pocket_min_count` (12) tiles ("giant-pocket").
+  Off (negative): `big_length` (movement.trap_limits: margin + 0.25 L, flood cap up to 300 for
+  dragons >= 60) lost 13-23 to claudebot10 and 18-18 on top of the rest; `split_max_units` 8
+  and `emergency_split_max_units` 32 (for dragons < 48) did not help.
 
 - **Small-map profile** (feat/c10-smallmap; config.apply_map_profile, config.split_cooldown_now).
   On small maps the side with more dragons wins by elimination (claudebot10 was 18-18 vs gptbot
@@ -29,6 +45,16 @@ against gptbot and botv3 (bots/ourbot/botv3), by adding attacking (sprint head-o
   dragons, then the normal 5. `small_map_profile = False` turns it all off.
 
 ## Results
+
+- feat/c10-champion (18 hard maps x 2 colours, `arena/bench`): see the table below. On
+  claudebot10 @ c880beb, all rules together beat that base 26-10 and botv3 28-8 (base 24-12);
+  ablations against that combination: without big 24-12 (so big is off), without the giant rule
+  10-26, without wait/stuck 19-17, reserve 8 18-18 / 16 13-23, split_max_units 8 11-25, cap 32
+  16-20. Rebased on @ 9a422d3 (with the trapped split): champion vs claudebot10 22-14, vs botv3
+  27-9 (base 27-9), vs gptbot 28-8 (base 25-11). Full bench (97 maps): champion vs claudebot10
+  94-99-1 (neutral: better on g06/g07/g15/g21, worse on g04_thin_tall 1-7, g02_tiny_maze 2-6,
+  g09 2-6), vs botv3 176-18, vs gptbot 139-55; on the 179 bench games the base also finished
+  before the run was stopped, both bots scored the same (botv3 86-8 vs 85-9, gptbot 61-24 each).
 
 - claudebot10 @ 016a1d6 (sprint trades + fallback fixes), 14 official maps x 2 colours x 2 repeats
   (`20260929-021044-c10-atk-fix-official`): **vs gptbot 45-11 (80.4%)**, **vs botv3 36-20 (64.3%)**.

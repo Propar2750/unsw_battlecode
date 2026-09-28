@@ -337,6 +337,27 @@ def reachable_area(world: WorldMap, occ: Occupancy, start: int, t0: int, need: i
     return count, slack >= want_slack
 
 
+def trap_limits(length: int, margin: int, cap: int, big_length: int, big_ratio: float,
+                big_cap_max: int) -> tuple[int, int]:
+    """(margin, cap) for the survival flood (trap_rank, after_path) of a dragon `length`
+    long, given the base margin and flood cap.
+
+    A dragon at least `big_length` long (> 0; 0 = off) gets a stricter check:
+    margin + int(length * big_ratio), and a cap of max(cap, min(big_cap_max, 2 * length)),
+    so its pocket test sees a region about twice its size before calling it "open".
+    Why (feat/c10-champion, vs botv3): our 100-180 long dragons coil into their own
+    zig-zags in pearl rooms (g06 r232: a 183-long dragon walled itself in), and with a cap
+    of 140 a region is "open" as soon as 140 tiles were counted, which is less than the
+    dragon. Only big dragons, which are few, pay for the larger floods.
+
+    Edge cases: a cap already above big_cap_max is kept; big_ratio 0 leaves the margin.
+    """
+    if 0 < big_length <= length:
+        margin += int(length * big_ratio)
+        cap = max(cap, min(big_cap_max, 2 * length))
+    return margin, cap
+
+
 def trap_rank(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: int, cap: int,
               own_tail: int | None, tail_slack: int = 0, budget=None) -> tuple[bool, int, int, int]:
     """How survivable moving onto `dest` this turn is: (safe, tail_slack_reached, room, count).
@@ -665,6 +686,26 @@ def neck_directions(steps: list[tuple[int, int, int]], facing: int, neck: int | 
         if d == back and (dest < 0 or neck is None or neck < 0):
             return [back]
     return []
+
+
+def giant_threat(world: WorldMap, occ: Occupancy, head: int, d: int, enemy_heads) -> bool:
+    """Whether the step d from `head` could end in a head-on we did not choose: its
+    destination is next to one of `enemy_heads` (an enemy moves after us and may step
+    there too), or it crosses a portal onto a tile out of view (blind_step). A RISKY
+    status that comes only from a higher-id teammate is no threat: it sees our new head
+    before it moves. Edge cases: an edge or unlinked portal (destination < 0) is False.
+    """
+    dest = world.nbr[head * 4 + (d & 3)]
+    if dest < 0:
+        return False
+    if blind_step(world, occ, head, d):
+        return True
+    nbr = world.nbr
+    for h in enemy_heads:
+        base = h * 4
+        if dest in nbr[base:base + 4]:
+            return True
+    return False
 
 
 def fallback_direction(steps: list[tuple[int, int, int]], facing: int,
