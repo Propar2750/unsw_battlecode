@@ -39,6 +39,7 @@ from .actions import Move, Split
 from .budget import Budget
 from .config import Config
 from .dragons import UNKNOWN_VACATE, OwnBody, reconstruct
+from .enemies import EnemyLengths
 from .geometry import DIRS, opposite
 from .hunt import sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
@@ -69,10 +70,13 @@ class Brain:
         self.last_moves: list[int] = []
         self.last_split = 0
         self.split_round = None     # round of our last split (see decide); None before the first turn
+        self.enemies = EnemyLengths()   # enemy length bounds across turns (cfg.enemy_memory)
 
     def decide(self, snap, budget: Budget) -> Decision:
         cfg, world = self.cfg, self.world
         dragons, vacate = reconstruct(snap, world.nbr)
+        if cfg.enemy_memory:
+            self.enemies.update(snap.round, dragons, cfg.enemy_trail)
         self.body.update(snap, dragons, self.last_moves, self.last_split)
         self.last_moves, self.last_split = [], 0
         occ = build_occupancy(world, snap, dragons, vacate, self.body.vacate_table(), cfg.occupancy_stale_turns,
@@ -96,7 +100,8 @@ class Brain:
 
         if cfg.sprint_attack:
             # a certain head-on with a longer enemy dragon, in one step or a sprint (cb/hunt.py)
-            trade = sprint_trade(world, snap, dragons, self.body.segments, cfg, budget)
+            trade = sprint_trade(world, snap, dragons, self.body.segments, cfg, budget,
+                                 self.enemies if cfg.enemy_memory else None)
             if trade:
                 return self._commit(Decision(Move(trade), "trade" if len(trade) == 1 else "sprint-trade",
                                              steps=steps))

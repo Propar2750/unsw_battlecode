@@ -45,8 +45,11 @@ Rules:
   - we are at most cfg.sprint_attack_max_length long, and our team has at least
     cfg.sprint_min_units dragons;
   - at most cfg.sprint_max_enemy_heads enemy heads are in view (0: no limit);
-  - the target is an enemy head whose known length (visible segments) is at least
-    max(cfg.sprint_min_enemy, our length + cfg.sprint_min_gain);
+  - the target is an enemy head whose known length is at least
+    max(cfg.sprint_min_enemy, our length + cfg.sprint_min_gain); known length is its
+    visible segment count, or with cfg.enemy_memory the larger of that and this
+    dragon's remembered lower bound for its id (cb/enemies.py: bigger counts seen on
+    earlier turns, and the trail bound that sees giants);
   - the path has at most min(cfg.sprint_max_steps, what we can pay) steps: a dragon
     of length L pays for L - 1 steps, plus one per pearl eaten on the way (a pearl
     detour is allowed); it never enters a teammate's head, another enemy's head or
@@ -98,7 +101,7 @@ def trade_direction(world, snap, dragons: dict, cfg) -> int | None:
 
 
 
-def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None) -> list[int] | None:
+def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None, memory=None) -> list[int] | None:
     """The directions of the best certain (sprint) head-on with a worthwhile enemy head,
     or None. See the module docstring for the rules."""
     if not (cfg.trade_enabled and cfg.sprint_attack):
@@ -110,10 +113,11 @@ def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None) -> 
     targets = []
     n_enemy = 0
     need = max(cfg.sprint_min_enemy, length + cfg.sprint_min_gain)
+    rnd, keep = snap.round, cfg.enemy_memory_rounds
     for dv in dragons.values():
         if not dv.is_mine and dv.head is not None:
             n_enemy += 1
-            known = len(dv.parts)
+            known = memory.estimate(dv, rnd, keep) if memory is not None else len(dv.parts)
             if known >= need:
                 targets.append((-known, dv.dragon_id, dv.head))
     if not targets:

@@ -127,6 +127,11 @@ class Config:
     sprint_max_enemy_heads: int = 3    # ... at most this many enemy heads in view (0: no limit)
     sprint_max_steps: int = 8          # longest sprint searched (payment caps it further)
     sprint_max_nodes: int = 300        # simulated steps per turn, over every target
+    # Giant hunting (cb/enemies.py, hunt.sprint_trade; VERSION.md "giant hunt"). A target's
+    # known length is max(visible segments, this dragon's remembered lower bound for its id).
+    enemy_memory: bool = True          # remember enemy length bounds across turns
+    enemy_trail: bool = True           # ... including the trail bound (head seen on a tile its body still covers)
+    enemy_memory_rounds: int = 40      # a bound not raised or confirmed for this long is forgotten
 
 
     _FIELDS = tuple(k for k, v in list(locals().items())
