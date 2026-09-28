@@ -1,5 +1,5 @@
 from conftest import FakeCt
-from helper import Team
+from helper import Direction, Team
 from mapping import Map, unpack_occ
 
 
@@ -89,3 +89,26 @@ def test_blocked_by_dragon_any_of_the_three():
     assert m.blocked_by_dragon(m.idx(8, 8), 3, 0)      # enemy
     assert not m.blocked_by_dragon(m.idx(0, 0), 3, 0)  # empty
     assert not m.blocked_by_dragon(m.idx(2, 2), 9, 0)  # too old
+
+
+def test_enemy_view_holds_only_enemy_segments():
+    ct = FakeCt(10, 10, head=(5, 5), dragon_id=7, team=Team.A)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])                 # own id: not listed
+    ct.place([(2, 2), (3, 2)], dragon_id=3, team=Team.A)  # teammate: not listed
+    ct.place([(8, 8), (8, 7)], dragon_id=9, team=Team.B)
+    m = make(ct)
+    assert sorted(m.enemy_view) == sorted([m.idx(8, 8), m.idx(8, 7)])
+
+
+def test_enemy_view_is_rebuilt_each_update():
+    ct = FakeCt(10, 10, head=(5, 5), dragon_id=7, team=Team.A)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.place([(8, 8), (8, 7)], dragon_id=9, team=Team.B)
+    m = make(ct)
+    ct.parts = {k: v for k, v in ct.parts.items() if v[0] != 9}
+    ct.place([(3, 3)], dragon_id=9, team=Team.B, heading=Direction.NORTH)
+    m.update(ct, 2)
+    assert m.enemy_view == [m.idx(3, 3)]
+    ct.parts = {k: v for k, v in ct.parts.items() if v[0] != 9}
+    m.update(ct, 3)
+    assert m.enemy_view == []
