@@ -1,7 +1,6 @@
-"""Decision helpers: small planners that read the Map and pick a target.
+"""Fallback: picks a direction to step in when there is no pearl target and no exploring step.
 
 Nothing here sends an action; callers pass the result to actions.py.
-Safety checks live in safety.py, exploring in explorer.py, pearls in pearls.py.
 """
 import movement
 import safety

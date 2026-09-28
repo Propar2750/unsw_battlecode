@@ -1,6 +1,6 @@
 import hyperparameters
 import safety
-from decisions import fallback_dir
+from fallback import fallback_dir
 from mapping import pack_occ
 from safety import NO_WAY_BACK
 from trapboard import blank, carve, see_all, stamp_self, tiles

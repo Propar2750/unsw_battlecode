@@ -1,6 +1,6 @@
 import actions
 import config
-import decisions
+import fallback
 import helper as unswbc
 import hyperparameters
 import movement
@@ -58,7 +58,7 @@ def execute_turn() -> None:
                 d = explorer.explore_dir(m, body.tiles, head, now, heading)
             if d < 0:
                 # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
-                d = decisions.fallback_dir(m, body.tiles, head, now, heading)
+                d = fallback.fallback_dir(m, body.tiles, head, now, heading)
     if d < 0:
         child_size = ct.get_length() - 2
         if ct.can_split(child_size):
