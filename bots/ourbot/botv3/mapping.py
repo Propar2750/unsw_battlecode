@@ -108,11 +108,11 @@ class Map:
         # static layer
         "edge", "portal_id", "nbr", "spawns",
         # dynamic layer
-        "last_seen", "pearl", "next_spawn", "occ", "pearl_tiles",
+        "last_seen", "pearl", "next_spawn", "occ", "pearl_tiles", "enemy_view",
         # identity
         "my_id", "my_team",
         # self layer (written by SelfBody only — see selfbody.py)
-        "self_seq", "head_seq", "my_length", "self_view", "enemy_view",
+        "self_seq", "head_seq", "my_length", "self_view",
         # internal
         "_geo_nbr", "_portals",
     )
@@ -135,6 +135,8 @@ class Map:
         self.occ:        list[int] = [0] * n
         # tiles with a pearl seen, or a spawn tile (pearl_time >= 0), even out of view
         self.pearl_tiles: set[int] = set()
+        # enemy-segment tiles in view this turn (rebuilt by update)
+        self.enemy_view: list[int] = []
 
         # --- identity (set by update from the controller) ---
         self.my_id:   int = -1
@@ -149,8 +151,6 @@ class Map:
         self.my_length: int = 0
         # own-id parts seen this turn: idx -> facing int (head: heading; body: towards head)
         self.self_view: dict[int, int] = {}
-        # enemy-segment tiles in view this turn (rebuilt by update)
-        self.enemy_view: list[int] = []
 
         # --- precompute geometric neighbours ---
         # _geo_nbr[slot] = tile idx you reach stepping in direction d from tile idx
