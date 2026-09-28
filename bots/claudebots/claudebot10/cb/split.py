@@ -46,8 +46,33 @@ def child_length(length: int, cfg) -> int:
     return min(k, length // 2)
 
 
+def grower_holds(snap, cfg, grower: bool) -> bool:
+    """Whether the grower rule forbids a voluntary split this turn (choose_split asks).
+
+    True when cfg.grower is on, `grower` (strategy: this process's first turn was round 0)
+    and either cfg.grower_never_split or snap.length >= cfg.grower_min_length; or, for any
+    dragon, when 0 < cfg.grower_late_round <= snap.round and snap.length >=
+    cfg.grower_late_length.
+
+    Why: on the scarce-pearl maps (autarky, dilemma, stronghold, trauma) every dragon split
+    down to a few segments, so our longest was 4-17 while botv3's single dragon reached
+    31-95 and won the round-500 tiebreak (the longest living dragon) with a smaller total.
+    A process cannot know whether it is the team's longest, but it knows whether it started
+    at round 0: the originals are the growers, the children stay the cheap extra lives.
+    Edge cases: a process restarted after round 0 (CPU timeout) is a child to this rule;
+    emergency and trapped splits never ask it.
+    """
+    if not cfg.grower:
+        return False
+    length = snap.length
+    if grower and (cfg.grower_never_split or length >= cfg.grower_min_length):
+        return True
+    late = cfg.grower_late_round
+    return 0 < late <= snap.round and length >= cfg.grower_late_length
+
+
 def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split: int,
-                 parent_safe: bool, budget=None) -> int:
+                 parent_safe: bool, budget=None, grower: bool = False) -> int:
     """Segments to split off this turn as a voluntary split, or 0 for none. A non-zero
     answer is always legal (movement.split_legal) and its child has at least
     cfg.split_child_exits safe, survivable first steps (movement.split_child_viable).
@@ -59,6 +84,8 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
       - snap.unit_count < min(cfg.split_max_units, snap.unit_limit)
       - cfg.split_min_length <= snap.length <= cfg.split_max_length (a dragon past
         the maximum is left to grow: the round-500 tiebreak is the longest dragon)
+      - grower_holds is False (the grower role: `grower` is strategy's "first turn was
+        round 0")
       - rounds_since_split >= cfg.split_cooldown (a new process starts at 0 turns: a
         fresh child waits too)
       - `segments` is our whole body (len == snap.length): the child is built from the
@@ -77,6 +104,8 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
         return 0
     length = snap.length
     if not cfg.split_min_length <= length <= cfg.split_max_length or rounds_since_split < cfg.split_cooldown:
+        return 0
+    if grower_holds(snap, cfg, grower):
         return 0
     if len(segments) != length or not parent_safe or snap.head in occ.risky_tiles:
         return 0

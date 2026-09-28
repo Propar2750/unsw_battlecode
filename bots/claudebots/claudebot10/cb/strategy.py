@@ -12,7 +12,9 @@ the most survivable safe step is taken ("targets-trap"). When the budget is past
 the best target is taken unchecked.
 
 A voluntary split (split.choose_split) is considered once the trap check has run: it
-needs a survivable step for the parent and a viable child, and replaces the move.
+needs a survivable step for the parent and a viable child, and replaces the move. A
+process whose first turn is round 0 is the grower (split.grower_holds, cfg.grower): once
+long it makes no voluntary split.
 
 A step through a portal onto a tile outside the window ("blind", movement.blind_step)
 is only considered when no other step is open (cfg.avoid_blind_portals).
@@ -73,9 +75,14 @@ class Brain:
         self.last_moves: list[int] = []
         self.last_split = 0
         self.split_round = None     # round of our last split (see decide); None before the first turn
+        self.grower = None          # first turn was round 0 (split.grower_holds); None before the first turn
 
     def decide(self, snap, budget: Budget) -> Decision:
         cfg, world = self.cfg, self.world
+        if self.grower is None:
+            # an original dragon's process starts at round 0; a split child's (or a process
+            # restarted after a CPU timeout) later (split.grower_holds)
+            self.grower = snap.round == 0
         dragons, vacate = reconstruct(snap, world.nbr)
         self.body.update(snap, dragons, self.last_moves, self.last_split)
         self.last_moves, self.last_split = [], 0
@@ -153,7 +160,7 @@ class Brain:
             # restart) waits cfg.split_cooldown rounds first
             self.split_round = snap.round - (cfg.split_cooldown if snap.round == 0 else 0)
         split = choose_split(world, occ, snap, self.body.segments, cfg, snap.round - self.split_round,
-                             bool(safe_dirs), budget)
+                             bool(safe_dirs), budget, self.grower)
         if split:
             self.last_split = split
             self.split_round = snap.round
