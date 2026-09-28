@@ -5,7 +5,7 @@ Nothing here sends an action; callers pass the result to actions.py.
 import movement
 import safety
 
-SPLIT = -2   # fallback_dir's answer when every step worth taking is next to an enemy head: main splits
+SPLIT = -2   # fallback_dir's answer when every step worth taking is in reach of an enemy head: main splits
 
 
 def _pick(m, body_tiles, head: int, now: int, dirs) -> tuple:
@@ -45,21 +45,22 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
     most tiles, so a trapped snake still heads for the roomiest side.
     Returns -1 only if no direction is legal (main then splits).
 
-    avoid_heads: legal steps onto a tile next to an enemy head
-    (safety.enemy_check, only from HEAD_SPLIT_MIN_LENGTH on) are left out, and
+    avoid_heads: legal steps onto a tile in reach of an enemy head
+    (safety.enemy_check: next to one, or 2 steps from one long enough to
+    sprint; only from HEAD_SPLIT_MIN_LENGTH on) are left out, and
     the rest are chosen from as above, but only a ROOM or UNKNOWN_NO_PATH step
     is returned. If none qualifies, returns SPLIT: main splits instead, since
-    a split beats both a head next to an enemy head and a certain trap. With
-    no step next to an enemy head, or avoid_heads False, the answer is the
+    a split beats both a head in reach of an enemy head and a certain trap. With
+    no step in reach of an enemy head, or avoid_heads False, the answer is the
     same as without the flag.
 
     Edge cases: a step through a portal with an unknown exit can't be
     simulated, so it's only taken if nothing else was checked. With
-    avoid_heads and some step next to an enemy head, it counts like
-    UNKNOWN_NO_PATH instead (never next to an enemy head, not a certain
+    avoid_heads and some step in reach of an enemy head, it counts like
+    UNKNOWN_NO_PATH instead (never in reach of an enemy head, not a certain
     trap): it beats a split when the other clear steps are all NO_WAY_BACK
     or there are none. No body_tiles: the first legal direction (with
-    avoid_heads, the first one not next to an enemy head, else SPLIT).
+    avoid_heads, the first one not in reach of an enemy head, else SPLIT).
     """
     if head < 0:
         return -1
