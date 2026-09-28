@@ -6,7 +6,18 @@ against gptbot and botv3 (bots/ourbot/botv3), by adding attacking (sprint head-o
 
 ## Changes
 
-(filled in as they land)
+- **Sprint head-on trades** (feat/c10-sprint-attack; cb/sprint.py, hunt.sprint_trade). Nothing
+  moves during our turn, so an enemy head reachable by one sprinting MOVE (`MOVE NWW`) is a
+  certain trade. cb/sprint.py simulates a MOVE step by step exactly (pay check, own body incl.
+  the unmoved tail, heads vs bodies, pearls, portals, window-only tiles); hunt.sprint_trade runs
+  an A* over body states toward each worthwhile enemy head. It replaces the adjacent-only
+  trade_direction while `sprint_attack` is on (trade_enabled stays the master switch). Gates:
+  our length <= 16, enemy known length >= max(5, ours + 2), team >= 3 dragons, <= 3 enemy
+  heads in view, <= 8 steps, <= 300 simulated steps per turn, soft budget.
+  Arena, 14 maps x both colours: vs gptbot 24-4 (claudebot9 23-5 in the same run), vs
+  claudebot9 17-11. A debug copy traded 707 times in 56 games (587 of them sprints of 2-8
+  steps) and every one ended in a head-to-head death that round. Estimated cost of a search
+  on random boards: mean ~0.6M, worst ~9M points.
 
 ## Results
 
