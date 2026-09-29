@@ -293,7 +293,11 @@ class Brain:
             return self._commit(Decision(Move([chosen.first]), "target", target=chosen, steps=steps, areas=areas))
         safe_open = [x for x in open_steps if x[1] in safe_dirs]
         reason = "wander" if not targets else "targets-trap"
-        return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing, need, pearls)]), reason, steps=steps, areas=areas))
+        # growth_roomy_fallback: a long dragon whose targets all failed ranks its safe
+        # steps by region size up to the growth fill (2L), not only up to need: 31% of the
+        # bad runs of the robust checks started from such a step (VERSION.md)
+        wide = max(need, fill) if cfg.growth_roomy_fallback else need
+        return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing, wide, pearls)]), reason, steps=steps, areas=areas))
 
     def _harvest(self, occ, snap, dragons, open_steps, safe_dirs, budget):
         """A pocket step into a dead end worth harvesting (harvest.harvest_step), or None.

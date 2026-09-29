@@ -163,3 +163,14 @@ def test_best_local_prefers_steps_that_eat_nothing_when_cramped():
     areas[g.S] = (1, 5, 5)
     pearls[g.S] = 1
     assert brain._best_local(steps, areas, g.N, 40, pearls) == g.S
+
+
+@needs("growth_roomy_fallback")
+def test_best_local_with_the_growth_fill_prefers_the_roomier_region():
+    from cb.movement import SAFE
+    from cb.strategy import Brain
+    brain = Brain(Config(), WorldMap(W, H))
+    steps = [(SAFE, g.N, I(5, 4)), (SAFE, g.E, I(6, 5))]
+    areas = {g.N: (0, 50, 50), g.E: (0, 90, 90)}
+    assert brain._best_local(steps, areas, g.N, 48) == g.N       # both past need: keep facing
+    assert brain._best_local(steps, areas, g.N, 80) == g.E       # up to the fill: the larger one

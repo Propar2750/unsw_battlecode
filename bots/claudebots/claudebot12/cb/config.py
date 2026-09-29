@@ -161,6 +161,7 @@ class Config:
     # reaches our tail with slack >= the pearls on its path.
     growth_control_length: int = 20
     growth_region_ratio: float = 2.0
+    growth_roomy_fallback: bool = False  # targets-trap / wander rank safe steps by count up to that fill
 
     # --- target values ---
     value_visible_pearl: float = 1.0
