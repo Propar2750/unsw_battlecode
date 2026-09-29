@@ -241,13 +241,21 @@ def merge_start_for(cfg, snap, gossip, threat: bool = True) -> int:
     among enemy attackers is the merge's worst case (claudeswarm1: merging at 330 lost to
     claudebot10's sprint traders).
     threat=False ignores the flag (plan_turn: once the champion plays as the champion it
-    stays one; only the feeders wait).
+    stays one; only the feeders wait). A champion already well ahead (its claimed length at
+    least cfg.merge_lead_min and cfg.merge_lead_ratio x the longest enemy sighting,
+    gossip.longest_enemy) needs no early merge either: cfg.merge_start (the early merge
+    stops the swarm's farming and fighting, which such a team is winning).
     Edge cases: gossip None ignores the threat; a unit_count <= 1 gives the latest start
     (the clamp); the result never exceeds cfg.merge_start (400 stays the fallback)."""
     if not cfg.merge_adaptive:
         return cfg.merge_start
     if threat and gossip is not None and gossip.champion_threatened(snap.round):
         return cfg.merge_start
+    if gossip is not None and cfg.merge_lead_ratio > 0:
+        champ = gossip.champion(snap.round)
+        if champ is not None and champ[1] >= max(cfg.merge_lead_min,
+                                                 gossip.longest_enemy(snap.round) * cfg.merge_lead_ratio):
+            return cfg.merge_start          # the champion is well ahead: no hurry
     need = snap.unit_count * max(2, snap.length) * 0.5 / max(0.05, cfg.merge_eat_rate) + cfg.merge_travel_rounds
     start = cfg.merge_last_round - cfg.merge_eat_slack - int(need)
     return min(cfg.merge_start, max(cfg.merge_start_earliest, start))

@@ -361,6 +361,11 @@ class Config:
     merge_travel_rounds: int = 20
     merge_threat_hold: int = 15
     merge_spread: float = 1.0
+    # ... but a champion at least merge_lead_min long and merge_lead_ratio x the longest enemy
+    # sighting of the last comms_enemy_best_stale rounds merges at merge_start (0: off)
+    merge_lead_ratio: float = 1.5
+    merge_lead_min: int = 20
+    comms_enemy_best_stale: int = 150
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     # claudebot10's champion reserve (12 units, exempt from 48): with 6 / 16 a 226-long
     # dragon died of a self-hit on help at 63-64 units (no split was legal any more)

@@ -40,6 +40,8 @@ Gossip state (class Gossip, one per process):
            ourselves); relayed on our champion claim while it is at most cfg.merge_threat_hold
            rounds old and names the champion of the claim (swarm.merge_start_for delays the
            merge while it is fresh).
+  enemy_best (claudeswarm2) (length, round) of the longest enemy sighting, kept for
+           cfg.comms_enemy_best_stale rounds (longest_enemy).
   enemies  id -> (length, head, round, facing) of enemy dragons at least
            cfg.comms_enemy_min_length long, seen by us or heard of; kept for
            cfg.comms_enemy_stale rounds, at most cfg.comms_enemy_keep of them (longest).
@@ -76,7 +78,7 @@ class Gossip:
     """What this dragon knows about the team's champion and the enemy's big dragons.
     See the module docstring for the rules."""
     __slots__ = ("w", "h", "champ", "enemies", "dead", "champ_stale", "enemy_stale", "enemy_min", "enemy_keep",
-                 "threat", "threat_hold", "champ_margin")
+                 "threat", "threat_hold", "champ_margin", "enemy_best", "enemy_best_stale")
 
     def __init__(self, w: int, h: int, cfg):
         self.w, self.h = w, h
@@ -90,6 +92,8 @@ class Gossip:
         self.threat = None                # (id, round) of the latest threat flag
         self.threat_hold = cfg.merge_threat_hold
         self.champ_margin = max(0, cfg.comms_champ_margin)
+        self.enemy_best = None            # (length, round) of the longest enemy sighting
+        self.enemy_best_stale = cfg.comms_enemy_best_stale
 
     # ----------------------------------------------------------------- receiving
 
@@ -182,6 +186,9 @@ class Gossip:
         then pruned: stale entries go, and only the enemy_keep longest stay."""
         if length < self.enemy_min or now - rnd > self.enemy_stale:
             return
+        best = self.enemy_best
+        if best is None or length >= best[0] or now - best[1] > self.enemy_best_stale:
+            self.enemy_best = (length, rnd)
         old = self.enemies.get(did)
         if old is not None:
             if rnd < old[2]:
@@ -210,6 +217,15 @@ class Gossip:
         if c is None or now - c[3] > self.champ_stale:
             return None
         return c
+
+    def longest_enemy(self, now: int) -> int:
+        """The longest enemy sighting (a visible-segment count: a lower bound) seen or
+        heard within cfg.comms_enemy_best_stale rounds (claudeswarm2), 0 when none. Kept
+        apart from the enemy table, which forgets a sighting after cfg.comms_enemy_stale."""
+        b = self.enemy_best
+        if b is None or now - b[1] > self.enemy_best_stale:
+            return 0
+        return b[0]
 
     def big_enemies(self, now: int) -> list[tuple]:
         """Fresh enemy records as (length, id, head, round, facing), longest first."""

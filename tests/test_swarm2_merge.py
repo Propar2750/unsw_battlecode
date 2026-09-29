@@ -55,6 +55,7 @@ def test_a_threatened_champion_delays_the_merge():
     c = cfg()
     go = Gossip(W, H, c)
     go.offer_champ(9, 30, I(20, 20), 300, g.N, 300)
+    go.see_enemy(70, 40, I(30, 30), 300, g.N, 300)                  # the champion is behind
     s = snap(units=50, length=4)
     assert swarm.merge_start_for(c, s, go) == 277
     go.note_threat(9, 295)
@@ -110,6 +111,7 @@ def test_feeders_start_at_their_leave_round():
     c = cfg(merge_spread=0.0)
     go = Gossip(W, H, c)
     go.offer_champ(9, 30, I(30, 10), 299, g.N, 299)                 # out of view
+    go.see_enemy(70, 40, I(30, 30), 299, g.N, 299)
     s = snap(rnd=300, units=50, length=4)                            # start 277
     plan = swarm.plan_turn(c, s, go, {})
     assert plan.role == swarm.ROLE_FEEDER and plan.reason == "feed-travel"
@@ -193,3 +195,18 @@ def test_brain_keeps_a_short_dragon_whole_on_a_scarce_map():
     assert run(scarce_units=0)[-1] == "split"
     lean = run(scarce_units=10, scarce_window=50, scarce_split_min_length=10)
     assert lean[0] == "split" and lean[-1] != "split"
+
+
+def test_a_champion_well_ahead_merges_at_merge_start():
+    c = cfg()
+    s = snap(units=50, length=4)
+    go = Gossip(W, H, c)
+    go.offer_champ(9, 30, I(20, 20), 300, g.N, 300)
+    assert swarm.merge_start_for(c, s, go) == c.merge_start          # 30 >= 20, no enemy seen
+    go.see_enemy(70, 21, I(30, 30), 290, g.N, 300)
+    assert swarm.merge_start_for(c, s, go) == 277                    # 30 < 1.5 x 21
+    assert go.longest_enemy(300) == 21 and go.longest_enemy(300 + c.comms_enemy_best_stale + 1) == 0
+    small = Gossip(W, H, c)
+    small.offer_champ(9, 12, I(20, 20), 300, g.N, 300)               # below merge_lead_min
+    assert swarm.merge_start_for(c, s, small) == 277
+    assert swarm.merge_start_for(cfg(merge_lead_ratio=0), s, go) == 277
