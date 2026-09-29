@@ -185,3 +185,131 @@ def test_loose_child_needs_a_safe_step():
     assert not split_child_loose(world, occ, segs, 6, 2, 12)
     world = column_world()
     assert split_child_loose(world, own_occ(segs), segs, 6, 2, 12)
+
+
+# ------------------------------------------------------------------ corridor harvest
+
+needs_harvest = pytest.mark.skipif(not hasattr(Config, "corridor_harvest"), reason="no corridor harvest")
+
+HW = HH = 16
+
+
+def J(x, y):
+    return g.idx_of(x, y, HW)
+
+
+class HSnap:
+    def __init__(self, head, length, units=1, limit=64, my_id=1):
+        self.head, self.length, self.unit_count, self.unit_limit, self.my_id = head, length, units, limit, my_id
+        self.round = 10
+
+
+def view(did, mine, tiles):
+    from cb.dragons import DragonView
+    dv = DragonView(did, mine)
+    for i, t in enumerate(tiles):
+        dv.parts[t] = None
+    dv.head = tiles[0]
+    return dv
+
+
+def farm(pearls=7, closed=True, tail_walled=False):
+    """A dead-end corridor x = 8, y 0..6 (kelp W and E, closed N), its mouth (8,7) in an
+    open room; `pearls` pearls from (8,0) down. Our 6-long dragon: head (8,8) facing N,
+    body south to the tail (8,13)."""
+    world = WorldMap(HW, HH)
+    for y in range(7):
+        world.set_edge(J(8, y), g.W, EDGE_KELP)
+        world.set_edge(J(8, y), g.E, EDGE_KELP)
+    if closed:
+        world.set_edge(J(8, 0), g.N, EDGE_KELP)
+    for y in range(pearls):
+        world.pearl[J(8, y)] = 1
+    if tail_walled:                                  # where our tail is once we reach (8,0)
+        for d in (g.W, g.E, g.S):
+            world.set_edge(J(8, 12), d, EDGE_KELP)
+    segs = [J(8, 8 + i) for i in range(6)]
+    n = len(segs)
+    own = {s: n - i for i, s in enumerate(segs)}
+    occ = Occupancy(dict(own), set(), set(), own, 10)
+    path = [J(8, y) for y in range(7, -1, -1)]
+    return world, occ, segs, path
+
+
+def hok(world, occ, segs, path, dragons=None, snap=None, **kw):
+    from cb.harvest import harvest_ok
+    snap = snap or HSnap(segs[0], len(segs))
+    return harvest_ok(world, occ, snap, dragons or {}, segs, path, Config(**kw))
+
+
+@needs_harvest
+def test_harvest_ok_in_a_dead_end():
+    from cb.harvest import dead_end_pocket
+    world, occ, segs, path = farm()
+    tiles, mouth = dead_end_pocket(world, path[::-1] + segs, 10)
+    assert mouth == J(8, 7) and tiles == {J(8, y) for y in range(7)}
+    assert hok(world, occ, segs, path)
+
+
+@needs_harvest
+def test_harvest_needs_a_dead_end_and_the_net():
+    world, occ, segs, path = farm(closed=False)          # wraps round to (8,15): open
+    assert not hok(world, occ, segs, path)
+    world, occ, segs, path = farm(pearls=3)              # 3 - 2 < 2
+    assert not hok(world, occ, segs, path)
+    assert hok(world, occ, segs, path, harvest_min_net=1)
+
+
+@needs_harvest
+def test_harvest_enemy_radius():
+    world, occ, segs, path = farm()
+    near = {7: view(7, False, [J(11, 7), J(12, 7)])}          # head 3 from the mouth
+    far = {7: view(7, False, [J(14, 3), J(15, 3)])}           # 6 + 4 away
+    assert not hok(world, occ, segs, path, near)
+    assert hok(world, occ, segs, path, near, harvest_enemy_radius=2)
+    assert hok(world, occ, segs, path, far)
+
+
+@needs_harvest
+def test_harvest_crowding():
+    world, occ, segs, path = farm()
+    mate_in = {3: view(3, True, [J(12, 12), J(8, 2)])}        # a part inside the pocket
+    assert not hok(world, occ, segs, path, mate_in)
+    assert hok(world, occ, segs, path, mate_in, harvest_max_per_farm=2)
+    enemy_body = {7: view(7, False, [J(14, 14), J(9, 6)])}    # body next to the mouth, head far
+    assert not hok(world, occ, segs, path, enemy_body, harvest_max_per_farm=5)
+    mate_far = {3: view(3, True, [J(2, 12), J(3, 12)])}
+    assert hok(world, occ, segs, path, mate_far)
+
+
+@needs_harvest
+def test_harvest_split_legality_and_reserve():
+    world, occ, segs, path = farm()
+    assert not hok(world, occ, segs, path, snap=HSnap(segs[0], 6, units=64, limit=64))
+    # 13 long at the end, below the reserve exemption (48): 52+ dragons blocks the split
+    assert not hok(world, occ, segs, path, snap=HSnap(segs[0], 6, units=52))
+    assert hok(world, occ, segs, path, snap=HSnap(segs[0], 6, units=51))
+    assert hok(world, occ, segs, path, snap=HSnap(segs[0], 6, units=52), emergency_reserve_units=0)
+
+
+@needs_harvest
+def test_harvest_child_needs_a_way_out():
+    world, occ, segs, path = farm(tail_walled=True)
+    assert not hok(world, occ, segs, path)
+    world, occ, segs, path = farm()
+    assert not hok(world, occ, segs, path, harvest_child_margin=400, trap_fill_cap=400)
+    assert not hok(world, occ, segs[:4], path, snap=HSnap(segs[0], 6))     # tail unknown
+
+
+@needs_harvest
+def test_harvest_step_enters_from_the_mouth():
+    from cb.harvest import harvest_step
+    world, occ, segs, path = farm()
+    segs = [J(8, 7 + i) for i in range(6)]                    # head on the mouth
+    own = {s: 6 - i for i, s in enumerate(segs)}
+    occ = Occupancy(dict(own), set(), set(), own, 10)
+    steps = first_steps(world, occ, segs[0])
+    open_steps = [x for x in steps if x[0] != 0]
+    d = harvest_step(world, occ, HSnap(segs[0], 6), {}, segs, open_steps, [g.E, g.W], Config())
+    assert d == g.N
+    assert harvest_step(world, occ, HSnap(segs[0], 6), {}, segs, open_steps, [g.N, g.E, g.W], Config()) is None

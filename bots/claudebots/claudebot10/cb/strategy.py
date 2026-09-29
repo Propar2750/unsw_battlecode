@@ -11,6 +11,11 @@ length we would have then (movement.after_path); if none of the checked targets 
 the most survivable safe step is taken ("targets-trap"). When the budget is past soft,
 the best target is taken unchecked.
 
+Corridor harvest (cfg.corridor_harvest, cb/harvest.py): a target whose path fails
+after_path is still taken ("harvest") when harvest.harvest_ok says its end is a dead-end
+pocket worth eating out and leaving by the sacrifice split; a pocket step next to the
+head is checked the same way before the BFS and on all-trapped turns (harvest_step).
+
 A voluntary split (split.choose_split) is considered once the trap check has run: it
 needs a survivable step for the parent and a viable child, and replaces the move.
 
@@ -43,6 +48,7 @@ from .actions import Move, Split
 from .budget import Budget
 from .config import Config, split_cooldown_now
 from .dragons import OwnBody, reconstruct
+from .harvest import harvest_ok, harvest_step
 from .geometry import DIRS, opposite
 from .hunt import sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
@@ -74,6 +80,7 @@ class Brain:
         self.last_moves: list[int] = []
         self.last_split = 0
         self.split_round = None     # round of our last split (see decide); None before the first turn
+        self.harvest_round = -99    # round we last stepped towards a harvest (cb/harvest.py)
 
     def decide(self, snap, budget: Budget) -> Decision:
         cfg, world = self.cfg, self.world
@@ -162,6 +169,9 @@ class Brain:
         if not safe_dirs:
             # every direction is a pocket: take the roomiest and hope it opens, unless it
             # is too small to hold us and a split saves the rear (split.trapped_split)
+            harvest = self._harvest(occ, snap, dragons, open_steps, safe_dirs, budget)
+            if harvest is not None:
+                return self._commit(Decision(Move([harvest]), "harvest", steps=steps, areas=areas))
             best = self._best_local(open_steps, areas, snap.facing, need)
             dest_of = {d: dest for _, d, dest in open_steps}
             k = trapped_split(world, occ, snap, self.body.segments, cfg, areas.get(best), dest_of.get(best, -1),
@@ -198,6 +208,9 @@ class Brain:
                 if pockets:
                     return self._commit(Decision(Move([self._best_local(pockets, areas, snap.facing, need)]),
                                                  "giant-pocket", steps=steps, areas=areas))
+        harvest = self._harvest(occ, snap, dragons, open_steps, safe_dirs, budget)
+        if harvest is not None:
+            return self._commit(Decision(Move([harvest]), "harvest", steps=steps, areas=areas))
         res = bfs(world, occ, snap.head, cfg.bfs_max_nodes, allowed_first=first_dirs,
                   budget=budget, min_nodes=cfg.bfs_min_nodes)
         if budget.over_soft():
@@ -214,9 +227,27 @@ class Brain:
                             cap, cfg.trap_tail_slack, budget)[0]
             if ok:
                 return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))
+            if cfg.corridor_harvest and harvest_ok(world, occ, snap, dragons, self.body.segments, path, cfg,
+                                                   None, budget):
+                self.harvest_round = snap.round
+                return self._commit(Decision(Move([best.first]), "harvest", target=best, steps=steps, areas=areas))
         safe_open = [x for x in open_steps if x[1] in safe_dirs]
         reason = "wander" if not targets else "targets-trap"
         return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing, need)]), reason, steps=steps, areas=areas))
+
+    def _harvest(self, occ, snap, dragons, open_steps, safe_dirs, budget):
+        """A pocket step into a dead end worth harvesting (harvest.harvest_step), or None.
+        Once we stepped towards a harvest in the last cfg.harvest_max_depth + 2 rounds we
+        are inside: the pearls already eaten no longer count, so any net is enough."""
+        cfg = self.cfg
+        if not cfg.corridor_harvest or budget.over_soft():
+            return None
+        committed = snap.round - self.harvest_round <= cfg.harvest_max_depth + 2
+        d = harvest_step(self.world, occ, snap, dragons, self.body.segments, open_steps, safe_dirs, cfg,
+                         -2 if committed else None, budget)
+        if d is not None:
+            self.harvest_round = snap.round
+        return d
 
     def _best_local(self, open_steps, areas, facing, need: int = 0) -> int:
         """The most survivable of open_steps, from areas[d] = (tail reached, pearl-free
