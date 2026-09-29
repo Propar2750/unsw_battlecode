@@ -113,9 +113,10 @@ class Brain:
 
     def decide(self, snap, budget: Budget) -> Decision:
         """This turn's Decision. With cfg.comms_enabled the sonar inbox is merged into the
-        gossip first (cb/comms.py), this dragon offers itself as champion (and, with
-        cfg.comms_view_claims, so does every teammate whose whole body is in view), the
-        enemy dragons in view are recorded, and the Decision carries the words to send
+        gossip first (cb/comms.py), every teammate whose whole body is in view is offered
+        as champion (cfg.comms_view_claims), then this dragon offers itself (last, so a
+        champion seen shorter than the gossip says never outranks us), the enemy dragons
+        in view are recorded, and the Decision carries the words to send
         (Decision.sonar, from Gossip.outgoing). Without comms Decision.sonar stays empty.
         The merge's Plan for the turn (self.plan, merge.plan_turn) is made from the gossip
         before the pipeline runs; without comms it is always ROLE_NORMAL."""
@@ -127,7 +128,6 @@ class Brain:
         now = snap.round
         if snap.sonar:
             gossip.hear(snap.sonar, now)
-        gossip.offer_champ(snap.my_id, snap.length, snap.head, now, snap.facing, now)
         enemy_min = gossip.enemy_min
         view_claims = self.cfg.comms_view_claims
         for dv in dragons.values():
@@ -139,6 +139,9 @@ class Brain:
             elif view_claims and dv.complete and dv.dragon_id != snap.my_id:
                 # a teammate whose whole body we see: its exact length competes for champion
                 gossip.offer_champ(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
+        # our own claim last: a view claim can lower the known champion's length (a champion
+        # that just decoy-split is 2 long now), and then we are the longer one
+        gossip.offer_champ(snap.my_id, snap.length, snap.head, now, snap.facing, now)
         self.plan = plan_turn(self.cfg, snap, gossip, dragons, self.world)
         decision = self._decide(snap, budget, dragons, vacate)
         decision.sonar = gossip.outgoing(now, snap.my_id + now)

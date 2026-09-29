@@ -242,7 +242,7 @@ def _brain_snap(sonar, rnd=400, extra=()):
 
 
 def test_brain_feeds_into_its_neck():
-    champ = champ_parts(9, [(12, 9), (13, 9), (14, 9)], facing=g.W)
+    champ = champ_parts(9, [(12, 9), (13, 9)], facing=g.W)     # runs on out of view: length unknown
     word = encode(T_CHAMP, 9, 30, 12, 9, 399, g.W)
     brain = Brain(cfg(), WorldMap(W, H))
     dec = brain.decide(_brain_snap([word], extra=champ), BIG)
@@ -304,3 +304,13 @@ def test_feeders_never_split_voluntarily():
         s = Snapshot(420, 5, "A", 4, 5, 64, g.N, head, body, g.window_indices(head, 3, W, H), [word], W, H)
         c = cfg(split_voluntary=True, split_stop_round=450, split_cooldown=0, merge_enabled=on)
         assert Brain(c, _open_world()).decide(s, BIG).reason == want
+
+
+def test_a_champion_seen_shorter_than_us_is_not_fed():
+    """The gossip says champion 9 is 30 long, but it just decoy-split: we see all of it,
+    2 segments, next to our head. Our 3 segments make us the champion; no feeding."""
+    mate = champ_parts(9, [(11, 9), (12, 9)], facing=g.W)
+    word = encode(T_CHAMP, 9, 30, 11, 9, 399, g.W)
+    brain = Brain(cfg(), WorldMap(W, H))
+    dec = brain.decide(_brain_snap([word], extra=mate), BIG)
+    assert brain.gossip.champ[0] == 5 and brain.plan.role == merge.ROLE_CHAMPION and dec.reason != "feed"
