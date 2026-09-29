@@ -6,11 +6,13 @@
 
 > and also add that the portals, how to deal with them is change number six, we need to figure out how to deal with portals exactly, when to not go in a portal, when is it too risky, yeah, so that is change number, whatever the change number is.
 
+> Another change I think we need to focus on is that the movement with a lot of friendly snakes present has not been given a lot of thought. That should also be given a thought.
+
 ("The above mentioned change" is the dragon #1171 pearl-radius loop, change 1 below.)
 
 ---
 
-Six changes, in order. Each one is its own branch and merge. None of them is implemented yet.
+Seven changes, in order. Each one is its own branch and merge. None of them is implemented yet.
 Unfinished ideas from before this list are still in `changestodo.md`.
 
 ---
@@ -171,3 +173,37 @@ the longest ally's sonar position), or to change the suicide rule, or both.
 - Does a body stretched across a portal make us easier to trap?
 - First step: re-run the Portals replays with the re-run script, to see what the looping dragons
   were thinking.
+
+---
+
+## 7. Moving when many teammates are around
+
+**Problem.** Movement treats a teammate like any other dragon: a snapshot of what we saw this round.
+- A segment seen this round blocks its tile (`pathfinding.can_enter`, `m.blocked_by_dragon`), and
+  that's all.
+- We don't predict where a teammate's head goes next, so two of our heads can step onto the same
+  tile.
+- A teammate's tail moving away this turn still counts as blocking, so crowded areas look more
+  trapped than they are.
+- Nothing is shared between dragons outside the endgame merge, so allies go after the same pearls
+  and box each other in.
+- Since the idle split now runs until round 175, crowds of our own small dragons will be much more
+  common.
+
+**Evidence.** Ladder batch `replays/ladder/1`: 15 of our deaths came from hitting our own team's
+heads or bodies. 12 of them were on Slithery Fight, 3 on Queen Of Spades. For comparison, 86 deaths
+came from hitting enemies. That count is a rough one from the death lines. It misses
+`no_valid_action` deaths where teammates boxed a dragon in, and there were 841 of those on Slithery
+Fight alone. #1171's loop (change 1) also started because teammates packed the pearl pocket.
+
+**Where.** `pathfinding.can_enter`, `safety` (room search), `movement.can_move`, and
+`mapping.is_friend` / `blocked_by_dragon`.
+
+**To figure out with you.**
+- Should a teammate's head count as a danger, like the enemy check but without the trade, so we
+  don't step next to it when there is another way?
+- Should a teammate's tail count as free this turn, the way our own tail does?
+- Should we split up the targets: yield a pearl a teammate head is closer to, possibly using sonar
+  outside the endgame?
+- First step: count our teammate-caused deaths and teammate-boxed traps properly across both ladder
+  batches, to see how big this is next to changes 1–6.
