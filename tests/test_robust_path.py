@@ -63,3 +63,49 @@ def test_after_path_headroom_zero_is_the_old_check():
     for margin in (4, 12, 16, 17):
         assert (after_path(world, occ, body, 2, [I(4, 3)], margin, 140, 1000)
                 == after_path(world, occ, body, 2, [I(4, 3)], margin, 140, 1000, None, 0, 0.0))
+
+
+# ------------------------------------------------------------------ moving heads
+
+def corridor_world():
+    """A 1-wide corridor y = 5, x 2..9, kelp on its N and S sides and at x = 2's west end;
+    x = 9's east side opens onto the rest of the (open, wrapping) map."""
+    world = WorldMap(W, H)
+    for x in range(2, 10):
+        world.set_edge(I(x, 5), g.N, EDGE_KELP)
+        world.set_edge(I(x, 5), g.S, EDGE_KELP)
+    world.set_edge(I(2, 5), g.W, EDGE_KELP)
+    return world
+
+
+@needs("after_path_head_reach")
+def test_future_state_blocks_tiles_near_heads_close_to_the_path_end():
+    from cb.movement import future_state
+    world = WorldMap(W, H)
+    body = [I(3, 3), I(2, 3)]
+    occ = own_occ(body)
+    occ.head_tiles = {I(6, 3)}
+    fut = future_state(world, occ, body, 2, [I(4, 3)], 2, 6)[0]
+    diamond = {i for i in range(W * H) if g.manhattan(i, I(6, 3), W, H) <= 2}
+    assert fut.risky_tiles == diamond - {I(4, 3)} and fut.flood_risky == fut.risky_tiles
+    # the end is never risky, even next to a head
+    fut = future_state(world, occ, body, 2, [I(4, 3), I(5, 3)], 2, 6)[0]
+    assert I(5, 3) not in fut.risky_tiles and I(4, 3) in fut.risky_tiles
+    # a head farther than head_near from the end, or reach 0, blocks nothing
+    assert not future_state(world, occ, body, 2, [I(4, 3)], 2, 1)[0].risky_tiles
+    assert not future_state(world, occ, body, 2, [I(4, 3)], 0, 6)[0].risky_tiles
+
+
+@needs("after_path_head_reach")
+def test_after_path_counts_a_head_that_can_seal_the_lane():
+    from cb.movement import after_path
+    world = corridor_world()
+    body = [I(3, 5), I(2, 5)]
+    occ = own_occ(body)
+    occ.head_tiles = {I(9, 4)}      # across the kelp from the corridor's mouth
+    path = [I(4, 5)]
+    # without heads the corridor opens onto the map: room for need = 2 + 10
+    assert after_path(world, occ, body, 2, path, 10, 140, 1000)[0]
+    # the head reaches (10,5) in two steps and seals the mouth: x 4..9 (our tail blocks x <= 3)
+    safe, _, room, _ = after_path(world, occ, body, 2, path, 10, 140, 1000, None, 0, 0.0, 2, 6)
+    assert not safe and room == 6

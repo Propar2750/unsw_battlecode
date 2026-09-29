@@ -19,7 +19,7 @@ so far, an own segment is blocked at step t iff v + eaten >= t. Other dragons ma
 too, but we cannot know, so their vacate times are used as reconstructed.
 """
 from .dragons import UNKNOWN_VACATE, hidden_segments
-from .geometry import DIRS, opposite
+from .geometry import DIRS, manhattan, opposite
 from .world import EDGE_PORTAL, WorldMap
 
 BLOCKED, RISKY, SAFE = 0, 1, 2
@@ -384,7 +384,8 @@ def trap_rank(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: i
 
 def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, path: list[int],
                margin: int, cap: int, tail_slack: int = 0, budget=None, headroom: int = 0,
-               headroom_ratio: float = 0.0) -> tuple[bool, int, int, int]:
+               headroom_ratio: float = 0.0, head_reach: int = 0,
+               head_near: int = 0) -> tuple[bool, int, int, int]:
     """How survivable it is to have followed `path` (tiles, start excluded, the last one
     is where the head ends): trap_rank's (safe, tail_slack_reached, room, count), judged
     from the end of the path with the body we would have then.
@@ -415,9 +416,12 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
     ~90% as other heads moved in (claudebot12/VERSION.md):
       - headroom / headroom_ratio: the room must reach need + max(headroom,
         int(new_len * headroom_ratio)) (the flood keeps going that far, within `cap`)
+      - head_reach / head_near: tiles within head_reach steps of a foreign head (teammates
+        included) whose head is within head_near (wrapped Manhattan) of the path end count
+        as taken (future_state): heads move while we walk the path
     """
     k = len(path)
-    future, segs, new_len = future_state(world, occ, body, length, path)
+    future, segs, new_len = future_state(world, occ, body, length, path, head_reach, head_near)
     tail = segs[-1] if len(segs) == new_len and segs else None
     end = path[-1] if k else (body[0] if body else -1)
     if end < 0:
@@ -430,12 +434,16 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
 
 
 def future_state(world: WorldMap, occ: Occupancy, body: list[int], length: int,
-                 path: list[int]) -> tuple[Occupancy, list[int], int]:
+                 path: list[int], head_reach: int = 0, head_near: int = 0) -> tuple[Occupancy, list[int], int]:
     """(occupancy, segments, length) once `path` is followed, as after_path judges it:
     pearls on the path are eaten (pearl_at), our body is the path reversed followed by the
     front of `body` cut to the new length (own vacate times exact), every other segment's
     vacate time drops by len(path) (gone at 0, unknown stays unknown), no tile is risky,
-    and occ.now advances by len(path). An empty path keeps `body` as it is."""
+    and occ.now advances by len(path). An empty path keeps `body` as it is.
+    With head_reach > 0 the tiles within head_reach steps (world.nbr, so kelp stops it and
+    portals carry it) of every head in occ.head_tiles within head_near (wrapped Manhattan)
+    of the path end are risky instead (the flood treats them as blocked); the end itself
+    never is. Cost: at most 13 tiles per nearby head at reach 2."""
     k = len(path)
     now = occ.now
     eaten = 0
@@ -455,7 +463,27 @@ def future_state(world: WorldMap, occ: Occupancy, body: list[int], length: int,
         elif v > k:
             vac[idx] = v - k
     vac.update(own)
-    future = Occupancy(vac, occ.head_tiles, set(), own, now + k, occ.remembered, occ.visible,
+    risky = set()
+    end = path[-1] if k else (body[0] if body else -1)
+    if head_reach > 0 and end >= 0 and occ.head_tiles:
+        nbr = world.nbr
+        w, h = world.w, world.h
+        for hd in occ.head_tiles:
+            if manhattan(hd, end, w, h) > head_near:
+                continue
+            ring = [hd]
+            seen = {hd}
+            for _ in range(head_reach):
+                nxt = []
+                for c in ring:
+                    for n in nbr[c * 4:c * 4 + 4]:
+                        if n >= 0 and n not in seen:
+                            seen.add(n)
+                            nxt.append(n)
+                ring = nxt
+            risky |= seen
+        risky.discard(end)
+    future = Occupancy(vac, occ.head_tiles, risky, own, now + k, occ.remembered, occ.visible,
                        occ.seen_only, None, occ.contested)
     return future, segs, new_len
 

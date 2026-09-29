@@ -145,9 +145,12 @@ class Config:
     split_child_exits: int = 1         # safe, survivable first steps the child must have
     target_checks: int = 3             # best targets whose path end is trap-checked (movement.after_path); 0 = off
     # Robust target checks (feat/c12-robust-path, VERSION.md; movement.after_path, strategy.decide).
-    # after_path needs room >= need + max(headroom, int(new_len * ratio)) (both 0 = off).
+    # after_path needs room >= need + max(headroom, int(new_len * ratio)) (both 0 = off); tiles within
+    # after_path_head_reach (0 = off) of a head within after_path_head_near of the path end are taken.
     after_path_headroom: int = 4
     after_path_headroom_ratio: float = 0.25
+    after_path_head_reach: int = 2
+    after_path_head_near: int = 6
 
     # --- target values ---
     value_visible_pearl: float = 1.0
