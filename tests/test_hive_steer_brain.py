@@ -80,7 +80,7 @@ def test_trade_comes_first():
     b = board()
     add(b, 0, 0, [(5, 5), (4, 5)])
     add(b, 1, 1, [(6, 5), (7, 5)])
-    v, wm = view_for(b, 0, round_num=MERGE_ROUND)
+    v, wm = view_for(b, 0, round_num=MERGE_ROUND + 1)    # odd id + round: equal trades on
     assert decide(v, wm, Roam()) == "MOVE E"
 
 
@@ -151,6 +151,13 @@ def test_long_dragon_farms_a_pocket_shorter_than_itself():
     pocket(b, 5, 2, 4)                                   # 3 tiles, open to (5,5)
     add(b, 0, 0, [(5, 5), (5, 6), (5, 7), (5, 8), (6, 8)])   # length 5 > 3
     b.pearls.add((5, 3))
+    b.pearls.add((5, 2))
+    c, _ = step_of(b, 0)
+    assert c.d == N and not c.trapped
+    b.pearls.discard((5, 2))                             # one pearl does not pay for the stub
+    c, _ = step_of(b, 0)
+    assert c.d != N
+    b.pearls.add((5, 2))
     c, _ = step_of(b, 0)
     assert c.d == N and not c.trapped
 
@@ -160,6 +167,7 @@ def test_pocket_as_long_as_the_dragon_is_a_trap():
     pocket(b, 5, 2, 4)                                   # 3 tiles
     add(b, 0, 0, [(5, 5), (5, 6), (6, 6)])               # length 3: never
     b.pearls.add((5, 3))
+    b.pearls.add((5, 2))
     c, _ = step_of(b, 0)
     assert c.d != N
     b.dragons[0] = (0, [(5, 5), (5, 6), (5, 7), (6, 7)])  # length 4 > 3 tiles: may enter

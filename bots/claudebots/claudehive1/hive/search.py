@@ -124,13 +124,14 @@ def distances(world, blocked: dict, source: int, radius: int, free_from: int = 2
     return dist
 
 
-def room(world, blocked: dict, start: int, need: int) -> int:
+def room(world, blocked: dict, start: int, need: int, reached: list | None = None) -> int:
     """How much room a head entering `start` at step 1 has: the number of tiles it can
     reach (start included) with the time-aware rule, counted up to `need`.
 
     Returns `need` as soon as a never-seen tile is reached (optimistic: unknown space
     counts as open), or when `need` tiles are reached. Edge cases: need <= 1 returns
-    need; a start that is occupied at step 1 returns 0.
+    need; a start that is occupied at step 1 returns 0. When the room is smaller than
+    `need` and `reached` is a list, the enclosed tiles are appended to it.
     """
     if need <= 1:
         return need
@@ -156,4 +157,6 @@ def room(world, blocked: dict, start: int, need: int) -> int:
             order.append(nxt)
             if len(order) >= need:
                 return need
+    if reached is not None:
+        reached.extend(order)
     return len(order)
