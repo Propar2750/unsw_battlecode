@@ -74,7 +74,8 @@ All runs plain (no --sandbox), local engine; the ladder differs, so these are a 
 Opponents: botv3 (bots/ourbot/botv3), gptbot, claudebot10. "vs X a-b" is wins-losses.
 
 **Final build** (feed gating, champion guard, reserve 12/48, blind portals from 4 units;
-merge at 400; commit 9ad9b25 behaviour, same as HEAD with the off-by-default knobs), 14 official
+merge at 400; 9ad9b25, i.e. HEAD without merge_block_radius, which was adopted afterwards on
+the A/B below), 14 official
 maps x 2 colours x 2 repeats (`final-*`):
 
 | opponent | W-L | win rate | claudebot10 (7598efa) in its own final run |
@@ -109,5 +110,9 @@ Typical cases: stronghold vs botv3 4 -> 52, autarky 4 -> 44, big_empty 61 -> 78;
   that claudebot10's swarm trades off).
 - Ablations, big maps x 2 repeats (vs claudebot10 / vs botv3): no hunting 27-17 / 28-16, no
   spread 30-14 / 30-14, no merge 27-17 / 28-16 (full: ~68% / ~65%). All within noise; kept.
+- Refinements, 8 length-heavy maps (help, big_empty, stronghold, autarky, schooltime, default,
+  devil, dilemma) x 2 colours x 3 repeats, vs botv3 / vs claudebot10: before 33-15 / 29-19;
+  merge_block_radius 2 33-15 / 35-13 (adopted: a waiting feeder next to the champion's head
+  only boxes it in); + merge_max_champion 100 34-14 / 24-24 (not adopted, stays 0).
 - Small maps (arena, Colosseum, default_small x 4 repeats) with the swarm on or off there
   (swarm_small_maps): identical results, 13-11 vs claudebot10, 22-2 vs gptbot. Kept on.
