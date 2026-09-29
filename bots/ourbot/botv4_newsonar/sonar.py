@@ -895,5 +895,152 @@ class Sonar:
             return RoleDecision('move',d)
         return None
 
+    def _visible_peer_body(self, m, identity, now):
+        # Use the current 7x7 observation rather than scanning the whole board.
+        head = next((t for t in m.self_view if m.self_index(t)==0),None)
+        if head is None:
+            return []
+        hx,hy=m.xy(head)
+        parts=[]
+        for dy in range(-3,4):
+            for dx in range(-3,4):
+                t=((hy+dy)%m.h)*m.w+(hx+dx)%m.w
+                if m.last_seen[t]==now and m.occ[t] and m.occ[t]>>5==identity and m.is_friend(t,now,0):
+                    parts.append(t)
+        return list(set(parts))
+
+    def _peer_chain(self, m, identity, head, expected, now):
+        chain=[head]
+        while len(chain)<expected:
+            prev=[]
+            for d in range(4):
+                t=m.nbr[chain[-1]*4+d]
+                if t<0 or t in chain or m.last_seen[t]!=now:
+                    continue
+                value=m.occ[t]
+                if value and value>>5==identity and not value&4 and m.nbr[t*4+((value>>3)&3)]==chain[-1]:
+                    prev.append(t)
+            if len(set(prev))!=1:
+                return None
+            chain.append(prev[0])
+        return list(reversed(chain))
+
+    def _collection_opportunity(self, m, body, peer, collector, now):
+        """Conservative local gate. Unknown body/terrain or any visible contest rejects.
+
+        Drops are head-first every second segment. Require an immediately reachable
+        drop plus a fully visible, empty local region. Hidden enemies remain a risk,
+        so the feature is separately gated by arena evidence.
+        """
+        if not body.tiles or min(body.tiles)<0 or m.enemy_view or now>=499:
+            return None
+        collector_tile=tile_index(collector,self.w,self.h)
+        value=m.occ[collector_tile]
+        if not value & 4 or value>>5!=peer or not m.is_friend(collector_tile,now,0):
+            return None
+        visible=self._visible_peer_body(m,peer,now)
+        if len(visible)<=len(body.tiles):
+            return None  # reported length alone cannot authorize sacrifice
+        drops=tuple(body.tiles[::-2])
+        for tile in body.tiles:
+            if m.last_seen[tile]!=now:
+                return None
+            for d in range(4):
+                slot=tile*4+d
+                nb=m.nbr[slot]
+                if m.provenance[slot]!=2 or nb<0 or m.last_seen[nb]!=now:
+                    return None
+                if m.occ[nb] and m.occ[nb]>>5!=peer:
+                    return None
+        for d in range(4):
+            slot=collector_tile*4+d
+            if m.provenance[slot]==2 and m.nbr[slot] in drops:
+                # Collector must act after donor this round; no inferred cross-round promise.
+                if peer>m.my_id:
+                    return drops
+        return None
+
     def plan_merge(self, ct, m, body, now):
+        if not hp.SONAR_MERGE or now<500-hp.MERGE_ROUNDS or self.protects_information(now):
+            self.transaction=None
+            self.collection=None
+            return None
+        import explorer
+        head=body.tiles[-1]
+        if self.collection:
+            record=self.collection
+            if now-record['start']>hp.SONAR_COLLECTION_TTL or m.enemy_view:
+                self.collection=None
+            else:
+                donor=record['peer']
+                old_head=tile_index(record['donor'],self.w,self.h)
+                if m.last_seen[old_head]!=now:
+                    self.collection=None
+                elif m.occ[old_head] and m.occ[old_head]>>5==donor:
+                    self.collection=None
+                else:
+                    for t in record['drops']:
+                        if m.last_seen[t]==now and m.pearl[t]:
+                            d=explorer.goal_dir(m,body.tiles,head,t,now)
+                            if d>=0:
+                                return RoleDecision('move',d)
+        tx=self.transaction
+        if tx:
+            mine=tx['donor'] if tx['side']=='donor' else tx['collector']
+            peer_tile=tile_index(tx['collector'] if tx['side']=='donor' else tx['donor'],self.w,self.h)
+            if (self._tile(head)!=mine or now-tx['progress']>hp.SONAR_MERGE_TTL
+                    or m.last_seen[peer_tile]!=now or not m.occ[peer_tile]&4
+                    or m.occ[peer_tile]>>5!=tx['peer'] or not m.is_friend(peer_tile,now,0) or m.enemy_view):
+                self.transaction=None
+                return None
+            fields=dict(collector_head=tx['collector'],donor_head=tx['donor'],token=tx['token'],flags=0)
+            if tx['side']=='donor':
+                drops=self._collection_opportunity(m,body,tx['peer'],tx['collector'],now)
+                if drops is None:
+                    self.transaction=None
+                    return None
+                if tx['stage']=='committed' and tx['progress']==now:
+                    self.metrics['sacrifices']+=1
+                    self.transaction=None
+                    return RoleDecision('MERGE_SACRIFICE')
+                if tx['stage']=='offered':
+                    self.communicate_with_ally(m,tx['peer'],MERGE_READY,fields,now)
+            elif tx['stage']=='ready_received':
+                peer=self.peers.get(tx['peer'])
+                parts=self._visible_peer_body(m,tx['peer'],now)
+                if peer is None or len(parts)!=peer['length'] or len(parts)>=len(body.tiles):
+                    self.transaction=None
+                    return None
+                peer_chain=self._peer_chain(m,tx['peer'],peer_tile,peer['length'],now)
+                if peer_chain is None:
+                    self.transaction=None
+                    return None
+                fields['flags']=1
+                self.communicate_with_ally(m,tx['peer'],MERGE_OFFER,fields,now)
+                self.collection=dict(peer=tx['peer'],donor=tx['donor'],drops=tuple(peer_chain[::-2]),start=now)
+            # A legal split is the only stationary action. Reserve enough collector
+            # length to remain strictly longer, otherwise cancel through normal movement.
+            peer_status=self.peers.get(tx['peer'])
+            can_hold=(ct.can_split(2) and len(body.tiles)>=4 and min(body.tiles)>=0
+                      and (tx['side']=='donor' or peer_status is not None and len(body.tiles)-2>peer_status['length']))
+            if can_hold:
+                return RoleDecision('split',(2,NORMAL,None))
+            return None
+        # One peer reservation; require local body evidence to corroborate status.
+        for identity,peer in self.peers.items():
+            if peer['length']>=len(body.tiles) or not peer['flags']&2:
+                continue
+            t=tile_index(peer['head'],self.w,self.h)
+            if m.last_seen[t]!=now or m.occ[t]>>5!=identity or not m.occ[t]&4 or m.enemy_view:
+                continue
+            if len(self._visible_peer_body(m,identity,now))!=peer['length']:
+                continue
+            self.token=(self.token+1)%256
+            fields=dict(collector_head=self._tile(head),donor_head=peer['head'],token=self.token,flags=0)
+            if self.communicate_with_ally(m,identity,MERGE_OFFER,fields,now):
+                self.transaction=dict(peer=identity,token=self.token,collector=fields['collector_head'],donor=fields['donor_head'],
+                                      stage='offered',side='collector',progress=now)
+                if ct.can_split(2) and len(body.tiles)-2>peer['length'] and min(body.tiles)>=0:
+                    return RoleDecision('split',(2,NORMAL,None))
+                break
         return None
