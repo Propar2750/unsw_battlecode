@@ -10,7 +10,7 @@ MEMORY_PEARL_BUDGET = 25   # ... only if walking steps + rounds since we last sa
 ROOM_TILES = 50    # tiles a safety search must reach to call it room to keep moving
 TRAIL_GAP = 1      # spare steps when following our own trail; absorbs one surprise pearl
 IDLE_SPLIT = True  # split the tail half off when long with no pearl target early on (main.py)
-SPLIT_BEFORE_ROUND = 75   # idle split only before this round ...
+SPLIT_BEFORE_ROUND = 175  # idle split only before this round ...
 SPLIT_MIN_LENGTH = 4      # ... and only when at least this long
 
 # Enemy heads (safety.enemy_check): don't step our head in reach of an enemy head when we could split instead
