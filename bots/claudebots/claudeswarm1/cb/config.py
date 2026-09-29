@@ -211,6 +211,7 @@ class Config:
     # swarm cap, ceil(area / swarm_cells_per_dragon) capped at the unit limit;
     # split_max_units becomes that cap.
     swarm_profile: bool = True
+    swarm_small_maps: bool = True      # False: a small map (small_map_active) stays claudebot10's bot
     swarm_split_cooldown: int = 1
     swarm_rush_rounds: int = 300
     swarm_cells_per_dragon: int = 12
@@ -355,13 +356,14 @@ def apply_swarm_profile(cfg: Config, w: int, h: int, unit_limit: int) -> bool:
     profile already set (cfg.small_map_active and the key is in _SMALL_KEYS);
     cfg.swarm_unit_cap = min(unit_limit, ceil(w * h / cfg.swarm_cells_per_dragon)),
     cfg.split_max_units is raised to that cap (never lowered) and cfg.swarm_active is
-    set. Returns whether it did; with the profile off cfg is left untouched.
+    set. Returns whether it did; with the profile off (or on a small map with
+    cfg.swarm_small_maps off) cfg is left untouched.
 
     Edge cases: a unit_limit <= 0 (malformed init) is read as 64; swarm_cells_per_dragon
     <= 0 means the unit limit alone; a cap below 1 is 1. Applied after apply_map_profile,
     whose own rush (small maps) keeps working: split_cooldown_now takes the shorter.
     """
-    if not cfg.swarm_profile:
+    if not cfg.swarm_profile or (cfg.small_map_active and not cfg.swarm_small_maps):
         return False
     for key in Config._SWARM_KEYS:
         if cfg.small_map_active and key in Config._SMALL_KEYS:

@@ -71,3 +71,13 @@ def test_config_alone_is_claudebot10():
     cfg = Config()
     assert not cfg.swarm_active and split_cooldown_now(cfg, snap(0, 1)) == cfg.split_cooldown
     assert not cfg.spread_enabled and cfg.blind_portal_idle_turns == 0
+
+
+def test_small_maps_can_stay_claudebot10():
+    cfg = Config(swarm_small_maps=False)
+    apply_map_profile(cfg, 16, 16)
+    before = repr(cfg)
+    assert not apply_swarm_profile(cfg, 16, 16, 64) and repr(cfg) == before
+    big = Config(swarm_small_maps=False)
+    apply_map_profile(big, 32, 32)
+    assert apply_swarm_profile(big, 32, 32, 64) and big.swarm_active
