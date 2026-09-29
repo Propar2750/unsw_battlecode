@@ -190,3 +190,12 @@ def test_long_dragon_does_not_farm_pockets():
     b.pearls.update({(5, 3), (5, 2)})
     c, _ = step_of(b, 0)
     assert c.d != N
+
+
+def test_a_teammate_only_claims_its_own_nearest_pearl():
+    b = board()
+    add(b, 0, 0, [(5, 5), (4, 5)])
+    add(b, 1, 0, [(7, 8), (7, 9)])                       # 2 from (5,7)... but 1 from (7,7)
+    b.pearls.update({(5, 7), (7, 7)})
+    c, _ = step_of(b, 0)
+    assert c.target == idx(b, 5, 7)                      # it goes for (7,7); (5,7) is ours

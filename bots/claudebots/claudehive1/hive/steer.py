@@ -59,21 +59,40 @@ class Choice:
         self.target = None
 
 
-def claimed(tile: int, my_dist: int, allies, my_id: int, w: int, h: int) -> bool:
-    """True when a teammate's head is closer to `tile` than we are (Manhattan for them,
-    path length for us), or as close with a lower id, so it should take that pearl."""
+def ally_claims(view, world, allies) -> dict:
+    """pearl tile -> (distance, id) of the teammate that will take it: each teammate head
+    in view claims the visible pearl nearest to it (Manhattan; ties by tile index), and
+    a pearl claimed by several keeps the closest (then the lowest id). A teammate with
+    no visible pearl claims nothing."""
+    w, h = view.w, view.h
+    pearls = [t for t in view.window if world.pearl[t]]
+    out = {}
+    if not pearls:
+        return out
     for ally in allies:
-        md = manhattan(ally.head, tile, w, h)
-        if md < my_dist or (md == my_dist and ally.id < my_id):
-            return True
-    return False
+        best, best_d = -1, 1 << 30
+        for t in pearls:
+            d = manhattan(ally.head, t, w, h)
+            if d < best_d or (d == best_d and t < best):
+                best, best_d = t, d
+        prev = out.get(best)
+        if prev is None or (best_d, ally.id) < prev:
+            out[best] = (best_d, ally.id)
+    return out
+
+
+def claimed(tile: int, my_dist: int, claims: dict, my_id: int) -> bool:
+    """True when a teammate heading for `tile` (see ally_claims) is closer to it than we
+    are (its Manhattan distance against our path length), or as close with a lower id."""
+    c = claims.get(tile)
+    return c is not None and (c[0] < my_dist or (c[0] == my_dist and c[1] < my_id))
 
 
 def pick_target(view, world, found, allies, goal: int):
     """(tile, is_pearl) we should head for, or (None, False).
 
     1. the nearest reachable pearl (present, or spawning before we arrive) that no
-       teammate has claimed;
+       closer teammate is heading for (ally_claims);
     2. else an unlinked portal's near tile (rule 6: explore through portals when idle);
     3. else, with a roaming goal (>= 0), the reached tile closest to it (plain
        Manhattan without wrap-around, since many maps have a kelp border; ties by path
@@ -84,9 +103,10 @@ def pick_target(view, world, found, allies, goal: int):
     now = view.round
     w, h = view.w, view.h
     dist = found.dist
+    claims = ally_claims(view, world, allies) if allies else {}
     for tile in found.order:
         t = dist[tile]
-        if world.has_pearl(tile, now + t - 1) and not claimed(tile, t, allies, view.my_id, w, h):
+        if world.has_pearl(tile, now + t - 1) and not claimed(tile, t, claims, view.my_id):
             return tile, True
     if found.portals:
         return min(found.portals, key=lambda p: dist[p[0]])[0], False
