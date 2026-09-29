@@ -26,7 +26,7 @@ class Target:
 
 def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int],
                   first_status: dict[int, int], limit: int | None = None, spread=None,
-                  forbid=None) -> list[Target]:
+                  forbid=None, frontier=None) -> list[Target]:
     """Every reached tile that is worth going to, best first.
 
     - visible pearl: full value; remembered pearl: less; predicted spawn: less still, with
@@ -46,6 +46,12 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
     - forbid (claudeswarm1; a set of tiles, None = off): pearls and predicted spawns on these
       tiles are not targets (the merge's champion's food, swarm.Plan.reserve); explore
       targets there still are.
+    - frontier (claudeswarm3; a dict tile -> value, None = off): extra explore targets, the
+      tiles next to a portal whose other end is unknown (world.unlinked_portal_tiles),
+      scored as value x the first-step factor / (distance + 1) + the straight bonus even
+      when the tile never spawns (a room's only exit may be such a portal: stronghold,
+      trauma). A frontier tile the BFS did not reach, or our own head's tile, adds
+      nothing; one that is also an ordinary target appears twice (harmless).
 
     Runs once per reached tile, so it is written for the judge's pricing (~0.5k points
     per bytecode): tiles that can never spawn are skipped first, per-direction factors
@@ -128,6 +134,12 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
             value *= sector[idx % w] if on_x else sector[idx // w]
         f = first_map[idx]
         append((value * factor[f] / (eff + 1.0) + bonus[f], idx, kind, d, f))
+    if frontier:
+        for idx, value in frontier.items():
+            d = dist_map.get(idx)
+            if d:
+                f = first_map[idx]
+                append((value * factor[f] / (d + 1.0) + bonus[f], idx, KIND_EXPLORE, d, f))
     scored.sort(key=_SCORE, reverse=True)       # stable: equal scores keep BFS order
     if limit is not None:
         del scored[max(limit, 0):]

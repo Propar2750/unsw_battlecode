@@ -285,6 +285,18 @@ class WorldMap:
         if 0 <= idx < self.n:
             self.pearl[idx] = 0
 
+    def unlinked_portal_tiles(self) -> list[int]:
+        """The tiles next to a portal edge whose other end we have never seen (claudeswarm3:
+        the swarm's portal frontier, targets.score_targets `frontier`): for every portal id
+        with one known end, the tiles on both sides of that edge. Few portals, no search."""
+        out = []
+        for ends in self.portals.values():
+            if len(ends) == 1:
+                slot = ends[0]
+                out.append(slot >> 2)
+                out.append(self._geo_step(slot))
+        return out
+
     def passable(self, idx: int, d: int) -> bool:
         """Whether stepping from idx in direction d crosses a known-passable or unknown edge."""
         return self.nbr[idx * 4 + (d & 3)] >= 0

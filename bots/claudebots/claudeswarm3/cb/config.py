@@ -264,6 +264,11 @@ class Config:
     blind_portal_idle_turns: int = 0
     blind_portal_max_length: int = 8
     blind_portal_min_units: int = 4    # trauma: a team of ~8 starved in a pearl-less room whose exits are portals
+    # claudeswarm3: a dragon that may take a blind portal (as above, idleness aside) also
+    # scores the tiles next to a portal whose other end it never saw as explore targets
+    # worth this much (targets.score_targets `frontier`; 0 = off), and steps through at once
+    # once it stands there with nothing better to do
+    portal_explore_value: float = 0.0
     # Sonar gossip (cb/comms.py): every turn each dragon merges what it hears, claims the
     # champion's place when it is longer than the best claim it knows, records the enemy
     # dragons of at least comms_enemy_min_length in view, and sends the champion claim and
@@ -431,6 +436,7 @@ class Config:
     swarm_merge_space: int = 2
     swarm_merge_front: int = 3         # the feed-travel goal stays outside that space
     swarm_farm_enabled: bool = True
+    swarm_portal_explore_value: float = 0.35
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
@@ -438,7 +444,7 @@ class Config:
                    "hunt_enabled", "merge_enabled", "champion_guard_cap", "guard_enabled",
                    "merge_adaptive", "merge_reserve_radius", "merge_reserve_steps", "merge_feed_front",
                    "merge_feed_colour", "champion_big_length", "merge_carpet_pile", "comms_champ_margin",
-                   "merge_space", "merge_front", "farm_enabled")
+                   "merge_space", "merge_front", "farm_enabled", "portal_explore_value")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

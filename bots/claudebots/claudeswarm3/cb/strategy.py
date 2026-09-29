@@ -406,8 +406,18 @@ class Brain:
         spread = None
         if cfg.spread_enabled:
             spread = spread_tables(cfg, snap, team_heads(dragons, snap.my_id, cfg.spread_max_heads))
+        frontier = None
+        portal_scout = (cfg.portal_explore_value > 0 and cfg.blind_portal_idle_turns > 0 and world.portals
+                        and self._blind_ok(snap, enemy_heads))
+        if portal_scout:
+            # claudeswarm3: a portal whose other end we never saw is worth exploring even
+            # in a room that never spawns (stronghold, trauma: the home rooms' only exits)
+            tiles = world.unlinked_portal_tiles()
+            if tiles:
+                frontier = dict.fromkeys(tiles, cfg.portal_explore_value)
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
-                                limit=max(1, cfg.target_checks), spread=spread, forbid=forbid)
+                                limit=max(1, cfg.target_checks), spread=spread, forbid=forbid,
+                                frontier=frontier)
         if (farm_ok and world.hot_tiles and not farming
                 and (not targets or targets[0].kind == KIND_EXPLORE or world.hot[targets[0].idx])):
             # claudeswarm3: nothing better to eat: walk to the nearest hot tile (its path
@@ -430,10 +440,12 @@ class Brain:
                     return self._commit(Decision(Move([res.first[tgt]]), plan.reason, steps=steps, areas=areas))
         if not targets or targets[0].kind == KIND_EXPLORE:
             self.idle_turns += 1
-            if cfg.blind_portal_idle_turns > 0 and self._blind_idle_ok(snap, enemy_heads):
+            at_frontier = bool(frontier) and snap.head in frontier
+            if cfg.blind_portal_idle_turns > 0 and (at_frontier or self._blind_idle_ok(snap, enemy_heads)):
                 # claudeswarm1: a swarm dragon with nothing to eat explores through a portal
                 # whose far side is unseen (Config.blind_portal_idle_turns): a linked one
                 # leading out of the window, else one whose other end we have never seen
+                # (claudeswarm3: at once when it came to the portal frontier for that)
                 base = snap.head * 4
                 unlinked = [d for d in range(4) if world.nbr[base + d] == NBR_UNLINKED]
                 pick = blind_open[0][1] if blind_open else (unlinked[0] if unlinked else None)
@@ -468,13 +480,18 @@ class Brain:
 
     def _blind_idle_ok(self, snap, enemy_heads) -> bool:
         """Whether an idle dragon may step through a blind portal this turn (claudeswarm1):
-        cfg.blind_portal_idle_turns > 0 and at least that many idle turns in a row, we are
-        at most cfg.blind_portal_max_length long, the team has at least
-        cfg.blind_portal_min_units dragons (a death costs little), no enemy head is in view,
-        and the round is before the merge (merge_start, when the swarm has one)."""
+        cfg.blind_portal_idle_turns > 0 and at least that many idle turns in a row, and
+        _blind_ok."""
+        n = self.cfg.blind_portal_idle_turns
+        return 0 < n <= self.idle_turns and self._blind_ok(snap, enemy_heads)
+
+    def _blind_ok(self, snap, enemy_heads) -> bool:
+        """The blind-portal conditions but idleness: we are at most
+        cfg.blind_portal_max_length long, the team has at least cfg.blind_portal_min_units
+        dragons (a death costs little), no enemy head is in view, and the round is before
+        the merge (merge_start, when the swarm has one)."""
         cfg = self.cfg
-        n = cfg.blind_portal_idle_turns
-        return (0 < n <= self.idle_turns and snap.length <= cfg.blind_portal_max_length
+        return (snap.length <= cfg.blind_portal_max_length
                 and snap.unit_count >= cfg.blind_portal_min_units and not enemy_heads
                 and (not cfg.merge_enabled or snap.round < cfg.merge_start))
 
