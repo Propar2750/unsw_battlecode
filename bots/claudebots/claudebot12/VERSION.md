@@ -11,4 +11,46 @@ teammate entered the region in 65% of bad runs), own coiling in pearl fields for
 
 ## Changes
 
+- **Sprint defence for long dragons** (feat/c12-defence, measured as feat/c11-defence on
+  claudebot11; `cb/threat.py`, ported from feat/c10-sprint-defence). `sprint_threats` maps the
+  tiles a shorter enemy (known length <= ours - `threat_min_gain` 1) could sprint its head onto
+  before our next turn: BFS from its head over visible, dragon-free tiles (our tail and its own
+  tail free), reach min(`threat_max_steps` 8, E - 1 + `threat_pearl_slack` 1), +`threat_hidden_extra`
+  2 for an enemy not wholly in view, lower ids skipped in round 499, `threat_max_nodes` 200. For a
+  dragon >= `threat_min_length` 20: a SAFE first step onto a threatened tile is RISKY (the survival
+  flood is unchanged), no voluntary split while our head is in reach, and the **decoy split**
+  (`threat_split` on, `threat_split_min_length` 20): when every survivable step is threatened, split
+  off length - 2 (the bulk lives on as the child at our tail) if the child's head is not threatened,
+  is >= `threat_split_child_clear` 5 tiles from every enemy head, the split is legal, the unit
+  reserve allows it and the child is viable. `threat_pearl_seen` (off): the pearl slack only counts
+  once the sprint BFS passes a remembered pearl. Tests: tests/test_threat.py.
+  Why the split and not just the marking: in the replays gptbot's killers of our 20+ dragons stand
+  1-2 tiles from our head, so every step we have is in reach and RISKY marking changes nothing.
+
 ## Results
+
+- Sprint defence, measured on claudebot11 (feat/c11-defence; same code), 14 official maps x 2
+  colours x 2 repeats per pair (56 games), plain, `arena/results/20260929-06*..08*-c11def-*` (not
+  committed). Wins of the variant; "h2h>=20": our dragons >= 20 long that died head-on (replays).
+
+  | variant | vs c11base | vs gptbot | vs botv3 | h2h>=20 vs base (ours-theirs) | vs gptbot | vs botv3 |
+  |---|---|---|---|---|---|---|
+  | c11base (reference) | - | 44, 42 | 37, 38 | - | 241, 265 | 20, 11 |
+  | marking >= 12 | 24 | 39 | 38 | 243-231 | 266 | 34 |
+  | marking >= 20 | 28.5, 23.5 | 38, 42 | 40, 37 | 222-217, 240-214 | 272, 290 | 9, 14 |
+  | marking >= 30 | 34.5 | 33 | 37 | 218-230 | 238 | 28 |
+  | **marking + decoy split >= 20 (default)** | 26.5, 32.5 | 42, 41 | 38, 36 | **188-258, 177-245** | 259, 274 | 12, 17 |
+  | marking >= 20 + decoy split >= 48 | 27 | 39 | 39 | 194-201 | 232 | 6 |
+
+  Every difference in wins is inside the noise (two runs of the same pair differ by up to 5; base
+  vs gptbot alone 44 and 42; marking >= 30, which cannot fire on the small maps, lost its games vs
+  gptbot on Colosseum/arena/default). Over 112 games: decoy >= 20 vs base 59-53, vs gptbot 83 (base
+  86), vs botv3 74 (base 75); marking alone vs base 52-60, gptbot 80, botv3 77. The only clear
+  effect is the decoy split's in the mirror: our 20+ dragons' head-on deaths 365 against base's 503.
+  Against gptbot the counts are not lower (more long dragons alive to die; not normalised).
+  Default: on (design reason: the ladder rewards long dragons and botv3's HEAD split is
+  ladder-proven; measured: not harmful).
+- Confirming run on claudebot12 (`c12def-confirm`: help, big_empty, trophy, default, schooltime,
+  devil x 2 colours, 1 repeat, round robin): claudebot12 vs c12base (claudebot12 before the
+  defence) 6-6, vs gptbot 11-1 (base 11-1), vs botv3 10-2 (base 11-1). Head-on deaths of 20+
+  dragons over all of each bot's games: 237 against base's 288.

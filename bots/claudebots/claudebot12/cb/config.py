@@ -198,6 +198,22 @@ class Config:
     sprint_max_steps: int = 8          # longest sprint searched (payment caps it further)
     sprint_max_nodes: int = 300        # simulated steps per turn, over every target
 
+    # --- sprint defence (cb/threat.py) ---
+    threat_defence: bool = True        # a SAFE first step a shorter enemy could sprint onto is RISKY
+    threat_min_length: int = 20        # ... only for a dragon at least this long (a valuable one)
+    threat_min_gain: int = 1           # an enemy counts if its known length <= ours - this
+    threat_max_steps: int = 8          # the longest sprint assumed
+    threat_pearl_slack: int = 1        # extra steps an enemy may pay for with pearls on the way
+    threat_pearl_seen: bool = False    # ... only when its sprint BFS passes a remembered pearl
+    threat_hidden_extra: int = 2       # extra length assumed for an enemy not wholly in view
+    threat_max_nodes: int = 200        # tiles the threat BFS expands per turn, all enemies together
+    # Decoy split (keep 2) when every survivable step is threatened (feat/c12-defence: the RISKY
+    # marking alone rarely changes a step, the killers stand 1-2 tiles away; the split cut our
+    # 20+ dragons' head-on deaths in the mirror from 503 to 365 over 112 games, VERSION.md)
+    threat_split: bool = True
+    threat_split_min_length: int = 20  # ... only for a dragon at least this long
+    threat_split_child_clear: int = 5  # ... and the child's head (our tail) this far from every enemy head
+
     # --- small-map profile (apply_map_profile, called once by main.py; VERSION.md) ---
     # On a map of at most small_map_area tiles the side with more dragons wins by
     # elimination, so the fields named in _SMALL_KEYS take their small_ value (looser
