@@ -64,3 +64,6 @@ teammate entered the region in 65% of bad runs), own coiling in pearl fields for
 - Sandbox timeout check of frozen claudebot11 (`lab/cpucheck/out/c11-vs-{botv3,gpt}`): 28 games on
   help, big_empty, stronghold, Colosseum, g06, g07, g22, both colours: **PASS** — max 50.2M, 0 turns
   > 100M, 0 hidden restarts (botv3 had 54 hidden restarts in the same games).
+- Wait cap alone (cf9b7c7 cherry-picked on 320b41b; `20260929-094111-c12-waitcap-check`, 14 official maps
+  x 2 colours): head to head 13-15, vs botv3 19-9 (without: 22-6), vs gptbot 24-4 (23-5). Neutral to
+  slightly negative; not merged.
