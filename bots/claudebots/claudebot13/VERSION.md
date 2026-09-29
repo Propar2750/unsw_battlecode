@@ -82,3 +82,10 @@ main repo; help, big_empty, g06_max_open, g07_max_maze x both colours vs gptbot,
   the smoke run: 161 -> 82); merge_max_champion (off) would stop feeding a giant.
 - Election is by length only; teams in separate rooms (autarky, portal maps) grow two champions.
 - A decoy split hands the bulk to a new-id child; the gossip catches up within a turn or two.
+
+## Status
+
+Frozen here (2026-09-29): claudebot12 + sonar gossip + late-game champion merge (start 380).
+Final run (14 official maps x 2 colours x 2 repeats): vs its base 31-21-4, vs botv3 39-17 (base 39-17),
+vs gptbot 46-10 (base 41-15), vs claudeswarm1 21-35. The swarm line (claudeswarm1: bench 93% vs gptbot,
+95% vs botv3) is ahead of the claudebot line locally. Sandbox check: max 55.2M, 0 hidden restarts.
