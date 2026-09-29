@@ -4,3 +4,4 @@
 - For a feature implementation branch off and do atomic commits and then merge in 
 - Do not change any comments written with "Human: " 
 - No autonomous implementing without explicit confirmation from the user 
+- Periodically kill shells and finished agents
