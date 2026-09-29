@@ -11,9 +11,23 @@ from .merge import MERGE_ROUND
 
 SPLIT_AT = 4
 LATE_SPLIT_MAX = 5
+GROW_ROUND = 150           # from here some dragons stop splitting and grow (see is_grower)
+GROW_LEN = 6
+GROW_EVERY = 8
 SPLIT_RESERVE = 2          # voluntary splits stop this far below the cap, so a boxed-in
                            # dragon can still split its way out (escape_split); at the cap a
                            # boxed long dragon dies whole (8-21 long ones did, on Schooltime)
+
+
+def is_grower(view) -> bool:
+    """Whether this dragon keeps its length instead of splitting: from GROW_ROUND, one
+    that is GROW_LEN+ long, or 4+ long with an id divisible by GROW_EVERY (about one
+    in GROW_EVERY dragons, chosen with no messages). Growers are the long dragons the
+    late merge pours into; without them the swarm was all 2-4 long at r300 and the
+    merge built only 15-25 long champions (botv4 ends at 35-50)."""
+    if view.round < GROW_ROUND:
+        return False
+    return view.length >= GROW_LEN or (view.length >= SPLIT_AT and view.my_id % GROW_EVERY == 0)
 
 
 def split_size(view, world) -> int:
@@ -25,7 +39,7 @@ def split_size(view, world) -> int:
     coiled start dragons of Slithery Fight.
     """
     length = view.length
-    if length < SPLIT_AT or view.units >= view.limit - SPLIT_RESERVE:
+    if length < SPLIT_AT or view.units >= view.limit - SPLIT_RESERVE or is_grower(view):
         return 0
     if view.round >= MERGE_ROUND and (length > LATE_SPLIT_MAX or view.heads(True)):
         return 0

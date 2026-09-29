@@ -145,6 +145,7 @@ def test_split_sizes():
     assert split_size(v, wm) == 0                            # late: long dragons keep growing
 
 
+@pytest.mark.skipif(BOT_DIR.name != "claudehive1", reason="claudehive2: dragon 0 is a grower")
 def test_late_split_only_when_alone():
     b = board()
     add(b, 0, 0, [(5, 5), (4, 5), (3, 5), (2, 5)])

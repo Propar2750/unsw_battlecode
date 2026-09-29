@@ -128,3 +128,23 @@ def test_long_dragon_trades_only_proven_longer_enemies_and_fears_all():
     assert we_trade(LONG, _enemy(LONG, False))
     assert not keeps_away(3, _enemy(5, True))
     assert keeps_away(LONG, _enemy(LONG + 5, True))
+
+
+# ------------------------------------------------------------ growers
+
+from hive.economy import GROW_EVERY, GROW_LEN, GROW_ROUND, is_grower  # noqa: E402
+
+
+def test_growers_keep_their_length_from_grow_round():
+    b = board()
+    add(b, 1, 0, [(5, 5), (4, 5), (3, 5), (2, 5)])       # id 1: not picked by id
+    v, wm = view_for(b, 1, round_num=GROW_ROUND, units=5)
+    assert not is_grower(v) and split_size(v, wm) == 2
+    b.dragons[GROW_EVERY] = b.dragons.pop(1)              # id GROW_EVERY: picked
+    v, wm = view_for(b, GROW_EVERY, round_num=GROW_ROUND, units=5)
+    assert is_grower(v) and split_size(v, wm) == 0
+    v, wm = view_for(b, GROW_EVERY, round_num=GROW_ROUND - 1, units=5)
+    assert not is_grower(v)
+    b.dragons[1] = (0, [(x, 5) for x in range(5, 5 - GROW_LEN, -1)])
+    v, wm = view_for(b, 1, round_num=GROW_ROUND, units=5)
+    assert is_grower(v) and split_size(v, wm) == 0
