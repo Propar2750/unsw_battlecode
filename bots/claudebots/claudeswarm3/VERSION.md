@@ -18,7 +18,113 @@ vs botv3 (a single giant), tiny/small maps vs gptbot by elimination.
 
 ## claudeswarm3
 
-(in progress)
+### Design
+
+Everything new is behind Config keys that are off in `Config()` and on through the swarm
+profile (`swarm_` twins), except where noted.
+
+1. **Hot tiles** (cb/world.py `note_countdowns`, `mark_hot`; 03cd76b). The map's spawn gaps
+   are hidden, but every tile in view shows its countdown, and a 1-1 tile always shows 1 on
+   our turn (the countdown ticks and redraws before anyone moves). A tile that shows <= 1 on
+   two different rounds and never more than 3 is hot (a 1-200 tile does that about once in
+   20,000 watches; one countdown above 3 rules it out for good). Always on (world model).
+2. **Farming** (cb/farm.py, `farm_enabled`; 04f6478, 569e14b). A step that fails the trap
+   check only because it leads into a static dead end (closed within `farm_max_pocket` 20
+   tiles, never-seen tiles counted but not expanded, no other dragon's part seen in it for 3
+   rounds) holding >= 2 hot tiles or >= 4 pearls is taken ("farm"); the dragon keeps farming
+   for 8 rounds after each such step, and when every step is fatal (or every open step is a
+   pocket smaller than us that does not reach our tail) it splits off all but 2
+   ("farm-split": the 2-long parent dies at the dead end, the child - the bulk, head on the
+   old tail - walks out facing away; this is the "sacrifice front" botv3 uses; claudeswarm2
+   had no such path: its emergency split kept the front bulk or halved). A pearl target
+   whose path fails the after-path check may still be walked to when it lies in such a
+   pocket ("farm-target", `farm.pocket_target`), and with nothing better to eat a dragon
+   walks to the nearest hot tile the BFS reaches ("farm-approach"). Eligible: not a feeder,
+   not the merge's champion (its exit split would hand its body to a new id; d38aa69), 2
+   free unit slots, not on a small map (7076780). A farmer makes no voluntary split.
+3. **Farm claims over sonar** (comms `T_HOT`, the fourth word type; 04f6478). Word:
+   hot tile x, y; claimant id (16383 = nobody) and length; round; F_INSIDE. One hot word a
+   turn replaces the second champion slot (our own fresh claim first, else the known hot
+   tiles in turn); a heard word marks the tile hot in the world (a split child learns the
+   corridors this way). A claim inside a corridor keeps teammates out of hot tiles within 8
+   for 15 rounds; a walking claim of a longer dragon for 10 rounds.
+4. **Portal frontier** (`portal_explore_value` 0.35; a504a22). Tiles next to a portal
+   whose other end was never seen are explore targets even in rooms that never spawn, and a
+   dragon allowed a blind portal (<= 8 long, team >= 4, no enemy head in view, before the
+   merge) steps through at once when it stands there idle. claudeswarm2 as team B never
+   left its home room on stronghold and trauma (0 head-rounds in x 11..36 in 500 rounds);
+   now ~1,500-6,000.
+5. **Lean maps** (`farm_lean_units`, `farm_lean_fraction` 0.22, `farm_fresh_rounds`;
+   773e63e, 9025d72): at most 22% of the tiles seen spawn -> no voluntary split from 6
+   dragons (flag F_LEAN on T_HOT / T_CHAMP words). **Off** (d5aebd2): vs claudeswarm2 30-26
+   with it, 39-17 without (56 games each); vs botv3 on the five lean maps 11-9 vs 10-10.
+6. `champion_keep_length` (the claim holder at least that long makes no voluntary split):
+   off; 8 and 12 were 10-10 and 11-9 vs botv3 on the lean maps (full: 9-11). (Its code went
+   in with d38aa69/7076780.)
+
+### Results (plain runs, local engine, 5 jobs; the machine was shared)
+
+**Final build** (7076780), 14 official maps x 2 colours x 2 repeats:
+
+| opponent | claudeswarm3 | claudeswarm2 (its VERSION.md) |
+|---|---|---|
+| botv3 | 44-12 (79%) | 42-14 (75%) |
+| gptbot | 51-5 (91%) | 49-1-6 (88%) |
+| claudeswarm2 | 33-23 (59%) | - |
+
+Per map vs botv3: stronghold 0/4, trauma 0/4, autarky 2/4, dilemma 3/4, schooltime 3/4,
+every other map 4/4. Vs gptbot: default_small 2/4, Colosseum, autarky, queen 3/4, the rest
+4/4. Vs claudeswarm2: devil and queen 1/4, dilemma and help 4/4, the rest 2-3/4.
+
+Bench (g06_max_open, s1_g06_max_open, g02_tiny_maze, g03_small_portals, g01_tiny_open x 2
+colours x 2): vs botv3 17-3 (g06 2/4, s1_g06 3/4), vs gptbot 15-5 (g02 1/4), vs
+claudeswarm2 9-11. No crash in any run (`errors=0`).
+
+**Measured changes** (A/B on the same day):
+- Farming, all 14 maps x 2 x 2 vs claudeswarm2: with 30-26, without 22-34. Vs gptbot on
+  devil, queen, schooltime x 2 x 3: with 18-0, without 13-5.
+- Portal frontier vs claudeswarm2 (56 games): with 30-26, without 26-30.
+- No farming on small maps, vs gptbot on g01, g02, g03, g22, Colosseum x 2 x 3: 27-3
+  (farming there: 20-10; the 2-long exit parents cost units that decide eliminations).
+- Champion does not farm, vs botv3 on stronghold, trauma, autarky: 7/18 (before: 10/32 over
+  three runs).
+
+**Every-round tiles (A).** The swarm now eats the corridors: stronghold/trauma vs botv3,
+hot-tile pearls eaten per game went from 0 (claudeswarm2 ate none in 4 games) to 20-90, and
+all pearls eaten from ~100-400 to 250-500 (trauma: 9-45 -> 240-480; botv3 eats 35-170). But
+trauma and stronghold are still lost on length (final 0/4 each; 1-2/4 in some earlier
+runs): the swarm spreads that food over 10-20 dragons, loses about half of it in
+collisions, farm-exit parents and feeding, and in these kelp mazes sonar hardly travels,
+so there is no shared champion and the merge fails (trauma: 43 feeders gave 123 segments,
+the longest grew 16 -> 17). botv3 keeps one 35-135 dragon. Fewer dragons (the lean rule)
+and a non-splitting champion did not change that locally.
+
+**Big open maps (B).** g06_max_open vs botv3 went 7-1 on the day's first run and 5-3 in
+the final bench (claudeswarm1's bench: 4 of 9): the swarm's total is 1,500-2,200 there and
+its merged champion 150-220; nothing g06-specific was built.
+
+**Small maps (C).** The g02_tiny_maze losses to gptbot were head-on trades and 2-3-long
+dragons dying in walls; the wall deaths were farm-exit parents, hence no farming on small
+maps. g02 stays noisy (5/6 then 1/4).
+
+### CPU
+
+Sandboxed timeout check from the main repo (lab/cpucheck, hidden restarts counted engine-
+side), final build copied to lab/sw3_final, vs botv3 on help, big_empty, stronghold and
+g06_max_open, seed 1, both colours (tag sw3-cpu): 8 games, 139,537 of our turns, max 59.9M
+(a fresh child's first turn), warm max 45.2M, 0 turns over 80M, 0 over 100M, 0 hidden
+restarts: **pass** (claudeswarm2: 56.6M / 42.0M). botv3 had 42 hidden restarts. The new
+per-turn work is small: one countdown pass over the window, at most a few 20-tile pocket
+searches (only for steps or targets that failed a trap check), a hot-tile scan of the BFS
+result, and one sonar word.
+
+### Next steps
+
+- A maze merge: a champion that the team can find without sonar (e.g. feed the longest
+  teammate in view, and only one that is not itself feeding), or no merge in mazes.
+- Keep a farmer lineage whole: the exit split's child is a new process that does not know
+  it was farming; a handoff word (the parent's backward ray leaves from its tail, which
+  hits the child only in a straight corridor) or a length rule.
 
 ---
 
