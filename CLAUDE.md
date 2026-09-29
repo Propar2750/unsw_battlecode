@@ -5,3 +5,4 @@
 - Do not change any comments written with "Human: " 
 - No autonomous implementing without explicit confirmation from the user 
 - Periodically kill shells and finished agents
+- In whatever documents u create include what i said verbatim as well in the start at the top 
