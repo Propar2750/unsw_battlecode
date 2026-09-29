@@ -2,41 +2,31 @@
 
 Request (verbatim):
 
-> Task A — ladder map set. [...] The ladder replays embed their map text [...] Write each
-> distinct map as a .map file in a new dir `arena/ladder/` in the exact local map file format
-> [...] If a map with the same content already exists in maps/ or arena/bench/, still copy it
-> (so arena/ladder is a complete set) but note which ones duplicate in arena/ladder/README.md
-> (short: what the dir is, source replay per map, duplicates).
+> go ahead with improvements in claudebot series. do it all on a branch and dont merge it before my approval and this branch will obv have more branches u can take inspo from our best performing bot botv4 and nextchanges.md to implement in your own bot and also the input the claudeswarm wins locally but has no standing online . figure out why might that be and yeah just iterate on the claudebot series.
 
-Every map seen in our ladder replays (20 matches: `replays/ladder/*.zip`, M5797xx, M5798xx,
-M5799xx, M6086xx), written verbatim from the map text embedded in the replay
-(`tools/replayview`, `Match.map.text`). Play them with
+The ten maps active on the ladder, written verbatim from the `mapText` of the official API
+(`GET /api/v1/maps`, fetched 2026-09-29; a copy of the response is in the git-ignored
+`replays/ladder/api/maps.json`). Play them with
 `arena/tournament.py A B --mapdir arena/ladder --maps all`.
 
-| file | name | size | dragons | source replay |
-|---|---|---|---|---|
-| autarky.map | Autarky | 54x18 | 12 | M579970 |
-| default.map | Default | 32x32 | 8 | M579813 |
-| portals.map | Portals | 32x16 | 6 | M579814 |
-| prisoners_dilemma.map | Prisoners Dilemma | 32x16 | 10 | M579795, M608647 |
-| prisoners_dilemma_6dragons.map | Prisoners Dilemma (older) | 32x16 | 6 | M579812 |
-| queen_of_spades.map | Queen Of Spades | 25x35 | 4 | M608646 |
-| schooltime.map | Schooltime | 60x40 | 6 | M579792, M608648 |
-| slithery_fight.map | Slithery Fight | 63x27 | 14 | M579794 |
-| trauma.map | Trauma | 48x24 | 4 | M579967 |
-| trophy.map | Trophy | 25x25 | 4 | M579968 |
+| file | ladder map id | size |
+|---|---|---|
+| autarky.map | 19 | 54x18 |
+| default.map | 4 | 32x32 |
+| devil.map | 13 | 32x16 |
+| portals.map | 20 | 32x16 |
+| prisoners_dilemma.map | 17 | 32x16 |
+| queen_of_spades.map | 7 | 25x35 |
+| schooltime.map | 9 | 60x40 |
+| slithery_fight.map | 21 | 63x27 |
+| trauma.map | 15 | 48x24 |
+| trophy.map | 11 | 25x25 |
 
-Colour variants: the ladder sometimes hands out the same map with every `DRAGON` line's team
-swapped (Autarky M579791/M579815, Portals M579793, Queen Of Spades M579969, Slithery Fight
-M579811/M579971/M608645, Trophy M608649). The arena plays both colour orders anyway, so only
-one of each is kept (the one whose first `DRAGON` is team 0, where both exist).
+**Why not the replays' map text.** An earlier version of this folder was taken from the map
+text embedded in ladder replays. Replays zero every pearl spawn window (`TILE x y 0 0`), so games on
+those maps had no pearl spawns at all. They were pure attrition, and every bot scored 41-45%. Use
+these API maps.
 
-Prisoners Dilemma came in two real versions: the 10-dragon one (the newer, 2 of 3 replays)
-adds four 2-segment dragons to the 6-dragon one; both are kept.
-
-Duplicates: none. No file here is identical to one in `maps/` or `arena/bench/`. Same kelp,
-portals and size, but different pearl spawn ranges (`TILE` lines) and sometimes swapped or
-extra dragons: `maps/autarky.map`, `maps/default.map`, `maps/dilemma.map`,
-`maps/queen_of_spades.map` (= `arena/bench/queen_of_spades.map`), `maps/schooltime.map`,
-`maps/trauma.map`, `maps/trophy.map`. `arena/bench/default.map` also differs in its edges.
-Portals and Slithery Fight have no local copy.
+Eight of these are byte-identical to the files in `maps/`: autarky, default, devil, dilemma
+(prisoners_dilemma), queen_of_spades, schooltime, trauma and trophy. So local results on `maps/`
+were already valid for them. Portals and Slithery Fight are new here.
