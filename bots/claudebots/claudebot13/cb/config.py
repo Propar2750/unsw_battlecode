@@ -230,6 +230,43 @@ class Config:
     # also offer the champion's place to teammates whose whole body is in view (exact length)
     comms_view_claims: bool = True
 
+    # --- the late-game merge (cb/merge.py, ported from claudeswarm1) ---
+    # main.py's apply_merge_profile turns comms and the merge on when merge_profile is set
+    # (Config() itself stays the plain bot). From merge_start every dragon but the
+    # gossip's champion feeds it: walks to merge_front tiles in front of its head and,
+    # with the champion's head in view within merge_feed_radius, dies there (ceil(L/2)
+    # pearls). A feeder farther away leaves when round + distance * merge_travel_factor
+    # >= merge_start (not before merge_travel_earliest). No feeding unless round +
+    # distance + merge_eat_slack <= merge_last_round and the team has more than
+    # merge_keep_units dragons.
+    merge_profile: bool = True
+    merge_enabled: bool = False
+    merge_start: int = 400
+    merge_travel_earliest: int = 330
+    merge_travel_factor: float = 1.5
+    merge_front: int = 2
+    merge_feed_radius: int = 4
+    merge_eat_slack: int = 2
+    merge_last_round: int = 499
+    merge_keep_units: int = 4
+    # A feeder in range waits while it sees at least merge_feed_pile pearls within
+    # merge_pile_radius of the champion's head (0: never waits), and feeders never target
+    # pearls within merge_reserve_radius of it (-1: they may).
+    merge_feed_pile: int = 4
+    merge_pile_radius: int = 4
+    merge_reserve_radius: int = 5
+    merge_block_radius: int = 2        # a feeder this close to the champion's head feeds anyway (0: off)
+    merge_max_champion: int = 0        # no merge once the champion is this long (0: off)
+    # From this round the gossip's champion plays as the champion: no trades, no voluntary
+    # split, no blind-portal exploring (feeders still wait for the merge).
+    merge_champion_round: int = 400
+    # The champion runs the sprint defence (cb/threat.py: RISKY marking, no split while in
+    # reach, decoy split from threat_split_min_length) from this length instead of
+    # threat_min_length (the lone champion is the one dragon that decides the tiebreak).
+    merge_champion_threat_length: int = 4
+    # A visible pearl at most this many steps away is eaten before walking to the goal.
+    goal_pearl_detour: int = 2
+
     # --- small-map profile (apply_map_profile, called once by main.py; VERSION.md) ---
     # On a map of at most small_map_area tiles the side with more dragons wins by
     # elimination, so the fields named in _SMALL_KEYS take their small_ value (looser
@@ -306,3 +343,15 @@ def split_cooldown_now(cfg: Config, snap) -> int:
             and snap.unit_count * cfg.small_cells_per_dragon < snap.w * snap.h):
         return cfg.small_split_cooldown
     return cfg.split_cooldown
+
+
+def apply_merge_profile(cfg: Config) -> bool:
+    """Turns on the sonar gossip and the late-game merge (cfg.comms_enabled and
+    cfg.merge_enabled) when cfg.merge_profile is set; returns whether it did. With the
+    profile off cfg is left untouched (the plain bot, claudebot12's behaviour). Called
+    once by main.py after apply_map_profile; it applies on every map size."""
+    if not cfg.merge_profile:
+        return False
+    cfg.comms_enabled = True
+    cfg.merge_enabled = True
+    return True

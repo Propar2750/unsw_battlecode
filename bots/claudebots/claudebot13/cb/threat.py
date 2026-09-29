@@ -128,11 +128,15 @@ def sprint_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg
 
 
 def defence_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg,
-                    budget=None) -> dict[int, int]:
+                    budget=None, min_length: int | None = None) -> dict[int, int]:
     """sprint_threats when this dragon defends (cfg.threat_defence and snap.length >=
-    cfg.threat_min_length), else {}: a short dragon's loss is small, and the defence
-    costs it food and room (lab-notes/guard.md)."""
-    if not cfg.threat_defence or snap.length < cfg.threat_min_length:
+    min_length, which defaults to cfg.threat_min_length), else {}: a short dragon's loss
+    is small, and the defence costs it food and room (lab-notes/guard.md). The merge's
+    champion passes cfg.merge_champion_threat_length (cb/merge.py): it alone decides the
+    round-500 tiebreak, so it defends whatever its length."""
+    if min_length is None:
+        min_length = cfg.threat_min_length
+    if not cfg.threat_defence or snap.length < min_length:
         return {}
     return sprint_threats(world, snap, dragons, occ, own_segments, cfg, budget)
 
