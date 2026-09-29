@@ -501,8 +501,11 @@ class Config:
     # Short dragons eat the pockets' pearls and split out at 4.
     swarm_deadend_max_length: int = 0
     swarm_farm_min_length: int = 2
-    swarm_split_parent_check: bool = True
-    swarm_late_caution_round: int = 400
+    # claudeswarm4: both OFF after the real-ladder ablation (20 games per pair, a null test of
+    # three identical copies went 21/20/19 of 40): the build with both lost 6-14 to the same
+    # build without the split-parent check and 6-14 to it without the late caution
+    swarm_split_parent_check: bool = False
+    swarm_late_caution_round: int = 0
     # claudeswarm4 merge: claudeswarm3's adaptive merge (travelling feeders, the champion from
     # min(400, the adaptive start)) beat the ladder teams' cascade on the real ladder maps,
     # 32-8 head to head and 16-24 vs 6-34 against botv4 (2 repeats). The cascade stays in the

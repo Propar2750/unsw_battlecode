@@ -143,6 +143,7 @@ def _room_decision(rnd):
     c.split_voluntary = False
     c.merge_enabled = False
     c.cascade_enabled = False
+    c.late_caution_round = 400          # off in the swarm profile since the ablation; pinned here
     snap = observe(FakeController(b, 0), make_game(b, rnd), world)
     return Brain(c, world).decide(snap, Budget(10 ** 15, 10 ** 15))
 
