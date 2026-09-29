@@ -76,3 +76,57 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
         if safety.safe_check(m, body_tiles, path[:1], now, eat=len(path) == 1) == safety.ROOM:
             return idx, s.dist[idx], s.first[idx]
     return None
+
+
+def find_remembered_pearl(m, head: int, now: int, body_tiles):
+    """Closest pearl we saw earlier, beyond PEARL_RADIUS: for when find_nearest_pearl finds none.
+
+    Mainly for the endgame merge: an ally's corpse drops a pearl on every
+    second segment, and most of the chain is soon out of our 7x7 view.
+
+    A pearl counts if we saw it (m.pearl, so not a spawn tile we only guess
+    has respawned), it is more than PEARL_RADIUS and at most
+    MEMORY_PEARL_RADIUS walking steps away, and steps + rounds since we last
+    saw its tile <= MEMORY_PEARL_BUDGET (older sightings have likely been eaten).
+
+    Only the first step is checked, like the explorer: not next to an enemy
+    head (left out of the BFS, as in find_nearest_pearl), and safe_check after
+    it is not NO_WAY_BACK. We re-plan every turn, and once the pearl is within
+    PEARL_RADIUS find_nearest_pearl takes over with its full-path check.
+    Each first direction is checked at most once, so at most 4 safe_checks.
+
+    Returns (idx, dist, first_dir) like find_nearest_pearl, or None.
+
+    Edge cases:
+      - head < 0 or no body_tiles: None;
+      - pearls within PEARL_RADIUS are skipped: find_nearest_pearl already
+        judged them (a failed full check must not be walked into here);
+      - a pearl we saw gone is cleared by Map.update, so it never counts.
+    """
+    if head < 0 or not body_tiles:
+        return None
+    pearl, last_seen = m.pearl, m.last_seen
+    near = hyperparameters.PEARL_RADIUS
+    budget = hyperparameters.MEMORY_PEARL_BUDGET - now
+    hb = head * 4
+    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now)}
+    s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
+    cands = []
+
+    def is_candidate(idx, t):
+        if pearl[idx] and t > near and t - last_seen[idx] <= budget:
+            cands.append(idx)
+        return False
+
+    s.run(goal=is_candidate, max_dist=hyperparameters.MEMORY_PEARL_RADIUS)
+    ok = {}                                     # first dir -> first step passes
+    nbr = m.nbr
+    for idx in cands:
+        d = s.first[idx]
+        if d not in ok:
+            step = nbr[hb + d]
+            ok[d] = safety.safe_check(m, body_tiles, [step], now,
+                                      eat=bool(pearl[step])) != safety.NO_WAY_BACK
+        if ok[d]:
+            return idx, s.dist[idx], d
+    return None

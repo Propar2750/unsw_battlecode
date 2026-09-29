@@ -252,3 +252,62 @@ def test_short_dragon_ignores_enemy_heads():
     put_pearl(m, 5, 3)                   # 2 north, via (5, 4) next to the enemy head
     enemy_head(m, 6, 4)
     assert find_nearest_pearl(m, m.idx(5, 5), 1, body) == (m.idx(5, 3), 2, N)
+
+
+# --- remembered pearls (find_remembered_pearl) ---
+
+from pearls import find_remembered_pearl   # noqa: E402
+
+
+def big(now=10):
+    """30x30 open board, all seen in round `now`, head (5, 5) facing north (len 3)."""
+    m = see_all(blank(30, 30, now=now))
+    return m, body_at(m, SOUTH_TAIL)
+
+
+def test_remembered_pearl_beyond_pearl_radius():
+    m, body = big()
+    put_pearl(m, 13, 5)                  # 8 east
+    assert find_nearest_pearl(m, m.idx(5, 5), 10, body) is None
+    assert find_remembered_pearl(m, m.idx(5, 5), 10, body) == (m.idx(13, 5), 8, E)
+
+
+def test_remembered_pearl_budget_counts_age():
+    m, body = big(now=10)
+    i = put_pearl(m, 13, 5)              # 8 steps
+    m.last_seen[i] = 10 - 17             # 8 + 17 = 25: still counts
+    assert find_remembered_pearl(m, m.idx(5, 5), 10, body) == (i, 8, E)
+    m.last_seen[i] = 10 - 18             # 26: too old
+    assert find_remembered_pearl(m, m.idx(5, 5), 10, body) is None
+
+
+def test_remembered_pearl_radius():
+    m, body = big()
+    put_pearl(m, 5, 17)                  # 12 south, but our body is south: 14 steps round it
+    put_pearl(m, 17, 5)                  # 12 east
+    assert find_remembered_pearl(m, m.idx(5, 5), 10, body) == (m.idx(17, 5), 12, E)
+    m.pearl[m.idx(17, 5)] = 0
+    put_pearl(m, 18, 5)                  # 13 east: out of radius
+    assert find_remembered_pearl(m, m.idx(5, 5), 10, body) is None
+
+
+def test_remembered_pearl_skips_near_pearls_and_spawn_guesses():
+    m, body = big()
+    put_pearl(m, 8, 5)                   # 3 east: find_nearest_pearl's job
+    put_spawn(m, 13, 5, 3)               # spawn due round 3 after we looked: a guess, not seen
+    m.last_seen[m.idx(13, 5)] = 1
+    assert find_remembered_pearl(m, m.idx(5, 5), 10, body) is None
+
+
+def test_remembered_pearl_first_step_not_next_to_enemy_head():
+    m, body = big()
+    m.my_team = 0
+    m.my_length = 8                      # enemy_check applies from HEAD_SPLIT_MIN_LENGTH
+    put_pearl(m, 5, 0)                   # 5 north: pearl search's job, so use 8 north
+    m.pearl[m.idx(5, 0)] = 0
+    put_pearl(m, 5, 27)                  # 8 north (wraps)
+    i = m.idx(5, 3)
+    m.occ[i] = pack_occ(1, 1, 0, 9)      # enemy head 2 north: next to our N step (5, 4)
+    m.last_seen[i] = 10
+    got = find_remembered_pearl(m, m.idx(5, 5), 10, body)
+    assert got is not None and got[0] == m.idx(5, 27) and got[2] != N
