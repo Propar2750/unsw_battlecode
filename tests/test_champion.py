@@ -93,15 +93,20 @@ def test_voluntary_split_obeys_the_reserve():
 
 # ------------------------------------------------------------------ wait instead of halving
 
+# feat/c10-sacrifice: a doomed parent (nothing next to the head frees) sacrifices its front
+# before the giants' wait; the wait rule is pinned here on its own (tests/test_sacrifice.py)
+NOSAC = {"emergency_sacrifice_front": False} if hasattr(Config, "emergency_sacrifice_front") else {}
+
+
 def test_giant_waits_instead_of_halving():
     segs = [I(5, 5 + i) for i in range(6)]            # only the front of us is known
     boxed = [-1, -1, -1, -1]                          # no own segment next to the head
     occ = Occupancy({}, set(), set())
-    assert emergency_choice(None, occ, Snap(60), segs, boxed, cfg()) == 2
-    assert emergency_choice(None, occ, Snap(48), segs, boxed, cfg()) == 2
-    assert emergency_choice(None, occ, Snap(47), segs, boxed, cfg()) == 23     # below huge: halves
-    assert emergency_choice(None, occ, Snap(60), segs, boxed, cfg(emergency_wait_huge=False)) == 30
-    assert emergency_choice(None, occ, Snap(60), segs, boxed, cfg(emergency_split_huge_length=0)) == 30
+    assert emergency_choice(None, occ, Snap(60), segs, boxed, cfg(**NOSAC)) == 2
+    assert emergency_choice(None, occ, Snap(48), segs, boxed, cfg(**NOSAC)) == 2
+    assert emergency_choice(None, occ, Snap(47), segs, boxed, cfg(**NOSAC)) == 23     # below huge: halves
+    assert emergency_choice(None, occ, Snap(60), segs, boxed, cfg(emergency_wait_huge=False, **NOSAC)) == 30
+    assert emergency_choice(None, occ, Snap(60), segs, boxed, cfg(emergency_split_huge_length=0, **NOSAC)) == 30
 
 
 def test_giant_candidate_segment_still_beats_waiting():
@@ -161,7 +166,7 @@ def test_every_emergency_choice_is_legal():
     for length in range(2, 90):
         for units, limit in ((1, 64), (62, 64), (63, 64), (64, 64), (8, 8)):
             for kw in ({}, {"emergency_wait_huge": False}, {"emergency_keep_front": False}):
-                k = emergency_choice(None, occ, Snap(length, units, limit), segs, [-1, -1, -1, -1], cfg(**kw))
+                k = emergency_choice(WorldMap(W, H), occ, Snap(length, units, limit), segs, [-1, -1, -1, -1], cfg(**kw))
                 assert k == 0 or (split_legal(length, k, units, limit) and k >= 2 and length - k >= 2)
                 if units >= limit or length < 4:
                     assert k == 0

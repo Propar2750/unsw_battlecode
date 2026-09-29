@@ -546,6 +546,24 @@ def split_child_viable(world: WorldMap, occ: Occupancy, segments: list[int], k: 
     return False
 
 
+def split_child_safe_steps(world: WorldMap, occ: Occupancy, segments: list[int], k: int) -> list[int]:
+    """The destinations of the SAFE first steps (classify_step on child_occupancy, t = 1)
+    of the child of `SPLIT k`, whose head is our tail segments[-1]; no room check.
+    feat/c10-sacrifice: a child running down a dead-end corridor full of pearls has a
+    first step but never trap_rank's room (it eats, grows and splits again at the end).
+    Edge cases: an illegal k (child_occupancy None) or a body shorter than k + 2 is []."""
+    cocc = child_occupancy(occ, segments, k)
+    if cocc is None:
+        return []
+    head = segments[-1]
+    out = []
+    for d in DIRS:
+        status, dest = classify_step(world, cocc, head, d, 1)
+        if status == SAFE:
+            out.append(dest)
+    return out
+
+
 def closes_teammate(world: WorldMap, occ: Occupancy, dest: int, eats: bool = False,
                     cap: int = 10) -> bool:
     """Whether moving our head onto `dest` this turn shuts a teammate into a pocket it
