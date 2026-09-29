@@ -1,79 +1,102 @@
-# Handoff: claudebot for UNSW Battlecode
+# Handoff: the claudebot series (UNSW Battlecode)
 
-Written 2026-09-23, updated 2026-09-24. Read this first, then the files it points at.
+Written 2026-09-23; rewritten 2026-09-29 after the claudebot10-13 / claudeswarm1-3 push. Read this
+first, then each bot's `VERSION.md` (they hold every measured change, negative results included).
 
-## The goal
+## The goal and how the user wants it done
 
-Build "claudebot", a bot for UNSW Battlecode (snake-like dragons, docs in `documentation/official/`),
-that is the top-ranked bot the moment it is submitted. Keep every version in its own folder
-(`claudebot1/`, `claudebot2/`, ...) and play versions against each other with the tournament harness.
-The user wants Claude to be the **orchestrator**: write specs and module contracts, dispatch subagents
-to implement and verify, review the results. Modularity is a hard requirement: one file per concern,
-helper functions for repeated tasks, a centralised map store, one vision system, one movement module
-that owns every legality edge case, every public function documenting and testing its edge cases.
+- Iterate on the claudebot series only (`bots/claudebots/*`); never change other bots (botv1-3, gptbot,
+  starterbot). Target: >= 90% (preferably 95%) wins vs `bots/gptbot` and `bots/ourbot/botv3`, and,
+  more importantly, a good rating on the real ladder.
+- Claude is the **orchestrator**: write specs, dispatch subagents (worktree isolation) to implement and
+  measure, review, merge. Modular code: one concern per module, docstring contracts with edge cases,
+  tests per module.
+- Git: branch off for every feature, atomic commits, merge with `--no-ff`. Freeze a version once a batch
+  of changes lands and move to the next number (`claudebotN+1`), rather than one never-ending version.
+  Never touch comments starting with "Human: ". Commit messages end with the Co-Authored-By line.
+- Periodically kill finished agents, stale shells and wait loops, and remove finished worktrees.
+- Different strategies are welcome as separate bots (e.g. the swarm line); don't shy away from ideas.
+- **Local results are only a rough guide to the ladder** (see below). Keep behaviours that are sound by
+  design even when a local A/B is neutral; drop what clearly loses.
 
-## Read in this order
+## Ladder vs local (the most important lesson)
 
-1. `docs/superpowers/specs/2026-09-23-claudebot-design.md` — architecture, module contracts, roadmap.
-2. `docs/claudebot-workflow.md` — how one iteration works and the promotion rule.
-3. `claudebot1/cb/__init__.py` and the docstring at the top of each `claudebot1/cb/*.py` — the contracts.
-4. `arena/README.md` — the harness. `arena/results/latest.md` — the current leaderboard.
-5. `documentation/onlyhuman/parv1.md` — the user's own notes (Python first, C++ only if points bind).
-6. Game rules you must not get wrong: `documentation/official/execution-order.md`, `movement.md`,
-   `death.md`, `timeouts.md` (100M CPU points per turn in the judge, first turn included).
+User-reported ladder ratings (2026-09-29): botv3 ~1600, claudebot9 ~1500, gptbot ~1500,
+**claudeswarm1 ~1400 (worst)**. claudeswarm2 (submitted as "v9 · claudeswarm2-2026-09-29-1459") then lost
+0-5 / 1-4 to twelve teams rated 1770-2100 in ranked scrims and fell 1562 -> 1484. Yet locally the swarm
+bots win 90-95% vs gptbot and botv3 on the 97-map bench. So:
+- our local opponents (gptbot, botv3, our own versions) and maps are a narrow proxy;
+- the ladder uses maps we don't have locally (seen: "Portals", "Slithery Fight"; also Autarky,
+  Schooltime, Prisoners Dilemma);
+- the swarm style (many short dragons, late-game merge by sonar) does not transfer; botv3's style (few
+  long dragons, split only when trapped, sprint-aware defence, portal exploration) does.
 
-## Current state (updated 2026-09-24, night)
+**Next step when resuming: analyse ladder replays.** The site: https://game.battlecode.au/battles?mine=1
+(team "Kaizen", team id 178). Each battle's visualiser page (`/visualiser?match=<id>`) has "Download
+replay" / "Download all replays (.zip)"; the API is `/api/matches/<id>/replay` (binary, starts with
+"pZ", embeds the MAP text — a different container from our local `.replay` files; check whether
+`tools/replayview` can read it, or write a decoder). Curl from the shell hung; a localhost receiver was
+refused by the permission classifier; the user will put replays in `replays/ladder/`. Extract the ladder
+maps from the replays into a local map set and evaluate against it.
 
-- **claudebot9** (final of this push) = claudebot8 + an 8-slot unit reserve for long dragons' emergency
-  splits (104-90 vs claudebot8 on the bench, 61-1 vs swarm). **claudebot8** (`7d0ceab`) = claudebot7 + a trade
-  gate (no trades with < 3 dragons or > 2 enemy heads in view) + emergency split always allowed below the
-  unit limit: 141-53 vs claudebot7, 194-0 vs swarm, sandbox max 45.96M points, 22.3MB per dragon.
-- **claudebot7**: claudebot6 + portal fixes, head-on trades, crowd flood changes, huge-dragon emergency split
-  (143-51 vs claudebot6). Lab write-ups: `docs/lab-notes/`.
-- **Evaluation is the bench**: `arena/bench/` (97 maps, 194 games per pairing, ~8 min at `--jobs 22`
-  on an idle machine; 1 SD ~7 games). 18-game runs are coin flips between near-equal builds.
-- Harness: private bot copies per match, final lengths per game (Games table), `--mapdir`,
-  `arena/variant.py` for config sweeps, progress lines flushed. Result `.json` files are not committed.
+## Versions (all on main)
 
-## Known problems
+| bot | what it is | local results (official = 14 maps x 2 colours x 2 repeats; bench = 97 maps x 2) |
+|---|---|---|
+| claudebot9 | previous best (ladder ~1500) | bench 65% vs gptbot, 75% vs botv3 |
+| claudebot10 | + sprint head-on trades (cb/sprint.py, hunt.sprint_trade), neck/trapped-split fixes, small-map profile, champion unit reserve | official 73% / 66% |
+| claudebot11 | + sacrifice-front emergency split (keep 2, bulk walks out), loose trapped child, portal exploration | official ~80% / 64% |
+| claudebot12 | + long-dragon sprint defence (cb/threat.py: threat marking + decoy split, >= 20) | official 79% / 75% (1 repeat) |
+| claudebot13 | + sonar gossip + late-game champion merge (cb/comms.py, cb/merge.py, start 380) | official 82% / 70%; longest at 500: 45.5 vs 30.7 |
+| claudeswarm1 | full swarm: split rush everywhere, spread, sonar gossip, sprint hunts, merge at 400 | bench 93% / 95%; official 93% / 75%; **ladder ~1400** |
+| claudeswarm2 | + champion sprint guard + bodyguards, adaptive merge, anti-coil feeding, unification, food-poor rule | bench 90% / 95%; official ~88% / 75%; **ladder falling (1484)** |
+| claudeswarm3 | + hot-tile (every-round pearl) farming with exit split, sonar hot-tile claims, portal frontier | official 91% / 79%; 33-23 vs claudeswarm2 |
+| claudegiant1 (branch `feat/claudegiant1`, unfinished, NOT on main) | botv3-style giant: no voluntary splits on big maps, champion from round 0, sprint defence/decoy from length 8, short pieces trade/feed | early official: 16-12 vs botv3, 13-15 vs gptbot; 4 bench maps 6-2 / 6-2 |
 
-1. Small crowded maps (g22, g03 variants) and coiled starts (g11): remaining losses to swarm, by elimination.
-2. Self-hits per dragon are still ~0.29 on the bench; most deaths are all-blocked turns in large teams.
-3. Split policy and emergency caps were tuned on 9 maps with noisy 18-game runs; re-tune on the bench.
-4. Round-500 tiebreak: no dragon knows if it is our longest (sonar unused).
+Every frozen version passed the sandbox timeout check (max 48-60M points per turn, 0 hidden restarts).
+Negative (measured, not merged; details in the VERSION.md files): giant hunt (enemy length memory),
+grower role, dead-end corridor harvest (in claudebot11+ behind a flag, off), big-map split caps, wait cap
++ teammate spacing + density cap, wait cap alone, robust after_path/growth control, sprint defence
+before sprint trades (the later long-dragon version is kept).
+
+Suggested direction: finish claudegiant1 (botv3-like, the style that rates well on the ladder), using the
+ladder replays and ladder maps to evaluate; keep the swarm bots off the ladder.
 
 ## How to run things
 
 ```
-./run_tests.sh                       # pytest with a clean env; never call pytest directly (ROS on PYTHONPATH)
-CB_BOT=claudebot2 ./run_tests.sh     # test a specific version (default: highest-numbered folder)
-env -u PYTHONPATH .venv/bin/python arena/tournament.py claudebot1 mybot --maps all --jobs 8
-env -u PYTHONPATH .venv/bin/python arena/tournament.py claudebot1 mybot --maps big_empty,help --sandbox   # judge pricing
-UNSWBC_PYTHON=.venv/bin/python unswbc run maps/arena.map claudebot1 mybot --no-replay -v         # one match, every turn printed
+./run_tests.sh                                 # tests the highest-numbered claudebotN (clean env; never call pytest directly)
+CB_BOT=claudeswarm3 ./run_tests.sh             # test another bot folder under bots/claudebots
+env -u PYTHONPATH .venv/bin/python arena/tournament.py bots/claudebots/claudebot13 bots/gptbot bots/ourbot/botv3 --maps all --repeats 2 --jobs 6
+env -u PYTHONPATH .venv/bin/python arena/tournament.py A B --mapdir arena/bench --maps all --jobs 8     # 97-map bench
+env -u PYTHONPATH .venv/bin/python arena/variant.py SRC lab/NAME key=value ...                          # config variant copy (lab/ is git-ignored)
+env -u PYTHONPATH .venv/bin/python lab/cpucheck/run.py lab/BOTCOPY bots/ourbot/botv3 --maps maps/help.map maps/big_empty.map maps/stronghold.map arena/bench/g06_max_open.map --seeds 1 --jobs 4 --tag NAME
+env -u PYTHONPATH .venv/bin/python lab/an.py arena/results/<run>.json BOTNAME                           # W-L per opponent, losses by map/reason
+env -u PYTHONPATH .venv/bin/python lab/render.py maps/X.map                                             # ASCII map: kelp, portals, spawn gaps
+env -u PYTHONPATH .venv/bin/python -m tools.replayview deaths|show|events <replay>
 ```
 
-`unswbc` 0.3.5 is at `/home/propar/.local/bin/unswbc`. `.venv` is CPython 3.13 with numpy and pytest.
-Local runs otherwise use `/usr/bin/python3` (3.10), so keep the code 3.10-compatible. No auth key is set
-(`unswbc auth set bc_...` is needed before `unswbc submit`); do not submit without the user.
+Conventions (see `arena/README.md` "Sandbox convention"):
+- Arena runs are plain (no `--sandbox`). Per version, a few sandboxed games only to confirm no timeouts,
+  using `lab/cpucheck/run.py`, which counts **hidden restarts** (the local engine silently restarts a
+  dragon that dies mid-turn before printing; "exceeded CPU limit" counts are not proof). Pass = 0 hidden
+  restarts and 0 turns > 100M.
+- Keep total arena jobs modest (<= ~12 across all agents on this 24-core box): our bots budget by wall
+  clock locally, so an overloaded machine makes them play worse and skews results.
+- `lab/` is git-ignored (variants, cpucheck, helper scripts). Result `.json`/`.md` files in
+  `arena/results/` are not committed.
+- `debug_log` and `indicator` stay False in anything shipped (stdout costs judge points).
+- Python via `env -u PYTHONPATH .venv/bin/python` (3.13; the machine's PYTHONPATH has ROS junk).
 
-## Next steps, in order
+## Key rules worth remembering (documentation/official/)
 
-1. Untested sweeps on claudebot9 (docs/lab-notes/sweep2.md): split_max_units 32, trap_fill_margin 6/10,
-   split_max_length, split_stop_round, split_child_length 3; the reserve size (4/8/16).
-2. selfhit's lead (docs/lab-notes/selfhit.md): target steps judged safe that teammates close 2-6 turns
-   later (84% teammate-blocked); a survival flood that withholds tiles near crowded teammate heads.
-3. Workflow: subagents in lab/<name> copies, time-boxed, screened on the bench vs the current best; they must
-   not leave `until ...; sleep` wait loops behind (check `pgrep -f shell-snapshots` after each report).
+- Sprint: k steps in one MOVE cost k-1 segments; a length-2 dragon cannot pay; collisions per step;
+  nothing else moves during a dragon's turn, so a reachable enemy head is a certain head-on (both die).
+- Dragons act in ascending id order; every other dragon acts once between two of our turns.
+- Split: parent keeps the front, child = rear reversed (head at our old tail), new process, acts later
+  this round. Death drops every second segment as pearls (ceil(L/2)).
+- Win: elimination, else at round 500 the longest living dragon, then total length.
+- 100M points per turn in the judge (first turn includes imports).
 
-## Conventions and gotchas
-
-- Git: pull (with `--no-rebase`), commit and push each time a version changes. Never stage `bot/` or `parv1.md`.
-
-- Directions are ints N=0,E=1,S=2,W=3; tile index `y*w+x`; slot `idx*4+d`. Vacate convention: a tile with
-  `vacate_after == v` is blocked at step `t` iff `v >= t`; t=1 is this turn's move; own tail is blocked at t=1
-  because the self-collision check runs before the tail advances.
-- `cb/vision.py` is the only module allowed to touch the official `helper.py`. Everything else works on ints.
-- `debug_log` and `indicator` in `cb/config.py` must be `False` in anything shipped (stdout costs points).
-- `bot.toml` ships `*.py` and `cb/*.py`; subfolders are fine, tested.
-- `bot/` and `documentation/onlyhuman/parv1.md` are the user's own earlier scratch work; leave them alone.
-- Memory notes for Claude live in `~/.claude/projects/-data-College-Competitions-unsw-battlecode/memory/`.
+Older history (claudebot1-9, lab notes): `docs/lab-notes/`, `docs/claudebot-workflow.md`,
+`docs/superpowers/specs/2026-09-23-claudebot-design.md`.
