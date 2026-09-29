@@ -1,6 +1,7 @@
 import actions
 import attacking
-import communication
+import pathfinding
+from sonar import Sonar, NORMAL
 import config
 import enemy_length
 import explorer
@@ -17,6 +18,7 @@ game: unswbc.Game
 m: Map
 body: SelfBody
 enemies: enemy_length.EnemyLengths   # the shared enemy_length.enemies (safety reads it too)
+sonar = None
 first_turn = True   # this process hasn't played yet; after round 0 that means a split child
 
 
@@ -46,18 +48,11 @@ def execute_turn() -> None:
     length) and a sprint can reach its head this turn, sprint into it (a trade:
     both die). Otherwise the rest below runs as before.
 
-    Endgame merge (last MERGE_ROUNDS rounds): if a longer ally's sonar says its
-    head is within vision range of ours, send no action, so we die and it eats us.
+    Sonar missions and merge decisions are revalidated before normal planning.
     """
     global first_turn
     now = game.get_round_num()
     pos = ct.get_position()
-    if merging(now) and communication.should_suicide(
-            communication.read(ct), pos.x, pos.y, ct.get_length(), *game.get_map_size()):
-        # No action this turn: the engine kills us, and the longer ally in view eats our pearls.
-        if config.DEBUG:
-            ct.output_log("MERGE suicide", now, ct.get_length())
-        return
     head = m.idx(pos.x, pos.y)
     heading = movement.DIR_INT[ct.get_dir()]
     fresh = first_turn and now != 0
@@ -76,7 +71,7 @@ def execute_turn() -> None:
             if ct.can_split(child_size):
                 if config.DEBUG:
                     ct.output_log("FIRST split", now, child_size)
-                actions.split(ct, child_size)
+                split_child(child_size, now)
                 return
             d = movement.first_safe(m, head, heading, now)
     else:
@@ -86,7 +81,7 @@ def execute_turn() -> None:
                 and length >= hyperparameters.SPLIT_MIN_LENGTH and ct.can_split(length // 2)):
             if config.DEBUG:
                 ct.output_log("IDLE split", now, length // 2)
-            actions.split(ct, length // 2)
+            split_child(length // 2, now)
             return
         target = (pearls.find_nearest_pearl(m, head, now, body.tiles)
                   or pearls.find_remembered_pearl(m, head, now, body.tiles))
@@ -104,7 +99,7 @@ def execute_turn() -> None:
                     if ct.can_split(child_size):
                         if config.DEBUG:
                             ct.output_log("HEAD split", now, child_size)
-                        actions.split(ct, child_size)
+                        split_child(child_size, now)
                         return
                     d = fallback.fallback_dir(m, body.tiles, head, now, heading, avoid_heads=False)
     if d < 0:
@@ -112,7 +107,7 @@ def execute_turn() -> None:
         if ct.can_split(child_size):
             if config.DEBUG:
                 ct.output_log("TRAPPED split", now, child_size)
-            actions.split(ct, child_size)
+            split_child(child_size, now)
             return
         # Doomed: into an adjacent enemy head (a trade), else no action (die alone), never a teammate's head.
         d = movement.last_resort(m, head, now)
@@ -124,41 +119,36 @@ def execute_turn() -> None:
     movement.step(ct, m, head, d, now)
 
 
-def merging(now: int) -> bool:
-    """In the last MERGE_ROUNDS rounds: broadcast our head and length, and die next to a longer ally."""
-    return now >= unswbc.Constants.MAX_ROUNDS - hyperparameters.MERGE_ROUNDS
+def split_child(size, now, role=NORMAL, goal=None):
+    if sonar is not None:
+        sonar.pass_memory_to_child(m, body, size, role, goal, now)
+    actions.split(ct, size)
 
 
-def send_status(now: int) -> None:
-    """While merging, sonar our head and length after this turn's action (sonars are cast after it).
-    Call after body.predict. Sends nothing if the head after the move is unknown."""
-    if not merging(now):
-        return
-    tiles = body.predicted
-    if not tiles or tiles[-1] < 0:
-        return
-    x, y = m.xy(tiles[-1])
-    communication.send_all(ct, x, y, len(tiles))
+def play_turn():
+    """One receive and one post-prediction flush, including planner early returns."""
+    now = game.get_round_num()
+    m.update(ct, now)
+    body.update(ct, m)
+    sonar.receive(ct, m, body, now, first_turn)
+    pathfinding.clear_cache()
+    enemies.update(ct, m)
+    execute_turn()
+    body.predict(ct, m)
+    sonar.share_static_map(m, now)
+    sonar.flush(ct, m, body, now)
 
 
 def main() -> None:
-    global ct, game, m, body, enemies
+    global ct, game, m, body, enemies, sonar, first_turn
     ct, game = unswbc.init()
     m = Map(*game.get_map_size())
     body = SelfBody()
     enemies = enemy_length.enemies
-
+    sonar = Sonar(ct.get_team(), m.w, m.h)
+    first_turn = True
     while unswbc.update(ct, game):
-        m.update(ct, game.get_round_num())   # vision -> map (pearls, edges, other dragons)
-        body.update(ct, m)                   # last turn's prediction, checked -> self layer
-        enemies.update(ct, m)                # enemy segments in view -> length estimates
-        if config.DEBUG and enemies.table:
-            ct.output_log("ENEMY LEN", game.get_round_num(),
-                          " ".join(f"{i}:{'=' if s else '>='}{n}@{r}"
-                                   for i, (r, s, n) in enemies.table.items()))
-        execute_turn()                       # planner: reads m + body, sends via actions
-        body.predict(ct, m)                  # must run before end_turn: needs this turn's pearls
-        send_status(game.get_round_num())    # endgame merge: after predict (needs the post-move head)
+        play_turn()
         unswbc.end_turn()
 
 

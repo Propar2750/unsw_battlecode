@@ -24,3 +24,16 @@ def test_no_raw_sends_outside_actions():
                     if PATTERN.search(line):
                         offenders.append(f"{rel}:{lineno}: {line.strip()}")
     assert offenders == [], "\n".join(offenders)
+
+
+def test_sonar_has_one_sender():
+    import ast
+    offenders = []
+    for name in os.listdir(BOT_DIR):
+        if not name.endswith('.py') or name in ('sonar.py', 'helper.py'):
+            continue
+        tree = ast.parse(open(os.path.join(BOT_DIR,name)).read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'send_sonar':
+                offenders.append((name,node.lineno))
+    assert offenders == []

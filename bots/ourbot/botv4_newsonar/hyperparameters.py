@@ -23,8 +23,8 @@ EXPLORE = True         # head for unseen tiles or unlinked portals when there is
 EXPLORE_RADIUS = 20    # walking steps the explorer's BFS looks for unknown tiles / unlinked portals within
 EXPLORE_TRIES = 7      # candidates (nearest first) whose first step is tried before giving up
 
-# Endgame merge (communication.py, main.py): the longest dragon wins the round-500 tiebreak
-MERGE_ROUNDS = 75      # in the last this-many rounds, broadcast (head, length) by sonar and suicide next to a longer ally
+# Endgame local collection handshake: the longest dragon wins the round-500 tiebreak
+MERGE_ROUNDS = 75      # window for locally validated collector/donor transactions
 
 # Sonar feature rollout: optional behavior requires separate arena evidence.
 SONAR_STATIC = True

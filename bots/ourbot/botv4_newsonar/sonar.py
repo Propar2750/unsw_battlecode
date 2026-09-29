@@ -256,3 +256,469 @@ def decode_endpoint_record(chunks, w, h):
     except ValueError:
         return None
     return edge, pid, urgent
+
+
+def pair_digest(a, b, pid):
+    """Deterministic 27-bit digest; collisions are checked against pending pairs."""
+    a, b = sorted((a, b))
+    value = (a << 77) | (b << 64) | pid
+    digest = 0x1342F
+    for _ in range(12):
+        digest = ((digest ^ (value & 255)) * 16777619) & ((1 << 27) - 1)
+        value >>= 8
+    return digest
+
+
+class Sonar:
+    def __init__(self, team, width, height):
+        self.team, self.w, self.h = team, width, height
+        self.role = None
+        self.pending_child = None
+        self.peers = {}
+        self.assemblies = {}
+        self.retired = {}
+        self.recent = {}
+        self.offset = 0
+        self.decoded = 0
+        self.cursor = 0
+        self.facts = {}
+        self.rotation = [deque(), deque(), deque()]
+        self.routine_sends = 0
+        self.urgent = {}
+        self.urgent_history = set()
+        self.ack_pending = deque(maxlen=8)
+        self.directed = []
+        self.stream = None
+        self.transfers = {}
+        self.last_flush = -1
+        self.last_summary = []
+        self.echoes = None
+        self.transaction = None
+        self.collection = None
+        self.token = 0
+        self.metrics = dict(assignments=0, pairs=0, courier_timeouts=0, sacrifices=0)
+
+    def _encode(self, kind, data):
+        return encode(kind, data, hp.SONAR_TEAM_CODE, self.w, self.h)
+
+    def _tile(self, idx):
+        return tile12(idx % self.w, idx // self.w, self.w, self.h)
+
+    def _edge(self, slot):
+        return canonical_edge(slot // 4, slot & 3, self.w, self.h)
+
+    def _identity(self, p, m, body, now):
+        data = p.data
+        name = 'collector_head' if p.kind == MERGE_OFFER else ('donor_head' if p.kind == MERGE_READY else 'head')
+        tile = tile_index(data[name], self.w, self.h)
+        if body.tiles and tile == body.tiles[-1] and m.my_id % 256 == p.sender_id8:
+            return None
+        value = m.occ[tile]
+        if (m.last_seen[tile] != now or not value & 4 or not m.is_friend(tile, now, 0)
+                or value >> 5 == m.my_id or (value >> 5) % 256 != p.sender_id8):
+            return None
+        return value >> 5
+
+    def _fragment(self, data, now):
+        key = data['origin_head'], data['transfer']
+        if key in self.retired:
+            return None
+        entry = self.assemblies.get(key)
+        if entry is None:
+            if len(self.assemblies) >= hp.SONAR_ASSEMBLY_LIMIT:
+                return None
+            entry = self.assemblies[key] = (now, {})
+        chunks = entry[1]
+        index, chunk = data['index'], data['chunk']
+        if index in chunks and chunks[index] != chunk:
+            del self.assemblies[key]
+            self.retired[key] = now
+            return None
+        chunks[index] = chunk
+        if len(chunks) != 3:
+            return None
+        del self.assemblies[key]
+        self.retired[key] = now
+        return decode_endpoint_record(chunks, self.w, self.h)
+
+    def _birth_context(self, m, body, now):
+        # Positive, visible split-boundary evidence. This cannot authenticate birth;
+        # an unverified/restarted process always keeps normal action safety checks.
+        tiles = body.tiles
+        if len(tiles) < 2 or min(tiles) < 0 or m.my_id < 2:
+            return False
+        tail, following = tiles[:2]
+        links = [d for d in range(4) if m.nbr[tail * 4 + d] == following]
+        if len(links) != 1:
+            return False
+        parent_tail = m.nbr[tail * 4 + ((links[0] + 2) & 3)]
+        if parent_tail < 0 or not m.is_friend(parent_tail, now, 0):
+            return False
+        value = m.occ[parent_tail]
+        return value >> 5 < m.my_id and not value & 4
+
+    def receive(self, ct, m, body, now, first_turn):
+        self.directed.clear()
+        self.pending_child = None
+        self.echoes = ct.get_sonar_echoes()  # aggregate diagnostics only
+        self.decoded = 0
+        self.recent = {k:v for k,v in self.recent.items() if now - v <= 1}
+        for key, entry in list(self.assemblies.items()):
+            if now - entry[0] >= hp.SONAR_ASSEMBLY_TTL:
+                del self.assemblies[key]
+                self.retired[key] = now
+        self.retired = {k:v for k,v in self.retired.items() if now - v <= hp.SONAR_ASSEMBLY_TTL}
+        while len(self.retired) > hp.SONAR_CACHE_LIMIT:
+            del self.retired[next(iter(self.retired))]
+        self.peers = {i:p for i,p in self.peers.items() if now - p['round'] <= 1}
+        words = ct.get_sonar_messages()  # helper's own copy is outside the decode budget
+        count = min(len(words), hp.SONAR_RECEIVE_LIMIT)
+        assignments, reports, changes = [], [], 0
+        for step in range(count):
+            word = words[(self.offset + step) % len(words)]
+            self.decoded += 1
+            p = decode(word, now, hp.SONAR_TEAM_CODE, self.w, self.h)
+            if p is None or word in self.recent:
+                continue
+            self.recent[word] = now
+            while len(self.recent) > hp.SONAR_CACHE_LIMIT:
+                del self.recent[next(iter(self.recent))]
+            data, kind = p.data, p.kind
+            if kind in (PORTAL_ENDPOINT, PORTAL_PAIR, STATIC_EDGES, EXT_FRAGMENT):
+                if not hp.SONAR_STATIC:
+                    continue
+                facts = []
+                if kind == PORTAL_ENDPOINT:
+                    facts = [('edge', edge_slot(data['edge'], self.w, self.h), 3, data['portal_id'])]
+                elif kind == PORTAL_PAIR:
+                    facts = [('pair', edge_slot(data['edge_a'], self.w, self.h), edge_slot(data['edge_b'], self.w, self.h), data['portal_id'])]
+                elif kind == STATIC_EDGES:
+                    facts = [('edge', edge_slot(e, self.w, self.h), state + 1, -1) for e, state in data['entries']]
+                else:
+                    record = self._fragment(data, now)
+                    if record:
+                        facts = [('edge', edge_slot(record[0], self.w, self.h), 3, record[1])]
+                for fact in facts:
+                    if m.merge_static_fact(fact):
+                        changes += 1
+                        if fact[0] == 'pair':
+                            self.metrics['pairs'] += 1
+                            a,b,pid = fact[1:]
+                            self.ack_pending.append(pair_digest(self._edge(a), self._edge(b), pid))
+                continue
+            if kind == CHILD_ASSIGN:
+                if (hp.SONAR_CHILDREN and first_turn and body.tiles
+                        and tile_index(data['child_head'], self.w, self.h) == body.tiles[-1]
+                        and self._birth_context(m, body, now)):
+                    assignments.append(data)
+                continue
+            identity = self._identity(p, m, body, now)
+            if identity is None:
+                continue
+            reports.append((identity, p))
+            if kind == ALLY_STATUS:
+                if len(self.peers) < hp.SONAR_CACHE_LIMIT or identity in self.peers:
+                    self.peers[identity] = data
+            elif kind == FACT_ACK:
+                matches = [key for key in self.urgent if pair_digest(*key) == data['fact_digest']]
+                if len(matches) == 1:
+                    self.urgent[matches[0]]['acks'].add(identity)
+        if words:
+            self.offset = (self.offset + count) % len(words)
+        if len(assignments) == 1:
+            data = assignments[0]
+            enabled = (data['role'] == NORMAL or data['role'] in (PORTAL_EXPLORER, PORTAL_COURIER) and hp.SONAR_PORTALS
+                       or data['role'] == ATTACKER and hp.SONAR_ATTACKERS)
+            if enabled:
+                self.role = dict(data, started=now, stage='active')
+                self.metrics['assignments'] += 1
+        elif assignments:
+            self.role = None
+        self._receive_merge(reports, m, body, now)
+        return ReceivedEvents(assignments, changes, reports)
+
+    def _receive_merge(self, reports, m, body, now):
+        # Implemented by the local transaction planner below. Never act while parsing.
+        if not hp.SONAR_MERGE or now < 500 - hp.MERGE_ROUNDS:
+            self.transaction = None
+            return
+        tx = self.transaction
+        if tx and now - tx['progress'] > hp.SONAR_MERGE_TTL:
+            self.transaction = tx = None
+        for identity, p in reports:
+            if p.kind not in (MERGE_OFFER, MERGE_READY):
+                continue
+            d = p.data
+            mine = 'donor_head' if p.kind == MERGE_OFFER else 'collector_head'
+            if not body.tiles or d[mine] != self._tile(body.tiles[-1]):
+                continue
+            if tx is None:
+                if p.kind != MERGE_OFFER or d['flags']:
+                    continue
+                tx = self.transaction = dict(peer=identity, token=d['token'], collector=d['collector_head'],
+                    donor=d['donor_head'], stage='offered', progress=now, side='donor')
+                break  # a second packet in this same batch cannot advance this state
+            if (tx['peer'] != identity or tx['token'] != d['token'] or tx['collector'] != d['collector_head']
+                    or tx['donor'] != d['donor_head']):
+                continue
+            if p.kind == MERGE_READY and tx['side'] == 'collector' and tx['stage'] == 'offer_sent':
+                tx.update(stage='ready_received', progress=now)
+                break
+            if (p.kind == MERGE_OFFER and d['flags'] and tx['side'] == 'donor'
+                    and tx['stage'] == 'ready_sent' and now > tx['sent']):
+                tx.update(stage='committed', progress=now)
+                break
+
+    def _remember_fact(self, key, tier, record):
+        if key in self.facts:
+            return
+        if len(self.facts) >= hp.SONAR_QUEUE_LIMIT:
+            # Queues contain unique keys; eviction doesn't forget map knowledge.
+            old = next(iter(self.facts))
+            old_tier, _ = self.facts.pop(old)
+            self.rotation[old_tier].remove(old)
+        self.facts[key] = tier, record
+        self.rotation[tier].append(key)
+
+    def _portal_near(self, m, slot):
+        x,y = m.xy(slot // 4)
+        radius = hp.SONAR_PORTAL_RADIUS
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                t = ((y+dy)%m.h)*m.w + (x+dx)%m.w
+                if 3 in m.edge[t*4:t*4+4]:
+                    return True
+        return False
+
+    def share_static_map(self, m, now):
+        if not hp.SONAR_STATIC:
+            return
+        # Half new facts, half a persistent round-robin cursor: no full-board scan.
+        slots = []
+        for _ in range(hp.SONAR_FACT_BUDGET // 2):
+            if m.static_dirty:
+                slots.append(m.static_dirty.pop())
+        for _ in range(min(hp.SONAR_FACT_BUDGET - len(slots), len(m.static_slots))):
+            slots.append(m.static_slots[self.cursor % len(m.static_slots)])
+            self.cursor += 1
+        for slot in slots:
+            if not m.provenance[slot] or slot in m.quarantined:
+                continue
+            state, pid = m.edge[slot], m.portal_id[slot]
+            edge = self._edge(slot)
+            if state == 3 and 0 <= pid < 2**64:
+                ends = m._portals.get(pid, [])
+                if len(ends) == 2 and ends[0] & 3 == ends[1] & 3:
+                    a,b = sorted(self._edge(c) for c in ends)
+                    key = a,b,pid
+                    if hp.SONAR_PORTALS and key not in self.urgent_history and len(self.urgent_history) < hp.SONAR_CACHE_LIMIT:
+                        self.urgent_history.add(key)
+                        self.urgent[key] = dict(start=now, attempts=0, acks=set())
+                    if pid < 2**29:
+                        self._remember_fact(('pair',)+key, 0, (PORTAL_PAIR, dict(edge_a=a,edge_b=b,portal_id=pid,urgent=0)))
+                        continue
+                self._remember_fact(('endpoint',edge,pid), 0, (PORTAL_ENDPOINT, dict(edge=edge,portal_id=pid,urgent=0)))
+            elif state in (1,2):
+                near = self._portal_near(m,slot)
+                if near or state == 2:
+                    self._remember_fact(('edge',edge,state), 1 if near else 2, (STATIC_EDGES, dict(entries=((edge,state-1),))))
+        for key, info in list(self.urgent.items()):
+            if len(info['acks']) >= 2 or now-info['start'] >= hp.SONAR_COURIER_TTL:
+                if len(info['acks']) < 2:
+                    self.metrics['courier_timeouts'] += 1
+                del self.urgent[key]
+
+    def _valid_fact(self, m, kind, data):
+        if kind == STATIC_EDGES:
+            return all(m.provenance[edge_slot(e,self.w,self.h)] and m.edge[edge_slot(e,self.w,self.h)] == s+1 for e,s in data['entries'])
+        edges = (data['edge_a'],data['edge_b']) if kind == PORTAL_PAIR else (data['edge'],)
+        return all(m.provenance[edge_slot(e,self.w,self.h)] and m.edge[edge_slot(e,self.w,self.h)] == 3
+                   and m.portal_id[edge_slot(e,self.w,self.h)] == data['portal_id'] for e in edges)
+
+    def _routine(self, m):
+        tiers = (2,1,0) if self.routine_sends % hp.SONAR_FAIR_INTERVAL == hp.SONAR_FAIR_INTERVAL-1 else (0,1,2)
+        for tier in tiers:
+            queue = self.rotation[tier]
+            for _ in range(min(len(queue),hp.SONAR_FACT_BUDGET)):
+                key = queue.popleft()
+                _, record = self.facts[key]
+                if not self._valid_fact(m,*record):
+                    del self.facts[key]
+                    continue
+                queue.append(key)
+                self.routine_sends += 1
+                return key, record
+        return None
+
+    def _heading(self, ct, body):
+        from movement import DIR_INT
+        action = body.last_action
+        return DIR_INT[action[1][-1]] if action and action[0] == 'move' and action[1] else DIR_INT[ct.get_dir()]
+
+    def _ray(self, m, tiles, heading, direction, now, child=()):
+        """Return ('ally'/'self'/'child'/'blocked'/'uncertain'/'lost', full_id).
+
+        Known-route checks require direct terrain and current vision all the way.
+        Opposite-heading TIR uses the retained tail/next link, matching engine bends.
+        """
+        if not tiles or tiles[-1] < 0:
+            return 'uncertain', None
+        pos = tiles[-1]
+        if direction == (heading+2)&3:
+            if len(tiles) < 2 or tiles[0] < 0 or tiles[1] < 0:
+                return 'uncertain', None
+            links = [d for d in range(4) if m.nbr[tiles[0]*4+d] == tiles[1]]
+            if len(links) != 1:
+                return 'uncertain', None
+            pos, direction = tiles[0], (links[0]+2)&3
+        occupied = set(t for t in tiles if t >= 0)
+        child = set(child)
+        for _ in range(m.w+m.h):
+            slot = pos*4+direction
+            if m.provenance[slot] != 2:
+                return 'uncertain', None
+            pos = m.nbr[slot]
+            if pos == -1:
+                return 'blocked', None
+            if pos < 0:
+                return 'uncertain', None
+            if pos in child:
+                return 'child', None
+            if pos in occupied:
+                return 'self', m.my_id
+            if m.last_seen[pos] != now:
+                return 'uncertain', None
+            value = m.occ[pos]
+            if value and value >> 5 != m.my_id:
+                return ('ally' if m.is_friend(pos,now,0) else 'blocked'), value >> 5
+        return 'lost', None
+
+    def pass_memory_to_child(self, m, body, child_size, role, goal, now):
+        if not hp.SONAR_CHILDREN or not 2 <= child_size <= len(body.tiles)-2:
+            return False
+        child = tuple(reversed(body.tiles[:child_size]))
+        if min(child) < 0:
+            return False
+        context, flags = 0, 0
+        if isinstance(goal, dict):
+            context, flags, goal = goal.get('context',0), goal.get('flags',0), goal['goal']
+        elif goal is not None:
+            flags = int(role == NORMAL)
+        else:
+            goal = 0
+        data = dict(round=now,child_head=self._tile(child[-1]),role=role,goal=goal,flags=flags,context=context)
+        try:
+            self._encode(CHILD_ASSIGN,data)
+        except ValueError:
+            return False
+        self.pending_child = dict(size=child_size,child=child,data=data)
+        return True
+
+    def communicate_with_ally(self, m, ally_id, purpose, context, now):
+        if purpose not in (MERGE_OFFER,MERGE_READY,FACT_ACK) or len(self.directed) >= 4:
+            return False
+        data = dict(context, sender_id8=m.my_id%256, round=now)
+        try:
+            word = self._encode(purpose,data)
+        except (ValueError,TypeError):
+            return False
+        self.directed.append((ally_id,purpose,data,word))
+        return True  # route and post-action positions are checked at flush
+
+    def _background(self, m, body, now):
+        if not hp.SONAR_STATIC:
+            return None
+        if self.stream:
+            if now-self.stream['start'] >= hp.SONAR_ASSEMBLY_TTL or not self._valid_fact(m,*self.stream['record']):
+                self.stream = None
+            else:
+                chunk = self.stream['chunks'].popleft()
+                if not self.stream['chunks']:
+                    self.stream = None
+                return EXT_FRAGMENT, chunk, 'fragment'
+        chosen = None
+        if hp.SONAR_PORTALS:
+            for key,info in self.urgent.items():
+                a,b,pid = key
+                if pid < 2**29:
+                    record = PORTAL_PAIR, dict(edge_a=a,edge_b=b,portal_id=pid,urgent=1)
+                else:
+                    record = PORTAL_ENDPOINT, dict(edge=(a,b)[info['attempts']%2],portal_id=pid,urgent=1)
+                if self._valid_fact(m,*record):
+                    chosen = key,record
+                    info['attempts'] += 1
+                    break
+        if chosen is None:
+            chosen = self._routine(m)
+        if chosen is None:
+            return None
+        key,(kind,data) = chosen
+        if kind == PORTAL_ENDPOINT and data['portal_id'] >= 2**42:
+            if not body.predicted or body.predicted[-1] < 0:
+                return None
+            origin = self._tile(body.predicted[-1])
+            self.transfers = {k:v for k,v in self.transfers.items() if now-v <= hp.SONAR_ASSEMBLY_TTL+1}
+            transfer = next((i for i in range(16) if (origin,i) not in self.transfers),None)
+            if transfer is None:
+                return None
+            self.transfers[origin,transfer] = now
+            chunks = deque(endpoint_fragments(data['edge'],data['portal_id'],data['urgent'],origin,transfer,self.w,self.h))
+            self.stream = dict(start=now,chunks=chunks,record=(kind,data))
+            return EXT_FRAGMENT,chunks.popleft(),key
+        return kind,data,key
+
+    def flush(self, ct, m, body, now):
+        if self.last_flush == now:
+            return []
+        self.last_flush = now
+        self.last_summary = []
+        if body.last_action is None:
+            self.pending_child = None
+            return []  # deliberate or last-resort death cannot cast
+        tiles = body.predicted
+        heading = self._heading(ct,body)
+        scheduled = {}
+        child = self.pending_child
+        child_tiles = ()
+        if child and body.last_action == ('split',child['size']):
+            child_tiles = child['child']
+            rear = (heading+2)&3
+            route = self._ray(m,tiles,heading,rear,now,child_tiles)
+            if route[0] == 'child':
+                scheduled[rear] = CHILD_ASSIGN,child['data'],'child',route[0]
+        self.pending_child = None
+        # Position-sensitive words are discarded after an overriding move/split.
+        for identity,kind,data,word in self.directed:
+            source_name = 'collector_head' if kind == MERGE_OFFER else ('donor_head' if kind == MERGE_READY else 'head')
+            if not tiles or tiles[-1] < 0 or data[source_name] != self._tile(tiles[-1]):
+                continue
+            for d in range(4):
+                if d not in scheduled and self._ray(m,tiles,heading,d,now,child_tiles) == ('ally',identity):
+                    scheduled[d] = kind,data,identity,'ally'
+                    if self.transaction and kind in (MERGE_OFFER,MERGE_READY):
+                        self.transaction['sent'] = now
+                        self.transaction['stage'] = ('ready_sent' if kind == MERGE_READY else ('committed_sent' if data['flags'] else 'offer_sent'))
+                    break
+        self.directed.clear()
+        background = None
+        if self.ack_pending and hp.SONAR_PORTALS and tiles and tiles[-1] >= 0:
+            background = FACT_ACK,dict(sender_id8=m.my_id%256,round=now,head=self._tile(tiles[-1]),fact_digest=self.ack_pending.popleft()),'ack'
+        elif hp.SONAR_PORTALS and self.urgent:
+            background = self._background(m,body,now)
+        if (background is None and hp.SONAR_MERGE and now >= 500-hp.MERGE_ROUNDS
+                and tiles and tiles[-1] >= 0 and 2 <= len(tiles) <= m.n):
+            tail = self._tile(tiles[0]) if tiles[0] >= 0 else 0
+            background = ALLY_STATUS,dict(sender_id8=m.my_id%256,round=now,head=self._tile(tiles[-1]),length=len(tiles),tail=tail,flags=2+int(tiles[0]>=0)),'status'
+        if background is None:
+            background = self._background(m,body,now)
+        if background:
+            kind,data,key = background
+            for d in range(4):
+                if d not in scheduled:
+                    scheduled[d] = kind,data,key,self._ray(m,tiles,heading,d,now,child_tiles)[0]
+        from movement import DIRS
+        for direction in sorted(scheduled):
+            kind,data,key,route = scheduled[direction]
+            ct.send_sonar(DIRS[direction],self._encode(kind,data))
+            self.last_summary.append(SendSummary(direction,kind,key,route))
+        return self.last_summary
