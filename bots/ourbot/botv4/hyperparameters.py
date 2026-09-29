@@ -9,7 +9,7 @@ MEMORY_PEARL_RADIUS = 12   # beyond PEARL_RADIUS: walking steps we look for pear
 MEMORY_PEARL_BUDGET = 25   # ... only if walking steps + rounds since we last saw its tile is at most this
 ROOM_TILES = 50    # tiles a safety search must reach to call it room to keep moving
 TRAIL_GAP = 1      # spare steps when following our own trail; absorbs one surprise pearl
-IDLE_SPLIT = True  # split the tail half off when long with no pearl target early on (main.py)
+IDLE_SPLIT = True  # early on, split the tail half off when long, before chasing any pearl (main.py)
 SPLIT_BEFORE_ROUND = 175  # idle split only before this round ...
 SPLIT_MIN_LENGTH = 4      # ... and only when at least this long
 

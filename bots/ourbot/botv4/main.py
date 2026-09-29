@@ -23,9 +23,12 @@ first_turn = True   # this process hasn't played yet; after round 0 that means a
 def execute_turn() -> None:
     """Step towards the nearest pearl we can survive eating; otherwise somewhere we can keep moving.
 
+    Idle split first: before SPLIT_BEFORE_ROUND, a dragon at least
+    SPLIT_MIN_LENGTH long splits its tail half off (if legal) before any pearl
+    search, pearl or not; it goes for the pearl from the next turn.
     With no pearl in PEARL_RADIUS, a pearl we saw earlier further out is the
     target (pearls.find_remembered_pearl).
-    With no pearl target (and no idle split) the explorer heads for unseen
+    With no pearl target the explorer heads for unseen
     territory if EXPLORE is on, and fallback_dir picks a step when it can't.
     If fallback_dir answers SPLIT (every step worth taking is in reach of an enemy
     head), split off all but 2 segments; if that isn't legal, take fallback's
@@ -77,19 +80,19 @@ def execute_turn() -> None:
                 return
             d = movement.first_safe(m, head, heading, now)
     else:
+        # Early on, a long enough dragon splits first; the pearl search waits until next turn.
+        length = ct.get_length()
+        if (hyperparameters.IDLE_SPLIT and now < hyperparameters.SPLIT_BEFORE_ROUND
+                and length >= hyperparameters.SPLIT_MIN_LENGTH and ct.can_split(length // 2)):
+            if config.DEBUG:
+                ct.output_log("IDLE split", now, length // 2)
+            actions.split(ct, length // 2)
+            return
         target = (pearls.find_nearest_pearl(m, head, now, body.tiles)
                   or pearls.find_remembered_pearl(m, head, now, body.tiles))
         if target:
             d = target[2]
         else:
-            # Nothing to eat early on: spend the length on a second dragon instead.
-            length = ct.get_length()
-            if (hyperparameters.IDLE_SPLIT and now < hyperparameters.SPLIT_BEFORE_ROUND
-                    and length >= hyperparameters.SPLIT_MIN_LENGTH and ct.can_split(length // 2)):
-                if config.DEBUG:
-                    ct.output_log("IDLE split", now, length // 2)
-                actions.split(ct, length // 2)
-                return
             d = -1
             if hyperparameters.EXPLORE:
                 d = explorer.explore_dir(m, body.tiles, head, now, heading)
