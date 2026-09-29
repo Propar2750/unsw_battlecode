@@ -2,3 +2,4 @@
 -Defense
 - Need to improve the current pearl finding algorithm (maybe completely remake it)
 - There is a temporary thing that our new dragon takes the only legal move avaiable on the first turn cz of high compute in pearl which ill change later
+- Sprint attack (attacking.sprint_attack_viable): search every path up to SPRINT_ATTACK_MAX_STEPS with a DFS that simulates the body each step, instead of the shortest BFS path per tile next to the target, so a longer path through pearls that is affordable is found too (max 4*3^4 = 324 paths)
