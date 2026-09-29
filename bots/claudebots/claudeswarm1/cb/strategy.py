@@ -61,7 +61,7 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
 from .swarm import (ROLE_CHAMPION, ROLE_NORMAL, Plan, diamond, feed_direction, goal_target, plan_turn,
-                    spread_tables, team_heads)
+                    spread_tables, sprint_threats, team_heads, threatened)
 from .targets import KIND_EXPLORE, KIND_VISIBLE, score_targets
 from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
@@ -248,6 +248,16 @@ class Brain:
         # (queen_of_spades round 117: both of our dragons died on the far side of one.)
         first_dirs = [d for d in safe_dirs if status_by_dir[d] == SAFE] or safe_dirs
         enemy_heads = [dv.head for dv in dragons.values() if not dv.is_mine and dv.head is not None]
+        if plan.role == ROLE_CHAMPION and enemy_heads and cfg.champion_guard_cap > 0:
+            # claudeswarm1: the champion keeps out of every enemy head's sprint reach
+            threats = sprint_threats(dragons, cfg.champion_guard_unknown, cfg.champion_guard_cap)
+            if threats:
+                dest_of = {d: dest for _, d, dest in steps}
+                calm = [d for d in first_dirs if not threatened(dest_of[d], threats, world.w, world.h)]
+                if not calm:
+                    calm = [d for d in safe_dirs if not threatened(dest_of[d], threats, world.w, world.h)]
+                if calm:
+                    first_dirs = calm
         if 0 < cfg.giant_risky_length <= snap.length and status_by_dir[first_dirs[0]] != SAFE:
             # a giant takes a roomy SAFE pocket over a survivable step an enemy head could
             # also take (g06 r259: a 145-long dragon traded by a 2-long one; feat/c10-champion)

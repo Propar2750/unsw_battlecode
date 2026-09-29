@@ -101,9 +101,9 @@ def test_no_feeding_too_late_or_with_a_small_team():
     parts = champ_parts(9, [(12, 11), (12, 12), (12, 13)])
     s = snap(rnd=497, parts=parts)
     assert not swarm.plan_turn(c, s, gossip_with(c, 9, 30, I(12, 11), 496), dragons_of(s)).feed
-    s = snap(units=2, parts=parts)
+    s = snap(units=c.merge_keep_units, parts=parts)
     assert not swarm.plan_turn(c, s, gossip_with(c, 9, 30, I(12, 11), 399), dragons_of(s)).feed
-    s = snap(units=3, parts=parts)
+    s = snap(units=c.merge_keep_units + 1, parts=parts)
     assert swarm.plan_turn(c, s, gossip_with(c, 9, 30, I(12, 11), 399), dragons_of(s)).feed
 
 
@@ -256,3 +256,29 @@ def test_forbidden_pearls_are_not_targets():
     assert best.idx == I(11, 10)
     best = score_targets(world, s, res, Config(), [], {}, forbid={I(11, 10)})[0]
     assert best.idx == I(10, 13) and best.kind == KIND_VISIBLE
+
+
+def test_sprint_threats_and_the_champion_keeps_out_of_reach():
+    enemy = [Part(I(12, 10), 70, False, True, g.W), Part(I(13, 10), 70, False, False, g.W),
+             Part(I(13, 11), 70, False, False, g.N)]
+    s = snap(parts=[Part(I(10, 10), 5, True, True, g.N)] + enemy)
+    threats = swarm.sprint_threats(dragons_of(s), 5, 8)
+    assert threats == [(I(12, 10), 5)]                       # its tail is on the window edge: not complete
+    assert swarm.sprint_threats(dragons_of(s), 1, 8) == [(I(12, 10), 2)]
+    assert swarm.sprint_threats(dragons_of(s), 5, 3) == [(I(12, 10), 3)]
+    assert swarm.threatened(I(11, 10), [(I(14, 10), 3)], W, H)
+    assert not swarm.threatened(I(10, 9), [(I(14, 10), 3)], W, H)
+    # a champion 3 long heading north; an enemy head 3 east of (11, 10): it turns away
+    world = WorldMap(W, H)
+    world.last_seen = [0] * (W * H)
+    head = I(10, 10)
+    me = [Part(I(10, 10), 5, True, True, g.E), Part(I(9, 10), 5, True, False, g.E),
+          Part(I(8, 10), 5, True, False, g.E)]
+    foe = [Part(I(13, 11), 70, False, True, g.S), Part(I(13, 10), 70, False, False, g.S),
+           Part(I(13, 9), 70, False, False, g.S)]
+    snap2 = Snapshot(420, 5, "A", 3, 20, 64, g.E, head, me + foe, g.window_indices(head, 3, W, H), [], W, H)
+    brain = Brain(cfg(champion_guard_unknown=3), world)
+    dec = brain.decide(snap2, Budget(10 ** 15, 10 ** 15))
+    assert brain.plan.role == swarm.ROLE_CHAMPION and dec.action.dirs[0] == g.N
+    free = Brain(cfg(champion_guard_cap=0), world)
+    assert free.decide(snap2, Budget(10 ** 15, 10 ** 15)).action.dirs[0] == g.E

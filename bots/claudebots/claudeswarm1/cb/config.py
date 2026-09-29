@@ -274,7 +274,7 @@ class Config:
     merge_feed_radius: int = 4
     merge_eat_slack: int = 2
     merge_last_round: int = 499
-    merge_keep_units: int = 2
+    merge_keep_units: int = 4
     merge_hunt_ratio: float = 0.75
     # A feeder in range waits while it sees at least merge_feed_pile pearls within
     # merge_pile_radius of the champion's head (0: never waits), and feeders never target
@@ -285,6 +285,11 @@ class Config:
     # From this round the gossip's champion plays as the champion (no trades, no voluntary
     # split: it grows while the others keep splitting); feeders still wait for the merge.
     merge_champion_round: int = 400
+    # The champion's first step avoids tiles within sprint reach of a visible enemy head
+    # (swarm.sprint_threats: visible length - 1, at least champion_guard_unknown for a
+    # dragon not wholly in view, at most champion_guard_cap; 0 = off) when it can.
+    champion_guard_cap: int = 8
+    champion_guard_unknown: int = 5
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     swarm_emergency_reserve_units: int = 6       # the swarm fills the team: voluntary splits stop here too
     swarm_emergency_reserve_min_length: int = 16  # a 16+ dragon is a champion candidate: keep its split legal

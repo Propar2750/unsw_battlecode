@@ -44,7 +44,9 @@ Turn plan (plan_turn, before the pipeline runs): a role and an optional goal til
     at least cfg.merge_hunt_ratio of the champion's length instead (the enemy's longest
     decides the tiebreak too). The champion (ROLE_CHAMPION, from
     cfg.merge_champion_round, which may be well before merge_start so that it grows
-    first) plays safe: no trades, no voluntary split (strategy.py). A champion seen dead (champion_gone) is dropped from
+    first) plays safe: no trades, no voluntary split, and it keeps its head out of every
+    visible enemy head's sprint reach when it can (sprint_threats / threatened: in the
+    first runs claudebot10's 4-long dragons sprint-traded a 36-long champion at round 491). A champion seen dead (champion_gone) is dropped from
     the gossip and a death notice spreads, so the next longest claims the place.
 The goal is walked to with goal_target over this turn's BFS (strategy.py), which keeps
 the pipeline's trap check at the end of the path.
@@ -207,6 +209,38 @@ def plan_turn(cfg, snap, gossip, dragons=None, world=None) -> Plan:
     if goal >= 0:
         return Plan(ROLE_NORMAL, goal, "hunt")
     return Plan()
+
+
+def sprint_threats(dragons: dict, unknown_reach: int, cap: int) -> list:
+    """(head, reach) of every enemy head in view: the enemy can move its head up to reach
+    steps in its next MOVE (a sprint of k steps costs k - 1 segments, so a dragon of
+    length L reaches L - 1). L is its visible segment count when its whole body is in view
+    (DragonView.complete), else at least unknown_reach + 1 is assumed; reach is capped at
+    `cap` (longer sprints cost the attacker most of its body)."""
+    out = []
+    for dv in dragons.values():
+        if dv.is_mine or dv.head is None:
+            continue
+        reach = len(dv.parts) - 1
+        if not dv.complete and reach < unknown_reach:
+            reach = unknown_reach
+        if reach > cap:
+            reach = cap
+        if reach >= 1:
+            out.append((dv.head, reach))
+    return out
+
+
+def threatened(tile: int, threats: list, w: int, h: int) -> bool:
+    """Whether some (head, reach) in `threats` is within reach of `tile` (wrapped Manhattan,
+    ignoring walls: never less than the real path, so this errs on the safe side)."""
+    tx, ty = tile % w, tile // w
+    for head, reach in threats:
+        dx = abs(head % w - tx)
+        dy = abs(head // w - ty)
+        if min(dx, w - dx) + min(dy, h - dy) <= reach:
+            return True
+    return False
 
 
 def feed_direction(nbr, snap, segments) -> int:
