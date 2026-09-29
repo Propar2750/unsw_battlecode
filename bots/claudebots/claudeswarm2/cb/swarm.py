@@ -176,22 +176,72 @@ def champion_gone(snap, dragons: dict, champ) -> bool:
     return champ[0] not in dragons
 
 
+def merge_start_for(cfg, snap, gossip, threat: bool = True) -> int:
+    """The round from which the merge runs for this dragon's team (claudeswarm2, the
+    adaptive start): cfg.merge_start (400) unless cfg.merge_adaptive is on, then
+
+        need  = unit_count * max(2, length) / 2 / cfg.merge_eat_rate + cfg.merge_travel_rounds
+        start = cfg.merge_last_round - cfg.merge_eat_slack - need, clamped to
+                [cfg.merge_start_earliest, cfg.merge_start]
+
+    i.e. early enough for the champion, eating cfg.merge_eat_rate pearls a turn, to eat
+    what the team would drop (a dying dragon drops half its length; our own length stands
+    for the team's typical one: a dragon sees no other lengths). A threatened champion
+    (gossip.champion_threatened: a shorter enemy head near it within
+    cfg.merge_threat_hold rounds) delays the merge to cfg.merge_start: a lone champion
+    among enemy attackers is the merge's worst case (claudeswarm1: merging at 330 lost to
+    claudebot10's sprint traders).
+    threat=False ignores the flag (plan_turn: once the champion plays as the champion it
+    stays one; only the feeders wait).
+    Edge cases: gossip None ignores the threat; a unit_count <= 1 gives the latest start
+    (the clamp); the result never exceeds cfg.merge_start (400 stays the fallback)."""
+    if not cfg.merge_adaptive:
+        return cfg.merge_start
+    if threat and gossip is not None and gossip.champion_threatened(snap.round):
+        return cfg.merge_start
+    need = snap.unit_count * max(2, snap.length) * 0.5 / max(0.05, cfg.merge_eat_rate) + cfg.merge_travel_rounds
+    start = cfg.merge_last_round - cfg.merge_eat_slack - int(need)
+    return min(cfg.merge_start, max(cfg.merge_start_earliest, start))
+
+
+def leave_round(cfg, my_id: int, start: int) -> int:
+    """The round this feeder starts feeding (claudeswarm2): `start` plus a share of the
+    rounds up to cfg.merge_start picked by our id (a multiplicative hash, so split siblings
+    with consecutive ids spread out), scaled by cfg.merge_spread (0: everyone at `start`).
+    Spreading the feeders' departures spreads their pearls over the merge, at about the
+    rate the champion eats (one a turn at best) instead of a pile it cannot eat.
+    Edge cases: start >= cfg.merge_start gives start (nothing to spread)."""
+    span = cfg.merge_start - start
+    if span <= 0 or cfg.merge_spread <= 0:
+        return start
+    frac = ((my_id * 2654435761) >> 8 & 1023) / 1024.0
+    return start + int(span * cfg.merge_spread * frac)
+
+
 def plan_turn(cfg, snap, gossip, dragons=None, world=None) -> Plan:
     """This turn's Plan (see the module docstring): the merge's role, feeding and travel
     first, then hunting; ROLE_NORMAL with no goal when nothing applies. `dragons` is this
     turn's dragons.reconstruct result (None: nothing in view); `world` (the WorldMap, for
-    the pearls around the champion; None: no pile check)."""
+    the pearls around the champion; None: no pile check).
+
+    claudeswarm2: the merge's rounds come from merge_start_for (start), the champion's
+    role from min(cfg.merge_champion_round, start), and a feeder's own start is
+    leave_round(start); far feeders still leave earlier by distance
+    (cfg.merge_travel_factor), never before min(cfg.merge_travel_earliest, start)."""
     now = snap.round
+    start = merge_start_for(cfg, snap, gossip)
+    champ_round = min(cfg.merge_champion_round, merge_start_for(cfg, snap, gossip, threat=False))
+    travel_earliest = min(cfg.merge_travel_earliest, start)
     if (cfg.merge_enabled and gossip is not None
-            and now >= min(cfg.merge_travel_earliest, cfg.merge_champion_round)):
+            and now >= min(travel_earliest, champ_round)):
         champ = gossip.champion(now)
         if champ is not None and dragons is not None and champion_gone(snap, dragons, champ):
             gossip.mark_dead(champ[0], now)
             gossip.offer_champ(snap.my_id, snap.length, snap.head, now, snap.facing, now)
             champ = gossip.champion(now)
         if champ is None or champ[0] == snap.my_id:
-            return Plan(ROLE_CHAMPION if now >= cfg.merge_champion_round else ROLE_NORMAL)
-        if now < cfg.merge_travel_earliest:
+            return Plan(ROLE_CHAMPION if now >= champ_round else ROLE_NORMAL)
+        if now < travel_earliest:
             champ = None            # the champion is growing; the rest play on (hunting below)
     else:
         champ = None
@@ -202,18 +252,19 @@ def plan_turn(cfg, snap, gossip, dragons=None, world=None) -> Plan:
         seen = champion_view(dragons, champ[0])
         chead, cface = seen if seen is not None else (champ[2], champ[4])
         dist = wrapped_manhattan(snap.head, chead, w, h)
-        if now >= cfg.merge_start or (now + dist * cfg.merge_travel_factor >= cfg.merge_start):
+        mine = leave_round(cfg, snap.my_id, start)
+        if now >= mine or (now + dist * cfg.merge_travel_factor >= mine):
             in_time = now + dist + cfg.merge_eat_slack <= cfg.merge_last_round
             if not in_time or snap.unit_count <= cfg.merge_keep_units:
                 return Plan(ROLE_NORMAL)
             reserve = chead if cfg.merge_reserve_radius >= 0 else -1
-            if now >= cfg.merge_start and seen is not None and dist <= cfg.merge_feed_radius:
+            if now >= mine and seen is not None and dist <= cfg.merge_feed_radius:
                 if (world is None or cfg.merge_feed_pile <= 0 or dist <= cfg.merge_block_radius
                         or pile_near(world, snap, chead, cfg.merge_pile_radius) < cfg.merge_feed_pile):
                     return Plan(ROLE_FEEDER, feed=True, reason="feed")
                 # the champion has food enough in front of it: wait nearby, alive
                 return Plan(ROLE_FEEDER, reason="feed-wait", reserve=reserve)
-            if now >= cfg.merge_start and cfg.merge_hunt_ratio > 0:
+            if now >= mine and cfg.merge_hunt_ratio > 0:
                 goal = hunt_goal(cfg, snap, gossip, min_enemy=int(champ[1] * cfg.merge_hunt_ratio))
                 if goal >= 0:
                     return Plan(ROLE_FEEDER, goal, "hunt", reserve=reserve)
@@ -245,11 +296,12 @@ def sprint_threats(dragons: dict, unknown_reach: int, cap: int) -> list:
     return out
 
 
-def guard_targets(cfg, snap, champ, dragons) -> set:
+def guard_targets(cfg, snap, champ, dragons, start_round: int | None = None) -> set:
     """Enemy head tiles a bodyguard should trade this turn (claudeswarm2; hunt.guard_trade).
 
-    Empty unless cfg.guard_enabled, the round is at least cfg.merge_champion_round (the
-    champion plays as the champion), `champ` (the gossip's (id, length, head, round,
+    Empty unless cfg.guard_enabled, the round is at least `start_round` (default
+    cfg.merge_champion_round; Brain passes the adaptive champion round: the champion plays
+    as the champion), `champ` (the gossip's (id, length, head, round,
     facing) record) is another dragon than us, and its head is in our window this turn
     (champion_view: the only position we can trust). An enemy head in our window counts
     when the enemy gains by a head-on with the champion (its known length, the visible
@@ -262,7 +314,7 @@ def guard_targets(cfg, snap, champ, dragons) -> set:
     the champion gives an empty set (the champion defends itself, cb/threat.py)."""
     out = set()
     if (not cfg.guard_enabled or champ is None or not dragons or champ[0] == snap.my_id
-            or snap.round < cfg.merge_champion_round):
+            or snap.round < (cfg.merge_champion_round if start_round is None else start_round)):
         return out
     seen = champion_view(dragons, champ[0])
     if seen is None:

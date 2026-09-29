@@ -22,7 +22,9 @@ Word layout, most significant bit first:
     bits 24-29  y        head row
     bits 15-23  round    the round the facts were true (9 bits: 0-511)
     bits 13-14  facing   the head's heading, N E S W = 0-3
-    bits  0-12  spare    0
+    bit     12  threat   (claudeswarm2, T_CHAMP only) the champion saw a shorter enemy head
+                         within cfg.merge_threat_hold rounds of `round` (F_THREAT)
+    bits  0-11  spare    0
 
 Gossip state (class Gossip, one per process):
   champ    (id, length, head, round, facing) of the best champion claim heard or made:
@@ -33,6 +35,11 @@ Gossip state (class Gossip, one per process):
            no newer than the death is refused, and the notice is gossiped on (one ray)
            for cfg.comms_champ_stale rounds; a newer claim (the dragon was alive after
            all) clears it.
+  threat   (claudeswarm2) (id, round): the latest round a champion claim carried the threat
+           flag (the champion saw a shorter enemy head then; Brain.decide sets it for
+           ourselves); relayed on our champion claim while it is at most cfg.merge_threat_hold
+           rounds old and names the champion of the claim (swarm.merge_start_for delays the
+           merge while it is fresh).
   enemies  id -> (length, head, round, facing) of enemy dragons at least
            cfg.comms_enemy_min_length long, seen by us or heard of; kept for
            cfg.comms_enemy_stale rounds, at most cfg.comms_enemy_keep of them (longest).
@@ -42,19 +49,21 @@ two dragons 16384 ids apart, which a 500-round game never makes).
 """
 
 T_CHAMP, T_ENEMY, T_DEAD = 0, 1, 2
+F_THREAT = 1 << 12
 _ID_MASK = (1 << 14) - 1
 _LEN_MAX = (1 << 12) - 1
 
 
-def encode(kind: int, dragon_id: int, length: int, x: int, y: int, rnd: int, facing: int) -> int:
+def encode(kind: int, dragon_id: int, length: int, x: int, y: int, rnd: int, facing: int, flags: int = 0) -> int:
     """One u64 sonar word (see the module docstring). Fields are clamped or masked to
-    their widths: id & 16383, length to 0..4095, x and y & 63, round & 511, facing & 3."""
+    their widths: id & 16383, length to 0..4095, x and y & 63, round & 511, facing & 3,
+    flags & 8191 (the low 13 bits: F_THREAT)."""
     if length > _LEN_MAX:
         length = _LEN_MAX
     elif length < 0:
         length = 0
     return (((kind & 3) << 62) | ((dragon_id & _ID_MASK) << 48) | (length << 36) | ((x & 63) << 30)
-            | ((y & 63) << 24) | ((rnd & 511) << 15) | ((facing & 3) << 13))
+            | ((y & 63) << 24) | ((rnd & 511) << 15) | ((facing & 3) << 13) | (flags & 8191))
 
 
 def decode(word: int) -> tuple:
@@ -66,7 +75,8 @@ def decode(word: int) -> tuple:
 class Gossip:
     """What this dragon knows about the team's champion and the enemy's big dragons.
     See the module docstring for the rules."""
-    __slots__ = ("w", "h", "champ", "enemies", "dead", "champ_stale", "enemy_stale", "enemy_min", "enemy_keep")
+    __slots__ = ("w", "h", "champ", "enemies", "dead", "champ_stale", "enemy_stale", "enemy_min", "enemy_keep",
+                 "threat", "threat_hold")
 
     def __init__(self, w: int, h: int, cfg):
         self.w, self.h = w, h
@@ -77,6 +87,8 @@ class Gossip:
         self.enemy_stale = cfg.comms_enemy_stale
         self.enemy_min = cfg.comms_enemy_min_length
         self.enemy_keep = cfg.comms_enemy_keep
+        self.threat = None                # (id, round) of the latest threat flag
+        self.threat_hold = cfg.merge_threat_hold
 
     # ----------------------------------------------------------------- receiving
 
@@ -97,6 +109,8 @@ class Gossip:
             facing = (word >> 13) & 3
             if kind == T_CHAMP:
                 self.offer_champ(did, length, y * w + x, rnd, facing, now)
+                if word & F_THREAT:
+                    self.note_threat(did, rnd)
             elif kind == T_ENEMY:
                 self.see_enemy(did, length, y * w + x, rnd, facing, now)
             elif kind == T_DEAD:
@@ -127,6 +141,23 @@ class Gossip:
             return
         if length > c[1] or (length == c[1] and did < c[0]):
             self.champ = (did, length, head, rnd, facing)
+
+    def note_threat(self, did: int, rnd: int) -> None:
+        """Records that champion `did` saw a shorter enemy head in round `rnd` (the threat
+        flag): kept when it is newer than the one we have (any id; the query checks it
+        names the current champion)."""
+        t = self.threat
+        if t is None or rnd > t[1] or (rnd == t[1] and did != t[0]):
+            self.threat = (did, rnd)
+
+    def champion_threatened(self, now: int) -> bool:
+        """Whether the current champion (champion(now)) carries a threat flag at most
+        threat_hold rounds old. No champion, or a flag for another id, is False."""
+        t = self.threat
+        if t is None or now - t[1] > self.threat_hold:
+            return False
+        c = self.champion(now)
+        return c is not None and c[0] == t[0]
 
     def mark_dead(self, did: int, rnd: int) -> None:
         """Records that champion `did` was seen dead in round `rnd` and forgets its claim
@@ -187,7 +218,8 @@ class Gossip:
         """The words to send this turn for N, E, S, W in that order (None: that direction
         stays silent): the champion claim on two rays and the two longest fresh enemy
         records on the other two (the champion again when there are fewer), a fresh death
-        notice (T_DEAD, the latest) in place of the second champion claim, rotated by
+        notice (T_DEAD, the latest) in place of the second champion claim (the claim carries
+        F_THREAT while champion_threatened), rotated by
         `rotate` so every kind leaves in every direction over a few turns. Nothing known:
         an empty list."""
         c = self.champion(now)
@@ -195,7 +227,8 @@ class Gossip:
         cw = None
         if c is not None:
             head = c[2]
-            cw = encode(T_CHAMP, c[0], c[1], head % w, head // w, c[3], c[4])
+            cw = encode(T_CHAMP, c[0], c[1], head % w, head // w, c[3], c[4],
+                        F_THREAT if self.champion_threatened(now) else 0)
         big = self.big_enemies(now) if self.enemies else ()
         ew = [encode(T_ENEMY, e[1], e[0], e[2] % w, e[2] // w, e[3], e[4]) for e in big[:2]]
         slots = [cw, ew[0] if ew else cw, cw, ew[1] if len(ew) > 1 else (ew[0] if ew else cw)]

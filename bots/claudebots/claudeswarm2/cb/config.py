@@ -320,6 +320,19 @@ class Config:
     # not wholly in view) + guard_margin (wrapped Manhattan) of the champion's head.
     guard_enabled: bool = False
     guard_margin: int = 1
+    # claudeswarm2 adaptive merge start (swarm.merge_start_for, leave_round): with
+    # merge_adaptive the merge starts at merge_last_round - merge_eat_slack -
+    # (unit_count * length / 2 / merge_eat_rate + merge_travel_rounds), clamped to
+    # [merge_start_earliest, merge_start], or at merge_start while the champion's claim
+    # carries a threat flag at most merge_threat_hold rounds old; the champion plays as
+    # the champion from then, and each feeder leaves at start + its id's share of
+    # merge_spread x (merge_start - start).
+    merge_adaptive: bool = False
+    merge_start_earliest: int = 250
+    merge_eat_rate: float = 0.5
+    merge_travel_rounds: int = 20
+    merge_threat_hold: int = 15
+    merge_spread: float = 1.0
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     # claudebot10's champion reserve (12 units, exempt from 48): with 6 / 16 a 226-long
     # dragon died of a self-hit on help at 63-64 units (no split was legal any more)
@@ -339,11 +352,13 @@ class Config:
     # claudeswarm1's Manhattan guard, and the bodyguards trade enemies that threaten it
     swarm_champion_guard_cap: int = 0
     swarm_guard_enabled: bool = True
+    swarm_merge_adaptive: bool = True
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
                    "spread_enabled", "blind_portal_idle_turns", "comms_enabled",
-                   "hunt_enabled", "merge_enabled", "champion_guard_cap", "guard_enabled")
+                   "hunt_enabled", "merge_enabled", "champion_guard_cap", "guard_enabled",
+                   "merge_adaptive")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

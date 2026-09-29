@@ -70,7 +70,7 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
 from .swarm import (ROLE_CHAMPION, ROLE_NORMAL, Plan, diamond, feed_direction, goal_target, guard_targets,
-                    plan_turn, spread_tables, sprint_threats, team_heads, threatened)
+                    merge_start_for, plan_turn, spread_tables, sprint_threats, team_heads, threatened)
 from .targets import KIND_EXPLORE, KIND_VISIBLE, score_targets
 from .threat import decoy_split, defence_threats, mark_steps
 from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
@@ -128,8 +128,17 @@ class Brain:
                 # a teammate whose whole body we see: its exact length competes for champion
                 gossip.offer_champ(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
         self.plan = plan_turn(self.cfg, snap, gossip, dragons, self.world)
+        cfg = self.cfg
         if self.plan.role != ROLE_CHAMPION:
-            self.plan.guard = guard_targets(self.cfg, snap, gossip.champion(now), dragons)
+            self.plan.guard = guard_targets(cfg, snap, gossip.champion(now), dragons,
+                                            min(cfg.merge_champion_round, merge_start_for(cfg, snap, gossip, threat=False)))
+        elif cfg.merge_adaptive:
+            # claudeswarm2: a champion that sees a shorter enemy head flags its claim, which
+            # delays the adaptive merge start (swarm.merge_start_for)
+            for dv in dragons.values():
+                if not dv.is_mine and dv.head is not None and len(dv.parts) < snap.length:
+                    gossip.note_threat(snap.my_id, now)
+                    break
         decision = self._decide(snap, budget, dragons, vacate)
         decision.sonar = gossip.outgoing(now, snap.my_id + now)
         return decision
