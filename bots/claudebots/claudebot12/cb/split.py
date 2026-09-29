@@ -29,6 +29,7 @@ own body. It cannot know whether it is the team's longest (no dragon sees more t
 every process applies alone, not a designated champion.
 """
 from .dragons import UNKNOWN_VACATE
+from .world import part_id
 from .movement import (pocket_certain, split_child_loose, split_child_safe_steps, split_child_viable,
                        split_legal)
 
@@ -119,6 +120,27 @@ def reserve_blocks(snap, cfg) -> bool:
     return not 0 < exempt <= snap.length
 
 
+def too_dense(snap, cfg) -> bool:
+    """Density cap for involuntary splits (feat/c12-wait-spacing): True when
+    cfg.involuntary_split_cells_per_dragon > 0, the team has more dragons than the map
+    has room for (unit_count * cells > map area) and we are shorter than
+    cfg.involuntary_split_min_length. emergency_allowed then says no, so such a dragon
+    neither emergency-splits nor trapped-splits: it takes the least-bad move instead.
+
+    Why: forced splits filled the team to 52 dragons (64 - reserve 12) on big maps from
+    round ~150 (stronghold 16 -> 36, every split above 16 involuntary); more dragons,
+    more crowding, more traps, and 28-51% of forced children died within 10 turns.
+    Edge cases: cells <= 0 is off; a snapshot without a map size (hand-built, e.g.
+    harvest's future snapshot) is never dense; the small-map profile turns it off
+    (small_involuntary_split_cells_per_dragon), where numbers win by elimination.
+    """
+    cells = cfg.involuntary_split_cells_per_dragon
+    if cells <= 0 or snap.length >= cfg.involuntary_split_min_length:
+        return False
+    area = getattr(snap, "w", 0) * getattr(snap, "h", 0)
+    return 0 < area < snap.unit_count * cells
+
+
 def emergency_allowed(snap, cfg) -> bool:
     """Whether the emergency split may be used this turn (strategy asks before calling
     emergency_split). True when cfg.emergency_split is on, the team is below
@@ -145,7 +167,8 @@ def emergency_allowed(snap, cfg) -> bool:
     kept for long dragons, which otherwise die on all-blocked turns at the unit limit
     where no split is legal (the tiebreak counts the longest living dragon).
     feat/c10-champion: the exemption length is cfg.emergency_reserve_min_length when
-    that is > 0 (see reserve_blocks).
+    that is > 0 (see reserve_blocks). feat/c12-wait-spacing: False too when the team is
+    too dense for a short dragon's forced split (too_dense).
 
     Edge cases: emergency_split_long_length <= 0 disables the exemption (claudebot3's
     rule); a dragon shorter than 4 gets True here but emergency_split still returns 0
@@ -153,7 +176,7 @@ def emergency_allowed(snap, cfg) -> bool:
     """
     if not cfg.emergency_split or snap.unit_count >= snap.unit_limit:
         return False
-    if reserve_blocks(snap, cfg):
+    if reserve_blocks(snap, cfg) or too_dense(snap, cfg):
         return False
     if snap.unit_count < cfg.emergency_split_max_units:
         return True
@@ -284,7 +307,82 @@ def own_candidate(segments: list[int], length: int, neighbours) -> bool:
     return any(segments[j] in near for j in range(2, min(len(segments), length - 1)))
 
 
-def emergency_choice(world, occ, snap, segments: list[int], dests: list[int], cfg, budget=None) -> int:
+class WaitTracker:
+    """Whether a boxed-in dragon may wait (split off 2 and stand still) this turn: the
+    `wait_ok` of emergency_choice (feat/c12-wait-spacing). Brain keeps one.
+
+    Why: the giants' wait (cfg.emergency_wait_huge) split off 2 EVERY turn while a
+    blocking body was expected to vacate. In pearl fields the blocker is usually a
+    teammate giant that eats every step, so its tail never moves: claudebot11, 28 games,
+    2,996 such 2-long children of 20+ dragons, 49% dead within 10 turns; help #650 waited
+    96 turns in a row (238 -> 46 long) and died anyway.
+
+      - cfg.emergency_wait_max_turns (> 0): at most that many emergency splits of 2 in a
+        row (`streak`, reset by any turn that is not one)
+      - cfg.emergency_wait_requires_moving: some blocked step destination holds a foreign
+        dragon whose tail advanced last turn: a tile it held last round, in view now, no
+        longer holds it. A dragon that ate, or is itself stuck, keeps every tile; one
+        whose tail is out of view gives no evidence and counts as not moving.
+    observe(snap) once per turn before deciding; record(k) after an emergency split.
+    Edge cases: no previous turn (a new process) or a previous turn that was not the
+    round before gives no evidence; a blocked destination outside the window (through a
+    portal) is ignored; our own segments never count as a blocker.
+    """
+    __slots__ = ("streak", "_split2", "_prev", "_cur", "_prev_round", "_cur_round")
+
+    def __init__(self):
+        self.streak = 0
+        self._split2 = False
+        self._prev = self._cur = ()
+        self._prev_round = self._cur_round = None
+
+    def observe(self, snap) -> None:
+        """Start of a turn: keeps last turn's parts (a reference, no copy) and ends the
+        streak unless last turn was an emergency split of 2."""
+        if not self._split2:
+            self.streak = 0
+        self._split2 = False
+        self._prev, self._prev_round = self._cur, self._cur_round
+        self._cur, self._cur_round = snap.parts, snap.round
+
+    def record(self, k: int) -> None:
+        """This turn's emergency split (0: none): a split of 2 extends the streak."""
+        if k == 2:
+            self.streak += 1
+            self._split2 = True
+
+    def moved(self, world, occ, snap, dests) -> bool:
+        """Whether some foreign dragon on a blocked destination in `dests` freed a tile
+        it held last turn (its tail advanced; see the class docstring)."""
+        if self._prev_round is None or self._prev_round != snap.round - 1:
+            return False
+        vis = occ.visible
+        now_occ = world.occ
+        blockers = set()
+        for x in dests:
+            if x >= 0 and x not in occ.own and (not vis or x in vis) and now_occ[x]:
+                did = part_id(now_occ[x])
+                if did != snap.my_id:
+                    blockers.add(did)
+        if not blockers:
+            return False
+        for p in self._prev:
+            if p.dragon_id in blockers and (not vis or p.idx in vis):
+                packed = now_occ[p.idx]
+                if not packed or part_id(packed) != p.dragon_id:
+                    return True
+        return False
+
+    def allowed(self, world, occ, snap, dests, cfg) -> bool:
+        """emergency_choice's wait_ok for this turn."""
+        cap = cfg.emergency_wait_max_turns
+        if cap > 0 and self.streak >= cap:
+            return False
+        return not cfg.emergency_wait_requires_moving or self.moved(world, occ, snap, dests)
+
+
+def emergency_choice(world, occ, snap, segments: list[int], dests: list[int], cfg, budget=None,
+                     wait_ok: bool = True) -> int:
     """The emergency split to make this turn (strategy calls it once emergency_allowed
     said yes and every step is fatal): emergency_split with the Config's choices, then
     the stuck-child rule. 0 = no legal split.
@@ -319,6 +417,13 @@ def emergency_choice(world, occ, snap, segments: list[int], dests: list[int], cf
         1-wide kelp columns whose ends are every-round pearl tiles; halving there gave
         13 -> 7 -> 4 -> 2 -> dead in five rounds, botv3's "keep 2 at the front" shuttles
         +2 -2 and holds 13-17 all game.
+      - wait_ok (WaitTracker.allowed; True unless strategy says otherwise): False turns
+        both waits off, and a keep_front dragon then counts as doomed for the sacrifice
+        (a blocker that does not move, or waiting too long, frees nothing): the child
+        takes the bulk when it has a SAFE first step; else the halving and stuck-child
+        rules below, the stuck-child rule then also for an exact half (2k == length): 2 a
+        turn is the least harmful when the child cannot move either, where halving
+        hands half of us to a stuck child every turn.
     Order: an own segment to free (emergency_split's candidates) first; then a real wait
     (keep_front and a foreign neighbour freeing within emergency_wait_max) splits off 2;
     then, doomed, the sacrifice when the child can step; then the giants' wait
@@ -333,22 +438,24 @@ def emergency_choice(world, occ, snap, segments: list[int], dests: list[int], cf
     length = snap.length
     long_len = cfg.emergency_split_long_length
     keep_front = cfg.emergency_keep_front and 0 < long_len <= length
-    wait = cfg.emergency_wait_max > 0 and min(
+    wait = wait_ok and cfg.emergency_wait_max > 0 and min(
         (occ.vacate.get(x, 0) for x in dests if x >= 0), default=UNKNOWN_VACATE) <= cfg.emergency_wait_max
     if (cfg.emergency_sacrifice_front and length >= 4 and segments
             and not (keep_front and wait) and not own_candidate(segments, length, dests)
-            and not any(x >= 0 and x not in occ.own and (occ.vacate.get(x, 0) >= UNKNOWN_VACATE
-                                                        or occ.vacate.get(x, 0) <= cfg.emergency_doomed_free)
-                        for x in dests)
+            and ((keep_front and not wait_ok)
+                 or not any(x >= 0 and x not in occ.own and (occ.vacate.get(x, 0) >= UNKNOWN_VACATE
+                                                            or occ.vacate.get(x, 0) <= cfg.emergency_doomed_free)
+                            for x in dests))
             and split_legal(length, length - 2, snap.unit_count, snap.unit_limit)
             and (split_child_safe_steps(world, occ, segments, length - 2) if len(segments) == length
                  else cfg.emergency_sacrifice_blind)):
         return length - 2
     huge = cfg.emergency_split_huge_length
-    if cfg.emergency_wait_huge and 0 < huge <= length:
+    if cfg.emergency_wait_huge and 0 < huge <= length and wait_ok:
         wait = True
     k = emergency_split(snap, segments, dests, keep_front, wait)
-    if (k > 2 and 2 * k > length and cfg.emergency_stuck_child and len(segments) == length
+    if (k > 2 and (2 * k > length or (not wait_ok and 2 * k == length)) and cfg.emergency_stuck_child
+            and len(segments) == length
             and split_legal(length, 2, snap.unit_count, snap.unit_limit)
             and not split_child_viable(world, occ, segments, k, cfg.split_child_margin, cfg.trap_fill_cap,
                                        cfg.trap_tail_slack, 1, budget)):

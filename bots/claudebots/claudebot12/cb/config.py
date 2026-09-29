@@ -80,6 +80,11 @@ class Config:
     # feat/c10-champion: a dragon at least emergency_split_huge_length long always waits
     # (splits off 2) rather than halving when no own segment is next to its head
     emergency_wait_huge: bool = True
+    # feat/c12-wait-spacing (split.WaitTracker): at most this many emergency splits of 2 in a
+    # row (0 = no cap), and only while a blocking foreign body's tail advanced last turn;
+    # otherwise a keep_front dragon counts as doomed (sacrifice the front, else halving/stuck)
+    emergency_wait_max_turns: int = 3
+    emergency_wait_requires_moving: bool = True
     # feat/c10-champion: an emergency split that would hand the bulk (2k > length) to a
     # child with no safe, survivable first step splits off 2 instead (split.emergency_choice)
     emergency_stuck_child: bool = True
@@ -97,6 +102,10 @@ class Config:
     # at 64/64, where no split is legal. Voluntary splits obey the same reserve
     # (split_respect_reserve).
     emergency_reserve_min_length: int = 48
+    # feat/c12-wait-spacing (split.too_dense): once unit_count * this > map area, a dragon
+    # shorter than involuntary_split_min_length neither emergency- nor trapped-splits (0 = off)
+    involuntary_split_cells_per_dragon: int = 40
+    involuntary_split_min_length: int = 10
     # All-blocked fallback ranks a step into our own neck below kelp and every body, above
     # only a teammate's head (movement.neck_directions / fallback_direction). False =
     # claudebot9's order, where the neck tied with any body segment.
@@ -152,6 +161,13 @@ class Config:
     value_explore: float = 0.25
     explore_stale_rounds: int = 12     # tiles unseen for this long count as explore targets
     contested_penalty: float = 0.5     # multiplier when an enemy head is at least as close
+    # Teammate spacing (targets.score_targets; feat/c12-wait-spacing; 1.0 = off): a target within
+    # team_repulsion_radius steps of a teammate's head or body in view, a first step onto such
+    # a tile, and a pearl a teammate head is strictly closer to are worth these multipliers
+    team_repulsion: float = 0.3
+    team_repulsion_radius: int = 2
+    team_step_repulsion: float = 1.0
+    team_contested_penalty: float = 1.0
 
     # --- risk ---
     head_on_penalty: float = 0.35      # multiplier for a step an enemy head could also take
@@ -241,12 +257,13 @@ class Config:
     small_split_respect_reserve: bool = False
     small_emergency_stuck_child: bool = False
     small_blind_portal_explore: bool = False   # portal exploration is for the big maps
+    small_involuntary_split_cells_per_dragon: int = 0   # small maps: numbers win, no density cap
     small_map_active: bool = False     # set by apply_map_profile, not a tuning knob
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
                    "emergency_reserve_min_length", "split_respect_reserve", "emergency_stuck_child",
-                   "blind_portal_explore")
+                   "blind_portal_explore", "involuntary_split_cells_per_dragon")
 
     _FIELDS = tuple(k for k, v in list(locals().items())
                     if not k.startswith("_") and not callable(v))
