@@ -351,3 +351,15 @@ def test_send_status_quiet_before_merge_rounds():
     run_turn(ct, rnd)
     main.send_status(rnd)
     assert not any(c.startswith("SONAR") for c in ct.sent)
+
+
+def test_remembered_pearl_is_the_target_before_exploring(monkeypatch):
+    import pearls
+    calls = fake_explore(monkeypatch, 0)
+    monkeypatch.setattr(pearls, "find_nearest_pearl", lambda *a: None)
+    monkeypatch.setattr(pearls, "find_remembered_pearl", lambda *a: (0, 8, 1))
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE E"] and calls == []
