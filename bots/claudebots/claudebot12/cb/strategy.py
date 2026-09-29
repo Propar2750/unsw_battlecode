@@ -28,7 +28,8 @@ or a long dragon whatever the team size); otherwise the least bad step is
 taken ("all-blocked"; an unlinked portal ranks above a body or kelp with
 cfg.crowd_blind_portal_fallback, and our own neck below everything but a teammate's head
 with cfg.fallback_avoid_neck). A long dragon boxed in by a body that moves on
-soon splits off only 2 segments and waits (cfg.emergency_wait_max). When every step is open but a pocket ("all-trapped"), the step
+soon splits off only 2 segments and waits (cfg.emergency_wait_max; a few turns at most,
+and only while the blocker moves: split.WaitTracker). When every step is open but a pocket ("all-trapped"), the step
 with the most turns left is taken (_best_local), unless that pocket holds fewer tiles
 than our length and a split whose child is viable is allowed: then the front stays in
 the pocket and the rear leaves as the child ("trapped-split", split.trapped_split,
@@ -55,7 +56,7 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
                        fallback_direction, first_steps, giant_threat, neck_directions, pearl_at, pressing_risky,
                        trap_limits, trap_rank)
 from .pathing import bfs, path_to
-from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
+from .split import WaitTracker, choose_split, emergency_allowed, emergency_choice, trapped_split
 from .targets import KIND_VISIBLE, score_targets
 from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
@@ -83,6 +84,7 @@ class Brain:
         self.harvest_round = -99    # round we last stepped towards a harvest (cb/harvest.py)
         self.fed_round = None       # last round we grew or targeted a visible pearl (cfg.blind_portal_explore)
         self.prev_length = 0
+        self.waits = WaitTracker()  # emergency wait gate (split.WaitTracker)
 
     def decide(self, snap, budget: Budget) -> Decision:
         cfg, world = self.cfg, self.world
@@ -92,6 +94,7 @@ class Brain:
         if self.fed_round is None or snap.length > self.prev_length:
             self.fed_round = snap.round
         self.prev_length = snap.length
+        self.waits.observe(snap)
         occ = build_occupancy(world, snap, dragons, vacate, self.body.vacate_table(), cfg.occupancy_stale_turns,
                               cfg.flood_seen_only)
         # Survival flood tuning (lab/crowd/VERSION.md): other bodies vacate a step later
@@ -130,8 +133,10 @@ class Brain:
             k = 0
             if emergency_allowed(snap, cfg):
                 # keep_front, wait and the stuck-child rule are decided in split.py
-                k = emergency_choice(world, occ, snap, self.body.segments, [dest for _, _, dest in steps],
-                                     cfg, budget)
+                dests = [dest for _, _, dest in steps]
+                k = emergency_choice(world, occ, snap, self.body.segments, dests, cfg, budget,
+                                     self.waits.allowed(world, occ, snap, dests, cfg))
+                self.waits.record(k)
             if k:
                 self.last_split = k
                 self.split_round = snap.round
