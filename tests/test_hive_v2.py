@@ -94,3 +94,17 @@ def test_feeder_walks_to_the_longer_teammate():
     add(b, 1, 0, [(8, 6), (8, 7), (8, 8), (7, 8)])       # longer, 4 steps away
     v, wm = view_for(b, 0, round_num=MERGE_ROUND, units=10)
     assert decide(v, wm, Roam()) == "MOVE E"
+
+
+# ------------------------------------------------------------ split reserve below the cap
+
+from hive.economy import escape_split, split_size  # noqa: E402
+
+
+def test_voluntary_splits_stop_two_below_the_cap_escape_splits_do_not():
+    b = board()
+    add(b, 0, 0, [(5, 5), (4, 5), (3, 5), (2, 5)])
+    v, wm = view_for(b, 0, round_num=20, units=61)
+    assert split_size(v, wm) == 2
+    v, wm = view_for(b, 0, round_num=20, units=62)
+    assert split_size(v, wm) == 0 and escape_split(v) == 2

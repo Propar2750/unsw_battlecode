@@ -11,18 +11,21 @@ from .merge import MERGE_ROUND
 
 SPLIT_AT = 4
 LATE_SPLIT_MAX = 5
+SPLIT_RESERVE = 2          # voluntary splits stop this far below the cap, so a boxed-in
+                           # dragon can still split its way out (escape_split); at the cap a
+                           # boxed long dragon dies whole (8-21 long ones did, on Schooltime)
 
 
 def split_size(view, world) -> int:
     """The child size of this turn's voluntary split, or 0 for no split.
 
-    Edge cases: length < 4 or a team at the unit cap never splits (an illegal split
-    kills the parent); both halves are always >= 2; no split when the child would be
-    born boxed in (see child_can_move), e.g. inside the coiled start dragons of
-    Slithery Fight.
+    Edge cases: length < 4, or a team within SPLIT_RESERVE of the unit cap, never
+    splits (an illegal split kills the parent); both halves are always >= 2; no split
+    when the child would be born boxed in (see child_can_move), e.g. inside the
+    coiled start dragons of Slithery Fight.
     """
     length = view.length
-    if length < SPLIT_AT or view.units >= view.limit:
+    if length < SPLIT_AT or view.units >= view.limit - SPLIT_RESERVE:
         return 0
     if view.round >= MERGE_ROUND and (length > LATE_SPLIT_MAX or view.heads(True)):
         return 0

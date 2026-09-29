@@ -11,8 +11,8 @@ hive2:
   (FEED_DIST, Manhattan). The pearl our head drops is then one step from the eater, and
   the rest lie along our body behind it.
 - From FINAL_ROUND it dies as soon as a longer teammate is in view: no time to walk.
-- At the unit cap, before MERGE_ROUND, a 2-long next to a longer teammate head dies:
-  1 lost segment buys a split slot.
+- Near the unit cap (voluntary splits stop CAP_SLACK below it), before MERGE_ROUND, a
+  2-long next to a longer teammate head dies: 1 lost segment buys a split slot.
 
 The ally's length is known from vision alone: its parts in view are a lower bound, so
 more visible parts than our length proves it is strictly longer. No sonar needed.
@@ -23,6 +23,7 @@ MERGE_ROUND = 350
 FINAL_ROUND = 475
 FEED_DIST = 1              # die when our head is this close (Manhattan) to the eater's head
 CAP_MERGE_MAX_LEN = 2      # before MERGE_ROUND, at the cap, only 2-long dragons feed an ally
+CAP_SLACK = 2              # "at the cap" = within this of the unit limit (economy.SPLIT_RESERVE)
 
 
 def feed_target(view):
@@ -50,7 +51,7 @@ def should_merge(view) -> bool:
     Edge cases: ties never merge (the ally must show more parts than our length).
     """
     early = view.round < MERGE_ROUND
-    if early and (view.units < view.limit or view.length > CAP_MERGE_MAX_LEN):
+    if early and (view.units < view.limit - CAP_SLACK or view.length > CAP_MERGE_MAX_LEN):
         return False
     ally = feed_target(view)
     if ally is None:
