@@ -31,7 +31,9 @@ def execute_turn() -> None:
     plain answer (avoid_heads=False).
 
     A split child's first turn (first turn of the process, round > 0) has already
-    paid for the imports, so it skips the searches and takes any legal step.
+    paid for the imports, so it skips the searches and takes the first legal step
+    not in reach of an enemy head (fallback.first_turn_dir); if every legal step
+    is, it splits off all but 2 segments, or if it can't, takes any legal step.
     Trapped (no safe step, or head unknown): split off all but 2 segments so the
     tail lives on as a new dragon; if the split isn't legal, movement.last_resort:
     into an adjacent enemy head, else send no action (never into a teammate's head).
@@ -53,7 +55,15 @@ def execute_turn() -> None:
     fresh = first_turn and now != 0
     first_turn = False
     if fresh:
-        d = movement.first_safe(m, head, heading, now)
+        d = fallback.first_turn_dir(m, head, now, heading)
+        if d == fallback.SPLIT:
+            child_size = ct.get_length() - 2
+            if ct.can_split(child_size):
+                if config.DEBUG:
+                    ct.output_log("FIRST split", now, child_size)
+                actions.split(ct, child_size)
+                return
+            d = movement.first_safe(m, head, heading, now)
     else:
         target = (pearls.find_nearest_pearl(m, head, now, body.tiles)
                   or pearls.find_remembered_pearl(m, head, now, body.tiles))
