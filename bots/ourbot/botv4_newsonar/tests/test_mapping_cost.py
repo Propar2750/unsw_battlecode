@@ -68,9 +68,9 @@ def busy_view():
     ct = FakeCt(20, 20, (10, 10))
     ct.kelp.add((10, 9, N))
     ct.portals[(8, 8, W)] = 1
-    ct.portals[(12, 12, N)] = 1
+    ct.portals[(12, 12, W)] = 1
     ct.portals[(9, 11, E)] = 2
-    ct.portals[(2, 2, N)] = 2        # out of view
+    ct.portals[(2, 2, W)] = 2        # out of view
     return ct
 
 
@@ -92,6 +92,12 @@ def test_skipped_update_leaves_same_map_as_old_path():
     m.update(ct, 2)
 
     ref = Map(20, 20)
+    # Isolate edge-pass optimization from symmetry backfill of the full update.
+    m.sym.sym_candidates = ref.sym.sym_candidates = 0
+    m = Map(20, 20)
+    m.sym.sym_candidates = 0
+    m.update(ct, 1)
+    m.update(ct, 2)
     old_edge_pass(ref, ct)
     old_edge_pass(ref, ct)
     assert static_state(m) == static_state(ref)

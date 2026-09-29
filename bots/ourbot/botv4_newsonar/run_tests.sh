@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs the botv4 test suite with a clean environment (the machine's ROS install
-# pollutes PYTHONPATH). Usage: bots/ourbot/botv4/run_tests.sh [pytest args]
+# Override BOT_PYTHON to select a different pytest environment.
+set -euo pipefail
 cd "$(dirname "$0")/../../.."
-env -u PYTHONPATH PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest bots/ourbot/botv4/tests -q "$@"
+python="${BOT_PYTHON:-../.venv/bin/python}"
+exec env -u PYTHONPATH PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "$python" -m pytest bots/ourbot/botv4_newsonar/tests -q "$@"

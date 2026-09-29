@@ -27,6 +27,10 @@ _EMPTY_V = Edge(False, EdgeType.EMPTY)
 def fresh_enemy_table():
     """Every test starts with an empty shared enemy table (enemy_length.enemies), so no
     test sees lengths another test left behind."""
+    import actions
+    import main
+    actions.take()
+    main.sonar = None
     enemy_length.enemies.table.clear()
     yield
     enemy_length.enemies.table.clear()
@@ -60,6 +64,8 @@ class FakeCt:
         self.sent = []        # raw commands make_move/make_moves/do_split would print
         self.unit_count = 1   # our team's dragons; can_split needs unit_count < unit_limit
         self.unit_limit = 10
+        self.sonar_echoes = None
+        self.sonar_reads = 0
         self.sonar_in = []    # u64 words get_sonar_messages returns
 
     # --- helper.Controller API used by botv4 ---
@@ -94,7 +100,11 @@ class FakeCt:
         self.sent.append(f"SPLIT {k}")
 
     def get_sonar_messages(self):
+        self.sonar_reads += 1
         return list(self.sonar_in)
+
+    def get_sonar_echoes(self):
+        return self.sonar_echoes
 
     def send_sonar(self, d, word):
         self.sent.append(f"SONAR {d.value} {word}")
