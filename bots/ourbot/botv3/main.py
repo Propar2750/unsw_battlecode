@@ -1,4 +1,5 @@
 import actions
+import communication
 import config
 import enemy_length
 import explorer
@@ -31,10 +32,19 @@ def execute_turn() -> None:
     paid for the imports, so it skips the searches and takes any legal step.
     Trapped (no safe step, or head unknown): split off all but 2 segments so the
     tail lives on as a new dragon; if the split isn't legal, keep heading.
+
+    Endgame merge (last MERGE_ROUNDS rounds): if a longer ally's sonar says its
+    head is within vision range of ours, send no action, so we die and it eats us.
     """
     global first_turn
     now = game.get_round_num()
     pos = ct.get_position()
+    if merging(now) and communication.should_suicide(
+            communication.read(ct), pos.x, pos.y, ct.get_length(), *game.get_map_size()):
+        # No action this turn: the engine kills us, and the longer ally in view eats our pearls.
+        if config.DEBUG:
+            ct.output_log("MERGE suicide", now, ct.get_length())
+        return
     head = m.idx(pos.x, pos.y)
     heading = movement.DIR_INT[ct.get_dir()]
     fresh = first_turn and now != 0
@@ -79,6 +89,23 @@ def execute_turn() -> None:
     movement.step(ct, m, head, d, now)
 
 
+def merging(now: int) -> bool:
+    """In the last MERGE_ROUNDS rounds: broadcast our head and length, and die next to a longer ally."""
+    return now >= unswbc.Constants.MAX_ROUNDS - hyperparameters.MERGE_ROUNDS
+
+
+def send_status(now: int) -> None:
+    """While merging, sonar our head and length after this turn's action (sonars are cast after it).
+    Call after body.predict. Sends nothing if the head after the move is unknown."""
+    if not merging(now):
+        return
+    tiles = body.predicted
+    if not tiles or tiles[-1] < 0:
+        return
+    x, y = m.xy(tiles[-1])
+    communication.send_all(ct, x, y, len(tiles))
+
+
 def main() -> None:
     global ct, game, m, body, enemies
     ct, game = unswbc.init()
@@ -96,6 +123,7 @@ def main() -> None:
                                    for i, (r, s, n) in enemies.table.items()))
         execute_turn()                       # planner: reads m + body, sends via actions
         body.predict(ct, m)                  # must run before end_turn: needs this turn's pearls
+        send_status(game.get_round_num())    # endgame merge: after predict (needs the post-move head)
         unswbc.end_turn()
 
 

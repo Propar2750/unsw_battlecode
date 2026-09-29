@@ -27,7 +27,7 @@ Edge cases handled here:
     - length > 1023: capped, so it never spills into the y bits;
     - x, y outside 0..63: masked to 6 bits (cannot happen on a legal map).
 """
-from helper import Direction
+from helper import Constants, Direction
 
 TEAM_TAG = 0xB07A
 MAX_LENGTH = (1 << 10) - 1
@@ -65,3 +65,29 @@ def read(ct) -> list[tuple[int, int, int]]:
         if msg is not None and (msg[0], msg[1]) != (pos.x, pos.y):
             out.append(msg)
     return out
+
+
+def should_suicide(msgs, x: int, y: int, length: int, w: int, h: int) -> bool:
+    """Endgame merge: True if some ally in msgs is longer than us and its head is
+    within vision range of ours (|dx|, |dy| <= VISION_RADIUS, wrapped round the map).
+
+    Dying drops a pearl on every second segment from our head; in vision range the
+    longer ally sees them and its normal pearl search eats them, so the team's
+    longest dragon grows for the round-500 tiebreak.
+
+    msgs: (x, y, length) from read(). w, h: map size.
+
+    Edge cases:
+      - equal lengths: nobody dies (strictly longer only);
+      - lengths are capped at 1023 in the message, so a sender over 1023 counts as 1023;
+      - no messages: False.
+    """
+    r = Constants.VISION_RADIUS
+    for ox, oy, olen in msgs:
+        if olen <= length:
+            continue
+        dx = abs(ox - x) % w
+        dy = abs(oy - y) % h
+        if min(dx, w - dx) <= r and min(dy, h - dy) <= r:
+            return True
+    return False

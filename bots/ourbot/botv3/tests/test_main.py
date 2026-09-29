@@ -295,3 +295,59 @@ def test_fallback_split_not_legal_moves_the_plain_fallback(monkeypatch):
     assert [c[0] for c in calls] == [True, False] and calls[0][1] == fallback.SPLIT
     assert calls[1][1] >= 0
     assert ct.sent == ["MOVE " + DIRS[calls[1][1]].value]
+
+
+def test_merge_suicide_next_to_longer_ally():
+    import communication
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=50)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls.add((7, 5))
+    ct.sonar_in = [communication.encode(7, 7, 10)]
+    setup(ct)
+    run_turn(ct, 500 - hyperparameters.MERGE_ROUNDS)
+    assert ct.sent == []                          # no action: the engine kills us
+
+
+def test_no_merge_suicide_before_merge_rounds():
+    import communication
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=50)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls.add((7, 5))
+    ct.sonar_in = [communication.encode(7, 7, 10)]
+    setup(ct)
+    run_turn(ct, 499 - hyperparameters.MERGE_ROUNDS)
+    assert ct.sent == ["MOVE E"]
+
+
+def test_no_merge_suicide_next_to_shorter_ally():
+    import communication
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=50)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls.add((7, 5))
+    ct.sonar_in = [communication.encode(7, 7, 3)]
+    setup(ct)
+    run_turn(ct, 500 - hyperparameters.MERGE_ROUNDS)
+    assert ct.sent == ["MOVE E"]
+
+
+def test_send_status_after_the_move_while_merging():
+    import communication
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=50)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls.add((7, 5))
+    setup(ct)
+    rnd = 500 - hyperparameters.MERGE_ROUNDS
+    run_turn(ct, rnd)
+    main.send_status(rnd)
+    w = communication.encode(6, 5, 3)             # head after MOVE E, length 3
+    assert ct.sent == ["MOVE E"] + [f"SONAR {d} {w}" for d in "NESW"]
+
+
+def test_send_status_quiet_before_merge_rounds():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=50)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    setup(ct)
+    rnd = 499 - hyperparameters.MERGE_ROUNDS
+    run_turn(ct, rnd)
+    main.send_status(rnd)
+    assert not any(c.startswith("SONAR") for c in ct.sent)
