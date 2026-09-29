@@ -494,10 +494,13 @@ class Config:
     swarm_safety_enabled: bool = True
     swarm_safety_trade_first: bool = True
     swarm_safety_crowd: bool = True
-    # claudeswarm4 no self-kills: no 2-3-long dragon in a dead end, farming included (it needs
-    # a length that can split out of the corridor)
-    swarm_deadend_max_length: int = 3
-    swarm_farm_min_length: int = 4
+    # claudeswarm4 no self-kills: the dead-end rule for 2-3-long dragons (deadend_max_length 3,
+    # farm_min_length 4) is OFF: on the real ladder maps it lost three times (change 3 alone:
+    # 5-15 vs botv4 where change 2 had 12-8; without it 11-9 and 11-9 head to head at two later
+    # builds, 13-7 against keeping it with farming from 2; more pearls eaten without it).
+    # Short dragons eat the pockets' pearls and split out at 4.
+    swarm_deadend_max_length: int = 0
+    swarm_farm_min_length: int = 2
     swarm_split_parent_check: bool = True
     swarm_late_caution_round: int = 400
     # claudeswarm4 merge: claudeswarm3's adaptive merge (travelling feeders, the champion from
