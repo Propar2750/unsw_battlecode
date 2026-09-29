@@ -245,6 +245,17 @@ class Config:
     comms_enemy_stale: int = 12
     comms_enemy_min_length: int = 6
     comms_enemy_keep: int = 6
+    # Hunting (swarm.hunt_goal): a dragon short enough to sprint-trade, in a team of at
+    # least hunt_min_units, walks towards the longest fresh (<= hunt_max_age rounds) enemy
+    # sighting at least max(hunt_min_enemy, our length + sprint_min_gain) long within
+    # hunt_radius (wrapped Manhattan). A visible pearl at most goal_pearl_detour steps
+    # away is eaten first (any goal: hunting or, later, the merge).
+    hunt_enabled: bool = False
+    hunt_min_enemy: int = 10
+    hunt_radius: int = 16
+    hunt_max_age: int = 6
+    hunt_min_units: int = 6
+    goal_pearl_detour: int = 2
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     swarm_emergency_reserve_units: int = 6       # the swarm fills the team: voluntary splits stop here too
     swarm_emergency_reserve_min_length: int = 16  # a 16+ dragon is a champion candidate: keep its split legal
@@ -256,10 +267,12 @@ class Config:
     swarm_spread_enabled: bool = True
     swarm_blind_portal_idle_turns: int = 3
     swarm_comms_enabled: bool = True
+    swarm_hunt_enabled: bool = True
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
-                   "spread_enabled", "blind_portal_idle_turns", "comms_enabled")
+                   "spread_enabled", "blind_portal_idle_turns", "comms_enabled",
+                   "hunt_enabled")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

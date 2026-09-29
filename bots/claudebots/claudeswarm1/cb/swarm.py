@@ -1,4 +1,5 @@
-"""The swarm's team play (claudeswarm1): spreading out to explore.
+"""The swarm's team play (claudeswarm1): spreading out to explore, converging on big
+enemy dragons to trade them off.
 
 Every dragon runs this alone; the only shared knowledge is what it sees in its window
 and what arrives over sonar (cb/comms.py). This module turns that into small per-turn
@@ -12,8 +13,99 @@ Exploration spread (spread_tables, used by targets.score_targets):
   - each dragon prefers one side of the map (sector_dir: by id, so split siblings,
     whose ids are consecutive, head different ways; rotating every
     cfg.spread_sector_period rounds so nobody presses against one wall all game).
+
+Turn plan (plan_turn, before the pipeline runs): a role and an optional goal tile.
+  - hunting (cfg.hunt_enabled): a short dragon (one that could sprint-trade: at most
+    cfg.sprint_attack_max_length) of a team of at least cfg.hunt_min_units heads for the
+    longest fresh enemy sighting (comms.Gossip.big_enemies: seen by us or heard over
+    sonar, at most cfg.hunt_max_age rounds old) that is at least
+    max(cfg.hunt_min_enemy, our length + cfg.sprint_min_gain) long and within
+    cfg.hunt_radius (wrapped Manhattan) of our head; ties to the nearer. Every dragon
+    that hears the sighting converges; the sprint trade (hunt.sprint_trade) fires as
+    soon as one of them can reach the enemy head in one MOVE.
+The goal is walked to with goal_target over this turn's BFS (strategy.py), which keeps
+the pipeline's trap check at the end of the path.
 """
 from .geometry import signed_delta
+
+ROLE_NORMAL, ROLE_CHAMPION, ROLE_FEEDER = 0, 1, 2
+
+
+class Plan:
+    """This turn's role and goal. goal is a tile index or -1 (none); reason names the goal
+    for the Decision ("hunt"); feed is set when this turn's action is to die on purpose."""
+    __slots__ = ("role", "goal", "reason", "feed")
+
+    def __init__(self, role: int = ROLE_NORMAL, goal: int = -1, reason: str = "", feed: bool = False):
+        self.role = role
+        self.goal = goal
+        self.reason = reason
+        self.feed = feed
+
+
+def wrapped_manhattan(a: int, b: int, w: int, h: int) -> int:
+    """Manhattan distance on the wrapped board, ignoring walls and portals."""
+    dx = abs(a % w - b % w)
+    dy = abs(a // w - b // w)
+    return min(dx, w - dx) + min(dy, h - dy)
+
+
+def hunt_goal(cfg, snap, gossip) -> int:
+    """The head tile of the enemy to hunt this turn, or -1 (see the module docstring).
+    None gossip (comms off) never hunts."""
+    if not cfg.hunt_enabled or gossip is None or snap.unit_count < cfg.hunt_min_units:
+        return -1
+    length = snap.length
+    if length > cfg.sprint_attack_max_length:
+        return -1
+    now = snap.round
+    need = max(cfg.hunt_min_enemy, length + cfg.sprint_min_gain)
+    w, h, head = snap.w, snap.h, snap.head
+    best, best_key = -1, None
+    for elen, _eid, ehead, eround, _ef in gossip.big_enemies(now):
+        if elen < need or now - eround > cfg.hunt_max_age:
+            continue
+        dist = wrapped_manhattan(head, ehead, w, h)
+        if dist > cfg.hunt_radius:
+            continue
+        key = (-elen, dist)
+        if best_key is None or key < best_key:
+            best, best_key = ehead, key
+    return best
+
+
+def plan_turn(cfg, snap, gossip) -> Plan:
+    """This turn's Plan (see the module docstring); ROLE_NORMAL with no goal when nothing
+    applies."""
+    goal = hunt_goal(cfg, snap, gossip)
+    if goal >= 0:
+        return Plan(ROLE_NORMAL, goal, "hunt")
+    return Plan()
+
+
+def goal_target(res, goal: int, w: int, h: int) -> int:
+    """The tile reached by this turn's BFS (res.order) closest to `goal` in wrapped
+    Manhattan distance, ties to the earlier one in BFS order (the nearer); -1 when no
+    reached tile is closer to the goal than the BFS start (no progress), nothing was
+    reached, or goal < 0. The goal itself, when reached, is at distance 0 and wins.
+
+    Written for the judge's pricing: the distance is two table lookups per tile."""
+    order = res.order
+    if not order or goal < 0:
+        return -1
+    gx, gy = goal % w, goal // w
+    col = [min(abs(x - gx), w - abs(x - gx)) for x in range(w)]
+    row = [min(abs(y - gy), h - abs(y - gy)) for y in range(h)]
+    start = res.start
+    best = start
+    best_d = col[start % w] + row[start // w]
+    for idx in order:
+        d = col[idx % w] + row[idx // w]
+        if d < best_d:
+            best, best_d = idx, d
+            if not d:
+                break
+    return -1 if best == start else best
 
 
 def sector_dir(my_id: int, rnd: int, period: int) -> int:

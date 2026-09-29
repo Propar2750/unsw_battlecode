@@ -32,6 +32,12 @@ than our length and a split whose child is viable is allowed: then the front sta
 the pocket and the rear leaves as the child ("trapped-split", split.trapped_split,
 cfg.trapped_split).
 
+claudeswarm1: before the pipeline, Brain.decide merges the sonar gossip (cb/comms.py) and
+asks cb/swarm.py for the turn's Plan. A Plan with a goal (a big enemy to converge on,
+"hunt") replaces the target choice: after the BFS the reached tile closest to the goal
+is walked to (swarm.goal_target), with the same trap check at the end of its path,
+unless a visible pearl is at most cfg.goal_pearl_detour steps away.
+
 A short dragon with a longer enemy head next to its own steps onto it ("trade": both
 die, see cb/hunt.py) before anything else is considered; with cfg.sprint_attack an
 enemy head a few steps away is reached by one sprinting MOVE ("sprint-trade",
@@ -54,8 +60,8 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
                        trap_limits, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
-from .swarm import spread_tables, team_heads
-from .targets import KIND_EXPLORE, score_targets
+from .swarm import Plan, goal_target, plan_turn, spread_tables, team_heads
+from .targets import KIND_EXPLORE, KIND_VISIBLE, score_targets
 from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
 
@@ -82,6 +88,7 @@ class Brain:
         self.split_round = None     # round of our last split (see decide); None before the first turn
         self.idle_turns = 0         # turns in a row without a pearl target (idle blind portals)
         self.gossip = Gossip(world.w, world.h, cfg) if cfg.comms_enabled else None
+        self.plan = Plan()          # this turn's role and goal (cb/swarm.py plan_turn)
 
     def decide(self, snap, budget: Budget) -> Decision:
         """This turn's Decision. With cfg.comms_enabled (claudeswarm1) the sonar inbox is
@@ -91,6 +98,7 @@ class Brain:
         dragons, vacate = reconstruct(snap, self.world.nbr)
         gossip = self.gossip
         if gossip is None:
+            self.plan = plan_turn(self.cfg, snap, None)
             return self._decide(snap, budget, dragons, vacate)
         now = snap.round
         if snap.sonar:
@@ -100,6 +108,7 @@ class Brain:
         for dv in dragons.values():
             if not dv.is_mine and dv.head is not None and len(dv.parts) >= enemy_min:
                 gossip.see_enemy(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
+        self.plan = plan_turn(self.cfg, snap, gossip)
         decision = self._decide(snap, budget, dragons, vacate)
         decision.sonar = gossip.outgoing(now, snap.my_id + now)
         return decision
@@ -238,6 +247,18 @@ class Brain:
             spread = spread_tables(cfg, snap, team_heads(dragons, snap.my_id, cfg.spread_max_heads))
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
                                 limit=max(1, cfg.target_checks), spread=spread)
+        plan = self.plan
+        if plan.goal >= 0 and not (targets and targets[0].kind == KIND_VISIBLE
+                                   and targets[0].dist <= cfg.goal_pearl_detour):
+            # claudeswarm1: walk towards the plan's goal (a big enemy to trade), keeping the
+            # trap check at the end of the path; a pearl right next to us is eaten first
+            tgt = goal_target(res, plan.goal, world.w, world.h)
+            if tgt >= 0:
+                path = path_to(world, res, tgt)
+                if path is not None and (budget.over_soft() or after_path(
+                        world, occ, self.body.segments, snap.length, path, margin, cap,
+                        cfg.trap_tail_slack, budget)[0]):
+                    return self._commit(Decision(Move([res.first[tgt]]), plan.reason, steps=steps, areas=areas))
         if not targets or targets[0].kind == KIND_EXPLORE:
             self.idle_turns += 1
             if cfg.blind_portal_idle_turns > 0 and self._blind_idle_ok(snap, enemy_heads):
