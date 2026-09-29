@@ -78,3 +78,9 @@ Measured on claudebot10 (feat/c10-sacrifice; claudebot11 is the same code), no s
   claudebot10 25-31 (small maps run identical code; big maps 20-24). Bench subset (12 maps incl.
   the portal maps, 1 repeat, 4-bot run on claudebot11 `c11pe-bench`): explore on vs off 9-15;
   vs gptbot 20-4 (off 18-6), vs botv3 19-5 (off 20-4). Kept off.
+
+- Portal exploration switched ON (`blind_portal_explore = True`, big maps only) on design grounds:
+  without it our dragons never leave the home room on stronghold/trauma (0 dragon-rounds in the
+  maze), a plain exploring deficiency. Local numbers were mixed (official, c10-based: vs botv3
+  41-15 vs base 37-19, vs gptbot 46-10 vs 47-9, head to head 25-31; claudebot11 bench 9-15 head to
+  head), and local results are a weak proxy for the ladder.

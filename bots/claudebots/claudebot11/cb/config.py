@@ -168,7 +168,7 @@ class Config:
     # would take. Stronghold and trauma: the home rooms reach the rest of the map only
     # through portals whose far end is never in view from inside, so without this no
     # dragon of ours ever leaves its room.
-    blind_portal_explore: bool = False
+    blind_portal_explore: bool = True
     blind_portal_idle_rounds: int = 20
     blind_portal_crowd: int = 6
     value_portal_explore: float = 0.5
