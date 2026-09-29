@@ -170,3 +170,13 @@ def test_big_maps_use_the_base_split_cap():
     cfg = Config()
     apply_map_profile(cfg, 48, 24)
     assert cfg.split_max_units == Config.split_max_units
+
+
+def test_taking_a_visible_pearl_target_resets_the_idle_clock():
+    board = stronghold([(5, 5), (5, 6), (5, 7)])
+    brain, world = brain_for(board, blind_portal_explore=True, split_voluntary=False)
+    decide(brain, world, board, 10)
+    board.pearls.add((5, 3))
+    dec = decide(brain, world, board, 15)
+    assert dec.reason == "target" and dec.target.idx == g.idx_of(5, 3, board.w)
+    assert brain.fed_round == 15

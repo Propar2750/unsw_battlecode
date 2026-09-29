@@ -204,27 +204,32 @@ class Brain:
         portals = world.unlinked_portal_tiles() if explore and world.portals else None
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
                                 limit=max(1, cfg.target_checks), portals=portals)
-        if targets and targets[0].kind == KIND_VISIBLE:
-            self.fed_round = snap.round
-        if portals and snap.head in portals:
-            # step through the unlinked portal here when that beats every target (worth
-            # value_portal_explore at distance 1): where we land is unknown, but it is
-            # not in this pocket of the map
-            base = snap.head * 4
-            cross = [d for d in DIRS if world.nbr[base + d] == NBR_UNLINKED and world.edge[base + d] == EDGE_PORTAL]
-            if cross and (not targets or targets[0].score < cfg.value_portal_explore / 2.0):
-                d = snap.facing if snap.facing in cross else cross[0]
-                return self._commit(Decision(Move([d]), "portal-explore", steps=steps, areas=areas))
+        chosen = None
         for best in targets:
             if cfg.target_checks <= 0 or budget.over_soft():
-                return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))
+                chosen = best
+                break
             path = path_to(world, res, best.idx)
             if path is None:
                 continue
             ok = after_path(world, occ, self.body.segments, snap.length, path, margin,
                             cfg.trap_fill_cap, cfg.trap_tail_slack, budget)[0]
             if ok:
-                return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))
+                chosen = best
+                break
+        if portals and snap.head in portals:
+            # step through the unlinked portal here when that beats the target we would
+            # take (worth value_portal_explore at distance 1): where we land is unknown,
+            # but it is not in this pocket of the map
+            base = snap.head * 4
+            cross = [d for d in DIRS if world.nbr[base + d] == NBR_UNLINKED and world.edge[base + d] == EDGE_PORTAL]
+            if cross and (chosen is None or chosen.score < cfg.value_portal_explore / 2.0):
+                d = snap.facing if snap.facing in cross else cross[0]
+                return self._commit(Decision(Move([d]), "portal-explore", steps=steps, areas=areas))
+        if chosen is not None:
+            if chosen.kind == KIND_VISIBLE:
+                self.fed_round = snap.round     # heading for a pearl we can see: not idle
+            return self._commit(Decision(Move([chosen.first]), "target", target=chosen, steps=steps, areas=areas))
         safe_open = [x for x in open_steps if x[1] in safe_dirs]
         reason = "wander" if not targets else "targets-trap"
         return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing, need)]), reason, steps=steps, areas=areas))
