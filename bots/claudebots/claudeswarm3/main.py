@@ -12,7 +12,8 @@ _PROCESS_START_NS = time.perf_counter_ns()   # the judge charges imports and set
 
 # cb's modules, each after every cb module it imports.
 _CB_MODULES = ("config", "geometry", "budget", "protocol", "world", "vision", "dragons", "movement",
-               "pathing", "targets", "split", "sprint", "hunt", "actions", "comms", "swarm", "threat", "strategy")
+               "pathing", "targets", "split", "sprint", "hunt", "actions", "comms", "swarm", "threat", "farm",
+               "strategy")
 
 
 def _preload_compiled(package: str, names: tuple) -> None:

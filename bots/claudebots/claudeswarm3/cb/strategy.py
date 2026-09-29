@@ -47,6 +47,15 @@ the champion from cfg.champion_split_min_length). Bodyguards: a dragon that sees
 champion's head and an enemy head that could sprint onto it trades that enemy first
 ("guard-trade", swarm.guard_targets and hunt.guard_trade).
 
+claudeswarm3, every-round tile farming (cb/farm.py, cfg.farm_enabled): an eligible
+dragon (not a feeder, free unit slots) whose open step fails the trap check only because
+it leads into a dead end holding hot tiles (farm.farm_steps) takes it ("farm") and keeps
+farming for cfg.farm_memory rounds; inside, when every step is fatal or leads nowhere,
+it splits off all but 2 segments ("farm-split", farm.farm_split: the child, the bulk,
+walks out the way we came). Out of the corridor it walks to the nearest hot tile the
+BFS reaches ("farm-approach", farm.approach), claiming it over sonar so that one dragon
+farms each corridor; a farmer makes no voluntary split.
+
 A short dragon with a longer enemy head next to its own steps onto it ("trade": both
 die, see cb/hunt.py) before anything else is considered; with cfg.sprint_attack an
 enemy head a few steps away is reached by one sprinting MOVE ("sprint-trade",
@@ -60,6 +69,7 @@ is checked between phases so an expensive search degrades to a safe local move.
 from .actions import Move, Split
 from .budget import Budget
 from .comms import Gossip
+from . import farm
 from .config import Config, split_cooldown_now
 from .dragons import OwnBody, reconstruct
 from .geometry import DIRS, manhattan, opposite
@@ -69,7 +79,7 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
                        trap_limits, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
-from .swarm import (ROLE_CHAMPION, ROLE_NORMAL, Plan, champion_view, diamond, feed_direction, goal_target,
+from .swarm import (ROLE_CHAMPION, ROLE_FEEDER, ROLE_NORMAL, Plan, champion_view, diamond, feed_direction, goal_target,
                     guard_targets, merge_start_for, plan_turn, scarce, spread_tables, sprint_threats, team_heads,
                     threatened)
 from .targets import KIND_EXPLORE, KIND_VISIBLE, score_targets
@@ -102,6 +112,11 @@ class Brain:
         self.gossip = Gossip(world.w, world.h, cfg) if cfg.comms_enabled else None
         self.plan = Plan()          # this turn's role and goal (cb/swarm.py plan_turn)
         self.small_since = None     # first round of the current run of small-team rounds (swarm.scarce)
+        self.farm_until = -1        # claudeswarm3: farming (farm.py) until this round
+        self.farm_goal_round = -100  # claudeswarm3: the last round we walked to a hot tile (farm.approach)
+        self.hot_known = 0          # claudeswarm3: len(world.hot_tiles) last copied into the gossip
+        if self.gossip is not None:
+            self.gossip.world = world
 
     def decide(self, snap, budget: Budget) -> Decision:
         """This turn's Decision. With cfg.comms_enabled (claudeswarm1) the sonar inbox is
@@ -117,6 +132,15 @@ class Brain:
         now = snap.round
         if snap.sonar:
             gossip.hear(snap.sonar, now)
+        hot_tiles = self.world.hot_tiles
+        if len(hot_tiles) != self.hot_known:
+            # claudeswarm3: tell the team about the hot tiles we found (and forget cold ones)
+            self.hot_known = len(hot_tiles)
+            for t in hot_tiles:
+                gossip.note_hot(t, now)
+            cold = self.world.cold
+            for t in [t for t in gossip.hot if cold[t]]:
+                del gossip.hot[t]
         gossip.offer_champ(snap.my_id, snap.length, snap.head, now, snap.facing, now)
         enemy_min = gossip.enemy_min
         view_claims = self.cfg.comms_view_claims
@@ -208,7 +232,15 @@ class Brain:
             return self._commit(Decision(Move([feed_direction(world.nbr, snap, self.body.segments)]), "feed",
                                          steps=steps))
 
+        farming = cfg.farm_enabled and self.farm_until >= snap.round
         if not open_steps:
+            if farming:
+                # claudeswarm3: the end of a farm corridor: the bulk walks out as the child
+                k = farm.farm_split(world, occ, snap, self.body.segments, cfg, budget)
+                if k:
+                    self.last_split = k
+                    self.split_round = snap.round
+                    return Decision(Split(k), "farm-split", steps=steps)
             k = 0
             if emergency_allowed(snap, cfg):
                 # keep_front, wait and the stuck-child rule are decided in split.py
@@ -248,6 +280,22 @@ class Brain:
                 safe_dirs.append(d)
         if budget.over_hard():
             return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need)]), "budget-hard", steps=steps, areas=areas))
+        farm_ok = cfg.farm_enabled and farm.eligible(cfg, snap, plan.role == ROLE_FEEDER)
+        if (farming or farm_ok) and world.hot_tiles:
+            # claudeswarm3: into (or on through) a dead end of hot tiles (cb/farm.py)
+            failed = [x for x in open_steps if x[1] not in safe_dirs]
+            fsteps = farm.farm_steps(world, snap, failed, cfg, farming, self.gossip)
+            if fsteps:
+                d, _dest, tiles, _nhot = fsteps[0]
+                self.farm_until = snap.round + cfg.farm_memory
+                self._farm_claim(next((t for t in tiles if world.hot[t]), -1), snap, True)
+                return self._commit(Decision(Move([d]), "farm", steps=steps, areas=areas))
+            if farming and not safe_dirs:
+                k = farm.farm_split(world, occ, snap, self.body.segments, cfg, budget)
+                if k:
+                    self.last_split = k
+                    self.split_round = snap.round
+                    return Decision(Split(k), "farm-split", steps=steps, areas=areas)
         # choose_split compares against cfg.split_cooldown; the small-map rush's shorter
         # cooldown (config.split_cooldown_now) is passed as extra rounds since the split
         cooldown = split_cooldown_now(cfg, snap)
@@ -268,10 +316,13 @@ class Brain:
             elif self.small_since is None:
                 self.small_since = snap.round
         lean = scarce(cfg, snap, self.small_since, world)
-        if plan.role == ROLE_NORMAL and snap.head not in threats and not (lean and snap.length < cfg.scarce_split_min_length):
+        farmer = farming or self.farm_goal_round >= snap.round - 1
+        if (plan.role == ROLE_NORMAL and snap.head not in threats and not (lean and snap.length < cfg.scarce_split_min_length)
+                and not farmer):
             # the merge's champion and feeders never split voluntarily, nor a dragon whose
             # head a shorter enemy can sprint onto (it would stand still), nor a short
-            # dragon of a team that stopped growing (claudeswarm2, swarm.scarce)
+            # dragon of a team that stopped growing (claudeswarm2, swarm.scarce), nor a
+            # farmer (claudeswarm3: its length is the corridor's harvest)
             split = choose_split(world, occ, snap, self.body.segments, cfg,
                                  snap.round - self.split_round + cfg.split_cooldown - cooldown, bool(safe_dirs),
                                  budget)
@@ -357,6 +408,15 @@ class Brain:
             spread = spread_tables(cfg, snap, team_heads(dragons, snap.my_id, cfg.spread_max_heads))
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
                                 limit=max(1, cfg.target_checks), spread=spread, forbid=forbid)
+        if (farm_ok and world.hot_tiles and not farming
+                and (not targets or targets[0].kind == KIND_EXPLORE or world.hot[targets[0].idx])):
+            # claudeswarm3: nothing better to eat: walk to the nearest hot tile (its path
+            # ends in a dead end, which the after-path check below would refuse)
+            tgt = farm.approach(world, res, snap, cfg, self.gossip)
+            if tgt >= 0:
+                self.farm_goal_round = snap.round
+                self._farm_claim(tgt, snap, False)
+                return self._commit(Decision(Move([res.first[tgt]]), "farm-approach", steps=steps, areas=areas))
         if plan.goal >= 0 and not (targets and targets[0].kind == KIND_VISIBLE
                                    and targets[0].dist <= cfg.goal_pearl_detour):
             # claudeswarm1: walk towards the plan's goal (a big enemy to trade), keeping the
@@ -395,6 +455,16 @@ class Brain:
         safe_open = [x for x in open_steps if x[1] in safe_dirs]
         reason = "wander" if not targets else "targets-trap"
         return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing, need)]), reason, steps=steps, areas=areas))
+
+    def _farm_claim(self, tile: int, snap, inside: bool) -> None:
+        """Claims hot tile `tile` for this dragon in the gossip (comms.Gossip.claim_hot;
+        sent first while fresh, Gossip.own_claim). No gossip or tile < 0: nothing."""
+        gossip = self.gossip
+        if gossip is None or tile < 0:
+            return
+        gossip.note_hot(tile, snap.round)
+        gossip.claim_hot(tile, snap.my_id, snap.length, snap.round, inside)
+        gossip.own_claim = tile
 
     def _blind_idle_ok(self, snap, enemy_heads) -> bool:
         """Whether an idle dragon may step through a blind portal this turn (claudeswarm1):

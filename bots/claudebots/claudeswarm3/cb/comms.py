@@ -15,7 +15,11 @@ our own rays come back to us, is either rejected or harmless: merging is idempot
 Word layout, most significant bit first:
 
     bits 62-63  type     T_CHAMP (0): our team's champion claim; T_ENEMY (1): a big enemy;
-                         T_DEAD (2): our champion seen dead (id; length, x, y unused but valid)
+                         T_DEAD (2): our champion seen dead (id; length, x, y unused but valid);
+                         T_HOT (3, claudeswarm3): a hot tile at x, y (a pearl every round,
+                         world.note_countdowns) and the farm claim on it: id and length of
+                         the claimant (id 16383 = nobody, length 2), round of the claim,
+                         flag F_INSIDE when the claimant is in the corridor
     bits 48-61  id       dragon id (14 bits, ids above 16383 wrap: harmless, see below)
     bits 36-47  length   known length (12 bits, clamped to 4095)
     bits 30-35  x        head column
@@ -24,7 +28,7 @@ Word layout, most significant bit first:
     bits 13-14  facing   the head's heading, N E S W = 0-3
     bit     12  threat   (claudeswarm2, T_CHAMP only) the champion saw a shorter enemy head
                          within cfg.merge_threat_hold rounds of `round` (F_THREAT)
-    bits  0-11  spare    0
+    bits  0-11  spare    0, except bit 0 of a T_HOT word: F_INSIDE
 
 Gossip state (class Gossip, one per process):
   champ    (id, length, head, round, facing) of the best champion claim heard or made:
@@ -42,6 +46,12 @@ Gossip state (class Gossip, one per process):
            merge while it is fresh).
   enemy_best (claudeswarm2) (length, round) of the longest enemy sighting, kept for
            cfg.comms_enemy_best_stale rounds (longest_enemy).
+  hot      (claudeswarm3) tile -> [claimant id or -1, claimant length, round, inside] for
+           the hot tiles we know (seen or heard), at most HOT_KEEP of them. A claim is
+           replaced by a newer one, or in the same round by one inside, then longer, then
+           of a lower id. Heard tiles are also marked in the world (Gossip.world, set by
+           the Brain; world.mark_hot). farm_blocked says whether a teammate's claim keeps
+           us out of a corridor (cb/farm.py).
   enemies  id -> (length, head, round, facing) of enemy dragons at least
            cfg.comms_enemy_min_length long, seen by us or heard of; kept for
            cfg.comms_enemy_stale rounds, at most cfg.comms_enemy_keep of them (longest).
@@ -50,8 +60,11 @@ length is below 2 is ignored; ids are compared as sent (a 14-bit wrap could only
 two dragons 16384 ids apart, which a 500-round game never makes).
 """
 
-T_CHAMP, T_ENEMY, T_DEAD = 0, 1, 2
+T_CHAMP, T_ENEMY, T_DEAD, T_HOT = 0, 1, 2, 3
 F_THREAT = 1 << 12
+F_INSIDE = 1
+HOT_KEEP = 24
+_NOBODY = (1 << 14) - 1
 _ID_MASK = (1 << 14) - 1
 _LEN_MAX = (1 << 12) - 1
 
@@ -78,7 +91,8 @@ class Gossip:
     """What this dragon knows about the team's champion and the enemy's big dragons.
     See the module docstring for the rules."""
     __slots__ = ("w", "h", "champ", "enemies", "dead", "champ_stale", "enemy_stale", "enemy_min", "enemy_keep",
-                 "threat", "threat_hold", "champ_margin", "enemy_best", "enemy_best_stale")
+                 "threat", "threat_hold", "champ_margin", "enemy_best", "enemy_best_stale",
+                 "hot", "world", "farm_busy", "farm_claim", "farm_radius", "own_claim")
 
     def __init__(self, w: int, h: int, cfg):
         self.w, self.h = w, h
@@ -94,6 +108,12 @@ class Gossip:
         self.champ_margin = max(0, cfg.comms_champ_margin)
         self.enemy_best = None            # (length, round) of the longest enemy sighting
         self.enemy_best_stale = cfg.comms_enemy_best_stale
+        self.hot: dict[int, list] = {}    # tile -> [claimant id or -1, length, round, inside]
+        self.world = None                 # the WorldMap heard hot tiles are marked in (Brain sets it)
+        self.farm_busy = getattr(cfg, "farm_busy_rounds", 15)
+        self.farm_claim = getattr(cfg, "farm_claim_rounds", 10)
+        self.farm_radius = getattr(cfg, "farm_cluster_radius", 8)
+        self.own_claim = -1               # the tile of our own latest claim (sent first)
 
     # ----------------------------------------------------------------- receiving
 
@@ -120,6 +140,14 @@ class Gossip:
                 self.see_enemy(did, length, y * w + x, rnd, facing, now)
             elif kind == T_DEAD:
                 self.mark_dead(did, rnd)
+            elif kind == T_HOT:
+                idx = y * w + x
+                if self.world is not None and not self.world.mark_hot(idx):
+                    continue            # we saw that tile cold ourselves
+                if did == _NOBODY:
+                    self.note_hot(idx, rnd)
+                else:
+                    self.claim_hot(idx, did, length, rnd, bool(word & F_INSIDE))
             else:
                 continue
             used += 1
@@ -209,6 +237,52 @@ class Gossip:
         keep = {k for _, k in live[:self.enemy_keep]}
         self.enemies = {k: v for k, v in self.enemies.items() if k in keep}
 
+    def note_hot(self, idx: int, rnd: int) -> None:
+        """Records a hot tile with no claim (a no-op when it is known). At most HOT_KEEP
+        tiles are kept: a full table ignores new ones."""
+        if idx not in self.hot and len(self.hot) < HOT_KEEP:
+            self.hot[idx] = [-1, 2, rnd, False]
+
+    def claim_hot(self, idx: int, did: int, length: int, rnd: int, inside: bool) -> None:
+        """Records dragon `did`'s farm claim on hot tile `idx` made in round `rnd` if it
+        beats the one we hold: newer, or the same round and (inside, longer, lower id)
+        better. A full table (HOT_KEEP) ignores claims on unknown tiles."""
+        cur = self.hot.get(idx)
+        if cur is None:
+            if len(self.hot) >= HOT_KEEP:
+                return
+            self.hot[idx] = [did, length, rnd, inside]
+            return
+        if cur[0] >= 0 and (rnd < cur[2] or (rnd == cur[2] and (cur[3], cur[1], -cur[0]) >= (inside, length, -did))):
+            return
+        cur[0], cur[1], cur[2], cur[3] = did, length, rnd, inside
+
+    def farm_blocked(self, idx: int, my_id: int, my_len: int, now: int) -> bool:
+        """Whether a teammate's claim keeps us from farming around hot tile `idx`: a claim
+        by another dragon on any hot tile within farm_radius (wrapped Manhattan) of it that
+        is either inside (F_INSIDE) and at most farm_busy rounds old, or at most
+        farm_claim rounds old and of a longer dragon (same length: lower id). Our own
+        claims never block us."""
+        w, h = self.w, self.h
+        x0, y0 = idx % w, idx // w
+        r = self.farm_radius
+        for t, c in self.hot.items():
+            cid = c[0]
+            if cid < 0 or cid == my_id:
+                continue
+            age = now - c[2]
+            if age > self.farm_busy and age > self.farm_claim:
+                continue
+            dx = abs(t % w - x0)
+            dy = abs(t // w - y0)
+            if min(dx, w - dx) + min(dy, h - dy) > r:
+                continue
+            if c[3] and age <= self.farm_busy:
+                return True
+            if age <= self.farm_claim and (c[1] > my_len or (c[1] == my_len and cid < my_id)):
+                return True
+        return False
+
     # ------------------------------------------------------------------- queries
 
     def champion(self, now: int):
@@ -258,8 +332,33 @@ class Gossip:
             did, rnd = max(self.dead.items(), key=lambda kv: kv[1])
             if now - rnd <= self.champ_stale:
                 slots[2] = encode(T_DEAD, did, 2, 0, 0, rnd, 0)
-        if cw is None and not ew and not self.dead:
+        if self.hot:
+            # claudeswarm3: one hot-tile word a turn, our own claim first, else the tiles
+            # in turn; it takes the dead notice's slot when there is none, else the
+            # duplicated enemy/champion slot
+            hw = self._hot_word(now, rotate)
+            if hw is not None:
+                if slots[2] is cw:
+                    slots[2] = hw
+                elif len(ew) < 2:
+                    slots[3] = hw
+        if cw is None and not ew and not self.dead and not self.hot:
             return []
         r = rotate & 3
         slots = slots[r:] + slots[:r]
         return slots
+
+    def _hot_word(self, now: int, rotate: int):
+        """The T_HOT word to send this turn: our own claim while it is fresh (at most
+        farm_busy rounds old), else the hot tiles in turn by `rotate`. None when none."""
+        own = self.hot.get(self.own_claim)
+        if own is not None and now - own[2] <= self.farm_busy:
+            idx, c = self.own_claim, own
+        else:
+            keys = list(self.hot)
+            idx = keys[rotate % len(keys)]
+            c = self.hot[idx]
+        w = self.w
+        if c[0] < 0:
+            return encode(T_HOT, _NOBODY, 2, idx % w, idx // w, min(now, c[2]), 0)
+        return encode(T_HOT, c[0], c[1], idx % w, idx // w, c[2], 0, F_INSIDE if c[3] else 0)

@@ -381,6 +381,26 @@ class Config:
     merge_lead_ratio: float = 1.5
     merge_lead_min: int = 20
     comms_enemy_best_stale: int = 150
+    # claudeswarm3 every-round tile farming (cb/farm.py; hot tiles: world.note_countdowns).
+    # A dragon at least farm_min_length long, not a feeder, with at least farm_unit_slack
+    # free unit slots, may step into a dead end (closed within farm_max_pocket tiles, no
+    # other dragon's part seen in it within farm_recent rounds) holding at least
+    # farm_min_hot hot tiles, keeps farming for farm_memory rounds after each such step,
+    # and splits off all but 2 segments at the end. With nothing better to eat it walks to
+    # the nearest hot tile within farm_approach_dist BFS steps. Claims (comms T_HOT): a
+    # teammate inside a corridor keeps others out of hot tiles within farm_cluster_radius
+    # for farm_busy_rounds, one walking to it for farm_claim_rounds if it is longer.
+    farm_enabled: bool = False
+    farm_min_length: int = 2
+    farm_unit_slack: int = 2
+    farm_max_pocket: int = 20
+    farm_min_hot: int = 2
+    farm_recent: int = 3
+    farm_memory: int = 8
+    farm_approach_dist: int = 30
+    farm_cluster_radius: int = 8
+    farm_busy_rounds: int = 15
+    farm_claim_rounds: int = 10
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     # claudebot10's champion reserve (12 units, exempt from 48): with 6 / 16 a 226-long
     # dragon died of a self-hit on help at 63-64 units (no split was legal any more)
@@ -410,6 +430,7 @@ class Config:
     swarm_comms_champ_margin: int = 2
     swarm_merge_space: int = 2
     swarm_merge_front: int = 3         # the feed-travel goal stays outside that space
+    swarm_farm_enabled: bool = True
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
@@ -417,7 +438,7 @@ class Config:
                    "hunt_enabled", "merge_enabled", "champion_guard_cap", "guard_enabled",
                    "merge_adaptive", "merge_reserve_radius", "merge_reserve_steps", "merge_feed_front",
                    "merge_feed_colour", "champion_big_length", "merge_carpet_pile", "comms_champ_margin",
-                   "merge_space", "merge_front")
+                   "merge_space", "merge_front", "farm_enabled")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
