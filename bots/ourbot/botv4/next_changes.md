@@ -8,6 +8,8 @@
 
 > Another change I think we need to focus on is that the movement with a lot of friendly snakes present has not been given a lot of thought. That should also be given a thought.
 
+> https://game.battlecode.au/visualiser?match=614026 A big number of portal related debts, evidence to view when working on it
+
 ("The above mentioned change" is the dragon #1171 pearl-radius loop, change 1 below.)
 
 ---
@@ -161,6 +163,8 @@ the longest ally's sonar position), or to change the suicide rule, or both.
 **Evidence.**
 - In the older ladder batch, the Portals map had 3 of our dragons looping for 230–420 rounds in each
   of 2 games. The cause isn't known yet.
+- Ladder match 614026 has a large number of portal-related deaths. Watch it first when working on
+  this: https://game.battlecode.au/visualiser?match=614026
 - Portal maps are also where A* cost blows up (see `pathfinding.astar`).
 
 **To figure out with you.**
