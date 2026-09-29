@@ -49,6 +49,39 @@ def test_turns_towards_visible_pearl():
     assert ct.sent == ["MOVE E"]
 
 
+def _long_with_pearl(length):
+    """Head at (5, 5) facing north, body straight south, a pearl two east."""
+    ct = FakeCt(12, 12, head=(5, 5), pearl_time=50)
+    ct.set_body([(5, 5 + i) for i in range(length)])
+    ct.pearls.add((7, 5))
+    setup(ct)
+    return ct
+
+
+def test_idle_split_comes_before_a_visible_pearl(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    monkeypatch.setattr(hyperparameters, "IDLE_SPLIT", True)
+    ct = _long_with_pearl(hyperparameters.SPLIT_MIN_LENGTH)
+    run_turn(ct, 1)
+    assert ct.sent == [f"SPLIT {hyperparameters.SPLIT_MIN_LENGTH // 2}"]
+    assert f"IDLE split 1 {hyperparameters.SPLIT_MIN_LENGTH // 2}" in ct.logs
+
+
+def test_no_idle_split_after_the_window_goes_for_the_pearl(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "IDLE_SPLIT", True)
+    ct = _long_with_pearl(hyperparameters.SPLIT_MIN_LENGTH)
+    run_turn(ct, hyperparameters.SPLIT_BEFORE_ROUND)
+    assert ct.sent == ["MOVE E"]
+
+
+def test_too_short_to_idle_split_goes_for_the_pearl(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "IDLE_SPLIT", True)
+    ct = _long_with_pearl(hyperparameters.SPLIT_MIN_LENGTH - 1)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE E"]
+
+
 def test_keeps_heading_with_no_pearl(monkeypatch):
     monkeypatch.setattr(hyperparameters, "EXPLORE", False)     # tests fallback_dir
     ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
