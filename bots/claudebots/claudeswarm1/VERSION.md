@@ -143,3 +143,9 @@ this goes to the ladder.
   one step ahead and at visible heads.
 - Election is by length only; two sub-swarms that cannot hear each other grow two champions.
 - Local win rates are noisy (28-game runs moved by +-5) and the ladder differs.
+
+## Sandbox timeout check (orchestrator, after the freeze)
+
+`lab/cpucheck/out/sw1-vs-{botv3,gpt}`: 28 games on help, big_empty, stronghold, Colosseum, g06_max_open,
+g07_max_maze, g22_crowded_small, both colours: **PASS** — max 54.1M per turn, 0 turns > 100M, 0 hidden
+restarts.
