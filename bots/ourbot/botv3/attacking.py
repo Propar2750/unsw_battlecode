@@ -19,8 +19,11 @@ Other dragons do not move during our turn and vision shows them as they are
 now, so the board we see is the board the sprint runs on; only our own body
 moves, and that is simulated exactly.
 """
+import actions
+import enemy_length
 import hyperparameters
 import pathfinding
+from movement import DIRS
 
 
 def sprint_attack_viable(m, body_tiles, head: int, target: int, now: int):
@@ -89,3 +92,43 @@ def simulate(m, body_tiles, path_tiles) -> bool:
         drop = (0 if pearl[t] else 1) + (1 if i else 0)
         del body[:drop]
     return True
+
+
+def find_attack(m, body_tiles, head: int, now: int, my_length: int):
+    """A sprint into the head of an enemy that is definitely longer than us, or None.
+
+    Candidates are enemy heads in view this turn (m.enemy_view) whose known
+    minimum length (enemy_length.enemies) is more than my_length, so the trade
+    is sure to cost them more than us. Tried longest first; the first viable
+    sprint (sprint_attack_viable) is returned as a list of direction ints.
+
+    Edge cases:
+      - no length record for an enemy: skipped (not definitely longer);
+      - equal lengths: skipped;
+      - several heads of one dragon can't happen; each id is tried once.
+    """
+    table = enemy_length.enemies.table
+    occ = m.occ
+    cands = []
+    for t in m.enemy_view:
+        v = occ[t]
+        if not v & 4:                           # bit 2: is_head
+            continue
+        rec = table.get(v >> 5)                 # (last_seen, sure, est_length_min)
+        if rec is not None and rec[2] > my_length:
+            cands.append((rec[2], t))
+    cands.sort(reverse=True)
+    for _, t in cands:
+        dirs = sprint_attack_viable(m, body_tiles, head, t, now)
+        if dirs:
+            return dirs
+    return None
+
+
+def attack(ct, dirs) -> None:
+    """Send the attack: one move, or a sprint for several steps. Goes through
+    actions.py, not movement.step (which would refuse to enter a head)."""
+    if len(dirs) == 1:
+        actions.move(ct, DIRS[dirs[0]])
+    else:
+        actions.moves(ct, [DIRS[d] for d in dirs])
