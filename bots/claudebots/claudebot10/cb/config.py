@@ -118,6 +118,17 @@ class Config:
     # claudebot6 on the portal maps of arena/genmaps: 39-58% of such steps died at once,
     # against 0.3% of other target steps and 1-2% of "all-trapped" steps (lab/robust/VERSION.md).
     avoid_blind_portals: bool = True
+    # Portal exploration (strategy.decide, VERSION.md): an "exploring" dragon (it has neither
+    # grown nor had a visible pearl as its target for blind_portal_idle_rounds rounds, or it
+    # sees at least blind_portal_crowd teammate heads) keeps its blind portal steps, walks to
+    # tiles next to an unlinked portal (targets.KIND_PORTAL, worth value_portal_explore)
+    # and steps through such a portal when that beats every target. Stronghold and trauma:
+    # the home rooms reach the rest of the map only through portals whose far end is never
+    # in view from inside, so without this no dragon of ours ever leaves its room.
+    blind_portal_explore: bool = False
+    blind_portal_idle_rounds: int = 20
+    blind_portal_crowd: int = 6
+    value_portal_explore: float = 0.5
     straight_bonus: float = 0.02       # tiny preference to keep facing (fewer wiggles)
 
     # --- offence (cb/hunt.py; sweeps in VERSION.md) ---
@@ -157,10 +168,11 @@ class Config:
     small_split_cooldown: int = 1
     small_rush_rounds: int = 50
     small_cells_per_dragon: int = 12
+    small_blind_portal_explore: bool = False   # portal exploration is for the big maps
     small_map_active: bool = False     # set by apply_map_profile, not a tuning knob
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
-                   "sprint_min_units", "sprint_max_enemy_heads")
+                   "sprint_min_units", "sprint_max_enemy_heads", "blind_portal_explore")
 
     _FIELDS = tuple(k for k, v in list(locals().items())
                     if not k.startswith("_") and not callable(v))
