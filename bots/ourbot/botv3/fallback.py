@@ -81,3 +81,29 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
             # a portal step with an unknown exit isn't a certain trap: take it over a split
             return next((c for c in clear if m.nbr[base + c] < 0), SPLIT)
     return _pick(m, body_tiles, head, now, dirs)[0]
+
+
+def first_turn_dir(m, head: int, now: int, heading: int = 0) -> int:
+    """A split child's first turn: the first legal step not in reach of an enemy head.
+
+    No searches (the first turn pays for the imports): tries the directions
+    movement.can_move accepts, from heading then right, left, back, and takes
+    the first that safety.enemy_check doesn't flag (next to an enemy head, or
+    2 steps from one long enough to sprint; only from HEAD_SPLIT_MIN_LENGTH on).
+    Split children often spawn next to enemies: the parent split because heads
+    were close, and the child starts at the old tail, often beside the head.
+
+    Returns the direction, SPLIT if every legal step is in reach of an enemy
+    head (main splits, or takes movement.first_safe if it can't), or -1 if no
+    step is legal (or head < 0).
+    """
+    if head < 0:
+        return -1
+    base = head * 4
+    legal = False
+    for d in (heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3):
+        if movement.can_move(m, head, d, now):
+            legal = True
+            if not safety.enemy_check(m, m.nbr[base + d], now):
+                return d
+    return SPLIT if legal else -1

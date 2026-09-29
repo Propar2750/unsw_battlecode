@@ -388,3 +388,36 @@ def test_remembered_pearl_is_the_target_before_exploring(monkeypatch):
     setup(ct)
     run_turn(ct, 1)
     assert ct.sent == ["MOVE E"] and calls == []
+
+
+def _child_first_turn(enemies):
+    """A split child's first turn: 8 long, head (5, 5) facing north, body south.
+    enemies: list of enemy bodies (head first), each placed as its own dragon."""
+    from helper import Team
+    ct = FakeCt(16, 16, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5 + i) for i in range(8)])
+    for k, xys in enumerate(enemies):
+        ct.place(xys, 20 + k, Team.B)
+    setup(ct)
+    main.first_turn = True
+    return ct
+
+
+def test_split_child_first_turn_avoids_enemy_head():
+    # replay botv3-vs-claudeswarm3 devil round 98: a 34-long child stepped 2 below a 3-long head
+    ct = _child_first_turn([[(5, 3), (5, 2), (5, 1)]])     # N step (5, 4) is next to it
+    run_turn(ct, 30)
+    assert ct.sent == ["MOVE E"]
+
+
+def test_split_child_first_turn_all_in_reach_splits():
+    ct = _child_first_turn([[(4, 4), (4, 3)], [(6, 4), (6, 3)]])   # N, E, W all next to a head
+    run_turn(ct, 30)
+    assert ct.sent == ["SPLIT 6"]
+
+
+def test_split_child_first_turn_all_in_reach_no_split_takes_legal_step():
+    ct = _child_first_turn([[(4, 4), (4, 3)], [(6, 4), (6, 3)]])
+    ct.unit_count = ct.unit_limit
+    run_turn(ct, 30)
+    assert ct.sent == ["MOVE N"]
