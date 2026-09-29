@@ -2,6 +2,7 @@
 
 Nothing here sends an action; callers pass the result to actions.py.
 """
+import budget
 import movement
 import safety
 
@@ -12,10 +13,11 @@ def _pick(m, body_tiles, head: int, now: int, dirs) -> tuple:
     """(direction, code) chosen from the legal dirs (non-empty), as fallback_dir describes.
 
     code is the chosen step's safe_check code, or -1 if nothing was checked
-    (no body_tiles, or every direction a portal step with an unknown exit).
+    (no body_tiles, the turn past hyperparameters.CPU_HARD, or every direction a portal
+    step with an unknown exit).
     """
-    if not body_tiles:
-        return dirs[0], -1
+    if not body_tiles or not budget.hard_ok():
+        return dirs[0], -1                      # nothing to check with, or no CPU left for it
     unknown = -1
     best, best_room = dirs[0], -1
     for d in dirs:

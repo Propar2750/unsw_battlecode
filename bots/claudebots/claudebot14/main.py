@@ -1,3 +1,4 @@
+import budget   # first: a fresh process's clock starts at its imports (budget.py)
 import actions
 import attacking
 import communication
@@ -17,7 +18,7 @@ game: unswbc.Game
 m: Map
 body: SelfBody
 enemies: enemy_length.EnemyLengths   # the shared enemy_length.enemies (safety reads it too)
-first_turn = True   # this process hasn't played yet; after round 0 that means a split child
+first_turn = True   # this process hasn't played yet: round 0, or a split child
 
 
 def execute_turn() -> None:
@@ -34,8 +35,8 @@ def execute_turn() -> None:
     head), split off all but 2 segments; if that isn't legal, take fallback's
     plain answer (avoid_heads=False).
 
-    A split child's first turn (first turn of the process, round > 0) has already
-    paid for the imports, so it skips the searches and takes the first legal step
+    The first turn of a process (round 0, or a split child) has already paid
+    ~60M points for the imports and a Map, so it skips the searches and takes the first legal step
     not in reach of an enemy head (fallback.first_turn_dir); if every legal step
     is, it splits off all but 2 segments, or if it can't, takes any legal step.
     Trapped (no safe step, or head unknown): split off all but 2 segments so the
@@ -60,7 +61,7 @@ def execute_turn() -> None:
         return
     head = m.idx(pos.x, pos.y)
     heading = movement.DIR_INT[ct.get_dir()]
-    fresh = first_turn and now != 0
+    fresh = first_turn
     first_turn = False
     # An enemy in view definitely longer than us that we can sprint into: trade heads.
     dirs = attacking.find_attack(m, body.tiles, head, now, ct.get_length())
@@ -90,7 +91,7 @@ def execute_turn() -> None:
             return
         target = pearls.find_nearest_pearl(m, head, now, body.tiles)
         src = "pearl"
-        if not target:
+        if not target and budget.ok():
             target = pearls.find_remembered_pearl(m, head, now, body.tiles)
             src = "remembered"
         if target:
@@ -98,7 +99,7 @@ def execute_turn() -> None:
         else:
             src = "explore"
             d = -1
-            if hyperparameters.EXPLORE:
+            if hyperparameters.EXPLORE and budget.ok():
                 d = explorer.explore_dir(m, body.tiles, head, now, heading)
             if d < 0:
                 src = "fallback"
@@ -173,7 +174,11 @@ def main() -> None:
     body = SelfBody()
     enemies = enemy_length.enemies
 
+    started = False
     while unswbc.update(ct, game):
+        if started:                          # a fresh process's first turn counts from its imports
+            budget.start()
+        started = True
         m.update(ct, game.get_round_num())   # vision -> map (pearls, edges, other dragons)
         body.update(ct, m)                   # last turn's prediction, checked -> self layer
         enemies.update(ct, m)                # enemy segments in view -> length estimates

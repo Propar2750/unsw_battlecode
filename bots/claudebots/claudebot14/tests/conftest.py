@@ -32,6 +32,15 @@ def fresh_enemy_table():
     enemy_length.enemies.table.clear()
 
 
+@pytest.fixture(autouse=True)
+def no_cpu_budget(monkeypatch):
+    """The CPU budget (budget.py) times wall clock off the judge; a test's decisions must not
+    depend on how busy the machine is, so it never binds unless a test lowers it."""
+    import hyperparameters
+    monkeypatch.setattr(hyperparameters, "CPU_SOFT", 10 ** 18)
+    monkeypatch.setattr(hyperparameters, "CPU_HARD", 10 ** 18)
+
+
 def dir_between(a, b, w, h):
     """Direction int d such that one wrapped step from a in d lands on b, else None."""
     for d, (dx, dy) in enumerate(OFF):

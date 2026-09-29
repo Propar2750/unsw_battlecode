@@ -25,3 +25,7 @@ EXPLORE_TRIES = 7      # candidates (nearest first) whose first step is tried be
 
 # Endgame merge (communication.py, main.py): the longest dragon wins the round-500 tiebreak
 MERGE_ROUNDS = 75      # in the last this-many rounds, broadcast (head, length) by sonar and suicide next to a longer ally
+
+# CPU (budget.py): on the judge a turn over 100M points kills the dragon; keep every turn under ~70M
+CPU_SOFT = 50_000_000  # points spent this turn after which optional searches stop (more pearl checks, remembered pearls, explorer)
+CPU_HARD = 65_000_000  # ... after which fallback_dir takes a legal step without safety checks

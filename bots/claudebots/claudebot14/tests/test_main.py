@@ -231,14 +231,42 @@ def test_split_child_first_turn_trapped_splits():
     assert ct.sent == ["SPLIT 4"]
 
 
-def test_round_zero_first_turn_still_plans():
+def test_round_zero_first_turn_skips_the_searches():
+    """Round 0 is a fresh process too (~85M points on big maps with the full planner):
+    it takes the first-turn step, like a split child."""
     ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
     ct.set_body([(5, 5), (5, 6), (5, 7)])
     ct.pearls.add((7, 5))
     setup(ct)
     main.first_turn = True
     run_turn(ct, 0)
-    assert ct.sent == ["MOVE E"]
+    assert ct.sent == ["MOVE N"]
+
+
+def test_out_of_cpu_skips_the_pearl_checks(monkeypatch):
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls.add((7, 5))
+    setup(ct)
+    monkeypatch.setattr(hyperparameters, "CPU_SOFT", -1)
+    run_turn(ct, 30)
+    assert ct.sent == ["MOVE N"]                  # fallback_dir keeps heading, no pearl search
+
+
+def test_out_of_hard_cpu_fallback_takes_a_legal_step_unchecked(monkeypatch):
+    import fallback
+    import safety
+    calls = []
+    monkeypatch.setattr(safety, "_safety", lambda *a, **k: calls.append(a) or (safety.ROOM, 50))
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    setup(ct)
+    run_turn(ct, 30)
+    monkeypatch.setattr(hyperparameters, "CPU_HARD", -1)
+    calls.clear()
+    head = main.m.idx(5, 5)
+    assert fallback.fallback_dir(main.m, main.body.tiles, head, 31, 0) == 0
+    assert calls == []
 
 
 # --- exploring ---

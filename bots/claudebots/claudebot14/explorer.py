@@ -6,6 +6,7 @@ pearl search already took are free), stopping once EXPLORE_TRIES candidates
 are found, plus at most one safety search per distinct first step.
 Nothing here sends an action; callers pass the result to actions.py.
 """
+import budget
 import hyperparameters
 import movement
 import pathfinding
@@ -80,6 +81,8 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
     for _, d in cands[:tries]:
         if d in rejected:
             continue
+        if not budget.ok():
+            return -1                                # out of CPU: fallback_dir decides
         nxt = nbr[base + d]
         if movement.can_move(m, head, d, now) and (
                 nxt == -2 or (not safety.enemy_check(m, nxt, now)     # cheap, so first

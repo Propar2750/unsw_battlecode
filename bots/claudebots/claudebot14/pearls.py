@@ -2,6 +2,7 @@
 
 Nothing here sends an action; callers pass the result to actions.py.
 """
+import budget
 import hyperparameters
 import pathfinding
 import safety
@@ -43,7 +44,10 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
       - an UNKNOWN_NO_PATH pearl one step away is never taken: its first step is the eat;
       - other dragons block only if seen this round (older sightings have moved);
       - spawns can fail on an occupied tile; that is ignored;
-      - every first step next to an enemy head: None (main falls back to the explorer / fallback_dir).
+      - every first step next to an enemy head: None (main falls back to the explorer / fallback_dir);
+      - the turn's CPU budget spent (budget.ok() False) before a candidate's check: stop,
+        keeping what the checks so far found (None if nothing): each check is ~4M points
+        for a long dragon, and a 35-long leader died over 100M with 17 pearls in range.
     """
     if head < 0 or not body_tiles:
         return None
@@ -67,13 +71,15 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
     s.run(goal=is_candidate, max_dist=hyperparameters.PEARL_RADIUS)
     unknown = None
     for idx in cands:
+        if not budget.ok():
+            break                                   # out of CPU for this turn: no more checks
         path = s.path_tiles(idx)
         code = safety.safe_check(m, body_tiles, path, now)
         if code == safety.ROOM:
             return idx, s.dist[idx], s.first[idx]
         if code == safety.UNKNOWN_NO_PATH and unknown is None:
             unknown = idx, path
-    if unknown is not None:
+    if unknown is not None and budget.ok():
         idx, path = unknown
         if safety.safe_check(m, body_tiles, path[:1], now, eat=len(path) == 1) == safety.ROOM:
             return idx, s.dist[idx], s.first[idx]
@@ -109,7 +115,7 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
         return None
     pearl, last_seen = m.pearl, m.last_seen
     near = hyperparameters.PEARL_RADIUS
-    budget = hyperparameters.MEMORY_PEARL_BUDGET - now
+    mem_budget = hyperparameters.MEMORY_PEARL_BUDGET - now
     hb = head * 4
     ally_heads = m.ally_heads
     avoid = {n for n in m.nbr[hb:hb + 4] if n in ally_heads or safety.enemy_check(m, n, now)}
@@ -117,7 +123,7 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
     cands = []
 
     def is_candidate(idx, t):
-        if pearl[idx] and t > near and t - last_seen[idx] <= budget:
+        if pearl[idx] and t > near and t - last_seen[idx] <= mem_budget:
             cands.append(idx)
         return False
 
@@ -127,6 +133,8 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
     for idx in cands:
         d = s.first[idx]
         if d not in ok:
+            if not budget.ok():
+                break                               # out of CPU for this turn
             step = nbr[hb + d]
             ok[d] = safety.safe_check(m, body_tiles, [step], now,
                                       eat=bool(pearl[step])) != safety.NO_WAY_BACK

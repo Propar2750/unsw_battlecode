@@ -3,4 +3,4 @@
 # pattern against a file's name as well as its path) and ship the tests.
 [project]
 language = "py"
-include = [ "actions.py", "attacking.py", "communication.py", "config.py", "enemy_length.py", "explorer.py", "fallback.py", "helper.py", "hyperparameters.py", "main.py", "mapping.py", "movement.py", "pathfinding.py", "pearls.py", "safety.py", "selfbody.py" ]
+include = [ "actions.py", "attacking.py", "budget.py", "communication.py", "config.py", "enemy_length.py", "explorer.py", "fallback.py", "helper.py", "hyperparameters.py", "main.py", "mapping.py", "movement.py", "pathfinding.py", "pearls.py", "safety.py", "selfbody.py" ]

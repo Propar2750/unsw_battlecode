@@ -35,7 +35,6 @@ with code FOUND, UNREACHABLE or TOO_COSTLY, the last once it has expanded more
 than max_nodes nodes, so a caller can cap its CPU per search.
 """
 from collections import deque
-from heapq import heappop, heappush
 
 N, E, S, W = 0, 1, 2, 3
 
@@ -375,6 +374,7 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int
         return UNREACHABLE, None
     if start == target:
         return FOUND, []
+    from heapq import heappop, heappush   # here, not at the top: importing heapq costs ~3M points
     nbr = m.nbr
     g = {start: 0}
     parent = {start: (-1, -1)}
