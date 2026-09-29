@@ -258,6 +258,22 @@ def leave_round(cfg, my_id: int, start: int) -> int:
     return start + int(span * cfg.merge_spread * frac)
 
 
+def scarce(cfg, snap, small_since) -> bool:
+    """Whether the team looks food-poor to this dragon (claudeswarm2): cfg.scarce_units > 0,
+    the swarm profile is on and the map is not a small one (there the rush and elimination
+    decide), and our team has had at most cfg.scarce_units dragons for at least
+    cfg.scarce_window rounds of this process's life (`small_since`: the first round of
+    that run, None when the team is bigger now; Brain tracks it).
+    On a map whose pearls cannot feed a swarm (trauma, dilemma: the team stays at 6-12
+    dragons of 2-3 segments for 100+ rounds) splitting only makes more 2-long dragons;
+    such a team keeps fewer, longer ones instead (strategy: no voluntary split below
+    cfg.scarce_split_min_length).
+    Edge cases: a fresh process (a split child) needs its own window of observation."""
+    if cfg.scarce_units <= 0 or small_since is None or not cfg.swarm_active or cfg.small_map_active:
+        return False
+    return snap.round - small_since >= cfg.scarce_window
+
+
 def plan_turn(cfg, snap, gossip, dragons=None, world=None) -> Plan:
     """This turn's Plan (see the module docstring): the merge's role, feeding and travel
     first, then hunting; ROLE_NORMAL with no goal when nothing applies. `dragons` is this

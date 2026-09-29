@@ -158,3 +158,38 @@ def test_the_shorter_of_two_champions_becomes_a_feeder():
     assert go.champ[0] == 9
     plan = swarm.plan_turn(c, s, go, {})
     assert plan.role == swarm.ROLE_FEEDER
+
+
+# ------------------------------------------------------------------ food-poor maps
+
+def test_scarce_needs_a_long_run_of_a_small_team():
+    c = cfg(scarce_units=10, scarce_window=50)
+    c.swarm_active = True
+    s = snap(rnd=200, units=8)
+    assert not swarm.scarce(c, s, None)
+    assert not swarm.scarce(c, s, 160)
+    assert swarm.scarce(c, s, 150)
+    assert not swarm.scarce(cfg(scarce_units=0), s, 100)
+    c.small_map_active = True
+    assert not swarm.scarce(c, s, 100)
+
+
+def test_brain_keeps_a_short_dragon_whole_on_a_scarce_map():
+    world = WorldMap(W, H)
+    world.last_seen = [0] * (W * H)
+    parts = [Part(I(10, 10 + i), 5, True, i == 0, g.N) for i in range(6)]
+
+    def run(**over):
+        c = cfg(split_voluntary=True, merge_enabled=False, split_cooldown=0, **over)
+        c.swarm_active = True
+        brain = Brain(c, world)
+        brain.split_round = 0
+        reasons = []
+        for rnd in (100, 130, 160):
+            s = Snapshot(rnd, 5, "A", 6, 8, 64, g.N, I(10, 10), parts, g.window_indices(I(10, 10), 3, W, H), [], W, H)
+            brain.body.segments = [p.idx for p in parts]
+            reasons.append(brain.decide(s, Budget(10 ** 15, 10 ** 15)).reason)
+        return reasons
+    assert run(scarce_units=0)[-1] == "split"
+    lean = run(scarce_units=10, scarce_window=50, scarce_split_min_length=10)
+    assert lean[0] == "split" and lean[-1] != "split"

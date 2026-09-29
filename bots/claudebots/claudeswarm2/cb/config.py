@@ -265,6 +265,12 @@ class Config:
     comms_enemy_stale: int = 12
     comms_enemy_min_length: int = 6
     comms_enemy_keep: int = 6
+    # claudeswarm2 food-poor maps (swarm.scarce): a team that has had at most scarce_units
+    # dragons for scarce_window rounds (0: off; not on small maps) makes no voluntary split
+    # of a dragon shorter than scarce_split_min_length (fewer, longer dragons)
+    scarce_units: int = 0
+    scarce_window: int = 50
+    scarce_split_min_length: int = 10
     # claudeswarm2: a different dragon takes the champion's place only when it is more than
     # this much longer than the claim held (0: longer, ties to the lower id; comms.offer_champ)
     comms_champ_margin: int = 0

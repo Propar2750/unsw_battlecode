@@ -70,7 +70,7 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
 from .swarm import (ROLE_CHAMPION, ROLE_NORMAL, Plan, diamond, feed_direction, goal_target, guard_targets,
-                    merge_start_for, plan_turn, spread_tables, sprint_threats, team_heads, threatened)
+                    merge_start_for, plan_turn, scarce, spread_tables, sprint_threats, team_heads, threatened)
 from .targets import KIND_EXPLORE, KIND_VISIBLE, score_targets
 from .threat import decoy_split, defence_threats, mark_steps
 from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
@@ -100,6 +100,7 @@ class Brain:
         self.idle_turns = 0         # turns in a row without a pearl target (idle blind portals)
         self.gossip = Gossip(world.w, world.h, cfg) if cfg.comms_enabled else None
         self.plan = Plan()          # this turn's role and goal (cb/swarm.py plan_turn)
+        self.small_since = None     # first round of the current run of small-team rounds (swarm.scarce)
 
     def decide(self, snap, budget: Budget) -> Decision:
         """This turn's Decision. With cfg.comms_enabled (claudeswarm1) the sonar inbox is
@@ -253,9 +254,16 @@ class Brain:
             self.last_split = split
             self.split_round = snap.round
             return Decision(Split(split), "threat-split", steps=steps, areas=areas)
-        if plan.role == ROLE_NORMAL and snap.head not in threats:
+        if cfg.scarce_units > 0:
+            if snap.unit_count > cfg.scarce_units:
+                self.small_since = None
+            elif self.small_since is None:
+                self.small_since = snap.round
+        lean = scarce(cfg, snap, self.small_since)
+        if plan.role == ROLE_NORMAL and snap.head not in threats and not (lean and snap.length < cfg.scarce_split_min_length):
             # the merge's champion and feeders never split voluntarily, nor a dragon whose
-            # head a shorter enemy can sprint onto (it would stand still)
+            # head a shorter enemy can sprint onto (it would stand still), nor a short
+            # dragon of a team that stopped growing (claudeswarm2, swarm.scarce)
             split = choose_split(world, occ, snap, self.body.segments, cfg,
                                  snap.round - self.split_round + cfg.split_cooldown - cooldown, bool(safe_dirs),
                                  budget)
