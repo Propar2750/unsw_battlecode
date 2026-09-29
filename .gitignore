@@ -9,3 +9,6 @@ __pycache__/
 lab/
 arena/results/*.json
 !bug_replays/*.replay
+
+# downloaded ladder replay bundles
+replays/ladder/
