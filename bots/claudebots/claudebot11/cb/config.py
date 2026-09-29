@@ -124,7 +124,7 @@ class Config:
     # (the child's head) has room for the child + harvest_child_margin outside the pocket, no
     # enemy head is within harvest_enemy_radius of the mouth, and fewer than
     # harvest_max_per_farm of our other dragons (no enemy) are in or next to the pocket.
-    corridor_harvest: bool = True
+    corridor_harvest: bool = False     # off: vs sacrifice alone 4-12 on dilemma/autarky/stronghold/trauma (VERSION.md)
     harvest_min_net: int = 2
     harvest_child_margin: int = 4
     harvest_max_depth: int = 10
