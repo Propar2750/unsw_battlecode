@@ -67,3 +67,8 @@ teammate entered the region in 65% of bad runs), own coiling in pearl fields for
 - Wait cap alone (cf9b7c7 cherry-picked on 320b41b; `20260929-094111-c12-waitcap-check`, 14 official maps
   x 2 colours): head to head 13-15, vs botv3 19-9 (without: 22-6), vs gptbot 24-4 (23-5). Neutral to
   slightly negative; not merged.
+- feat/c12-robust-path (after_path headroom, moving heads, strict cap for 40+, growth control in pearl
+  fields; all behind flags): none clearly reduced traps (bad starts -4%: runs after "target" turns
+  64% -> 40%, but after "targets-trap" 6% -> 31%); all four together lost 15-37 to the base on the
+  official maps (vs botv3 34-22, vs gptbot 42-14). Not merged. The real lever looks like the
+  targets-trap fallback step and giants' pockets smaller than L/4 with the tail out of reach.
