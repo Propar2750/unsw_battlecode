@@ -19,7 +19,8 @@ Word layout, most significant bit first:
                          T_HOT (3, claudeswarm3): a hot tile at x, y (a pearl every round,
                          world.note_countdowns) and the farm claim on it: id and length of
                          the claimant (id 16383 = nobody, length 2), round of the claim,
-                         flag F_INSIDE when the claimant is in the corridor
+                         flag F_INSIDE when the claimant is in the corridor, flag F_LEAN when
+                         the sender takes the map for a lean farm map (farm.lean_map)
     bits 48-61  id       dragon id (14 bits, ids above 16383 wrap: harmless, see below)
     bits 36-47  length   known length (12 bits, clamped to 4095)
     bits 30-35  x        head column
@@ -28,7 +29,7 @@ Word layout, most significant bit first:
     bits 13-14  facing   the head's heading, N E S W = 0-3
     bit     12  threat   (claudeswarm2, T_CHAMP only) the champion saw a shorter enemy head
                          within cfg.merge_threat_hold rounds of `round` (F_THREAT)
-    bits  0-11  spare    0, except bit 0 of a T_HOT word: F_INSIDE
+    bits  0-11  spare    0, except bits 0-1 of a T_HOT word: F_INSIDE, F_LEAN
 
 Gossip state (class Gossip, one per process):
   champ    (id, length, head, round, facing) of the best champion claim heard or made:
@@ -63,6 +64,7 @@ two dragons 16384 ids apart, which a 500-round game never makes).
 T_CHAMP, T_ENEMY, T_DEAD, T_HOT = 0, 1, 2, 3
 F_THREAT = 1 << 12
 F_INSIDE = 1
+F_LEAN = 2
 HOT_KEEP = 24
 _NOBODY = (1 << 14) - 1
 _ID_MASK = (1 << 14) - 1
@@ -92,7 +94,7 @@ class Gossip:
     See the module docstring for the rules."""
     __slots__ = ("w", "h", "champ", "enemies", "dead", "champ_stale", "enemy_stale", "enemy_min", "enemy_keep",
                  "threat", "threat_hold", "champ_margin", "enemy_best", "enemy_best_stale",
-                 "hot", "world", "farm_busy", "farm_claim", "farm_radius", "own_claim")
+                 "hot", "world", "farm_busy", "farm_claim", "farm_radius", "own_claim", "lean")
 
     def __init__(self, w: int, h: int, cfg):
         self.w, self.h = w, h
@@ -114,6 +116,7 @@ class Gossip:
         self.farm_claim = getattr(cfg, "farm_claim_rounds", 10)
         self.farm_radius = getattr(cfg, "farm_cluster_radius", 8)
         self.own_claim = -1               # the tile of our own latest claim (sent first)
+        self.lean = False                 # a lean farm map (farm.lean_map), heard or decided; sticky
 
     # ----------------------------------------------------------------- receiving
 
@@ -144,6 +147,8 @@ class Gossip:
                 idx = y * w + x
                 if self.world is not None and not self.world.mark_hot(idx):
                     continue            # we saw that tile cold ourselves
+                if word & F_LEAN:
+                    self.lean = True
                 if did == _NOBODY:
                     self.note_hot(idx, rnd)
                 else:
@@ -359,6 +364,7 @@ class Gossip:
             idx = keys[rotate % len(keys)]
             c = self.hot[idx]
         w = self.w
+        lean = F_LEAN if self.lean else 0
         if c[0] < 0:
-            return encode(T_HOT, _NOBODY, 2, idx % w, idx // w, min(now, c[2]), 0)
-        return encode(T_HOT, c[0], c[1], idx % w, idx // w, c[2], 0, F_INSIDE if c[3] else 0)
+            return encode(T_HOT, _NOBODY, 2, idx % w, idx // w, min(now, c[2]), 0, lean)
+        return encode(T_HOT, c[0], c[1], idx % w, idx // w, c[2], 0, (F_INSIDE if c[3] else 0) | lean)

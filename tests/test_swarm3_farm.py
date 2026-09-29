@@ -198,3 +198,28 @@ def test_brain_without_farming_stays_out():
     brain = Brain(cfg(farm_enabled=False), world)
     dec = brain.decide(snapshot(line(3, True, (5, 6), 3, g.N)), Budget(10 ** 15, 10 ** 15))
     assert dec.reason != "farm" and dec.action.dirs != [g.N]
+
+
+# ------------------------------------------------------------------ lean farm maps
+
+def test_lean_map_needs_hot_tiles_and_few_spawning_tiles():
+    from cb.world import SPAWN_NEVER, SPAWN_YES
+    c = cfg(farm_lean_units=6)
+    world = corridor_world()
+    world.spawns = [SPAWN_NEVER] * (W * H)
+    for t in range(20):
+        world.spawns[t] = SPAWN_YES
+    go = Gossip(W, H, c)
+    assert farm.lean_map(c, world, go) and go.lean                 # 20 of 256 tiles spawn, hot tiles known
+    assert not farm.lean_map(cfg(farm_lean_units=0), world, None)
+    rich = corridor_world()
+    rich.spawns = [SPAWN_YES] * (W * H)
+    assert not farm.lean_map(c, rich, Gossip(W, H, c))
+    assert not farm.lean_map(c, corridor_world(hot=False), None)   # nothing seen, no hot tile
+    # a teammate's word makes a fresh process lean at once
+    child = Gossip(W, H, c)
+    child.world = WorldMap(W, H)
+    go.note_hot(I(5, 2), 30)
+    words = [w for w in go.outgoing(30, 0) if w is not None]
+    child.hear(words, 30)
+    assert child.lean and farm.lean_map(c, WorldMap(W, H), child)

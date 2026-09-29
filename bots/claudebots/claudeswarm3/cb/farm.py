@@ -31,7 +31,32 @@ away while that claim is fresh (a second dragon in a 1-wide dead end blocks the 
 one's way out, and both die there).
 """
 from .movement import SAFE, pearl_at, split_child_viable, split_legal
-from .world import part_id
+from .world import SPAWN_NEVER, SPAWN_YES, part_id
+
+
+def lean_map(cfg, world, gossip=None) -> bool:
+    """Whether this is a lean farm map (claudeswarm3): the food comes from a few hot tiles,
+    so the team keeps few, long dragons (strategy: no voluntary split once the team has
+    cfg.farm_lean_units dragons). True when cfg.farm_lean_units > 0 and either a teammate
+    said so (gossip.lean, from a T_HOT word's F_LEAN; a split child learns it that way) or
+    we know a hot tile and at most cfg.scarce_spawn_fraction of the tiles we have seen (at
+    least cfg.scarce_min_seen of them) can spawn at all (trauma 12%, stronghold 18%,
+    autarky 19%, dilemma 17% of the tiles; g13_rich_pearls, full of hot tiles, 100%).
+    Sticky: once True it is recorded in the gossip (and sent on)."""
+    if cfg.farm_lean_units <= 0:
+        return False
+    if gossip is not None and gossip.lean:
+        return True
+    if not world.hot_tiles:
+        return False
+    spawns = world.spawns
+    yes = spawns.count(SPAWN_YES)
+    n = yes + spawns.count(SPAWN_NEVER)
+    if n < cfg.scarce_min_seen or yes > cfg.scarce_spawn_fraction * n:
+        return False
+    if gossip is not None:
+        gossip.lean = True
+    return True
 
 
 def eligible(cfg, snap, role_feeder: bool) -> bool:

@@ -317,12 +317,16 @@ class Brain:
                 self.small_since = snap.round
         lean = scarce(cfg, snap, self.small_since, world)
         farmer = farming or self.farm_goal_round >= snap.round - 1
+        if not farmer and cfg.farm_lean_units > 0 and snap.unit_count >= cfg.farm_lean_units:
+            # claudeswarm3: on a lean farm map a few long dragons, not a swarm
+            farmer = farm.lean_map(cfg, world, self.gossip)
         if (plan.role == ROLE_NORMAL and snap.head not in threats and not (lean and snap.length < cfg.scarce_split_min_length)
                 and not farmer):
             # the merge's champion and feeders never split voluntarily, nor a dragon whose
             # head a shorter enemy can sprint onto (it would stand still), nor a short
             # dragon of a team that stopped growing (claudeswarm2, swarm.scarce), nor a
-            # farmer (claudeswarm3: its length is the corridor's harvest)
+            # farmer (claudeswarm3: its length is the corridor's harvest), nor anyone on a
+            # lean farm map once the team has cfg.farm_lean_units dragons (farm.lean_map)
             split = choose_split(world, occ, snap, self.body.segments, cfg,
                                  snap.round - self.split_round + cfg.split_cooldown - cooldown, bool(safe_dirs),
                                  budget)
