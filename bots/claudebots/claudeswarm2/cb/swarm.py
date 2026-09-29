@@ -57,10 +57,21 @@ Turn plan (plan_turn, before the pipeline runs): a role and an optional goal til
 The goal is walked to with goal_target over this turn's BFS (strategy.py), which keeps
 the pipeline's trap check at the end of the path.
 
-claudeswarm2, bodyguards (guard_targets): from cfg.merge_champion_round every other
-dragon that sees the champion's head in its window trades (hunt.guard_trade) any shorter
-enemy head in view whose sprint could reach the champion's head, whatever the lengths:
-the champion is the tiebreak. The champion itself defends with cb/threat.py (strategy.py).
+claudeswarm2 (VERSION.md):
+  - bodyguards (guard_targets): once the champion plays as the champion every other
+    dragon that sees its head trades (hunt.guard_trade) any shorter enemy head in view
+    whose sprint could reach it, whatever the lengths: the champion is the tiebreak. The
+    champion itself defends with cb/threat.py (strategy.py).
+  - adaptive start (merge_start_for, leave_round): the merge starts early enough for the
+    champion to eat what the team would drop (never before cfg.merge_start_earliest), at
+    cfg.merge_start while the champion's claim carries a threat flag or the champion is
+    already well ahead of every enemy seen; feeders leave spread over the rounds up to
+    cfg.merge_start.
+  - feeding: no feeding behind the champion's head (behind), a step's wait when the pearls
+    near it are mostly of our head's colour (colour_ok), no feeding into a pearl carpet
+    from the block radius (cfg.merge_carpet_pile); feeders keep off the champion's food
+    and out of its way (Plan.reserve and Plan.space, applied in strategy.py).
+  - food-poor maps (scarce): a team that stays small keeps fewer, longer dragons.
 """
 from .geometry import signed_delta
 

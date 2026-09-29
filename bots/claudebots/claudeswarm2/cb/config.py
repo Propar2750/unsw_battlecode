@@ -1,5 +1,14 @@
 """Every tunable number in one place.
 
+claudeswarm2 (claudeswarm1 improved; VERSION.md): the sprint defence (threat_*,
+champion_threat, champion_split_min_length, from claudebot12), the bodyguards (guard_*),
+the adaptive merge (merge_adaptive and the merge_* fields after it), the feeding rules
+(merge_reserve_steps, merge_feed_front, merge_feed_colour, merge_space), anti-coil
+(champion_big_length, merge_carpet_pile), champion unification (comms_champ_margin) and
+the food-poor rule (scarce_*). The swarm profile turns most of them on through their
+swarm_ twins; the sprint defence is on in Config() itself (as in claudebot12), and the
+food-poor rule acts only while the swarm profile is active.
+
 claudeswarm1 (a swarm bot built on claudebot10): the fields under "swarm" below, plus
 apply_swarm_profile (the opening split rush on every map, the unit cap) and the swarm's
 defaults for exploration and sprint trades, which differ from claudebot10's where marked
