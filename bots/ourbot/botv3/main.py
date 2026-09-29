@@ -33,7 +33,8 @@ def execute_turn() -> None:
     A split child's first turn (first turn of the process, round > 0) has already
     paid for the imports, so it skips the searches and takes any legal step.
     Trapped (no safe step, or head unknown): split off all but 2 segments so the
-    tail lives on as a new dragon; if the split isn't legal, keep heading.
+    tail lives on as a new dragon; if the split isn't legal, movement.last_resort:
+    into an adjacent enemy head, else send no action (never into a teammate's head).
 
     Endgame merge (last MERGE_ROUNDS rounds): if a longer ally's sonar says its
     head is within vision range of ours, send no action, so we die and it eats us.
@@ -88,7 +89,13 @@ def execute_turn() -> None:
                 ct.output_log("TRAPPED split", now, child_size)
             actions.split(ct, child_size)
             return
-        d = heading
+        # Doomed: into an adjacent enemy head (a trade), else no action (die alone), never a teammate's head.
+        d = movement.last_resort(m, head, now)
+        if config.DEBUG:
+            ct.output_log("TRAPPED last resort", now, d)
+        if d >= 0:
+            actions.move(ct, movement.DIRS[d])
+        return
     movement.step(ct, m, head, d, now)
 
 

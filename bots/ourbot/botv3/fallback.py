@@ -43,7 +43,8 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
     Takes the first ROOM; failing that the first UNKNOWN_NO_PATH (the fog may
     open up); failing that (all NO_WAY_BACK) the one whose search reached the
     most tiles, so a trapped snake still heads for the roomiest side.
-    Returns -1 only if no direction is legal (main then splits).
+    Returns -1 only if no direction is legal (main then splits, or if it can't,
+    movement.last_resort: an adjacent enemy head, else no action; never a teammate's head).
 
     avoid_heads: legal steps onto a tile in reach of an enemy head
     (safety.enemy_check: next to one, or 2 steps from one long enough to
