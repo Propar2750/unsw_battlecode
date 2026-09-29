@@ -37,7 +37,7 @@ env -u PYTHONPATH .venv/bin/python arena/tournament.py claudebot2 claudebot1 --s
 | `--mapdir` | `maps` | folder the maps are read from (relative to the repo root), e.g. `arena/genmaps` for the generated robustness maps (`arena/genmaps/README.md`) |
 | `--repeats` | 1 | times each (map, colour order) pairing is played |
 | `--jobs` | 8 | matches run concurrently (each match spawns its own bot processes) |
-| `--sandbox` | off | `unswbc run --sandbox -v`: judge's sandbox; collects CPU points per turn |
+| `--sandbox` | off | `unswbc run --sandbox -v`: judge's sandbox; collects CPU points per turn. Only for the timeout check (see Sandbox convention) |
 | `--replays` | off | keep a `.replay` per match under `arena/results/<stem>-replays/` |
 | `--tag` | | suffix for the output files |
 | `--timeout` | 600 | seconds per match before it is recorded as an error |
@@ -51,6 +51,23 @@ result line and every match used to be recorded as `no result line`, so there is
 need to `unset FORCE_COLOR` by hand any more. It exits 0 unless the arguments are wrong
 (missing bot directory or map) or the run was interrupted (130), so scripts can go on
 to read the results even when our bot loses.
+
+## Sandbox convention
+
+Evaluation runs (A/B tests, win rates, map sweeps) are **plain**: no `--sandbox`. Sandboxed
+runs are slower, and CPU points say nothing about a behaviour change.
+
+Each bot version gets **a few** sandboxed games, and their one job is to confirm that the bot
+never times out: a small set of the heaviest maps (64x64 open and maze maps, `help`,
+`big_empty`, `stronghold`, one crowded small map), both colours, against the usual opponents.
+The version passes only with **0 turns over 100M points and 0 hidden restarts**.
+
+Hidden restarts: when a dragon's process dies mid-turn (over the CPU limit, or a crash) before
+it has printed anything, the local engine silently starts a fresh process and asks the same
+turn again; only a second failure is reported as "exceeded CPU limit". So neither a count of
+"exceeded" events nor the max points `--sandbox` reports is proof of no timeouts. The check
+has to count failed attempts engine-side (or have the bot log its first turn and flag an id
+that played before).
 
 ## Progress and Ctrl-C
 
