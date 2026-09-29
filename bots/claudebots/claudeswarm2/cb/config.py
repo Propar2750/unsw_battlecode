@@ -303,6 +303,15 @@ class Config:
     merge_pile_radius: int = 4
     merge_reserve_radius: int = 5
     merge_block_radius: int = 2        # a feeder this close to the champion's head feeds anyway (0: off)
+    # claudeswarm2 feeding (swarm.plan_turn, strategy): a feeder never steps onto a pearl
+    # within merge_reserve_radius of the champion's head while another first step is open
+    # (merge_reserve_steps); it does not die behind the champion's head (merge_feed_front,
+    # swarm.behind); and it waits a step while the pearls near the champion are mostly of
+    # its head's colour (merge_feed_colour, swarm.colour_ok: its own pearls would all be
+    # of that colour, and the champion alternates colours step by step).
+    merge_reserve_steps: bool = False
+    merge_feed_front: bool = False
+    merge_feed_colour: bool = False
     merge_max_champion: int = 0        # no merge once the champion is this long (0: off)
     # From this round the gossip's champion plays as the champion (no trades, no voluntary
     # split: it grows while the others keep splitting); feeders still wait for the merge.
@@ -353,12 +362,17 @@ class Config:
     swarm_champion_guard_cap: int = 0
     swarm_guard_enabled: bool = True
     swarm_merge_adaptive: bool = True
+    swarm_merge_reserve_radius: int = 8
+    swarm_merge_reserve_steps: bool = True
+    swarm_merge_feed_front: bool = True
+    swarm_merge_feed_colour: bool = True
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
                    "spread_enabled", "blind_portal_idle_turns", "comms_enabled",
                    "hunt_enabled", "merge_enabled", "champion_guard_cap", "guard_enabled",
-                   "merge_adaptive")
+                   "merge_adaptive", "merge_reserve_radius", "merge_reserve_steps", "merge_feed_front",
+                   "merge_feed_colour")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

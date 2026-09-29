@@ -307,6 +307,17 @@ class Brain:
                 if pockets:
                     return self._commit(Decision(Move([self._best_local(pockets, areas, snap.facing, need)]),
                                                  "giant-pocket", steps=steps, areas=areas))
+        forbid = None
+        if plan.reserve >= 0:
+            forbid = diamond(plan.reserve, cfg.merge_reserve_radius, world.w, world.h)
+            if cfg.merge_reserve_steps:
+                # claudeswarm2: a feeder never eats the champion's food (it would only drop
+                # half of it again), not even in passing, while another first step is open
+                dest_of = {d: dest for _, d, dest in steps}
+                clean = [d for d in first_dirs
+                         if not (dest_of[d] in forbid and pearl_at(world, dest_of[d], snap.round))]
+                if clean:
+                    first_dirs = clean
         res = bfs(world, occ, snap.head, cfg.bfs_max_nodes, allowed_first=first_dirs,
                   budget=budget, min_nodes=cfg.bfs_min_nodes)
         if budget.over_soft():
@@ -314,9 +325,6 @@ class Brain:
         spread = None
         if cfg.spread_enabled:
             spread = spread_tables(cfg, snap, team_heads(dragons, snap.my_id, cfg.spread_max_heads))
-        forbid = None
-        if plan.reserve >= 0:
-            forbid = diamond(plan.reserve, cfg.merge_reserve_radius, world.w, world.h)
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
                                 limit=max(1, cfg.target_checks), spread=spread, forbid=forbid)
         if plan.goal >= 0 and not (targets and targets[0].kind == KIND_VISIBLE

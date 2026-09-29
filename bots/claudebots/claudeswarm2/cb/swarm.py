@@ -153,6 +153,44 @@ def ahead(tile: int, facing: int, k: int, w: int, h: int) -> int:
     return y * w + x
 
 
+def behind(tile: int, chead: int, cface: int, w: int, h: int) -> bool:
+    """Whether `tile` is strictly behind the champion's head: its wrapped offset from
+    `chead` points against the champion's facing `cface` (N E S W = 0-3). A tile level
+    with the head (sideways) or ahead of it is not behind. Pearls dropped behind the
+    champion are mostly left there: it rarely turns back over its own body."""
+    dx = signed_delta(chead % w, tile % w, w)
+    dy = signed_delta(chead // w, tile // w, h)
+    return dx * (0, 1, 0, -1)[cface & 3] + dy * (-1, 0, 1, 0)[cface & 3] < 0
+
+
+def colour_ok(world, snap, chead: int, r: int) -> bool:
+    """Whether dying now drops our pearls on a useful colour (claudeswarm2).
+
+    A dead dragon's pearls lie on its head and every second segment, which on the grid
+    are all tiles of one colour ((x + y) mod 2, our head's), and the champion's head
+    changes colour every step, so pearls of one colour feed it at most every second turn.
+    True unless the visible pearls within Manhattan r of the champion's head are mostly
+    of our head's colour: at least 2 of it and more than twice those of the other colour.
+    Edge cases: no pearls near the champion is True; odd map sizes break the colouring
+    across the wrap (harmless: it only delays a feed by a turn)."""
+    pearl = world.pearl
+    w, h = snap.w, snap.h
+    cx, cy = chead % w, chead // w
+    mine = (snap.head % w + snap.head // w) & 1
+    same = other = 0
+    for t in set(snap.visible):
+        if pearl[t]:
+            x, y = t % w, t // w
+            dx = abs(x - cx)
+            dy = abs(y - cy)
+            if min(dx, w - dx) + min(dy, h - dy) <= r:
+                if (x + y) & 1 == mine:
+                    same += 1
+                else:
+                    other += 1
+    return same < 2 or same <= 2 * other
+
+
 def champion_view(dragons: dict, champ_id: int):
     """(head, facing) of the champion when its head is in our window, else None."""
     dv = dragons.get(champ_id) if dragons else None
@@ -258,9 +296,15 @@ def plan_turn(cfg, snap, gossip, dragons=None, world=None) -> Plan:
             if not in_time or snap.unit_count <= cfg.merge_keep_units:
                 return Plan(ROLE_NORMAL)
             reserve = chead if cfg.merge_reserve_radius >= 0 else -1
-            if now >= mine and seen is not None and dist <= cfg.merge_feed_radius:
+            if (now >= mine and seen is not None and dist <= cfg.merge_feed_radius
+                    and not (cfg.merge_feed_front and behind(snap.head, chead, cface, w, h))):
                 if (world is None or cfg.merge_feed_pile <= 0 or dist <= cfg.merge_block_radius
                         or pile_near(world, snap, chead, cfg.merge_pile_radius) < cfg.merge_feed_pile):
+                    if (cfg.merge_feed_colour and world is not None
+                            and not colour_ok(world, snap, chead, cfg.merge_pile_radius)):
+                        # our pearls would all sit on the colour the champion already has
+                        # plenty of: one more step flips our head's colour
+                        return Plan(ROLE_FEEDER, reason="feed-colour", reserve=reserve)
                     return Plan(ROLE_FEEDER, feed=True, reason="feed")
                 # the champion has food enough in front of it: wait nearby, alive
                 return Plan(ROLE_FEEDER, reason="feed-wait", reserve=reserve)
