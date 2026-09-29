@@ -79,4 +79,19 @@ against gptbot and botv3 (bots/ourbot/botv3), by adding attacking (sprint head-o
     **vs gptbot 47-9**, **vs botv3 38-18** (016a1d6: 45-11, 36-20). arena, Colosseum, default_small
     12/12 against each; the other 11 maps run the same code as before (the losses are the same
     length-tiebreak maps as above).
-(filled in as they land)
+- Final build @ 7598efa (all of the above; champion rules off on small maps), 14 official maps x
+  2 colours x 2 repeats: `20260929-052510-c10-7598-official` **vs gptbot 41-15 (73%)**, **vs botv3
+  37-19 (66%)**; same-run A/B against 3b0538e (before champion), `20260929-053047-champ-ab-official`:
+  head to head 27.5-28.5, vs gptbot 44-12 (3b0538e 43-13), vs botv3 33-23 (35-21): neutral.
+  Official-map losses: trauma 0/8, stronghold 3/8, autarky 3/8, dilemma 4/8 (length tiebreak).
+- Tried, not merged: sprint defence (negative, above); giant hunt (feat/c10-giant-hunt: enemy
+  length memory + giant sprint gates; 34-14 vs botv3 on giant maps but 12-16 / 9-14 against
+  claudebot10 on official / small maps); grower role (feat/c10-grower: no voluntary split for
+  round-0 dragons; no variant won the four length-tiebreak maps).
+
+## Status
+
+Frozen at 7598efa (2026-09-29): the user asked for a checkpoint. Target not reached (90% vs both).
+claudebot11 continues from here with the in-flight branches feat/c10-sacrifice (botv3's
+"keep 2, the rear walks out" trapped split + dead-end harvest) and feat/c10-explore-frag
+(blind portals when idle + fragmentation cap on big maps), aimed at trauma/stronghold/autarky/dilemma.
