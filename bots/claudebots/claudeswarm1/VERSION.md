@@ -59,6 +59,55 @@ the keys both set) and turns on the rush below.
   position in view, no segment of it there) is dropped and a T_DEAD notice spreads, so the next
   longest takes over.
 
+  The champion also keeps its head out of every visible enemy head's sprint reach (visible
+  length - 1, >= 5 when the enemy is not wholly in view, <= 8) when it has another survivable
+  step, and feeding stops at 4 dragons (vs claudebot10 on devil a 4-long dragon sprint-traded a
+  36-long champion at round 491 with our team down to 2).
+- **Feeding rate** (merge_feed_pile, merge_reserve_radius): the champion eats at most one pearl a
+  turn, so a feeder in range waits alive ("feed-wait") while it sees 4+ pearls within 4 of the
+  champion's head, and no feeder targets pearls within 5 of it (targets.score_targets `forbid`).
+  In the first runs 40 feeders dumped ~220 pearls a game for a ~31 gain (help: ~1000 pearls).
+
 ## Results
 
-(filled in below as runs finish)
+All runs plain (no --sandbox), local engine; the ladder differs, so these are a rough guide.
+Opponents: botv3 (bots/ourbot/botv3), gptbot, claudebot10. "vs X a-b" is wins-losses.
+
+**Final build** (feed gating, champion guard, reserve 12/48, blind portals from 4 units;
+merge at 400; commit 9ad9b25 behaviour, same as HEAD with the off-by-default knobs), 14 official
+maps x 2 colours x 2 repeats (`final-*`):
+
+| opponent | W-L | win rate | claudebot10 (7598efa) in its own final run |
+|---|---|---|---|
+| botv3 | 42-14 | 75% | 37-19 (66%) |
+| gptbot | 52-4 | 93% | 41-15 (73%) |
+| claudebot10 | 38-18 | 68% | - |
+
+Per map, losses: vs botv3 trauma 0/4, autarky 1/4, dilemma 1/4, stronghold 1/4, help 3/4;
+vs gptbot trauma 1/4, devil 3/4; vs claudebot10 dilemma 0/4, Colosseum 1/4, default_small 1/4,
+default 2/4, devil 2/4.
+
+Bench maps (arena/bench g06_max_open, g07_max_maze, help, big_empty; 2 colours): vs botv3 6-2,
+vs gptbot 8-0, vs claudebot10 6-2.
+
+**Merge statistics** (final official runs, the 103 games that reached round 400): our longest
+dragon went from 28.0 (mean, round 399) to 43.6 at the end and grew in 91 games; 28.5 feeders
+died per game dropping 125 pearls (the champion eats at most one a turn, so ~12% of them reach
+it; the rest feed later feeders, the enemy or nobody). Our longest at round 399 already beat
+the enemy's final longest in 29 of the 103 games; after the merge it did in 73, and we won 73.
+Typical cases: stronghold vs botv3 4 -> 52, autarky 4 -> 44, big_empty 61 -> 78; on help
+(abundant pearls) the merge can hurt: a 240-long champion coiled in the pearl carpet and paid
+116 segments in 2-segment emergency waits (see merge_max_champion below).
+
+**Tuning runs** (big = the 11 non-small official maps):
+- Baseline at 8bc5bfc-era code (merge 400, no gating), official x 2 colours: vs botv3 20-8,
+  gptbot 26-2, claudebot10 17-11.
+- merge_champion_round 250 + comms_champ_stale 40 (vB): 19-9 / 23-5 / 14-14; + merge 330 (vC):
+  24-4 / 25-3 / 13-15; with the guard (vD): 23-5 / 23-5 / 14-14; merge 300 (vE): 21-7 / 24-4 /
+  14-14. Big maps x 3 repeats: merge 400 (vP) vs claudebot10 45-21, vs botv3 43-23; merge 330
+  + champion round 250 (vQ): 31-35 and 45-21. Kept 400 (an early merge leaves a lone champion
+  that claudebot10's swarm trades off).
+- Ablations, big maps x 2 repeats (vs claudebot10 / vs botv3): no hunting 27-17 / 28-16, no
+  spread 30-14 / 30-14, no merge 27-17 / 28-16 (full: ~68% / ~65%). All within noise; kept.
+- Small maps (arena, Colosseum, default_small x 4 repeats) with the swarm on or off there
+  (swarm_small_maps): identical results, 13-11 vs claudebot10, 22-2 vs gptbot. Kept on.
