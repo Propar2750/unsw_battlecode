@@ -1,4 +1,4 @@
-"""claudebot: a modular UNSW Battlecode dragon.
+"""claudeswarm1: a swarm UNSW Battlecode bot on claudebot10's modular dragon.
 
 Layering (a module only imports modules to its left):
 

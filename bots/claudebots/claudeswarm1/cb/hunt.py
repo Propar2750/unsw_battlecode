@@ -46,7 +46,9 @@ Rules:
     cfg.sprint_min_units dragons;
   - at most cfg.sprint_max_enemy_heads enemy heads are in view (0: no limit);
   - the target is an enemy head whose known length (visible segments) is at least
-    max(cfg.sprint_min_enemy, our length + cfg.sprint_min_gain);
+    max(cfg.sprint_min_enemy, our length + cfg.sprint_min_gain); while our team has
+    fewer than cfg.sprint_small_team dragons (0: off) the gain is at least
+    cfg.sprint_small_team_gain (claudeswarm1: a small team cannot spend lives);
   - the path has at most min(cfg.sprint_max_steps, what we can pay) steps: a dragon
     of length L pays for L - 1 steps, plus one per pearl eaten on the way (a pearl
     detour is allowed); it never enters a teammate's head, another enemy's head or
@@ -109,7 +111,10 @@ def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None) -> 
     my_id = snap.my_id
     targets = []
     n_enemy = 0
-    need = max(cfg.sprint_min_enemy, length + cfg.sprint_min_gain)
+    gain = cfg.sprint_min_gain
+    if snap.unit_count < cfg.sprint_small_team:
+        gain = max(gain, cfg.sprint_small_team_gain)
+    need = max(cfg.sprint_min_enemy, length + gain)
     for dv in dragons.values():
         if not dv.is_mine and dv.head is not None:
             n_enemy += 1

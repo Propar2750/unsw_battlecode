@@ -1,5 +1,10 @@
 """Every tunable number in one place.
 
+claudeswarm1 (a swarm bot built on claudebot10): the fields under "swarm" below, plus
+apply_swarm_profile (the opening split rush on every map, the unit cap) and the swarm's
+defaults for exploration and sprint trades, which differ from claudebot10's where marked
+"swarm:". See VERSION.md for the design.
+
 Nothing outside this file hard-codes a strategy constant. Versions differ by
 editing this file and the modules; the harness decides which one is better.
 
@@ -11,7 +16,7 @@ of every field, so `cfg.x = ...` on one Config never leaks into another.
 
 
 class Config:
-    version: str = "claudebot10"
+    version: str = "claudeswarm1"
 
     # --- output / debugging (every byte printed costs judge points) ---
     debug_log: bool = False        # LOG lines with decisions
@@ -115,7 +120,7 @@ class Config:
     split_max_length: int = 24         # ... and no longer than this (a longer one keeps growing for the tiebreak)
     split_child_length: int = 2        # segments the child takes ...
     split_child_ratio: float = 0.0     # ... or int(length * ratio) if larger (capped at length // 2)
-    split_max_units: int = 16          # only while the team has fewer dragons than this
+    split_max_units: int = 16          # only while the team has fewer dragons than this (apply_swarm_profile raises it)
     split_respect_reserve: bool = True  # ... and never inside the emergency unit reserve (split.reserve_blocks)
     split_stop_round: int = 400        # no voluntary split from this round on (length tiebreak)
     split_cooldown: int = 5            # rounds between two splits of one dragon (a new child waits too)
@@ -161,6 +166,10 @@ class Config:
     sprint_min_gain: int = 2           # ... and at least our length + this many
     sprint_min_units: int = 3          # ... our team has at least this many dragons
     sprint_max_enemy_heads: int = 3    # ... at most this many enemy heads in view (0: no limit)
+    # claudeswarm1: while our team has fewer than sprint_small_team dragons (0: off), a
+    # trade needs sprint_small_team_gain instead of sprint_min_gain
+    sprint_small_team: int = 0
+    sprint_small_team_gain: int = 4
     sprint_max_steps: int = 8          # longest sprint searched (payment caps it further)
     sprint_max_nodes: int = 300        # simulated steps per turn, over every target
 
@@ -191,6 +200,55 @@ class Config:
     small_split_respect_reserve: bool = False
     small_emergency_stuck_child: bool = False
     small_map_active: bool = False     # set by apply_map_profile, not a tuning knob
+
+    # --- swarm (claudeswarm1; VERSION.md) ---
+    # Config() itself is claudebot10's bot (the old tests pin it); main.py applies
+    # apply_swarm_profile, which switches every field named in _SWARM_KEYS to the value
+    # of its swarm_ twin (below; on a small map the small-map profile's own values win
+    # for the keys both profiles set) and turns on the opening rush on every map
+    # (split_cooldown_now): voluntary splits every swarm_split_cooldown rounds (fresh
+    # children too) while round <= swarm_rush_rounds and the team has fewer than the
+    # swarm cap, ceil(area / swarm_cells_per_dragon) capped at the unit limit;
+    # split_max_units becomes that cap.
+    swarm_profile: bool = True
+    swarm_split_cooldown: int = 1
+    swarm_rush_rounds: int = 300
+    swarm_cells_per_dragon: int = 12
+    swarm_active: bool = False         # set by apply_swarm_profile, not a tuning knob
+    swarm_unit_cap: int = 0            # set by apply_swarm_profile, not a tuning knob
+    # Exploration spread (targets.score_targets, swarm.spread_tables): a pearl a teammate
+    # head in view is strictly closer to (within spread_team_radius) is worth x
+    # spread_team_contested; an explore target within spread_team_radius of a teammate
+    # head x spread_team_repel; an explore target on our preferred side (swarm.sector_dir:
+    # by id, rotating every spread_sector_period rounds) x (1 + spread_sector_bonus).
+    spread_enabled: bool = False
+    spread_team_radius: int = 3
+    spread_team_contested: float = 0.5
+    spread_team_repel: float = 0.5
+    spread_sector_bonus: float = 0.5
+    spread_sector_period: int = 60
+    spread_max_heads: int = 6          # teammate heads used (the nearest in window order)
+    # Idle blind portals (strategy.decide): after blind_portal_idle_turns turns in a row
+    # without a pearl target, a short dragon (<= blind_portal_max_length) of a big team
+    # (>= blind_portal_min_units) with no enemy head in view may step through a portal
+    # whose far side is unseen (claudebot10 never does while another step is open). 0 = off.
+    blind_portal_idle_turns: int = 0
+    blind_portal_max_length: int = 8
+    blind_portal_min_units: int = 12
+    # the swarm profile's values (twins of the fields in _SWARM_KEYS)
+    swarm_emergency_reserve_units: int = 6       # the swarm fills the team: voluntary splits stop here too
+    swarm_emergency_reserve_min_length: int = 16  # a 16+ dragon is a champion candidate: keep its split legal
+    swarm_value_explore: float = 0.35
+    swarm_explore_stale_rounds: int = 10
+    swarm_sprint_min_gain: int = 1
+    swarm_sprint_min_units: int = 2
+    swarm_sprint_max_enemy_heads: int = 0
+    swarm_spread_enabled: bool = True
+    swarm_blind_portal_idle_turns: int = 3
+
+    _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
+                   "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
+                   "spread_enabled", "blind_portal_idle_turns")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
@@ -230,11 +288,46 @@ def apply_map_profile(cfg: Config, w: int, h: int) -> bool:
     return True
 
 
+def apply_swarm_profile(cfg: Config, w: int, h: int, unit_limit: int) -> bool:
+    """Turns cfg into the swarm (claudeswarm1) when cfg.swarm_profile is on: every field in
+    Config._SWARM_KEYS takes the value of its swarm_ twin, except the keys the small-map
+    profile already set (cfg.small_map_active and the key is in _SMALL_KEYS);
+    cfg.swarm_unit_cap = min(unit_limit, ceil(w * h / cfg.swarm_cells_per_dragon)),
+    cfg.split_max_units is raised to that cap (never lowered) and cfg.swarm_active is
+    set. Returns whether it did; with the profile off cfg is left untouched.
+
+    Edge cases: a unit_limit <= 0 (malformed init) is read as 64; swarm_cells_per_dragon
+    <= 0 means the unit limit alone; a cap below 1 is 1. Applied after apply_map_profile,
+    whose own rush (small maps) keeps working: split_cooldown_now takes the shorter.
+    """
+    if not cfg.swarm_profile:
+        return False
+    for key in Config._SWARM_KEYS:
+        if cfg.small_map_active and key in Config._SMALL_KEYS:
+            continue
+        setattr(cfg, key, getattr(cfg, "swarm_" + key))
+    limit = unit_limit if unit_limit > 0 else 64
+    cells = cfg.swarm_cells_per_dragon
+    cap = limit if cells <= 0 else min(limit, -(-(w * h) // cells))
+    cap = max(1, cap)
+    cfg.swarm_unit_cap = cap
+    if cfg.split_max_units < cap:
+        cfg.split_max_units = cap
+    cfg.swarm_active = True
+    return True
+
+
 def split_cooldown_now(cfg: Config, snap) -> int:
     """Rounds between two voluntary splits of one dragon this turn: cfg.small_split_cooldown
     during the small-map opening rush (profile active, snap.round <= cfg.small_rush_rounds
-    and fewer than ceil(area / cfg.small_cells_per_dragon) dragons), else cfg.split_cooldown."""
+    and fewer than ceil(area / cfg.small_cells_per_dragon) dragons), cfg.swarm_split_cooldown
+    during the swarm rush (apply_swarm_profile applied, snap.round <= cfg.swarm_rush_rounds
+    and fewer than cfg.swarm_unit_cap dragons), else cfg.split_cooldown. When both rushes
+    apply the shorter cooldown wins."""
+    best = cfg.split_cooldown
     if (cfg.small_map_active and snap.round <= cfg.small_rush_rounds
             and snap.unit_count * cfg.small_cells_per_dragon < snap.w * snap.h):
-        return cfg.small_split_cooldown
-    return cfg.split_cooldown
+        best = min(best, cfg.small_split_cooldown)
+    if cfg.swarm_active and snap.round <= cfg.swarm_rush_rounds and snap.unit_count < cfg.swarm_unit_cap:
+        best = min(best, cfg.swarm_split_cooldown)
+    return best

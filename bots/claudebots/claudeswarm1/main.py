@@ -1,4 +1,4 @@
-"""claudebot entry point. Wires the engine's protocol (cb.protocol) to the cb package.
+"""claudeswarm1 entry point. Wires the engine's protocol (cb.protocol) to the cb package.
 
 cb.protocol reads stdin in place of the official helper, whose import alone costs ~12M
 points in the judge; the helper stays in this folder as the reference the tests use.
@@ -70,7 +70,7 @@ _preload_compiled("cb", _CB_MODULES)
 
 from cb import protocol
 from cb.budget import Budget
-from cb.config import Config, apply_map_profile
+from cb.config import Config, apply_map_profile, apply_swarm_profile
 from cb.strategy import Brain
 from cb.vision import observe_turn
 from cb.world import WorldMap
@@ -108,6 +108,7 @@ def main() -> None:
     turn = protocol.init()
     cfg = Config()
     apply_map_profile(cfg, turn.width, turn.height)
+    apply_swarm_profile(cfg, turn.width, turn.height, turn.unit_limit)
     world = WorldMap(turn.width, turn.height)
     brain = Brain(cfg, world)
     budget = Budget(cfg.budget_soft_ns, cfg.budget_hard_ns, cfg.budget_search_ns)
