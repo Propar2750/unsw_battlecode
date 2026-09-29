@@ -1,5 +1,15 @@
 # botv4: next changes
 
+## What was asked (verbatim)
+
+> Make a file of changes to do in bot four, the first change is the above mentioned change, the second change is that the amount of time till we split in the starting, can that be dynamic, and we need to increase the hyperparameter anyways, so that is change number two, change number three is that after splitting, we are giving some leeway right now, one turn is not properly thought of, that should also be properly thought of it will lead to way better decisions it is not just my new problem it is a major problem so that is chain number three and change number four is The enemy check can be improved . implementation right now to merge in the end can be improved.
+
+> and also add that the portals, how to deal with them is change number six, we need to figure out how to deal with portals exactly, when to not go in a portal, when is it too risky, yeah, so that is change number, whatever the change number is.
+
+("The above mentioned change" is the dragon #1171 pearl-radius loop, change 1 below.)
+
+---
+
 Six changes, in order. Each one is its own branch and merge. None of them is implemented yet.
 Unfinished ideas from before this list are still in `changestodo.md`.
 
