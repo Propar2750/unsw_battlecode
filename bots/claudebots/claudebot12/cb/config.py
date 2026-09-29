@@ -149,17 +149,17 @@ class Config:
     # after_path_head_reach (0 = off) of a head within after_path_head_near of the path end are taken;
     # from new length after_path_cap_strict_length (0 = off) a flood at its cap is not "open" and the
     # cap rises to min(after_path_cap_max, 2 * new_len).
-    after_path_headroom: int = 4
-    after_path_headroom_ratio: float = 0.25
-    after_path_head_reach: int = 2
+    after_path_headroom: int = 0             # tested 4 (+ ratio 0.25): off, see VERSION.md
+    after_path_headroom_ratio: float = 0.0
+    after_path_head_reach: int = 0           # tested 2
     after_path_head_near: int = 6
-    after_path_cap_strict_length: int = 40
+    after_path_cap_strict_length: int = 0    # tested 40
     after_path_cap_max: int = 300
     # Growth control from growth_control_length (0 = off): the first-step floods run to room
     # growth_region_ratio * length and, when no step reaches that count or the cap ("cramped"),
     # _best_local prefers steps that eat nothing and a target is taken only if its first step
     # reaches our tail with slack >= the pearls on its path.
-    growth_control_length: int = 20
+    growth_control_length: int = 0           # tested 20
     growth_region_ratio: float = 2.0
     growth_roomy_fallback: bool = False  # targets-trap / wander rank safe steps by count up to that fill
 
