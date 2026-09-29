@@ -58,6 +58,17 @@ def test_adjacent_trade_when_not_longer():
     assert find_trade(v, wm) == "MOVE E"
 
 
+def test_equal_trade_every_other_round():
+    b = board()
+    add(b, 0, 0, [(5, 5), (4, 5), (3, 5)])
+    add(b, 1, 1, [(6, 5), (6, 6), (6, 7)])               # equal length
+    v, wm = view_for(b, 0, round_num=2)
+    assert find_trade(v, wm) is None
+    add(b, 1, 1, [(6, 5), (6, 6), (6, 7), (7, 7)])       # longer: always
+    v, wm = view_for(b, 0, round_num=2)
+    assert find_trade(v, wm) == "MOVE E"
+
+
 def test_no_trade_when_longer():
     b = board()
     add(b, 0, 0, [(5, 5), (4, 5), (3, 5)])
