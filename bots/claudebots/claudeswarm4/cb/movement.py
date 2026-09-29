@@ -48,9 +48,11 @@ class Occupancy:
     tail stays put on every turn it eats or splits, which we cannot see coming.
     `flood_risky` are the risky tiles the survival flood treats as blocked: all of
     risky_tiles unless the caller narrows it (strategy, cfg.crowd_calm_heads).
+    `pearl_room` (claudeswarm4; strategy sets it for a short dragon that can still split):
+    the survival flood counts pearl tiles as room too (see flood).
     """
     __slots__ = ("vacate", "own", "head_tiles", "risky_tiles", "now", "remembered", "visible",
-                 "seen_only", "team_heads", "contested", "team_len", "flood_risky", "slack")
+                 "seen_only", "team_heads", "contested", "team_len", "flood_risky", "slack", "pearl_room")
 
     def __init__(self, vacate: dict[int, int], head_tiles: set[int], risky_tiles: set[int],
                  own: dict[int, int] | None = None, now: int = 0, remembered: set[int] | None = None,
@@ -70,6 +72,7 @@ class Occupancy:
         self.team_len = team_len if team_len is not None else {}
         self.flood_risky = risky_tiles
         self.slack = 0
+        self.pearl_room = False
 
     def blocked_at(self, idx: int, t: int, eaten: int = 0) -> bool:
         """Whether a segment is still on idx when we would step onto it as step t,
@@ -281,7 +284,8 @@ def flood(world: WorldMap, occ: Occupancy, start: int, t0: int, need: int, cap: 
     push = queue.append
     qi = 0
     count = 1
-    room = 1 - e0
+    keep = 0 if occ.pearl_room else 1     # claudeswarm4: pearls are room for a dragon that splits
+    room = 1 - e0 * keep
     want_slack = 0 if start == want else -1
     limit = max(need, 1)
     while qi < len(queue) and room < limit and qi < cap:
@@ -312,7 +316,7 @@ def flood(world: WorldMap, occ: Occupancy, start: int, t0: int, need: int, cap: 
                 p = 1 if 0 < ns <= rnd and last_seen[nxt] < ns else 0
             eaten[nxt] = e + p
             count += 1
-            room += 1 - p
+            room += 1 - p * keep
             if seen_only and last_seen[nxt] < 0:
                 if room >= limit:
                     break
@@ -433,6 +437,7 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
         return False, -1, 0, 0
     future = Occupancy(vac, occ.head_tiles, set(), own, now + k, occ.remembered, occ.visible,
                        occ.seen_only, None, occ.contested)
+    future.pearl_room = occ.pearl_room
     need = max(2, new_len + margin)
     count, room, slack, is_open = flood(world, future, end, 0, need, cap, tail, budget, True)
     return (room >= need or slack >= tail_slack or is_open), slack, room, count
@@ -501,8 +506,10 @@ def child_occupancy(occ: Occupancy, segments: list[int], k: int) -> Occupancy:
     vac.update(child)
     heads = set(occ.head_tiles)
     heads.add(segments[0])
-    return Occupancy(vac, heads, occ.risky_tiles, child, occ.now, occ.remembered, occ.visible,
+    cocc = Occupancy(vac, heads, occ.risky_tiles, child, occ.now, occ.remembered, occ.visible,
                      occ.seen_only, None, occ.contested)
+    cocc.pearl_room = occ.pearl_room
+    return cocc
 
 
 def split_child_viable(world: WorldMap, occ: Occupancy, segments: list[int], k: int, margin: int,

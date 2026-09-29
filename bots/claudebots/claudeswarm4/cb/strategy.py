@@ -189,6 +189,10 @@ class Brain:
         # (they may eat or split), and on small maps only the tiles next to a head with
         # few free steps count as taken (movement.pressing_risky).
         occ.slack = cfg.crowd_body_slack
+        if 0 < snap.length <= cfg.pearl_room_max_length and snap.unit_count < snap.unit_limit:
+            # claudeswarm4: a short dragon that can still split counts pearls as room (it sheds
+            # the length it eats as 2-long children), so it walks into the kelp classrooms
+            occ.pearl_room = True
         if (cfg.crowd_calm_heads and occ.risky_tiles
                 and (not cfg.crowd_calm_max_area or snap.w * snap.h <= cfg.crowd_calm_max_area)):
             occ.flood_risky = pressing_risky(world, occ, cfg.crowd_calm_max_free)

@@ -42,6 +42,13 @@ def test_profile_splits_to_the_unit_limit_all_game():
     assert split_cooldown_now(cfg, s) == cfg.split_cooldown        # at the limit: no rush (no split is legal)
 
 
+def test_short_dragons_enter_pearl_rooms_with_a_small_margin():
+    cfg = swarm_cfg()
+    assert cfg.pearl_room_max_length >= 4 and cfg.trap_fill_margin == 1
+    assert swarm_cfg(16, 16).trap_fill_margin == Config.small_trap_fill_margin   # small maps keep theirs
+    assert Config().pearl_room_max_length == 0                                      # off without the profile
+
+
 def test_small_ladder_maps_get_the_unit_limit_too():
     cfg = swarm_cfg(32, 16)                                         # Portals, Prisoners Dilemma
     assert cfg.swarm_unit_cap == 64

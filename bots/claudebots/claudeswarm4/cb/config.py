@@ -59,6 +59,12 @@ class Config:
     big_trap_margin_ratio: float = 0.25
     big_trap_cap_max: int = 300
     trap_tail_slack: int = 1           # "tail reachable" needs this many spare steps (pearls we could still eat)
+    # claudeswarm4: a dragon at most this long, while the team is below the unit limit,
+    # counts pearl tiles as room in the survival flood (Occupancy.pearl_room; 0 = off). The
+    # flood's "a pearl is no room" rule kept 2-4-long swarm dragons out of Schooltime's kelp
+    # classrooms (5-60 pearls eaten by round 100, botv4 230-350); a dragon that splits at 4
+    # sheds what it eats as children, so it does not coil in there.
+    pearl_room_max_length: int = 0
     occupancy_stale_turns: int = 3     # remembered (unseen) segments older than this are ignored
     flood_seen_only: bool = True       # survival flood counts never-seen tiles but does not expand them
     # --- crowd survival (lab/crowd/VERSION.md; all off = claudebot6's survival flood) ---
@@ -433,6 +439,10 @@ class Config:
     # food-poor rule (swarm.scarce: it switched splitting off exactly where they exploded)
     swarm_split_stop_round: int = 500
     swarm_scarce_units: int = 0
+    swarm_pearl_room_max_length: int = 5
+    # claudeswarm4: survival margin 1 (claudebot10's 4 starved the swarm: on 5 fed ladder
+    # maps vs botv4 margin 4 went 2-8, 2 6-4, 1 8-2, 0 7-3; small maps keep their own 3)
+    swarm_trap_fill_margin: int = 1
     swarm_value_explore: float = 0.35
     swarm_explore_stale_rounds: int = 10
     swarm_sprint_min_gain: int = 1
@@ -469,7 +479,8 @@ class Config:
                    "merge_adaptive", "merge_reserve_radius", "merge_reserve_steps", "merge_feed_front",
                    "merge_feed_colour", "champion_big_length", "merge_carpet_pile", "comms_champ_margin",
                    "merge_space", "merge_front", "farm_enabled", "portal_explore_value",
-                   "farm_lean_units", "farm_fresh_rounds", "split_stop_round", "scarce_units")
+                   "farm_lean_units", "farm_fresh_rounds", "split_stop_round", "scarce_units", "pearl_room_max_length",
+                   "trap_fill_margin")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
