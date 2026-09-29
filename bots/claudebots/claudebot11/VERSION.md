@@ -84,3 +84,9 @@ Measured on claudebot10 (feat/c10-sacrifice; claudebot11 is the same code), no s
   maze), a plain exploring deficiency. Local numbers were mixed (official, c10-based: vs botv3
   41-15 vs base 37-19, vs gptbot 46-10 vs 47-9, head to head 25-31; claudebot11 bench 9-15 head to
   head), and local results are a weak proxy for the ladder.
+
+- CPU (sandbox timeout check, `lab/cpucheck/run.py`, engine-side hidden-restart detection): claudebot10
+  @ 7598efa on help, big_empty, stronghold, Colosseum, g06_max_open, g07_max_maze, g22_crowded_small,
+  both colours vs gptbot and botv3 (28 games, 352k turns): **0 hidden restarts, 0 turns > 80M**, max
+  48.0M (a split child's first turn on help); warm turns max 35.7M. claudebot11 needs its own check
+  before the freeze (sacrifice + portal exploration + defence changes).
