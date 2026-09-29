@@ -87,7 +87,7 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
                        trap_limits, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
-from .swarm import (ROLE_CHAMPION, ROLE_FEEDER, ROLE_NORMAL, Plan, champion_view, diamond, feed_direction, goal_target,
+from .swarm import (ROLE_CHAMPION, ROLE_FEEDER, ROLE_NORMAL, Plan, cascade_feed, champion_view, diamond, feed_direction, goal_target,
                     guard_targets, merge_start_for, plan_turn, scarce, spread_tables, sprint_threats, team_heads,
                     threatened)
 from .targets import KIND_EXPLORE, KIND_VISIBLE, score_targets
@@ -137,6 +137,7 @@ class Brain:
         gossip = self.gossip
         if gossip is None:
             self.plan = plan_turn(self.cfg, snap, None)
+            self._cascade(snap, dragons)
             return self._decide(snap, budget, dragons, vacate)
         now = snap.round
         if snap.sonar:
@@ -163,6 +164,7 @@ class Brain:
                 # a teammate whose whole body we see: its exact length competes for champion
                 gossip.offer_champ(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
         self.plan = plan_turn(self.cfg, snap, gossip, dragons, self.world)
+        self._cascade(snap, dragons)
         cfg = self.cfg
         if self.plan.role != ROLE_CHAMPION:
             champ = gossip.champion(now)
@@ -184,6 +186,13 @@ class Brain:
         decision = self._decide(snap, budget, dragons, vacate)
         decision.sonar = gossip.outgoing(now, snap.my_id + now)
         return decision
+
+    def _cascade(self, snap, dragons) -> None:
+        """claudeswarm4: turns this turn's plan into a feed ("cascade") when a normal dragon
+        has a strictly longer teammate next to it late in the game or at the unit limit
+        (swarm.cascade_feed). The champion and the merge's own feeders keep their plans."""
+        if self.plan.role == ROLE_NORMAL and cascade_feed(self.cfg, snap, dragons):
+            self.plan = Plan(ROLE_FEEDER, feed=True, reason="cascade")
 
     def _decide(self, snap, budget: Budget, dragons, vacate) -> Decision:
         cfg, world = self.cfg, self.world
@@ -254,7 +263,7 @@ class Brain:
         if plan.feed:
             # claudeswarm1: a feeder next to the champion dies here, so its body becomes
             # pearls in the champion's view (cb/swarm.py, the merge)
-            return self._commit(Decision(Move([feed_direction(world.nbr, snap, self.body.segments)]), "feed",
+            return self._commit(Decision(Move([feed_direction(world.nbr, snap, self.body.segments)]), plan.reason or "feed",
                                          steps=steps))
 
         farming = cfg.farm_enabled and self.farm_until >= snap.round

@@ -445,6 +445,14 @@ class Config:
     farm_lean_units: int = 0
     farm_lean_fraction: float = 0.22
     farm_fresh_rounds: int = 0
+    # claudeswarm4 merge cascade (swarm.cascade_feed, the ladder teams' merge): from
+    # cascade_start, or whenever the team is at the unit limit, a dragon with a strictly longer
+    # teammate head within cascade_radius (Chebyshev) dies into its own neck so that teammate
+    # eats it; never after cascade_last_round or with merge_keep_units dragons or fewer.
+    cascade_enabled: bool = False
+    cascade_start: int = 300
+    cascade_radius: int = 3
+    cascade_last_round: int = 490
     # A dragon at least this long that holds the champion claim (the longest it knows of)
     # makes no voluntary split (0 = off)
     champion_keep_length: int = 0
@@ -470,6 +478,14 @@ class Config:
     # a length that can split out of the corridor)
     swarm_deadend_max_length: int = 3
     swarm_farm_min_length: int = 4
+    # claudeswarm4 merge: the cascade replaces the travelling feeders (merge_start and
+    # merge_travel_earliest 500: no dragon feeds the gossip's champion on purpose), and the
+    # champion plays safe (no trades or splits, sprint defence, bodyguards) for the last 150
+    # rounds (merge_champion_round 350; not adaptive)
+    swarm_cascade_enabled: bool = True
+    swarm_merge_start: int = 500
+    swarm_merge_travel_earliest: int = 500
+    swarm_merge_champion_round: int = 350
     swarm_value_explore: float = 0.35
     swarm_explore_stale_rounds: int = 10
     swarm_sprint_min_gain: int = 1
@@ -484,7 +500,7 @@ class Config:
     # claudeswarm1's Manhattan guard, and the bodyguards trade enemies that threaten it
     swarm_champion_guard_cap: int = 0
     swarm_guard_enabled: bool = True
-    swarm_merge_adaptive: bool = True
+    swarm_merge_adaptive: bool = False     # claudeswarm4: off (the adaptive start sends feeders; the cascade replaces them)
     swarm_merge_reserve_radius: int = 8
     swarm_merge_reserve_steps: bool = True
     swarm_merge_feed_front: bool = True
@@ -508,7 +524,8 @@ class Config:
                    "merge_space", "merge_front", "farm_enabled", "portal_explore_value",
                    "farm_lean_units", "farm_fresh_rounds", "split_stop_round", "scarce_units", "pearl_room_max_length",
                    "trap_fill_margin", "safety_enabled", "safety_trade_first", "safety_crowd",
-                   "deadend_max_length", "farm_min_length")
+                   "deadend_max_length", "farm_min_length", "cascade_enabled", "merge_start",
+                   "merge_travel_earliest", "merge_champion_round")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
