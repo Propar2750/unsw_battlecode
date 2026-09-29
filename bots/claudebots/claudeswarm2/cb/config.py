@@ -276,9 +276,11 @@ class Config:
     comms_enemy_keep: int = 6
     # claudeswarm2 food-poor maps (swarm.scarce): a team that has had at most scarce_units
     # dragons for scarce_window rounds (0: off; not on small maps) makes no voluntary split
-    # of a dragon shorter than scarce_split_min_length (fewer, longer dragons; vs botv3 on
-    # trauma, dilemma, stronghold, autarky, queen_of_spades x 2 colours x 3: 11-19 on, 7-23 off)
-    scarce_units: int = 12
+    # of a dragon shorter than scarce_split_min_length (fewer, longer dragons). Off: the
+    # trigger feeds itself (no splits keep the team small, so it stays "scarce"); on default
+    # vs gptbot the team stayed at 8-9 dragons and lost 3 of 4 (claudeswarm1 grows to ~52
+    # and wins there), and vs claudeswarm1 it lost dilemma 0-4 (VERSION.md).
+    scarce_units: int = 0
     scarce_window: int = 50
     scarce_split_min_length: int = 10
     # claudeswarm2: a different dragon takes the champion's place only when it is more than
