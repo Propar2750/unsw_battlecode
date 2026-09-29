@@ -12,6 +12,11 @@
 
 > Another change to do is that when even if our bot is getting trapped and it can earn more pearls than it will lose, it should go ahead and get trapped and it can always split and escape, like that is a valid strategy.
 
+> Also another thing is that we should hint toward, this is in addition to the emerging strategy improvement, that when our bot detects that there is a bigger snake, but it is far away from us, then we should head towards that bot's head
+
+("The emerging strategy" is the endgame merge, change 5. "A bigger snake" is read as a longer ally,
+since this is part of the merge.)
+
 ("The above mentioned change" is the dragon #1171 pearl-radius loop, change 1 below.)
 
 ---
@@ -147,6 +152,22 @@ Weak points seen so far:
   the pearls.
 - Pearls drop on every second segment only, so short dragons give little.
 - Several short dragons may pick the same ally, or no ally at all.
+
+**Addition: head towards a far-away bigger ally.** When a dragon hears that a longer ally exists
+but its head is out of vision range, it walks towards that head. Once it is within vision range,
+the existing suicide rule takes over.
+- **What we can hear.** A sonar is a straight ray from the sender's head. It wraps around the map,
+  passes through portals, and stops at the first kelp or dragon part it hits. So we only hear an
+  ally whose row or column reaches some part of our body with nothing in between. A far-away ally
+  may be heard only now and then, so keep the last heard (x, y, length, round) and walk towards it
+  while it is recent.
+- **Where to go.** The target is a tile, not a pearl. It could go in as another target type before
+  the explorer (`main.execute_turn`), with the usual first-step safety checks.
+- **Priority.** Should a pearl in range come before walking towards the ally? Probably yes: eating
+  on the way still adds to the ally once we die.
+- **When to start.** Only during the merge window (last `MERGE_ROUNDS`), or earlier so there is
+  time to walk? A walk across the map can take longer than 75 rounds, so sonars may need to start
+  earlier than the suicide window.
 
 **To decide with you:** whether the fix is to move towards the merge target (small dragons head for
 the longest ally's sonar position), or to change the suicide rule, or both.
