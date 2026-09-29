@@ -73,8 +73,10 @@ class Plan:
     on purpose; reserve is the champion's head tile when the pearls around it are the
     champion's food (a feeder never targets them, targets.score_targets `forbid`), else -1.
     guard (claudeswarm2) is the set of enemy head tiles a bodyguard trades this turn
-    (guard_targets; set by Brain.decide, empty by default)."""
-    __slots__ = ("role", "goal", "reason", "feed", "reserve", "guard")
+    (guard_targets; set by Brain.decide, empty by default). space (claudeswarm2) is the
+    champion's head tile when it is in view and this feeder must keep out of its way
+    (strategy: no first step within cfg.merge_space of it while another is open), else -1."""
+    __slots__ = ("role", "goal", "reason", "feed", "reserve", "guard", "space")
 
     def __init__(self, role: int = ROLE_NORMAL, goal: int = -1, reason: str = "", feed: bool = False,
                  reserve: int = -1):
@@ -84,6 +86,7 @@ class Plan:
         self.feed = feed
         self.reserve = reserve
         self.guard = ()
+        self.space = -1
 
 
 def diamond(center: int, r: int, w: int, h: int) -> set:
@@ -191,6 +194,12 @@ def colour_ok(world, snap, chead: int, r: int) -> bool:
                 else:
                     other += 1
     return same < 2 or same <= 2 * other
+
+
+def _spaced(plan: Plan, space: int) -> Plan:
+    """`plan` with its space (the champion's head to keep clear of) set; returns it."""
+    plan.space = space
+    return plan
 
 
 def champion_view(dragons: dict, champ_id: int):
@@ -314,6 +323,7 @@ def plan_turn(cfg, snap, gossip, dragons=None, world=None) -> Plan:
             if not in_time or snap.unit_count <= cfg.merge_keep_units:
                 return Plan(ROLE_NORMAL)
             reserve = chead if cfg.merge_reserve_radius >= 0 else -1
+            space = chead if seen is not None and cfg.merge_space > 0 else -1
             if (now >= mine and seen is not None and dist <= cfg.merge_feed_radius
                     and not (cfg.merge_feed_front and behind(snap.head, chead, cface, w, h))):
                 pile = pile_near(world, snap, chead, cfg.merge_pile_radius) if world is not None else 0
@@ -325,16 +335,16 @@ def plan_turn(cfg, snap, gossip, dragons=None, world=None) -> Plan:
                             and not colour_ok(world, snap, chead, cfg.merge_pile_radius)):
                         # our pearls would all sit on the colour the champion already has
                         # plenty of: one more step flips our head's colour
-                        return Plan(ROLE_FEEDER, reason="feed-colour", reserve=reserve)
+                        return _spaced(Plan(ROLE_FEEDER, reason="feed-colour", reserve=reserve), space)
                     return Plan(ROLE_FEEDER, feed=True, reason="feed")
                 # the champion has food enough in front of it: wait nearby, alive
-                return Plan(ROLE_FEEDER, reason="feed-wait", reserve=reserve)
+                return _spaced(Plan(ROLE_FEEDER, reason="feed-wait", reserve=reserve), space)
             if now >= mine and cfg.merge_hunt_ratio > 0:
                 goal = hunt_goal(cfg, snap, gossip, min_enemy=int(champ[1] * cfg.merge_hunt_ratio))
                 if goal >= 0:
-                    return Plan(ROLE_FEEDER, goal, "hunt", reserve=reserve)
-            return Plan(ROLE_FEEDER, ahead(chead, cface, cfg.merge_front, w, h), "feed-travel",
-                        reserve=reserve)
+                    return _spaced(Plan(ROLE_FEEDER, goal, "hunt", reserve=reserve), space)
+            return _spaced(Plan(ROLE_FEEDER, ahead(chead, cface, cfg.merge_front, w, h), "feed-travel",
+                                reserve=reserve), space)
     goal = hunt_goal(cfg, snap, gossip)
     if goal >= 0:
         return Plan(ROLE_NORMAL, goal, "hunt")

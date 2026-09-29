@@ -124,3 +124,21 @@ def test_block_radius_feeder_does_not_feed_a_carpet():
     assert swarm.plan_turn(cfg(**base, merge_carpet_pile=0), s, gossip(cfg(), I(10, 9)), d, world).feed
     plan = swarm.plan_turn(cfg(**base, merge_carpet_pile=8), s, gossip(cfg(), I(10, 9)), d, world)
     assert not plan.feed and plan.reason == "feed-wait"
+
+
+def test_waiting_feeder_keeps_out_of_the_champion_space():
+    world = WorldMap(W, H)
+    world.last_seen = [0] * (W * H)
+    champ = line(9, True, (10, 7), 4, g.S)                   # head (10,7) facing S, 3 north of us
+    me = line(5, True, (10, 10), 3, g.N)
+    for t in (I(9, 8), I(11, 8), I(12, 9), I(8, 9)):         # a pile: we wait instead of feeding
+        world.pearl[t] = 1
+    s = snap(me + champ)
+    base = dict(merge_feed_pile=4, merge_feed_front=False, merge_feed_colour=False, merge_reserve_radius=0)
+    brain = Brain(cfg(**base, merge_space=2), world)
+    brain.gossip.offer_champ(9, 30, I(10, 7), 419, g.S, 420)
+    dec = brain.decide(s, Budget(10 ** 15, 10 ** 15))
+    assert brain.plan.reason == "feed-wait" and brain.plan.space == I(10, 7)
+    assert dec.action.dirs[0] != g.N                          # (10,9) is 2 from its head
+    assert swarm.plan_turn(cfg(**base, merge_space=0), s, gossip(cfg(), I(10, 7), facing=g.S),
+                           reconstruct(s)[0], world).space == -1

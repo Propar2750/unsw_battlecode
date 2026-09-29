@@ -62,15 +62,16 @@ from .budget import Budget
 from .comms import Gossip
 from .config import Config, split_cooldown_now
 from .dragons import OwnBody, reconstruct
-from .geometry import DIRS, opposite
+from .geometry import DIRS, manhattan, opposite
 from .hunt import guard_trade, sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
                        fallback_direction, first_steps, giant_threat, neck_directions, pearl_at, pressing_risky,
                        trap_limits, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
-from .swarm import (ROLE_CHAMPION, ROLE_NORMAL, Plan, diamond, feed_direction, goal_target, guard_targets,
-                    merge_start_for, plan_turn, scarce, spread_tables, sprint_threats, team_heads, threatened)
+from .swarm import (ROLE_CHAMPION, ROLE_NORMAL, Plan, champion_view, diamond, feed_direction, goal_target,
+                    guard_targets, merge_start_for, plan_turn, scarce, spread_tables, sprint_threats, team_heads,
+                    threatened)
 from .targets import KIND_EXPLORE, KIND_VISIBLE, score_targets
 from .threat import decoy_split, defence_threats, mark_steps
 from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
@@ -131,8 +132,15 @@ class Brain:
         self.plan = plan_turn(self.cfg, snap, gossip, dragons, self.world)
         cfg = self.cfg
         if self.plan.role != ROLE_CHAMPION:
-            self.plan.guard = guard_targets(cfg, snap, gossip.champion(now), dragons,
-                                            min(cfg.merge_champion_round, merge_start_for(cfg, snap, gossip, threat=False)))
+            champ = gossip.champion(now)
+            champ_round = min(cfg.merge_champion_round, merge_start_for(cfg, snap, gossip, threat=False))
+            self.plan.guard = guard_targets(cfg, snap, champ, dragons, champ_round)
+            if (self.plan.space < 0 and cfg.merge_space > 0 and champ is not None and now >= champ_round
+                    and champ[0] != snap.my_id):
+                # claudeswarm2: every other dragon keeps out of the champion's way too
+                seen = champion_view(dragons, champ[0])
+                if seen is not None:
+                    self.plan.space = seen[0]
         elif cfg.merge_adaptive:
             # claudeswarm2: a champion that sees a shorter enemy head flags its claim, which
             # delays the adaptive merge start (swarm.merge_start_for)
@@ -320,6 +328,15 @@ class Brain:
                 if pockets:
                     return self._commit(Decision(Move([self._best_local(pockets, areas, snap.facing, need)]),
                                                  "giant-pocket", steps=steps, areas=areas))
+        if plan.space >= 0:
+            # claudeswarm2: a feeder that is not dying this turn keeps out of the champion's
+            # way (help: a 240-long champion boxed in by waiting teammates split off 2
+            # segments a turn for 30 turns)
+            dest_of = {d: dest for _, d, dest in steps}
+            clear = [d for d in first_dirs
+                     if manhattan(dest_of[d], plan.space, world.w, world.h) > cfg.merge_space]
+            if clear:
+                first_dirs = clear
         forbid = None
         if plan.reserve >= 0:
             forbid = diamond(plan.reserve, cfg.merge_reserve_radius, world.w, world.h)

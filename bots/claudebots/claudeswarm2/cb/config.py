@@ -324,6 +324,9 @@ class Config:
     # not feed into a pile of merge_carpet_pile or more pearls (0: off).
     champion_big_length: int = 0
     merge_carpet_pile: int = 0
+    # a feeder not dying this turn takes no first step within merge_space (Manhattan) of
+    # the champion's head in view while another is open (0: off)
+    merge_space: int = 0
     merge_reserve_steps: bool = False
     merge_feed_front: bool = False
     merge_feed_colour: bool = False
@@ -384,13 +387,16 @@ class Config:
     swarm_champion_big_length: int = 40
     swarm_merge_carpet_pile: int = 8
     swarm_comms_champ_margin: int = 2
+    swarm_merge_space: int = 2
+    swarm_merge_front: int = 3         # the feed-travel goal stays outside that space
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
                    "spread_enabled", "blind_portal_idle_turns", "comms_enabled",
                    "hunt_enabled", "merge_enabled", "champion_guard_cap", "guard_enabled",
                    "merge_adaptive", "merge_reserve_radius", "merge_reserve_steps", "merge_feed_front",
-                   "merge_feed_colour", "champion_big_length", "merge_carpet_pile", "comms_champ_margin")
+                   "merge_feed_colour", "champion_big_length", "merge_carpet_pile", "comms_champ_margin",
+                   "merge_space", "merge_front")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
