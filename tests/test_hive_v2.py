@@ -108,3 +108,23 @@ def test_voluntary_splits_stop_two_below_the_cap_escape_splits_do_not():
     assert split_size(v, wm) == 2
     v, wm = view_for(b, 0, round_num=20, units=62)
     assert split_size(v, wm) == 0 and escape_split(v) == 2
+
+
+# ------------------------------------------------------------ long dragons do not gamble
+
+from hive.danger import LONG, keeps_away, we_trade  # noqa: E402
+from hive.view import Dragon  # noqa: E402
+
+
+def _enemy(count, exact):
+    d = Dragon(9, False)
+    d.count, d.exact = count, exact
+    return d
+
+
+def test_long_dragon_trades_only_proven_longer_enemies_and_fears_all():
+    assert we_trade(3, _enemy(2, False))                 # short: unknown counts as equal
+    assert not we_trade(LONG, _enemy(LONG - 1, False))   # long: partial body is no proof
+    assert we_trade(LONG, _enemy(LONG, False))
+    assert not keeps_away(3, _enemy(5, True))
+    assert keeps_away(LONG, _enemy(LONG + 5, True))

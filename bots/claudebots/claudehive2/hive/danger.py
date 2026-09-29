@@ -9,11 +9,24 @@ from .search import distances
 # penalty for ending our move where a diving enemy head reaches us with a k-step move
 REACH_PENALTY = (0, 3000, 600, 100)
 SPRINT_REACH = 3          # the longest sprint considered (B's sprints are 2-3 steps)
+LONG = 8                  # a dragon this long is worth more than any trade it could take:
+                          # it trades only enemies proven at least as long, and fears every
+                          # enemy head (strong ladder teams dive 28-44% of the time even
+                          # when they are the longer dragon)
+
+
+def keeps_away(my_len: int, enemy) -> bool:
+    """True when `enemy`'s reach should be avoided: it would dive by the meta's rule, or
+    we are LONG and it might dive anyway."""
+    return my_len >= LONG or they_dive(my_len, enemy)
 
 
 def we_trade(my_len: int, enemy) -> bool:
     """True when we are not longer than `enemy`: its length is unknown (treated as
-    equal) or known to be >= ours."""
+    equal) or known to be >= ours. A LONG dragon needs proof: at least as many
+    visible parts as its own length."""
+    if my_len >= LONG:
+        return enemy.count >= my_len
     return not enemy.exact or enemy.count >= my_len
 
 
@@ -59,7 +72,7 @@ def threats(view, world) -> Threats:
     around_head = [nbr[head * 4 + d] for d in range(4)]
     for enemy in view.heads(False):
         out.enemy_heads.append(enemy.head)
-        if not they_dive(view.length, enemy):
+        if not keeps_away(view.length, enemy):
             continue
         k_max = max_steps(enemy)
         dist = distances(world, view.blocked, enemy.head, k_max)
