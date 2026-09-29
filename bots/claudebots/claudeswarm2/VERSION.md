@@ -309,3 +309,8 @@ this goes to the ladder.
   one step ahead and at visible heads.
 - Election is by length only; two sub-swarms that cannot hear each other grow two champions.
 - Local win rates are noisy (28-game runs moved by +-5) and the ladder differs.
+
+## Bench (orchestrator, after the freeze)
+
+`sw2-bench`: 97 bench maps x 2 colours: **vs gptbot 175-19 (90.2%)**, **vs botv3 185-9 (95.4%)**
+(claudeswarm1 on the same bench: 181-13, 185-9).
