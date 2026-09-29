@@ -6,7 +6,161 @@ everything after it is claudeswarm1's own VERSION.md, kept as the starting point
 
 ## claudeswarm2
 
-(in progress)
+### How the swarm plays
+
+**Growth and attack.** As in claudeswarm1: every dragon splits as soon as it can (a rush to
+~ceil(area / 12) dragons, capped by the unit limit and a 12-unit reserve), the dragons spread
+out by id-based sectors, and they gossip over sonar (the champion claim, big-enemy sightings,
+champion deaths). A dragon short enough to sprint-trade walks towards the longest fresh enemy
+sighting and trades heads when it can reach it in one MOVE. New: dragons of 20+ and the
+champion keep out of sprint reach of shorter enemy heads (claudebot12's cb/threat.py), and
+once a champion exists every other dragon that sees it trades any shorter enemy head that
+could sprint onto it ("bodyguards").
+
+**Merge into one.** The champion is the longest claim in the gossip (a rival must be more than
+2 longer to take over, so two champions that hear of each other settle and the shorter becomes
+a feeder). The merge no longer starts at a fixed 400: each dragon computes
+`start = 497 - (units x own length / 2 / 0.5 + 20)`, clamped to [250, 400], i.e. early enough
+for a champion eating half a pearl a turn to eat what the team would drop; it stays at 400 while
+the champion's claim carries the new threat flag (the champion saw a shorter enemy head in the
+last 15 rounds) or while the champion is already at least 20 long and 1.5x every enemy seen in
+the last 150 rounds. From its start the champion stops splitting and trading; every feeder
+leaves at `start` plus its id's share of the rounds up to 400 (departures spread out), walks to
+3 tiles in front of the champion's head, and dies into its own neck when the champion's head is
+in view within 4 tiles, in front of or level with it, and there are fewer than 4 pearls around
+the champion (else it waits alive). A dead dragon's pearls all lie on one checkerboard colour
+and the champion alternates colours each step, so a feeder whose colour is already the
+majority near the champion waits a step first. Feeders never eat (or step on) pearls within 8
+of the champion's head, and no dragon but the champion steps within 2 of its head.
+
+### Changes (each behind Config keys, turned on by the swarm profile; one commit each)
+
+1. **Champion guard** (f6e7617). cb/threat.py copied from claudebot12 (f112e7d): a SAFE first
+   step that a shorter enemy could reach by a sprint (BFS over visible free tiles, reach
+   E - 1 + 1, + 2 when the enemy is not wholly in view, max 8) becomes RISKY; no voluntary split
+   while our head is in such reach; decoy split (keep 2, the bulk leaves as the child) when every
+   survivable step is threatened. As in claudebot12 for dragons >= 20; for the merge's champion
+   at any length (`champion_threat`) with the decoy from 6 (`champion_split_min_length`). It
+   replaces claudeswarm1's Manhattan guard (`swarm_champion_guard_cap` 0).
+   **Bodyguards** (`guard_enabled`, `guard_margin` 1): swarm.guard_targets + hunt.guard_trade
+   (sprint_trade's search with no length, crowd or team-size gate).
+2. **Adaptive merge start** (f9d1d22, 1ae9c20): swarm.merge_start_for, leave_round; sonar
+   T_CHAMP bit 12 = F_THREAT (comms.Gossip.note_threat / champion_threatened; claudeswarm1's
+   words had 0 there); Gossip.longest_enemy. Keys `merge_adaptive`, `merge_start_earliest` 250,
+   `merge_eat_rate` 0.5, `merge_travel_rounds` 20, `merge_threat_hold` 15, `merge_spread` 1.0,
+   `merge_lead_ratio` 1.5, `merge_lead_min` 20, `comms_enemy_best_stale` 150.
+3. **Feeding** (1d41ac5, 98defa1): `merge_reserve_radius` 8 (was 5) and `merge_reserve_steps`
+   (no first step onto those pearls either), `merge_feed_front` (swarm.behind),
+   `merge_feed_colour` (swarm.colour_ok), `merge_space` 2 and `merge_front` 3 (Plan.space).
+4. **Anti-coil** (eb773fe): the champion's trap check uses claudebot10's big-dragon limits from
+   length 40 (`champion_big_length`: margin + 25% of its length, flood cap up to 2x its
+   length); a feeder in the block radius does not die into a pile of 8+ pearls
+   (`merge_carpet_pile`). The space rule (3.) came from the same analysis: on help a 240-long
+   champion was boxed in by waiting teammates and split off 2 segments a turn for 30 turns.
+5. **Champion unification** (85ff511): `comms_champ_margin` 2 (comms.offer_champ).
+6. **Food-poor maps** (3920f7f, 9c499e1): swarm.scarce: a team that has had at most 12
+   dragons for 50 rounds, on a map where at most 30% of the tiles seen (100+) can spawn
+   pearls, makes no voluntary split of a dragon shorter than 10 (`scarce_*`). The spawn test
+   was added after the first version (units test only) fed itself on default (every tile
+   spawns, slowly): no splits kept the team at 8-9 dragons and gptbot won 3 of 4 there.
+
+Not built: feeders laying their bodies along the champion's heading (a line of pearls). With a
+7x7 window the choreography did not look reliable enough to attempt in the time available; the
+colour rule and the "in front" rule are the cheap part of the same idea.
+
+### Results
+
+All plain runs (no --sandbox), 4 jobs, local engine; the machine was shared (load 10-30), and
+local bots use wall-clock budgets, so treat everything as a rough guide. 14 official maps x 2
+colours x 2 repeats = 56 games per line; claudeswarm1 was re-run the same day as the reference.
+
+| build | vs botv3 | vs gptbot | vs claudeswarm1 |
+|---|---|---|---|
+| claudeswarm1 (reference, same day) | 45-11 (80%) | 51-5 (91%) | - |
+| **claudeswarm2 final** (9c499e1) | 42-14 (75%) | 49-1-6 (88%) | 32-24 (57%) |
+| same, food-poor rule off (93da5c8) | 38-18 (68%) | 50-6 (89%) | 26-30 (46%) |
+| same, food-poor rule by team size only (1ae9c20) | 46-10 (82%) | 47-9 (84%) | 29-27 (52%) |
+
+Per map, final build (wins of 4; claudeswarm1's same-day reference in brackets where they
+differ): vs botv3 schooltime 2 (4), autarky 1 (1), dilemma 3 (3), stronghold 0 (1), trauma 0
+(0), every other map 4. Vs gptbot default_small 3 (4), devil 3 (4), dilemma 2 (4), trauma 1.5
+(3), Colosseum 4 (3), default 4 (3), queen_of_spades 4 (2), every other map 4. Vs claudeswarm1:
+help 4, default, devil and schooltime 3, dilemma 1, the rest 2.
+
+Bench maps (arena/bench g06_max_open, g07_max_maze, help, big_empty; 2 colours): vs botv3 6-2
+(lost g06 and help as B), vs gptbot 8-0, vs claudeswarm1 9-7 (2 repeats). claudeswarm1's own
+bench runs were 6-2 and 8-0.
+
+No crash (`LOG ERROR`) in any run.
+
+**What the numbers say.** Against botv3 and gptbot claudeswarm2 is within noise of
+claudeswarm1: a 56-game line moves by about +-5 between runs of the same code (the three
+claudeswarm2 builds span 38-46 wins vs botv3), and single maps swing between 0/4 and 4/4 from
+one run to the next (vs claudeswarm1: big_empty 4/4 then 2/4, dilemma 0/4 then 3/4 then 1/4).
+Against claudeswarm1 itself the three builds went 29-27, 26-30 and 32-24 (87-81 in all): at
+best a small edge. The maps we lose did not change: trauma 0/4 and stronghold 0-1/4 vs botv3,
+autarky 1-2/4. I cannot claim a measured improvement in win rate; the changes are kept
+because each fixes a failure seen in replays (below) and none showed a loss beyond noise, except
+the food-poor rule's first version, which was fixed.
+
+**Merge statistics** (final build vs botv3, the 22 games that reached round 400, help left out
+because its 1000+ pearl carpets swamp every count; claudeswarm1's same-day reference in
+brackets, 20 games): our longest 16.5 at round 399 -> 39.5 at the end (13.3 -> 37.8);
+feeders 22.2 per game dropping 85.4 pearls (23.9, 84.0); the final champion ate 17.4 of them
+(15.4) and other dragons of ours 60.2 (57.5); our final longest beat the enemy's in 8 of 22
+(9 of 20). Vs gptbot (31 games): 17.2 -> 39.0 (17.3 -> 35.3); the final champion ate 9.5 of
+74.5 feeder pearls (7.9 of 75.8), other dragons of ours 48.3 (56.5). The development runs
+suggested the feeding rules cut the share of feeder pearls eaten by other feeders from ~80% to
+54-60% (merge maps vs botv3), but the same-day final runs show little difference (70% vs 68%
+vs botv3, 65% vs 75% vs gptbot). The champion still eats only about one pearl every 5 turns,
+and on the maps we lose (stronghold, autarky, trauma) the whole team is only ~100 long at round
+399 while botv3's longest reaches 60-120: there is not enough length to merge, however it is
+fed.
+
+Replay findings behind the changes (claudeswarm1 vs botv3 and gptbot, 1 repeat):
+- the longest dragon at round 399 was 3-5 long on autarky, dilemma, queen, stronghold and
+  trauma (the rush keeps everyone at 2-4 until the merge), so a merge from 400 had to build a
+  champion from nothing at <= 1 pearl a turn (-> the adaptive start);
+- other feeders ate ~80% of the feeders' pearls and dropped half of them again (-> reserve 8
+  and no stepping on it);
+- on help a 240-long champion was boxed in by teammates for 30 turns, 2 segments a turn
+  (-> merge_space, the carpet rule, the big-dragon trap check);
+- the merge from 250 lost big_empty 0-2 to claudeswarm1 in a mirror where our team was already
+  winning on length (-> the lead rule: no early merge when the champion is well ahead).
+
+Development runs (merge maps = autarky, dilemma, help, queen_of_spades, schooltime, stronghold,
+trauma, trophy; vs botv3; 2 colours x 2): claudeswarm1 17-15; + guard 15-17; + adaptive start,
+feeding rules and anti-coil 19-13. Guard alone vs claudeswarm1 on all 14 maps: 13-15.
+Food-poor rule (units test) on trauma, dilemma, stronghold, autarky, queen x 2 colours x 3 vs
+botv3: 11-19 on, 7-23 off.
+
+### CPU
+
+Sandboxed timeout check (the main repo's lab/cpucheck, which counts hidden restarts
+engine-side), final build (9c499e1, copied to lab/sw2_final) vs botv3 on help, big_empty,
+g06_max_open and g07_max_maze, seed 1, both colours (tag sw2-cpu-final): 8 games, 106,750 of
+our turns, max 56.6M (a fresh child's first turn, imports included), warm max 42.0M, 0 turns
+over 80M, 0 over 100M, 0 hidden restarts: **pass**. The same check on 1ae9c20 (tag sw2-cpu):
+157,933 turns, max 56.9M, warm max 42.6M, 0 / 0 / 0. (botv3 had 21 hidden restarts in the
+first run.) The new per-turn work is small and bounded: the champion's threat BFS (<= 200
+tiles), a bodyguard's sprint search (<= 300 steps, only with a guard target in view), two
+window passes (pile and colour) for a feeder near the champion, and two C-level list counts
+for the food-poor test.
+
+### Known weaknesses and next steps
+
+- The merge cannot win maps where the whole swarm is shorter than the enemy's longest (trauma,
+  stronghold, autarky vs botv3: team total ~100 at round 399). There the swarm loses the food
+  race, not the merge: botv3 farms the few pearl tiles (gap-1 "fountains" in kelp rooms) with
+  one long dragon, and our 2-4-long dragons cannot hold them. The food-poor rule (fewer,
+  longer dragons) is a first step; trauma stayed 0/4 in every run.
+- The champion's intake is ~0.2 pearls a turn in practice (the rules allow 0.5-1). The pearl
+  line along its heading is the next thing to try.
+- The adaptive start estimates the team's length from the deciding dragon's own length (no
+  dragon sees the others'); a gossiped team-length word would make it consistent.
+- The mirror against claudeswarm1 is a coin flip with large swings; a sprint-trading swarm is
+  the champion's worst opponent and the guard only sees the 7x7 window.
+- Local win rates are noisy (+-5 per 56 games) and the ladder differs; botv3 is strong there.
 
 ---
 
