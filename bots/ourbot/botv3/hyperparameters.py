@@ -11,7 +11,7 @@ ROOM_TILES = 50    # tiles a safety search must reach to call it room to keep mo
 TRAIL_GAP = 1      # spare steps when following our own trail; absorbs one surprise pearl
 IDLE_SPLIT = True  # split the tail half off when long with no pearl target early on (main.py)
 SPLIT_BEFORE_ROUND = 75   # idle split only before this round ...
-SPLIT_OVER_LENGTH = 4     # ... and only when longer than this
+SPLIT_MIN_LENGTH = 4      # ... and only when at least this long
 
 # Enemy heads (safety.enemy_check): don't step our head in reach of an enemy head when we could split instead
 HEAD_SPLIT_MIN_LENGTH = 7   # enemy_check only applies from this length (we must be able to split instead)

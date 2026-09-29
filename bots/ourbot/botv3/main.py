@@ -85,7 +85,7 @@ def execute_turn() -> None:
             # Nothing to eat early on: spend the length on a second dragon instead.
             length = ct.get_length()
             if (hyperparameters.IDLE_SPLIT and now < hyperparameters.SPLIT_BEFORE_ROUND
-                    and length > hyperparameters.SPLIT_OVER_LENGTH and ct.can_split(length // 2)):
+                    and length >= hyperparameters.SPLIT_MIN_LENGTH and ct.can_split(length // 2)):
                 if config.DEBUG:
                     ct.output_log("IDLE split", now, length // 2)
                 actions.split(ct, length // 2)
