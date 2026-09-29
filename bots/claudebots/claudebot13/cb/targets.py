@@ -26,7 +26,7 @@ class Target:
 
 def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int],
                   first_status: dict[int, int], limit: int | None = None,
-                  portals=None) -> list[Target]:
+                  portals=None, forbid=None) -> list[Target]:
     """Every reached tile that is worth going to, best first.
 
     - visible pearl: full value; remembered pearl: less; predicted spawn: less still, with
@@ -42,6 +42,9 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
       its distance + 1 (the crossing), never contested: the BFS cannot plan through a
       portal whose far end is unknown, so this is what draws an exploring dragon to
       one (strategy.decide crosses it once the head stands there).
+    - forbid: a set of tiles, or None (off). Pearls and predicted spawns on these tiles
+      are not targets (the merge's champion's food, merge.Plan.reserve); explore targets
+      there still are. An empty set is the same as None.
 
     Runs once per reached tile, so it is written for the judge's pricing (~0.5k points
     per bytecode): tiles that can never spawn are skipped first, per-direction factors
@@ -62,7 +65,11 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
     scored = []
     append = scored.append
     dist_map, first_map = res.dist, res.first
+    if not forbid:
+        forbid = None
     for idx in res.order:
+        if forbid is not None and idx in forbid and (pearl[idx] or next_spawn[idx] > 0):
+            continue
         if pearl[idx]:
             d = dist_map[idx]
             eff = d

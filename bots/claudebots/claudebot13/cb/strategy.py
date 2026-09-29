@@ -47,14 +47,29 @@ hunt.sprint_trade). That is the one deliberately fatal move, and it is decided i
 hunt.py, never here. _commit records every direction of a sprint, so OwnBody.update
 follows it should the engine let us live.
 
+Sonar gossip (cfg.comms_enabled, cb/comms.py): before the pipeline Brain.decide merges
+the sonar inbox, claims the champion's place when we are the longest it knows of, and
+the Decision carries the words to send (Decision.sonar).
+
+The merge (cfg.merge_enabled, cb/merge.py): from the gossip Brain.decide makes the turn's
+Plan. The champion (ROLE_CHAMPION) never trades, never splits voluntarily, never explores
+blind portals, and runs the sprint defence at any length (cfg.merge_champion_threat_length).
+A feeder (ROLE_FEEDER) never splits voluntarily or explores blind portals; with
+Plan.feed it steps into its own neck ("feed", right after the trade check), else it
+walks to Plan.goal (merge.goal_target over the BFS, the usual trap check at the end of
+the path; a visible pearl within cfg.goal_pearl_detour first) and never targets the
+pearls around the champion (Plan.reserve, targets.score_targets `forbid`).
+
 Every phase has a fallback so a turn always ends with a legal action, and the budget
 is checked between phases so an expensive search degrades to a safe local move.
 """
 from .actions import Move, Split
 from .budget import Budget
+from .comms import Gossip
 from .config import Config, split_cooldown_now
 from .dragons import OwnBody, reconstruct
 from .harvest import harvest_ok, harvest_step
+from .merge import ROLE_CHAMPION, ROLE_NORMAL, Plan, diamond, feed_direction, goal_target, plan_turn
 from .geometry import DIRS, opposite
 from .hunt import sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
@@ -68,10 +83,13 @@ from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
 
 class Decision:
-    """The action plus what led to it, for logging and tests."""
-    __slots__ = ("action", "reason", "target", "steps", "areas")
+    """The action plus what led to it, for logging and tests. `sonar` holds the words to
+    send N, E, S, W (None: that ray stays silent; empty: send nothing), set by
+    Brain.decide when cfg.comms_enabled."""
+    __slots__ = ("action", "reason", "target", "steps", "areas", "sonar")
 
     def __init__(self, action, reason: str, target=None, steps=None, areas=None):
+        self.sonar = ()
         self.action = action
         self.reason = reason
         self.target = target
@@ -90,10 +108,47 @@ class Brain:
         self.harvest_round = -99    # round we last stepped towards a harvest (cb/harvest.py)
         self.fed_round = None       # last round we grew or targeted a visible pearl (cfg.blind_portal_explore)
         self.prev_length = 0
+        self.gossip = Gossip(world.w, world.h, cfg) if cfg.comms_enabled else None
+        self.plan = Plan()          # this turn's merge role and goal (cb/merge.py plan_turn)
 
     def decide(self, snap, budget: Budget) -> Decision:
+        """This turn's Decision. With cfg.comms_enabled the sonar inbox is merged into the
+        gossip first (cb/comms.py), every teammate whose whole body is in view is offered
+        as champion (cfg.comms_view_claims), then this dragon offers itself (last, so a
+        champion seen shorter than the gossip says never outranks us), the enemy dragons
+        in view are recorded, and the Decision carries the words to send
+        (Decision.sonar, from Gossip.outgoing). Without comms Decision.sonar stays empty.
+        The merge's Plan for the turn (self.plan, merge.plan_turn) is made from the gossip
+        before the pipeline runs; without comms it is always ROLE_NORMAL."""
+        dragons, vacate = reconstruct(snap, self.world.nbr)
+        gossip = self.gossip
+        if gossip is None:
+            self.plan = Plan()
+            return self._decide(snap, budget, dragons, vacate)
+        now = snap.round
+        if snap.sonar:
+            gossip.hear(snap.sonar, now)
+        enemy_min = gossip.enemy_min
+        view_claims = self.cfg.comms_view_claims
+        for dv in dragons.values():
+            if dv.head is None:
+                continue
+            if not dv.is_mine:
+                if len(dv.parts) >= enemy_min:
+                    gossip.see_enemy(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
+            elif view_claims and dv.complete and dv.dragon_id != snap.my_id:
+                # a teammate whose whole body we see: its exact length competes for champion
+                gossip.offer_champ(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
+        # our own claim last: a view claim can lower the known champion's length (a champion
+        # that just decoy-split is 2 long now), and then we are the longer one
+        gossip.offer_champ(snap.my_id, snap.length, snap.head, now, snap.facing, now)
+        self.plan = plan_turn(self.cfg, snap, gossip, dragons, self.world)
+        decision = self._decide(snap, budget, dragons, vacate)
+        decision.sonar = gossip.outgoing(now, snap.my_id + now)
+        return decision
+
+    def _decide(self, snap, budget: Budget, dragons, vacate) -> Decision:
         cfg, world = self.cfg, self.world
-        dragons, vacate = reconstruct(snap, world.nbr)
         self.body.update(snap, dragons, self.last_moves, self.last_split)
         self.last_moves, self.last_split = [], 0
         if self.fed_round is None or snap.length > self.prev_length:
@@ -109,13 +164,19 @@ class Brain:
                 and (not cfg.crowd_calm_max_area or snap.w * snap.h <= cfg.crowd_calm_max_area)):
             occ.flood_risky = pressing_risky(world, occ, cfg.crowd_calm_max_free)
         steps = first_steps(world, occ, snap.head)
-        # sprint defence (cb/threat.py): a step a shorter enemy can sprint onto is RISKY
-        threats = defence_threats(world, snap, dragons, occ, self.body.segments, cfg, budget)
+        plan = self.plan
+        champion = plan.role == ROLE_CHAMPION
+        # sprint defence (cb/threat.py): a step a shorter enemy can sprint onto is RISKY;
+        # the merge's champion defends at any length
+        threats = defence_threats(world, snap, dragons, occ, self.body.segments, cfg, budget,
+                                  cfg.merge_champion_threat_length if champion else None)
         steps = mark_steps(steps, threats, SAFE, RISKY)
         open_steps = [(s, d, dest) for s, d, dest in steps if s != BLOCKED]
         # exploring (cfg.blind_portal_explore): idle for a while, or in a crowd of teammates
-        explore = cfg.blind_portal_explore and (snap.round - self.fed_round >= cfg.blind_portal_idle_rounds
-                                                or len(occ.team_heads) >= cfg.blind_portal_crowd)
+        # (never the merge's champion or feeders: they have a place to be)
+        explore = (cfg.blind_portal_explore and plan.role == ROLE_NORMAL
+                   and (snap.round - self.fed_round >= cfg.blind_portal_idle_rounds
+                        or len(occ.team_heads) >= cfg.blind_portal_crowd))
         if cfg.avoid_blind_portals and len(open_steps) > 1 and not explore:
             # a portal step onto an unseen tile is the last resort before a fatal one:
             # the room behind it is counted from stale memory (no bodies), so it passes
@@ -124,7 +185,9 @@ class Brain:
             if sighted:
                 open_steps = sighted
 
-        if cfg.sprint_attack:
+        if champion:
+            pass                    # the merge's champion never trades itself away
+        elif cfg.sprint_attack:
             # a certain head-on with a longer enemy dragon, in one step or a sprint (cb/hunt.py)
             trade = sprint_trade(world, snap, dragons, self.body.segments, cfg, budget)
             if trade:
@@ -135,6 +198,11 @@ class Brain:
             if trade is not None:
                 # a certain head-on with a longer, adjacent enemy dragon (cb/hunt.py)
                 return self._commit(Decision(Move([trade]), "trade", steps=steps))
+        if plan.feed:
+            # the merge: a feeder next to the champion dies here, so its body becomes
+            # pearls in the champion's view (cb/merge.py)
+            return self._commit(Decision(Move([feed_direction(world.nbr, snap, self.body.segments)]), "feed",
+                                         steps=steps))
 
         if not open_steps:
             k = 0
@@ -184,7 +252,8 @@ class Brain:
             self.last_split = split
             self.split_round = snap.round
             return Decision(Split(split), "threat-split", steps=steps, areas=areas)
-        split = 0 if snap.head in threats else choose_split(
+        # the merge's champion and feeders never split voluntarily
+        split = 0 if snap.head in threats or plan.role != ROLE_NORMAL else choose_split(
             world, occ, snap, self.body.segments, cfg,
             snap.round - self.split_round + cfg.split_cooldown - cooldown, bool(safe_dirs), budget)
         if split:
@@ -241,8 +310,22 @@ class Brain:
         if budget.over_soft():
             return self._commit(Decision(Move([self._best_local([x for x in open_steps if x[1] in safe_dirs], areas, snap.facing, need)]), "budget-soft", steps=steps, areas=areas))
         portals = world.unlinked_portal_tiles() if explore and world.portals else None
+        forbid = None
+        if plan.reserve >= 0:
+            forbid = diamond(plan.reserve, cfg.merge_reserve_radius, world.w, world.h)
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
-                                limit=max(1, cfg.target_checks), portals=portals)
+                                limit=max(1, cfg.target_checks), portals=portals, forbid=forbid)
+        if plan.goal >= 0 and not (targets and targets[0].kind == KIND_VISIBLE
+                                   and targets[0].dist <= cfg.goal_pearl_detour):
+            # the merge: walk towards the plan's goal (in front of the champion), keeping
+            # the trap check at the end of the path; a pearl right next to us is eaten first
+            tgt = goal_target(res, plan.goal, world.w, world.h)
+            if tgt >= 0:
+                path = path_to(world, res, tgt)
+                if path is not None and (budget.over_soft() or after_path(
+                        world, occ, self.body.segments, snap.length, path, margin, cap,
+                        cfg.trap_tail_slack, budget)[0]):
+                    return self._commit(Decision(Move([res.first[tgt]]), plan.reason, steps=steps, areas=areas))
         chosen = None
         for best in targets:
             if cfg.target_checks <= 0 or budget.over_soft():
