@@ -45,7 +45,9 @@ def sprint_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg
         dv.complete, else a lower bound) is at most snap.length - cfg.threat_min_gain.
     Its reach is R = min(cfg.threat_max_steps, E_est - 1 + cfg.threat_pearl_slack), with
     E_est = E when complete, else E + cfg.threat_hidden_extra (unseen segments pay for
-    more steps; a pearl eaten on the way pays for one more).
+    more steps; a pearl eaten on the way pays for one more). With cfg.threat_pearl_seen
+    the pearl slack only counts once the BFS has passed a remembered pearl (world.pearl)
+    within the reach it has so far (E_est - 1 steps without one).
 
     Distances are BFS steps from its head over world.nbr (portals and wrap; kelp and
     unlinked portals stop it) through tiles of this turn's window (occ.visible, else
@@ -77,8 +79,9 @@ def sprint_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg
             continue
         est = e if dv.complete else e + cfg.threat_hidden_extra
         reach = min(cfg.threat_max_steps, est - 1 + cfg.threat_pearl_slack)
+        base = min(reach, est - 1) if cfg.threat_pearl_seen else reach
         if reach >= 1:
-            enemies.append((e, reach, dv))
+            enemies.append((e, base, reach, dv))
     if not enemies:
         return out
     vis = occ.visible or set(snap.visible)
@@ -90,7 +93,8 @@ def sprint_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg
     head = snap.head
     head_nbrs = [n for n in nbr[head * 4:head * 4 + 4] if n >= 0]
     left = cfg.threat_max_nodes
-    for e, reach, dv in sorted(enemies, key=lambda x: x[0]):
+    pearl = world.pearl
+    for e, stop, reach, dv in sorted(enemies, key=lambda x: x[0]):
         if left <= 0 or (budget is not None and budget.over_soft()):
             break
         free = open_tiles
@@ -99,7 +103,7 @@ def sprint_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg
         dist = {dv.head: 0}
         frontier = [dv.head]
         step = 0
-        while frontier and step < reach and left > 0:
+        while frontier and step < stop and left > 0:
             step += 1
             nxt_frontier = []
             push = nxt_frontier.append
@@ -109,13 +113,15 @@ def sprint_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg
                     if nxt in free and nxt not in dist:
                         dist[nxt] = step
                         push(nxt)
+                        if stop < reach and pearl[nxt]:
+                            stop = reach      # a pearl on the way pays for the slack
             frontier = nxt_frontier
         for idx in dist:
             if idx != dv.head and out.get(idx, max_len + 1) > e:
                 out[idx] = e
         for n in head_nbrs:
             d = dist.get(n)
-            if d is not None and d < reach and out.get(head, max_len + 1) > e:
+            if d is not None and d < stop and out.get(head, max_len + 1) > e:
                 out[head] = e
     return out
 

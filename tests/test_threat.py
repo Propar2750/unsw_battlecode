@@ -102,6 +102,22 @@ def test_reach_follows_the_enemy_length():
     assert I(6, 8) in t and I(7, 8) not in t
 
 
+def test_pearl_slack_needs_a_pearl_on_the_way_with_pearl_seen():
+    me = me_line(10)
+    parts = body(me, 5, True) + body(straight(4, 8, 3, g.E), 7, False)   # head (4,8), E = 3
+    t = threats_for(parts, me, threat_pearl_seen=True)                   # no pearl: reach 2
+    assert I(6, 8) in t and I(7, 8) not in t
+    world = seen_world()
+    world.pearl[I(5, 8)] = 1                                             # a pearl 1 step away
+    t = threats_for(parts, me, world=world, threat_pearl_seen=True)
+    assert I(7, 8) in t and I(7, 7) not in t
+    world = seen_world()
+    world.pearl[I(7, 7)] = 1                                             # 4 steps away: too far to pay
+    t = threats_for(parts, me, world=world, threat_pearl_seen=True)
+    assert I(7, 8) not in t
+    assert I(7, 8) in threats_for(parts, me)                             # off: the slack always counts
+
+
 def test_longer_enemies_and_teammates_do_not_count():
     me = me_line(10)
     assert threats_for(body(me, 5, True) + body(straight(1, 8, 10, g.E), 7, False), me) == {}

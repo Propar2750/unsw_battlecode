@@ -192,6 +192,7 @@ class Config:
     threat_min_gain: int = 1           # an enemy counts if its known length <= ours - this
     threat_max_steps: int = 8          # the longest sprint assumed
     threat_pearl_slack: int = 1        # extra steps an enemy may pay for with pearls on the way
+    threat_pearl_seen: bool = False    # ... only when its sprint BFS passes a remembered pearl
     threat_hidden_extra: int = 2       # extra length assumed for an enemy not wholly in view
     threat_max_nodes: int = 200        # tiles the threat BFS expands per turn, all enemies together
     threat_split: bool = False         # decoy split (keep 2) when every survivable step is threatened
