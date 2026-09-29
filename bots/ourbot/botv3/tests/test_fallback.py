@@ -232,3 +232,15 @@ def test_enemy_heads_and_no_legal_direction_is_minus_one():
         m.set_edge(h, d, 2, -1)
     assert fallback_dir(m, body, h, 1, N) == -1
     assert fallback_dir(m, body, -1, 1, N) == -1
+
+
+def test_first_turn_dir_edge_cases():
+    from fallback import first_turn_dir
+    from mapping import Map
+    m = Map(8, 8)
+    m.last_seen = [1] * m.n
+    assert first_turn_dir(m, -1, 1, 0) == -1
+    h = m.idx(3, 3)
+    for d in range(4):
+        m.set_edge(h, d, 2, -1)                  # boxed in by kelp
+    assert first_turn_dir(m, h, 1, 0) == -1     # no legal step
