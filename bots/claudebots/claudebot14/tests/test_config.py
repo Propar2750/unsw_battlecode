@@ -36,7 +36,8 @@ def _packaged(bot_dir):
     with open(os.path.join(bot_dir, "bot.toml"), "rb") as f:
         includes = tomllib.load(f)["project"]["include"]
     out = set()
-    for root, _dirs, files in os.walk(bot_dir):
+    for root, dirs, files in os.walk(bot_dir):
+        dirs[:] = [d for d in dirs if d not in (".unswbc-build", "__pycache__")]   # build output, not sources
         for name in files:
             rel = os.path.relpath(os.path.join(root, name), bot_dir).replace(os.sep, "/")
             if any(fnmatch.fnmatchcase(rel, p) or fnmatch.fnmatchcase(name, p) for p in includes):
