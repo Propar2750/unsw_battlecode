@@ -63,7 +63,7 @@ class SymmetryTracker:
                 md = self._mirror_dir[c][d]
                 midx = self._mirror_idx[c][idx]
                 m_etype = m.edge[midx * 4 + md]
-                if m_etype != 0 and m_etype != edge_type:
+                if m.provenance[midx * 4 + md] == 2 and m_etype != edge_type:
                     self.sym_candidates &= ~bit
                     cands = self.sym_candidates
 
@@ -99,7 +99,9 @@ class SymmetryTracker:
         # Debug print so you can see it working in the console
         sym_names = ["X (Vertical Mirror)", "Y (Horizontal Mirror)", "XY (180° Rotation)"]
         resolved_sym = self.sym_candidates.bit_length() - 1
-        print(f"LOG -> [Dragon {m.my_id}] SYMMETRY RESOLVED: {sym_names[resolved_sym]} on round {round_num}! Mirror-filling {len(m.seen_history)} tiles.")
+        import config
+        if config.DEBUG:
+            print(f"LOG -> [Dragon {m.my_id}] SYMMETRY RESOLVED: {sym_names[resolved_sym]} on round {round_num}! Mirror-filling {len(m.seen_history)} tiles.")
 
         
         for idx in m.seen_history:
@@ -151,7 +153,7 @@ class SymmetryTracker:
             m.nbr[slot2] = -2
         else:
             # open or kelp -> safe to use set_edge directly
-            m.set_edge(midx, md, edge_type, -1)
+            m.set_edge(midx, md, edge_type, -1, source=0)
 
     def mirror_fill_spawn(self, m: Map, idx: int) -> None:
         """Fills spawn data to the mirror immediately upon discovery."""

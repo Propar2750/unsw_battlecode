@@ -115,7 +115,7 @@ class Map:
         # self layer (written by SelfBody only — see selfbody.py)
         "self_seq", "head_seq", "my_length", "self_view",
         # internal
-        "_geo_nbr", "_portals",
+        "_geo_nbr", "_portals", "provenance", "static_dirty", "static_slots", "_static_known", "quarantined",
         # symmetry tracking
         "sym", "seen_history"
     )
@@ -130,6 +130,12 @@ class Map:
         self.edge:      list[int] = [0] * (4 * n)       # 0=unknown 1=open 2=kelp 3=portal
         self.portal_id: list[int] = [-1] * (4 * n)
         self.spawns:    list[int] = [0] * n              # 0=unknown 1=spawns 2=never
+
+        self.provenance = [0] * (4 * n)  # 0=inferred/unknown, 1=shared, 2=direct
+        self.static_dirty = set()
+        self.static_slots = []
+        self._static_known = set()
+        self.quarantined = set()
 
         # --- dynamic layer ---
         self.last_seen:  list[int] = [-1] * n
@@ -201,83 +207,116 @@ class Map:
     # Static edge writing
     # -------------------------------------------------------------------
 
-    def set_edge(self, idx: int, d: int, edge_type: int, pid: int) -> None:
-        """Write one edge observation into the static layer.
+    def canonical_slot(self, slot):
+        return slot if slot & 3 in (N, W) else self._geo_nbr[slot] * 4 + ((slot + 2) & 3)
 
-        edge_type:  1=open  2=kelp  3=portal
-        pid:        portal id, or -1 or -2 
-        """
-        # Both slots for this physical edge
-        slot1 = idx * 4 + d
-        d2 = (d + 2) & 3
-        idx2 = self._geo_nbr[slot1]
-        slot2 = idx2 * 4 + d2
+    def _physical_slots(self, canon):
+        return canon, self._geo_nbr[canon] * 4 + ((canon + 2) & 3)
 
-        edge = self.edge
-        # Skip if already written with the same data
-        if edge[slot1] == edge_type and self.portal_id[slot1] == pid:
+    def _rebuild_portal(self, pid):
+        ends = self._portals.get(pid, [])
+        for c in ends:
+            for slot in self._physical_slots(c):
+                self.nbr[slot] = -2
+        if len(ends) == 2 and ends[0] & 3 == ends[1] & 3:
+            self._link_portal_pair(ends[0], ends[1], ends[0] & 3)
+        if not ends:
+            self._portals.pop(pid, None)
+
+    def _write_static(self, canon, edge_type, pid, source):
+        old_pid = self.portal_id[canon]
+        if self.edge[canon] == 3 and old_pid >= 0:
+            ends = self._portals.get(old_pid, [])
+            if canon in ends:
+                ends.remove(canon)
+            self._rebuild_portal(old_pid)
+        for slot in self._physical_slots(canon):
+            self.edge[slot] = edge_type
+            self.portal_id[slot] = pid
+            self.provenance[slot] = source
+            self.nbr[slot] = -2 if edge_type == 3 else (-1 if edge_type == 2 else self._geo_nbr[slot])
+        if edge_type == 3 and pid >= 0:
+            self._portals.setdefault(pid, []).append(canon)
+            self._rebuild_portal(pid)
+        if source:
+            if canon not in self._static_known:
+                self._static_known.add(canon)
+                self.static_slots.append(canon)
+            self.static_dirty.add(canon)
+
+    def set_edge(self, idx: int, d: int, edge_type: int, pid: int, source=2) -> None:
+        """Write direct evidence (2), or symmetry inference (0); shared facts use merge_static_fact."""
+        canon = self.canonical_slot(idx * 4 + d)
+        if source == 0 and (self.provenance[canon] or canon in self.quarantined):
             return
-
-        edge[slot1] = edge_type
-        edge[slot2] = edge_type
-        self.portal_id[slot1] = pid
-        self.portal_id[slot2] = pid
-
-        nbr = self.nbr
-        geo = self._geo_nbr
-
-        if edge_type == 1:
-            # open — ensure nbr points to geometric neighbour
-            nbr[slot1] = geo[slot1]
-            nbr[slot2] = geo[slot2]
-        elif edge_type == 2:
-            # kelp — blocked
-            nbr[slot1] = -1
-            nbr[slot2] = -1
-        elif edge_type == 3:
-            # -2 sentinel means portal exists but ID unknown; do not link yet.
-            if pid >= 0:
-                self._register_portal(pid, slot1, slot2, d)
-
-        # Symmetry hooks
+        same = self.edge[canon] == edge_type and self.portal_id[canon] == pid
+        if same and self.provenance[canon] >= source:
+            return
+        if source == 2:
+            self.quarantined.discard(canon)
+            # A directly seen third endpoint invalidates shared members, never direct ones.
+            if edge_type == 3 and pid >= 0:
+                ends = self._portals.get(pid, [])
+                if canon not in ends and (len(ends) >= 2 or any(c & 3 != canon & 3 for c in ends)):
+                    for c in ends[:]:
+                        if self.provenance[c] < 2:
+                            self.quarantined.add(c)
+                            self._write_static(c, 0, -1, 0)
+        self._write_static(canon, edge_type, pid, source)
+        if source != 2:
+            return
         cands = self.sym.sym_candidates
         if cands != 0:
             if (cands & (cands - 1)) != 0:
-                # Still trying to eliminate
                 self.sym.on_new_edge(self, idx, d, edge_type)
             elif not self.sym.just_resolved:
-                # Already resolved, instantly mirror fill this new edge
                 self.sym.mirror_fill_edge(self, idx, d, edge_type)
 
-    def _register_portal(self, pid: int, slot1: int, slot2: int, d: int) -> None:
-        """Register a portal endpoint and link when both ends are known.
+    def merge_static_fact(self, fact) -> bool:
+        """Merge ('edge', slot, type, id) or ('pair', slot_a, slot_b, id).
 
-        Canonical slot: the one with d in {N=0, W=3}.
+        Validate the entire pair before writing. Contradictory shared evidence
+        is quarantined until direct vision resolves it; no dynamic arrays change.
         """
-        # Determine canonical slot for this endpoint
-        if d == N or d == W:
-            canon = slot1
-        else:
-            canon = slot2
-
-        portals = self._portals
-        if pid not in portals:
-            # First endpoint — mark as unknown exit
-            portals[pid] = [canon]
-            self.nbr[slot1] = -2
-            self.nbr[slot2] = -2
-        else:
-            endpoints = portals[pid]
-            if canon in endpoints:
-                # Same endpoint seen again — nothing to do unless still unlinked
-                if self.nbr[slot1] == -2:
-                    # Still only one endpoint known
-                    return
-                return
-
-            endpoints.append(canon)
-            # Now we have both endpoints — link them
-            self._link_portal_pair(endpoints[0], endpoints[1], d)
+        try:
+            if fact[0] == 'pair':
+                _, a, b, pid = fact
+                entries = [(a, 3, pid), (b, 3, pid)]
+                if a == b or a & 3 != b & 3:
+                    return False
+            elif fact[0] == 'edge':
+                _, slot, state, pid = fact
+                entries = [(slot, state, pid)]
+            else:
+                return False
+            for c, state, pid in entries:
+                if (type(c) is not int or not 0 <= c < 4 * self.n or c & 3 not in (N, W)
+                        or type(state) is not int or state not in (1, 2, 3)
+                        or type(pid) is not int or (state == 3 and not 0 <= pid < 2**64)
+                        or (state != 3 and pid != -1) or c in self.quarantined):
+                    return False
+            conflicts = []
+            for c, state, pid in entries:
+                if self.provenance[c] and (self.edge[c], self.portal_id[c]) != (state, pid):
+                    conflicts.append(c)
+                if state == 3:
+                    ends = set(self._portals.get(pid, ())) | {e[0] for e in entries}
+                    if len(ends) > 2 or any(e & 3 != c & 3 for e in ends):
+                        return False
+            if conflicts:
+                for c in conflicts:
+                    if self.provenance[c] == 1:
+                        self.quarantined.add(c)
+                        self._write_static(c, 0, -1, 0)
+                return False
+            changed = False
+            for c, state, pid in entries:
+                if not self.provenance[c]:
+                    self._write_static(c, state, pid, 1)
+                    changed = True
+            return changed
+        except (TypeError, ValueError, IndexError):
+            return False
 
     def _link_portal_pair(self, canon_a: int, canon_b: int, d_hint: int) -> None:
         """Link two portal endpoints in all four nbr slots.
@@ -489,7 +528,8 @@ class Map:
             # Skipping it saves most of the per-turn update cost. Portal linking is
             # unaffected: it happens when the other end's still-unknown edge is seen.
             base = idx * 4
-            if edge[base] and edge[base + 1] and edge[base + 2] and edge[base + 3]:
+            if (self.provenance[base] == 2 and self.provenance[base + 1] == 2
+                    and self.provenance[base + 2] == 2 and self.provenance[base + 3] == 2):
                 continue
             for d in range(4):
                 helper_dir = dir_list[d]
