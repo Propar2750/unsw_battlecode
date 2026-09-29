@@ -90,3 +90,11 @@ Measured on claudebot10 (feat/c10-sacrifice; claudebot11 is the same code), no s
   both colours vs gptbot and botv3 (28 games, 352k turns): **0 hidden restarts, 0 turns > 80M**, max
   48.0M (a split child's first turn on help); warm turns max 35.7M. claudebot11 needs its own check
   before the freeze (sacrifice + portal exploration + defence changes).
+
+## Status
+
+Frozen at this commit (2026-09-29): claudebot10 + sacrifice-front emergency split + loose trapped
+child + portal exploration (on, big maps) + corridor harvest (off). The long-dragon sprint defence
+(feat/c11-defence) and the fragmentation fixes from the trap analysis (lab/c12_trapdbg; results
+20260929-072641-trapdbg-*) go into claudebot12. Sandbox timeout check and official-map eval of this
+freeze: see claudebot12/VERSION.md.
