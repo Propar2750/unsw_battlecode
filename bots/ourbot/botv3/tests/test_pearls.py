@@ -201,3 +201,54 @@ def test_dilemma_style_corridor_end_just_out_of_view():
     put_pearl(m, 6, 2)
     body = body_at(m, [(6, 9), (6, 8), (6, 7)])       # heading north into the corridor
     assert find_nearest_pearl(m, m.idx(6, 7), 1, body) is None
+
+
+# --- enemy heads: the first step never goes next to one ---
+
+def enemy_head(m, x, y, now=1):
+    i = m.idx(x, y)
+    m.occ[i] = pack_occ(1, 1, 0, 9)      # team 1 head
+    m.last_seen[i] = now
+    return i
+
+
+LONG_EAST_TAIL = [(0, 5), (1, 5), (2, 5), (3, 5), (4, 5), (5, 5), (5, 4), (5, 3)]  # head (5, 3), len 8
+
+
+def long_body(m):
+    m.my_team = 0
+    m.my_length = len(LONG_EAST_TAIL)
+    return body_at(m, LONG_EAST_TAIL)
+
+
+def test_first_step_next_to_enemy_head_goes_round():
+    # replay botv1-vs-claudebot13 big_empty round 142: S was next to the enemy head, W reaches the same pearl
+    m = make()
+    body = long_body(m)
+    put_pearl(m, 4, 2)                   # W then N, or N then W
+    enemy_head(m, 5, 1)                  # next to (5, 2), our N step
+    assert find_nearest_pearl(m, m.idx(5, 3), 1, body) == (m.idx(4, 2), 2, W)
+
+
+def test_same_board_without_enemy_takes_bfs_order():
+    m = make()
+    body = long_body(m)
+    put_pearl(m, 4, 2)
+    assert find_nearest_pearl(m, m.idx(5, 3), 1, body) == (m.idx(4, 2), 2, N)
+
+
+def test_pearl_on_the_dangerous_tile_is_not_a_first_step():
+    m = make()
+    body = long_body(m)
+    put_pearl(m, 5, 2)                   # one step N, next to the enemy head
+    enemy_head(m, 5, 1)
+    assert find_nearest_pearl(m, m.idx(5, 3), 1, body) == (m.idx(5, 2), 3, E)   # round by E, N, W
+
+
+def test_short_dragon_ignores_enemy_heads():
+    m = make()
+    body = body_at(m, SOUTH_TAIL)        # length 3 < HEAD_SPLIT_MIN_LENGTH
+    m.my_team = 0
+    put_pearl(m, 5, 3)                   # 2 north, via (5, 4) next to the enemy head
+    enemy_head(m, 6, 4)
+    assert find_nearest_pearl(m, m.idx(5, 5), 1, body) == (m.idx(5, 3), 2, N)

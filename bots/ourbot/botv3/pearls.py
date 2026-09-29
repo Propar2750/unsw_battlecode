@@ -26,6 +26,10 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
     off once the next step would leave no known room (e.g. a corridor whose
     end we can't see yet). NO_WAY_BACK pearls are never taken.
 
+    The first step never enters a tile next to an enemy head (safety.enemy_check,
+    which only applies from HEAD_SPLIT_MIN_LENGTH): the BFS leaves those first
+    steps out, so a pearl is reached another way round, or skipped.
+
     body_tiles: our body, tail first, head last (SelfBody.tiles).
 
     Returns (idx, dist, first_dir) with first_dir an int N=0 E=1 S=2 W=3,
@@ -37,14 +41,18 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
       - no pearl within PEARL_RADIUS steps: None (main falls back to fallback_dir);
       - an UNKNOWN_NO_PATH pearl one step away is never taken: its first step is the eat;
       - other dragons block only if seen this round (older sightings have moved);
-      - spawns can fail on an occupied tile; that is ignored.
+      - spawns can fail on an occupied tile; that is ignored;
+      - every first step next to an enemy head: None (main falls back to the explorer / fallback_dir).
     """
     if head < 0 or not body_tiles:
         return None
     pearl_tiles = m.pearl_tiles
     if not pearl_tiles:
         return None
-    s = pathfinding.bfs(m, head, now, max_dist=0)      # this turn's search, no new work yet
+    hb = head * 4
+    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now)}
+    # no danger: this turn's shared search (no new work yet); else a fresh one without those first steps
+    s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
     cands = []
     probable = m.probable_pearl
     base = now - 1
