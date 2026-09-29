@@ -9,7 +9,11 @@
 A target is taken only if we would still be safe where its path ends, with the body and
 length we would have then (movement.after_path); if none of the checked targets passes,
 the most survivable safe step is taken ("targets-trap"). When the budget is past soft,
-the best target is taken unchecked.
+the best target is taken unchecked (for a long dragon, only if no check has failed yet).
+The end check has headroom, counts heads near the path end and, for long dragons, a
+flood at its cap is not "open" (cfg.after_path_*). Growth control
+(cfg.growth_control_length): a long dragon whose region is cramped prefers steps that
+eat nothing and takes a pearl path only if its tail stays reachable with slack.
 
 Corridor harvest (cfg.corridor_harvest, cb/harvest.py): a target whose path fails
 after_path is still taken ("harvest") when harvest.harvest_ok says its end is a dead-end
@@ -153,14 +157,27 @@ class Brain:
         margin, cap = trap_limits(snap.length, cfg.trap_fill_margin + int(snap.length * cfg.trap_fill_ratio),
                                   cfg.trap_fill_cap, cfg.big_length, cfg.big_trap_margin_ratio, cfg.big_trap_cap_max)
         need = max(2, snap.length + margin)
+        # growth control (cfg.growth_control_length): the floods measure up to
+        # growth_region_ratio * length rooms; "cramped" when no step reaches that many
+        # tiles or the cap, and then we avoid growing (_best_local, the target loop)
+        grow = 0 < cfg.growth_control_length <= snap.length
+        fill = int(snap.length * cfg.growth_region_ratio) if grow else 0
+        cramped = grow
+        slacks = {}
         for s, d, dest in open_steps:
-            ok, slack, room, count = trap_rank(world, occ, dest, snap.length, margin,
-                                               cap, own_tail, cfg.trap_tail_slack, budget)
+            ok, slack, room, count, is_open = trap_rank(world, occ, dest, snap.length, margin, cap, own_tail,
+                                                        cfg.trap_tail_slack, budget, fill, True)
             areas[d] = (1 if slack >= 0 else 0, room, count)
+            slacks[d] = slack
+            if count >= fill or is_open:
+                cramped = False
             if ok:
                 safe_dirs.append(d)
+        pearls = None
+        if cramped:
+            pearls = {d: pearl_at(world, dest, snap.round) for _, d, dest in open_steps}
         if budget.over_hard():
-            return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need)]), "budget-hard", steps=steps, areas=areas))
+            return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need, pearls)]), "budget-hard", steps=steps, areas=areas))
         # choose_split compares against cfg.split_cooldown; the small-map rush's shorter
         # cooldown (config.split_cooldown_now) is passed as extra rounds since the split
         cooldown = split_cooldown_now(cfg, snap)
@@ -180,7 +197,7 @@ class Brain:
             harvest = self._harvest(occ, snap, dragons, open_steps, safe_dirs, budget)
             if harvest is not None:
                 return self._commit(Decision(Move([harvest]), "harvest", steps=steps, areas=areas))
-            best = self._best_local(open_steps, areas, snap.facing, need)
+            best = self._best_local(open_steps, areas, snap.facing, need, pearls)
             dest_of = {d: dest for _, d, dest in open_steps}
             k = trapped_split(world, occ, snap, self.body.segments, cfg, areas.get(best), dest_of.get(best, -1),
                               budget)
@@ -214,7 +231,7 @@ class Brain:
             else:
                 pockets = [x for x in open_steps if x[0] == SAFE and areas[x[1]][2] >= cfg.giant_pocket_min_count]
                 if pockets:
-                    return self._commit(Decision(Move([self._best_local(pockets, areas, snap.facing, need)]),
+                    return self._commit(Decision(Move([self._best_local(pockets, areas, snap.facing, need, pearls)]),
                                                  "giant-pocket", steps=steps, areas=areas))
         harvest = self._harvest(occ, snap, dragons, open_steps, safe_dirs, budget)
         if harvest is not None:
@@ -222,7 +239,7 @@ class Brain:
         res = bfs(world, occ, snap.head, cfg.bfs_max_nodes, allowed_first=first_dirs,
                   budget=budget, min_nodes=cfg.bfs_min_nodes)
         if budget.over_soft():
-            return self._commit(Decision(Move([self._best_local([x for x in open_steps if x[1] in safe_dirs], areas, snap.facing, need)]), "budget-soft", steps=steps, areas=areas))
+            return self._commit(Decision(Move([self._best_local([x for x in open_steps if x[1] in safe_dirs], areas, snap.facing, need, pearls)]), "budget-soft", steps=steps, areas=areas))
         portals = world.unlinked_portal_tiles() if explore and world.portals else None
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
                                 limit=max(1, cfg.target_checks), portals=portals)
@@ -239,6 +256,15 @@ class Brain:
             path = path_to(world, res, best.idx)
             if path is None:
                 continue
+            if cramped:
+                # growth control: a path that eats p pearls holds our tail p more turns, so
+                # its first step must reach our tail with at least p steps to spare
+                eats = 0
+                for i, idx in enumerate(path):
+                    eats += pearl_at(world, idx, snap.round + i)
+                if eats and slacks.get(best.first, -1) < eats:
+                    rejected = True
+                    continue
             ok = after_path(world, occ, self.body.segments, snap.length, path, margin,
                             cap, cfg.trap_tail_slack, budget, cfg.after_path_headroom,
                             cfg.after_path_headroom_ratio, cfg.after_path_head_reach,
@@ -267,7 +293,7 @@ class Brain:
             return self._commit(Decision(Move([chosen.first]), "target", target=chosen, steps=steps, areas=areas))
         safe_open = [x for x in open_steps if x[1] in safe_dirs]
         reason = "wander" if not targets else "targets-trap"
-        return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing, need)]), reason, steps=steps, areas=areas))
+        return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing, need, pearls)]), reason, steps=steps, areas=areas))
 
     def _harvest(self, occ, snap, dragons, open_steps, safe_dirs, budget):
         """A pocket step into a dead end worth harvesting (harvest.harvest_step), or None.
@@ -283,7 +309,7 @@ class Brain:
             self.harvest_round = snap.round
         return d
 
-    def _best_local(self, open_steps, areas, facing, need: int = 0) -> int:
+    def _best_local(self, open_steps, areas, facing, need: int = 0, pearls=None) -> int:
         """The most survivable of open_steps, from areas[d] = (tail reached, pearl-free
         room, reachable tiles) as trap_rank reports them (missing: (0, 0, 0)).
 
@@ -300,13 +326,19 @@ class Brain:
         hunter round 180 took the room of 1 and died the next turn). Fewer pearls when
         room is full: schooltime vs hunter round 72 wandered east, count 30 against 23,
         into a kelp classroom carpeted with pearls and ate itself to death there.
+        Growth control (feat/c12-robust-path): with `pearls` given ({direction: 1 if the step
+        eats}, strategy passes it for a long dragon in a cramped region), right after the
+        tail comes a step that eats nothing and whose count is at least half the best
+        count among open_steps: a giant in a pearl field that ate every step coiled.
         Empty open_steps returns `facing`.
         """
         best, key = None, None
+        top = max((areas.get(d, (0, 0, 0))[2] for _, d, _ in open_steps), default=0) if pearls else 0
         for s, d, _ in open_steps:
             tail, room, count = areas.get(d, (0, 0, 0))
             last = room - count if room >= need else count
-            k = (tail, min(count, need), s, min(room, need), last, 1 if d == facing else 0)
+            lean = 1 if pearls and not pearls.get(d) and 2 * count >= top else 0
+            k = (tail, lean, min(count, need), s, min(room, need), last, 1 if d == facing else 0)
             if key is None or k > key:
                 best, key = d, k
         return best if best is not None else facing

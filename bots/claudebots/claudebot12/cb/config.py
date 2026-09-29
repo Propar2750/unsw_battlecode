@@ -155,6 +155,12 @@ class Config:
     after_path_head_near: int = 6
     after_path_cap_strict_length: int = 40
     after_path_cap_max: int = 300
+    # Growth control from growth_control_length (0 = off): the first-step floods run to room
+    # growth_region_ratio * length and, when no step reaches that count or the cap ("cramped"),
+    # _best_local prefers steps that eat nothing and a target is taken only if its first step
+    # reaches our tail with slack >= the pearls on its path.
+    growth_control_length: int = 20
+    growth_region_ratio: float = 2.0
 
     # --- target values ---
     value_visible_pearl: float = 1.0

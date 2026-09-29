@@ -129,3 +129,37 @@ def test_after_path_strict_cap_is_not_open_for_long_dragons():
     assert safe and room >= 48
     # a dragon shorter than strict_length keeps the old rule
     assert after_path(world, occ, body, 39, path, 8, 10, 1, None, 0, 0.0, 0, 0, 40, 10)[0]
+
+
+# ------------------------------------------------------------------ growth control
+
+@needs("growth_control_length")
+def test_trap_rank_fill_measures_further_but_keeps_the_verdict():
+    from cb.movement import trap_rank
+    world = boxed_world(2, 2, 7, 4)            # 18 tiles
+    body = [I(3, 3), I(2, 3)]
+    occ = own_occ(body)
+    base = trap_rank(world, occ, I(4, 3), 2, 4, 140, None, 1)
+    ok, slack, room, count, is_open = trap_rank(world, occ, I(4, 3), 2, 4, 140, None, 1, None, 40, True)
+    assert base[0] and ok and base[2] == 6 and room == 18 and count == 18 and not is_open
+    # a cap reached before the fill reports open, and the verdict stays with need
+    ok, _, room, _, is_open = trap_rank(world, occ, I(4, 3), 2, 30, 3, None, 1, None, 40, True)
+    assert is_open and ok and room < 32
+
+
+@needs("growth_control_length")
+def test_best_local_prefers_steps_that_eat_nothing_when_cramped():
+    from cb.movement import SAFE
+    from cb.strategy import Brain
+    brain = Brain(Config(), WorldMap(W, H))
+    steps = [(SAFE, g.N, I(5, 4)), (SAFE, g.E, I(6, 5)), (SAFE, g.S, I(5, 6))]
+    areas = {g.N: (0, 20, 30), g.E: (0, 20, 16), g.S: (0, 20, 14)}
+    assert brain._best_local(steps, areas, g.N, 40) == g.N           # the largest count
+    pearls = {g.N: 1, g.E: 0, g.S: 0}
+    assert brain._best_local(steps, areas, g.N, 40, pearls) == g.E   # 16 >= 30 / 2, no pearl
+    areas[g.E] = (0, 10, 14)
+    assert brain._best_local(steps, areas, g.N, 40, pearls) == g.N   # 14 < 15: not a real option
+    # reaching our tail still comes first
+    areas[g.S] = (1, 5, 5)
+    pearls[g.S] = 1
+    assert brain._best_local(steps, areas, g.N, 40, pearls) == g.S

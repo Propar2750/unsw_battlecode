@@ -359,7 +359,8 @@ def trap_limits(length: int, margin: int, cap: int, big_length: int, big_ratio: 
 
 
 def trap_rank(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: int, cap: int,
-              own_tail: int | None, tail_slack: int = 0, budget=None) -> tuple[bool, int, int, int]:
+              own_tail: int | None, tail_slack: int = 0, budget=None, fill: int = 0,
+              report_open: bool = False):
     """How survivable moving onto `dest` this turn is: (safe, tail_slack_reached, room, count).
 
     Safe if the pearl-free room reachable from dest is at least length + margin, or if
@@ -376,10 +377,17 @@ def trap_rank(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: i
     with pearls is not room, however large.
     tail_slack_reached is -1 when the tail was not reached at all; the remaining fields
     rank unsafe options (see strategy._best_local).
+    fill (feat/c12-robust-path, growth control): the flood keeps going until the room
+    reaches max(need, fill) (still bounded by `cap`), so room and count describe a region
+    up to `fill` big; the verdict is still judged against need. report_open: append
+    flood's `open` (the fill stopped at `cap` with tiles queued) as a fifth field.
     """
     need = max(2, length + margin)
-    count, room, slack, is_open = flood(world, occ, dest, 1, need, cap, own_tail, budget, True)
-    return (room >= need or slack >= tail_slack or is_open), slack, room, count
+    count, room, slack, is_open = flood(world, occ, dest, 1, max(need, fill), cap, own_tail, budget, True)
+    ok = room >= need or slack >= tail_slack or is_open
+    if report_open:
+        return ok, slack, room, count, is_open
+    return ok, slack, room, count
 
 
 def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, path: list[int],
