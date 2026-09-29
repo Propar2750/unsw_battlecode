@@ -118,6 +118,18 @@ class Config:
     trapped_split_loose_child: bool = True
     trapped_loose_min_pearls: int = 2
     trapped_loose_reach: int = 12
+    # Corridor harvest (cb/harvest.py): a pearl target (or a pocket step) whose path ends in
+    # a dead-end pocket of at most harvest_max_depth tiles is taken when the pocket's pearls
+    # - 2 >= harvest_min_net, an emergency split will be legal at the end, our tail there
+    # (the child's head) has room for the child + harvest_child_margin outside the pocket, no
+    # enemy head is within harvest_enemy_radius of the mouth, and fewer than
+    # harvest_max_per_farm of our other dragons (no enemy) are in or next to the pocket.
+    corridor_harvest: bool = True
+    harvest_min_net: int = 2
+    harvest_child_margin: int = 4
+    harvest_max_depth: int = 10
+    harvest_enemy_radius: int = 4
+    harvest_max_per_farm: int = 1
 
     # --- voluntary splits (split.choose_split; values from the sweeps in claudebot3/VERSION.md) ---
     split_voluntary: bool = True

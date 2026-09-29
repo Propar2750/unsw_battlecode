@@ -409,6 +409,24 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
     than the body leaves only path tiles; budget as in flood.
     """
     k = len(path)
+    future, segs, new_len = future_state(world, occ, body, length, path)
+    tail = segs[-1] if len(segs) == new_len and segs else None
+    end = path[-1] if k else (body[0] if body else -1)
+    if end < 0:
+        return False, -1, 0, 0
+    need = max(2, new_len + margin)
+    count, room, slack, is_open = flood(world, future, end, 0, need, cap, tail, budget, True)
+    return (room >= need or slack >= tail_slack or is_open), slack, room, count
+
+
+def future_state(world: WorldMap, occ: Occupancy, body: list[int], length: int,
+                 path: list[int]) -> tuple[Occupancy, list[int], int]:
+    """(occupancy, segments, length) once `path` is followed, as after_path judges it:
+    pearls on the path are eaten (pearl_at), our body is the path reversed followed by the
+    front of `body` cut to the new length (own vacate times exact), every other segment's
+    vacate time drops by len(path) (gone at 0, unknown stays unknown), no tile is risky,
+    and occ.now advances by len(path). An empty path keeps `body` as it is."""
+    k = len(path)
     now = occ.now
     eaten = 0
     for i, idx in enumerate(path):
@@ -427,15 +445,9 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
         elif v > k:
             vac[idx] = v - k
     vac.update(own)
-    tail = segs[-1] if len(segs) == new_len and segs else None
-    end = path[-1] if k else (body[0] if body else -1)
-    if end < 0:
-        return False, -1, 0, 0
     future = Occupancy(vac, occ.head_tiles, set(), own, now + k, occ.remembered, occ.visible,
                        occ.seen_only, None, occ.contested)
-    need = max(2, new_len + margin)
-    count, room, slack, is_open = flood(world, future, end, 0, need, cap, tail, budget, True)
-    return (room >= need or slack >= tail_slack or is_open), slack, room, count
+    return future, segs, new_len
 
 
 def pocket_certain(world: WorldMap, occ: Occupancy, dest: int, length: int, cap: int,
