@@ -111,6 +111,8 @@ class Map:
         "last_seen", "pearl", "next_spawn", "occ", "pearl_tiles", "enemy_view",
         # ally heads named by this turn's sonar messages (main.read_inbox)
         "ally_heads",
+        # pearl tile -> round until which find_remembered_pearl skips it (pearls.py)
+        "pearl_reject",
         # identity
         "my_id", "my_team",
         # self layer (written by SelfBody only — see selfbody.py)
@@ -142,6 +144,9 @@ class Map:
         # ally head tiles our sonar inbox named this turn (main.read_inbox sets it; not Map.update):
         # mostly heads on the far side of a portal, which vision can't show
         self.ally_heads: set[int] = set()
+        # pearl tile -> last round find_remembered_pearl skips it: find_nearest_pearl
+        # found it a certain trap (NO_WAY_BACK) within PEARL_RADIUS
+        self.pearl_reject: dict[int, int] = {}
 
         # --- identity (set by update from the controller) ---
         self.my_id:   int = -1

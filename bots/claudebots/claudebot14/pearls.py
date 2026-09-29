@@ -77,6 +77,8 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
         code = safety.safe_check(m, body_tiles, path, now)
         if code == safety.ROOM:
             return idx, s.dist[idx], s.first[idx]
+        if code == safety.NO_WAY_BACK:
+            m.pearl_reject[idx] = now + hyperparameters.PEARL_REJECT_ROUNDS
         if code == safety.UNKNOWN_NO_PATH and unknown is None:
             unknown = idx, path
     if unknown is not None and budget.ok():
@@ -109,11 +111,14 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
       - head < 0 or no body_tiles: None;
       - pearls within PEARL_RADIUS are skipped: find_nearest_pearl already
         judged them (a failed full check must not be walked into here);
-      - a pearl we saw gone is cleared by Map.update, so it never counts.
+      - a pearl we saw gone is cleared by Map.update, so it never counts;
+      - a pearl find_nearest_pearl found a certain trap in the last
+        PEARL_REJECT_ROUNDS rounds (m.pearl_reject) doesn't count.
     """
     if head < 0 or not body_tiles:
         return None
     pearl, last_seen = m.pearl, m.last_seen
+    reject = m.pearl_reject
     near = hyperparameters.PEARL_RADIUS
     mem_budget = hyperparameters.MEMORY_PEARL_BUDGET - now
     hb = head * 4
@@ -123,7 +128,7 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
     cands = []
 
     def is_candidate(idx, t):
-        if pearl[idx] and t > near and t - last_seen[idx] <= mem_budget:
+        if pearl[idx] and t > near and reject.get(idx, -1) < now and t - last_seen[idx] <= mem_budget:
             cands.append(idx)
         return False
 

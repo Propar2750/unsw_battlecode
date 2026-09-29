@@ -311,3 +311,21 @@ def test_remembered_pearl_first_step_not_next_to_enemy_head():
     m.last_seen[i] = 10
     got = find_remembered_pearl(m, m.idx(5, 5), 10, body)
     assert got is not None and got[0] == m.idx(5, 27) and got[2] != N
+
+
+# --- next_changes #1: a pearl found a certain trap is no remembered target for a while ---
+
+def test_trap_pearl_is_recorded_as_rejected():
+    m = kelp_pocket(see_all(blank()))
+    i = put_pearl(m, 6, 2)
+    assert find_nearest_pearl(m, m.idx(6, 6), 1, body_at(m, UP_TO_POCKET)) is None
+    assert m.pearl_reject[i] == 1 + hyperparameters.PEARL_REJECT_ROUNDS
+
+
+def test_rejected_pearl_is_skipped_by_the_remembered_search_until_it_expires():
+    m, body = big()
+    i = put_pearl(m, 13, 5)                  # 8 east
+    m.pearl_reject[i] = 10
+    assert find_remembered_pearl(m, m.idx(5, 5), 10, body) is None
+    pathfinding.clear_cache()
+    assert find_remembered_pearl(m, m.idx(5, 5), 11, body) == (i, 8, E)
