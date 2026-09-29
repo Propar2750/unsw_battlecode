@@ -1,4 +1,4 @@
-"""Test scaffolding for bots/ourbot/botv3.
+"""Test scaffolding for bots/ourbot/botv4.
 
 Puts the bot directory on sys.path (modules import flat: `import helper`) and
 provides FakeCt, a stand-in for helper.Controller that builds the 7x7 window
@@ -62,7 +62,7 @@ class FakeCt:
         self.unit_limit = 10
         self.sonar_in = []    # u64 words get_sonar_messages returns
 
-    # --- helper.Controller API used by botv3 ---
+    # --- helper.Controller API used by botv4 ---
     def get_id(self):
         return self.dragon_id
 

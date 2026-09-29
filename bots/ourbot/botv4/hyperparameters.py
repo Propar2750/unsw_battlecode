@@ -1,4 +1,4 @@
-"""Every tunable number for botv3's planner, in one place.
+"""Every tunable number for botv4's planner, in one place.
 
 Read as hyperparameters.X at call time (never `from hyperparameters import X`),
 so tests and tuning can change a value in one place.
