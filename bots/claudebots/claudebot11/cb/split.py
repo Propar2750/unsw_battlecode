@@ -29,7 +29,8 @@ own body. It cannot know whether it is the team's longest (no dragon sees more t
 every process applies alone, not a designated champion.
 """
 from .dragons import UNKNOWN_VACATE
-from .movement import pocket_certain, split_child_safe_steps, split_child_viable, split_legal
+from .movement import (pocket_certain, split_child_loose, split_child_safe_steps, split_child_viable,
+                       split_legal)
 
 
 def child_length(length: int, cfg) -> int:
@@ -241,7 +242,12 @@ def trapped_split(world, occ, snap, segments: list[int], cfg, pocket, dest: int 
       - split.emergency_allowed: below the unit limit, and the unit reserve for long
         dragons (cfg.emergency_reserve_units) is respected
       - the child (k = length - P, k >= 2) is legal and viable: movement.split_child_viable
-        with cfg.split_child_margin, cfg.split_child_exits, cfg.crowd_child_exits_unseen
+        with cfg.split_child_margin, cfg.split_child_exits, cfg.crowd_child_exits_unseen;
+        or, with cfg.trapped_split_loose_child (feat/c10-sacrifice), loose: a SAFE first
+        step and either k >= 4 (it can split again) or cfg.trapped_loose_min_pearls pearls
+        within cfg.trapped_loose_reach tiles (movement.split_child_loose). dilemma round 0:
+        the child runs down the other dead end of our kelp column, eats its pearls and
+        splits again there; split_child_viable wanted room for its whole length.
     Edge cases: length < 4 has no legal split; a pocket of count <= margin + 2 leaves the
     parent 2 long (the smallest legal); a count of length - 1 still splits off 2 at least
     only if length - P >= 2.
@@ -261,11 +267,14 @@ def trapped_split(world, occ, snap, segments: list[int], cfg, pocket, dest: int 
     k = length - p
     if not split_legal(length, k, snap.unit_count, snap.unit_limit):
         return 0
-    if not split_child_viable(world, occ, segments, k, cfg.split_child_margin, cfg.trap_fill_cap,
-                              cfg.trap_tail_slack, cfg.split_child_exits, budget,
-                              cfg.crowd_child_exits_unseen or None):
-        return 0
-    return k
+    if split_child_viable(world, occ, segments, k, cfg.split_child_margin, cfg.trap_fill_cap,
+                          cfg.trap_tail_slack, cfg.split_child_exits, budget,
+                          cfg.crowd_child_exits_unseen or None):
+        return k
+    if cfg.trapped_split_loose_child and split_child_loose(
+            world, occ, segments, k, cfg.trapped_loose_min_pearls, cfg.trapped_loose_reach, budget):
+        return k
+    return 0
 
 
 def own_candidate(segments: list[int], length: int, neighbours) -> bool:
