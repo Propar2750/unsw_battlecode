@@ -15,7 +15,10 @@ A voluntary split (split.choose_split) is considered once the trap check has run
 needs a survivable step for the parent and a viable child, and replaces the move.
 
 A step through a portal onto a tile outside the window ("blind", movement.blind_step)
-is only considered when no other step is open (cfg.avoid_blind_portals).
+is only considered when no other step is open (cfg.avoid_blind_portals), except by an
+idle swarm dragon (claudeswarm1, cfg.blind_portal_idle_turns: no pearl target for that
+many turns in a row, short, a big team, no enemy head in view): it steps through such a
+portal, or one whose other end it has never seen, to explore ("blind-portal").
 
 When every first step is fatal, a split (split.emergency_split) keeps the head where it
 is for a turn instead ("emergency-split", when split.emergency_allowed: a small team,
@@ -51,8 +54,8 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
 from .swarm import spread_tables, team_heads
-from .targets import score_targets
-from .world import EDGE_PORTAL, WorldMap
+from .targets import KIND_EXPLORE, score_targets
+from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
 
 class Decision:
@@ -75,6 +78,7 @@ class Brain:
         self.last_moves: list[int] = []
         self.last_split = 0
         self.split_round = None     # round of our last split (see decide); None before the first turn
+        self.idle_turns = 0         # turns in a row without a pearl target (idle blind portals)
 
     def decide(self, snap, budget: Budget) -> Decision:
         cfg, world = self.cfg, self.world
@@ -92,12 +96,15 @@ class Brain:
             occ.flood_risky = pressing_risky(world, occ, cfg.crowd_calm_max_free)
         steps = first_steps(world, occ, snap.head)
         open_steps = [(s, d, dest) for s, d, dest in steps if s != BLOCKED]
+        blind_open = ()
         if cfg.avoid_blind_portals and len(open_steps) > 1:
             # a portal step onto an unseen tile is the last resort before a fatal one:
             # the room behind it is counted from stale memory (no bodies), so it passes
             # the trap check far too easily and then dies (see Config.avoid_blind_portals)
             sighted = [x for x in open_steps if not blind_step(world, occ, snap.head, x[1])]
             if sighted:
+                if len(sighted) < len(open_steps):
+                    blind_open = [x for x in open_steps if x not in sighted]
                 open_steps = sighted
 
         if cfg.sprint_attack:
@@ -208,6 +215,20 @@ class Brain:
             spread = spread_tables(cfg, snap, team_heads(dragons, snap.my_id, cfg.spread_max_heads))
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
                                 limit=max(1, cfg.target_checks), spread=spread)
+        if not targets or targets[0].kind == KIND_EXPLORE:
+            self.idle_turns += 1
+            if cfg.blind_portal_idle_turns > 0 and self._blind_idle_ok(snap, enemy_heads):
+                # claudeswarm1: a swarm dragon with nothing to eat explores through a portal
+                # whose far side is unseen (Config.blind_portal_idle_turns): a linked one
+                # leading out of the window, else one whose other end we have never seen
+                base = snap.head * 4
+                unlinked = [d for d in range(4) if world.nbr[base + d] == NBR_UNLINKED]
+                pick = blind_open[0][1] if blind_open else (unlinked[0] if unlinked else None)
+                if pick is not None:
+                    self.idle_turns = 0
+                    return self._commit(Decision(Move([pick]), "blind-portal", steps=steps, areas=areas))
+        else:
+            self.idle_turns = 0
         for best in targets:
             if cfg.target_checks <= 0 or budget.over_soft():
                 return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))
@@ -221,6 +242,18 @@ class Brain:
         safe_open = [x for x in open_steps if x[1] in safe_dirs]
         reason = "wander" if not targets else "targets-trap"
         return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing, need)]), reason, steps=steps, areas=areas))
+
+    def _blind_idle_ok(self, snap, enemy_heads) -> bool:
+        """Whether an idle dragon may step through a blind portal this turn (claudeswarm1):
+        cfg.blind_portal_idle_turns > 0 and at least that many idle turns in a row, we are
+        at most cfg.blind_portal_max_length long, the team has at least
+        cfg.blind_portal_min_units dragons (a death costs little), no enemy head is in view,
+        and the round is before the merge (merge_start, when the swarm has one)."""
+        cfg = self.cfg
+        n = cfg.blind_portal_idle_turns
+        return (0 < n <= self.idle_turns and snap.length <= cfg.blind_portal_max_length
+                and snap.unit_count >= cfg.blind_portal_min_units and not enemy_heads
+                and snap.round < getattr(cfg, "merge_start", 1 << 30))
 
     def _best_local(self, open_steps, areas, facing, need: int = 0) -> int:
         """The most survivable of open_steps, from areas[d] = (tail reached, pearl-free
