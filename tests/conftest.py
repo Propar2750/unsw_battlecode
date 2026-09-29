@@ -28,3 +28,11 @@ if not BOT_DIR.is_absolute():
     BOT_DIR = (ROOT / BOT_DIR) if (ROOT / BOT_DIR).is_dir() else ROOT / "bots" / "claudebots" / BOT_DIR
 sys.path.insert(0, str(BOT_DIR))
 sys.path.insert(0, str(ROOT))
+
+# claudehive bots have no `cb` package: under CB_BOT=claudehive* only the test_hive_*
+# files run, and they are skipped for every other bot.
+_HERE = Path(__file__).resolve().parent
+if BOT_DIR.name.startswith("claudehive"):
+    collect_ignore = [p.name for p in _HERE.glob("test_*.py") if not p.name.startswith("test_hive_")]
+else:
+    collect_ignore_glob = ["test_hive_*.py"]
