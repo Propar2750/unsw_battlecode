@@ -20,6 +20,8 @@ ALLY_SPACING = 20          # per missing step of distance (below 3) to a teammat
 ENEMY_NEAR = 20            # per enemy head within Manhattan distance 3
 PEARL_HERE = 15            # the step eats a pearl
 POCKET_PEARLS = 2          # pearls a pocket must hold for a 4+ dragon to enter it
+POCKET_MAX_LEN = 6         # longer dragons never farm pockets: in a maze every nook looks
+                           # like one, and a 25-long split its way through ten of them
 MOMENTUM = 3               # the step keeps our heading
 BLIND_PORTAL = 50          # an idle step through an unlinked portal
 BLIND_PENALTY = 200        # a step through an unlinked portal when there is something to do
@@ -144,10 +146,10 @@ def choose_step(view, world, threats, goal: int = -1) -> Choice:
             unseen_exit = world.edge[head * 4 + d] == EDGE_PORTAL and nxt not in view.window
             if space >= SMALL_ROOM:
                 choice.roomy = True
-            # a pocket shorter than a 4+ dragon holding 2+ pearls is worth it: at its end
+            # a pocket shorter than a 4-6 dragon holding 2+ pearls is worth it: at its end
             # we split off all but 2 and the rest walks out from the tail (B's "keep 2"
             # splits, analysis 4.1); the 2 left behind cost what the pearls give
-            trapped = space < need and (length < 4 or space >= length
+            trapped = space < need and (length < 4 or length > POCKET_MAX_LEN or space >= length
                                         or sum(world.pearl[t] for t in pocket) < POCKET_PEARLS)
             score = -(TRAP - 10 * space) if trapped else 0
             score -= penalty.get(nxt, 0)

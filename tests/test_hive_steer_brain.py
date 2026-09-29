@@ -181,3 +181,12 @@ def test_dead_end_reached_splits_the_tail_out():
     add(b, 0, 0, [(5, 2), (5, 3), (5, 4), (5, 5), (5, 6)])   # head at the closed end
     v, wm = view_for(b, 0, round_num=20, units=3)
     assert decide(v, wm, Roam()) == "SPLIT 3"
+
+
+def test_long_dragon_does_not_farm_pockets():
+    b = board(20, 20)
+    pocket(b, 5, 2, 4)
+    add(b, 0, 0, [(5, 5)] + [(5, y) for y in range(6, 13)] + [(6, 12)])   # length 9
+    b.pearls.update({(5, 3), (5, 2)})
+    c, _ = step_of(b, 0)
+    assert c.d != N
