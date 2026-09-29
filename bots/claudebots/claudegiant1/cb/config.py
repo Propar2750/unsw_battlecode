@@ -303,7 +303,39 @@ class Config:
                    "emergency_reserve_min_length", "split_respect_reserve", "emergency_stuck_child",
                    "blind_portal_explore")
 
-    _FIELDS = tuple(k for k, v in list(locals().items())
+    # --- giant profile (apply_giant_profile, called once by main.py; claudegiant1) ---
+    # botv3's style on big maps: few dragons, one kept whole and very long. On a map of
+    # more than small_map_area tiles (the small-map profile is left alone: there the side
+    # with more dragons wins by elimination) every field in _GIANT_KEYS takes its giant_
+    # value and giant_active is set. Config() itself stays claudebot13 (giant_active off).
+    giant_profile: bool = True
+    giant_active: bool = False         # set by apply_giant_profile, not a tuning knob
+    # no voluntary splits (the team keeps the dragons it starts with, plus forced splits)
+    giant_split_voluntary: bool = False
+    # the gossip's champion (the longest claim) plays as the champion from this round:
+    # no trades, no voluntary split, sprint defence at any length (cb/merge.py roles)
+    giant_merge_champion_round: int = 0
+    # every dragon at least this long marks shorter enemies' sprint reach (cb/threat.py)
+    giant_threat_min_length: int = 8
+    # ... and splits off all but 2 as a decoy when every survivable step is in that reach
+    giant_threat_split_min_length: int = 8
+    # short pieces are expendable: their sprint trades need less (hunt.sprint_trade)
+    giant_sprint_min_units: int = 2
+    giant_sprint_max_enemy_heads: int = 0
+    giant_sprint_min_gain: int = 1
+    giant_sprint_min_enemy: int = 4
+    # Scouts: a dragon that played round 0 may still make this many voluntary splits
+    # before round giant_scout_rounds (child split_child_length long; 0 = none).
+    giant_scouts: int = 0
+    giant_scout_rounds: int = 40
+    # No dragon at least this long explores through blind portals (0: no limit); shorter
+    # ones, the champion included, explore as claudebot13's ROLE_NORMAL dragons do.
+    giant_portal_max_length: int = 24
+
+    _GIANT_KEYS = ("split_voluntary", "merge_champion_round", "threat_min_length", "threat_split_min_length",
+                   "sprint_min_units", "sprint_max_enemy_heads", "sprint_min_gain", "sprint_min_enemy")
+
+    _FIELDS =tuple(k for k, v in list(locals().items())
                     if not k.startswith("_") and not callable(v))
 
     def __init__(self, **overrides):
@@ -356,4 +388,22 @@ def apply_merge_profile(cfg: Config) -> bool:
         return False
     cfg.comms_enabled = True
     cfg.merge_enabled = True
+    return True
+
+
+def apply_giant_profile(cfg: Config) -> bool:
+    """Turns cfg into the giant (claudegiant1) when cfg.giant_profile is on and the map is
+    not small (cfg.small_map_active unset, so call it after apply_map_profile): every
+    field in Config._GIANT_KEYS takes the value of its giant_ twin and cfg.giant_active
+    is set. Returns whether it did; on a small map, or with the profile off, cfg is left
+    untouched (small maps keep claudebot13's small-map profile: elimination decides
+    there, and the side with more dragons wins it).
+
+    Edge cases: calling it twice is harmless (the twins are constants); it never touches
+    the merge switches (apply_merge_profile does) or the small-map keys."""
+    if not cfg.giant_profile or cfg.small_map_active:
+        return False
+    for key in Config._GIANT_KEYS:
+        setattr(cfg, key, getattr(cfg, "giant_" + key))
+    cfg.giant_active = True
     return True

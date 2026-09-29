@@ -71,6 +71,7 @@ from .dragons import OwnBody, reconstruct
 from .harvest import harvest_ok, harvest_step
 from .merge import ROLE_CHAMPION, ROLE_NORMAL, Plan, diamond, feed_direction, goal_target, plan_turn
 from .geometry import DIRS, opposite
+from .giant import may_explore, scout_ok
 from .hunt import sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
                        fallback_direction, first_steps, giant_threat, neck_directions, pearl_at, pressing_risky,
@@ -110,6 +111,8 @@ class Brain:
         self.prev_length = 0
         self.gossip = Gossip(world.w, world.h, cfg) if cfg.comms_enabled else None
         self.plan = Plan()          # this turn's merge role and goal (cb/merge.py plan_turn)
+        self.first_round = None     # round of this process's first turn (giant.scout_ok)
+        self.scouts_made = 0        # scout splits made by this process (giant.scout_ok)
 
     def decide(self, snap, budget: Budget) -> Decision:
         """This turn's Decision. With cfg.comms_enabled the sonar inbox is merged into the
@@ -151,6 +154,8 @@ class Brain:
         cfg, world = self.cfg, self.world
         self.body.update(snap, dragons, self.last_moves, self.last_split)
         self.last_moves, self.last_split = [], 0
+        if self.first_round is None:
+            self.first_round = snap.round
         if self.fed_round is None or snap.length > self.prev_length:
             self.fed_round = snap.round
         self.prev_length = snap.length
@@ -174,7 +179,8 @@ class Brain:
         open_steps = [(s, d, dest) for s, d, dest in steps if s != BLOCKED]
         # exploring (cfg.blind_portal_explore): idle for a while, or in a crowd of teammates
         # (never the merge's champion or feeders: they have a place to be)
-        explore = (cfg.blind_portal_explore and plan.role == ROLE_NORMAL
+        # (giant profile: any role but a feeder, while shorter than cfg.giant_portal_max_length)
+        explore = (cfg.blind_portal_explore and may_explore(cfg, plan.role, snap.length)
                    and (snap.round - self.fed_round >= cfg.blind_portal_idle_rounds
                         or len(occ.team_heads) >= cfg.blind_portal_crowd))
         if cfg.avoid_blind_portals and len(open_steps) > 1 and not explore:
@@ -252,10 +258,15 @@ class Brain:
             self.last_split = split
             self.split_round = snap.round
             return Decision(Split(split), "threat-split", steps=steps, areas=areas)
-        # the merge's champion and feeders never split voluntarily
-        split = 0 if snap.head in threats or plan.role != ROLE_NORMAL else choose_split(
+        # the merge's champion and feeders never split voluntarily; the giant profile's
+        # scouts (giant.scout_ok) are the one exception, and they ignore split_voluntary
+        scout = scout_ok(cfg, snap.round, self.first_round, self.scouts_made)
+        split = 0 if snap.head in threats or (plan.role != ROLE_NORMAL and not scout) else choose_split(
             world, occ, snap, self.body.segments, cfg,
-            snap.round - self.split_round + cfg.split_cooldown - cooldown, bool(safe_dirs), budget)
+            snap.round - self.split_round + cfg.split_cooldown - cooldown, bool(safe_dirs), budget,
+            True if scout else None)
+        if split and scout:
+            self.scouts_made += 1
         if split:
             self.last_split = split
             self.split_round = snap.round

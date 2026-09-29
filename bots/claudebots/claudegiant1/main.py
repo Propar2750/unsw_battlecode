@@ -13,7 +13,7 @@ _PROCESS_START_NS = time.perf_counter_ns()   # the judge charges imports and set
 # cb's modules, each after every cb module it imports.
 _CB_MODULES = ("config", "geometry", "budget", "protocol", "world", "vision", "dragons", "movement",
                "pathing", "targets", "split", "threat", "harvest", "sprint", "hunt", "actions", "comms", "merge",
-               "strategy")
+               "giant", "strategy")
 
 
 def _preload_compiled(package: str, names: tuple) -> None:
@@ -71,7 +71,7 @@ _preload_compiled("cb", _CB_MODULES)
 
 from cb import protocol
 from cb.budget import Budget
-from cb.config import Config, apply_map_profile, apply_merge_profile
+from cb.config import Config, apply_giant_profile, apply_map_profile, apply_merge_profile
 from cb.strategy import Brain
 from cb.vision import observe_turn
 from cb.world import WorldMap
@@ -110,6 +110,7 @@ def main() -> None:
     cfg = Config()
     apply_map_profile(cfg, turn.width, turn.height)
     apply_merge_profile(cfg)
+    apply_giant_profile(cfg)
     world = WorldMap(turn.width, turn.height)
     brain = Brain(cfg, world)
     budget = Budget(cfg.budget_soft_ns, cfg.budget_hard_ns, cfg.budget_search_ns)

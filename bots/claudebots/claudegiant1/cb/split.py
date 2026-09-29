@@ -49,13 +49,14 @@ def child_length(length: int, cfg) -> int:
 
 
 def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split: int,
-                 parent_safe: bool, budget=None) -> int:
+                 parent_safe: bool, budget=None, voluntary: bool | None = None) -> int:
     """Segments to split off this turn as a voluntary split, or 0 for none. A non-zero
     answer is always legal (movement.split_legal) and its child has at least
     cfg.split_child_exits safe, survivable first steps (movement.split_child_viable).
 
     Returns 0 when any of these fails (checked cheapest first):
-      - cfg.split_voluntary is on
+      - cfg.split_voluntary is on (or `voluntary`, when not None, says so instead: the
+        giant profile's scout splits pass True with split_voluntary off)
       - snap.round < cfg.split_stop_round (late game: the length tiebreak counts the
         longest dragon, and a split only shortens us)
       - snap.unit_count < min(cfg.split_max_units, snap.unit_limit)
@@ -75,7 +76,7 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
         margin cfg.split_child_margin, and cfg.crowd_child_exits_unseen exits instead of
         cfg.split_child_exits when our tail, the child's head, is out of view; 0 = off)
     """
-    if not cfg.split_voluntary or snap.round >= cfg.split_stop_round:
+    if not (cfg.split_voluntary if voluntary is None else voluntary) or snap.round >= cfg.split_stop_round:
         return 0
     if snap.unit_count >= min(cfg.split_max_units, snap.unit_limit):
         return 0
