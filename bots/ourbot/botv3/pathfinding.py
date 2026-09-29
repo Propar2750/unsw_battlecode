@@ -111,7 +111,7 @@ class Search:
                  "first", "order", "queue", "found", "unseen_skipped")
 
     def __init__(self, m, start: int, now: int, max_age: int = 0, body=None,
-                 known_only: bool = False) -> None:
+                 known_only: bool = False, avoid_first=None) -> None:
         self.m = m
         self.start = start
         self.now = now
@@ -125,6 +125,36 @@ class Search:
         self.queue = deque([start] if start >= 0 else [])
         self.found = -1
         self.unseen_skipped = False     # set by run() only, and only when known_only
+        if avoid_first and start >= 0:
+            self._expand_start(avoid_first)
+
+    def _expand_start(self, avoid) -> None:
+        """Expand the start tile now, without the first steps onto tiles in avoid.
+
+        Done here rather than in run() so the hot loop has no extra check. A tile
+        in avoid stays reachable later by another route (step 2 or more).
+        """
+        m, start, dist = self.m, self.start, self.dist
+        nbr = m.nbr
+        edge = m.edge if self.known_only else None
+        base = start * 4
+        self.queue.popleft()
+        for d in range(4):
+            nxt = nbr[base + d]
+            if nxt < 0:
+                if nxt == -2 and edge is not None:
+                    self.unseen_skipped = True
+                continue
+            if edge is not None and edge[base + d] == 0:
+                self.unseen_skipped = True
+                continue
+            if nxt in avoid or nxt in dist or not can_enter(m, nxt, 1, self.now, self.max_age, self.body):
+                continue
+            dist[nxt] = 1
+            self.parent[nxt] = (start, d)
+            self.first[nxt] = d
+            self.order.append(nxt)
+            self.queue.append(nxt)
 
     def reached(self, idx: int) -> bool:
         return idx in self.dist
@@ -269,7 +299,7 @@ def clear_cache() -> None:
 
 
 def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0,
-        body=None, known_only: bool = False, cross=None) -> Search:
+        body=None, known_only: bool = False, cross=None, avoid_first=None) -> Search:
     """Breadth-first search from start, following m.nbr, cached for the rest of this turn.
 
     goal(idx, t) -> bool: stop at the first tile where it's true (at the
@@ -284,13 +314,15 @@ def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0
 
     body (a VirtualBody) or known_only=True give a fresh Search that is not
     cached: those searches are about hypothetical states and aren't reused.
+    avoid_first (tiles the first step may not enter; later steps may) also
+    gives a fresh, uncached Search.
     cross: see Search.run.
 
     Edge cases: start < 0 (head unknown) returns an empty Search with found = -1.
     The goal is never checked on the start tile.
     """
-    if body is not None or known_only:
-        return Search(m, start, now, max_age, body, known_only).run(goal, max_dist, cross)
+    if body is not None or known_only or avoid_first:
+        return Search(m, start, now, max_age, body, known_only, avoid_first).run(goal, max_dist, cross)
     global _cache_m, _cache_now
     if _cache_m is not m or _cache_now != now:
         _cache.clear()

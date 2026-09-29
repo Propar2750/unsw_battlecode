@@ -583,3 +583,15 @@ def test_virtual_body_matches_the_old_loops_on_random_bodies():
             vb = VirtualBody(t)
             assert (vb.seg, vb.known_prefix) == reference_virtual_body(t)
             assert vb.length == n and vb.tiles is t
+
+
+def test_avoid_first_only_blocks_the_first_step():
+    from trapboard import blank, see_all
+    m = see_all(blank(now=1))
+    start = m.idx(5, 5)
+    north = m.idx(5, 4)
+    s = pathfinding.bfs(m, start, 1, avoid_first={north})
+    assert s.dist[m.idx(6, 5)] == 1
+    assert s.dist[north] == 3            # round by E, N, W
+    assert s.first[m.idx(5, 2)] != 0
+    assert pathfinding.bfs(m, start, 1, avoid_first={north}) is not s   # uncached
