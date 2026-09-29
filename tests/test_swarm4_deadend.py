@@ -112,3 +112,41 @@ def test_split_parent_needs_a_way_out():
     # the corridor opens at its east end: the front walks out
     assert split_parent_viable(corridor(end_open=True), occ, segs, 2, 1, 140, 1, None, 3, 24)
     assert not split_parent_viable(corridor(end_open=True), occ, segs, 3, 1, 140)    # parent of 1: illegal
+
+
+def _room_decision(rnd):
+    """An 8-long dragon, head (5,5) facing east, body straight west; east of it an 11-tile room
+    (x 6..8, y 4..6, plus (9,5), (10,5)) whose only door is (5,5)-(6,5), a pearl at the door."""
+    from cb.budget import Budget
+    from cb.config import Config, apply_map_profile, apply_swarm_profile
+    from cb.strategy import Brain
+    from cb.vision import observe
+    from tests.fakes import Board, FakeController, MapData, make_game
+    w = h = 24
+    room = {(x, y) for x in range(6, 9) for y in range(4, 7)} | {(9, 5), (10, 5)}
+    m = MapData(w, h)
+    world = WorldMap(w, h)
+    world.last_seen = [0] * (w * h)
+    for (x, y) in room:
+        for d, (dx, dy) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
+            nb = (x + dx, y + dy)
+            if nb not in room and not ((x, y) == (6, 5) and nb == (5, 5)):
+                m.set_edge(x, y, d, 1)
+                world.set_edge(g.idx_of(x, y, w), d, EDGE_KELP)
+    m.dragons.append((0, [(5 - i, 5) for i in range(8)]))
+    m.dragons.append((0, [(20, 20), (20, 21)]))
+    b = Board(m)
+    b.pearls.add((6, 5))
+    c = Config()
+    apply_map_profile(c, w, h)
+    apply_swarm_profile(c, w, h, 64)
+    c.split_voluntary = False
+    c.merge_enabled = False
+    c.cascade_enabled = False
+    snap = observe(FakeController(b, 0), make_game(b, rnd), world)
+    return Brain(c, world).decide(snap, Budget(10 ** 15, 10 ** 15))
+
+
+def test_long_dragon_takes_no_late_pocket():
+    assert _room_decision(450).action.dirs[0] != g.E
+    assert _room_decision(100).action.dirs[0] == g.E        # margin 1 early: the room holds it

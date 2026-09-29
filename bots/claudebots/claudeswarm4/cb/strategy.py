@@ -303,7 +303,14 @@ class Brain:
             # claudeswarm2 anti-coil: the champion judges pockets as a big dragon (a region
             # about twice its size) so it does not coil in the pearls it is fed
             big_length = cfg.champion_big_length if big_length <= 0 else min(big_length, cfg.champion_big_length)
-        margin, cap = trap_limits(snap.length, cfg.trap_fill_margin + int(snap.length * cfg.trap_fill_ratio),
+        base_margin = cfg.trap_fill_margin
+        late = 0 < cfg.late_caution_round <= snap.round and snap.length >= cfg.late_caution_length
+        if late:
+            # claudeswarm4: no late pocket dives by long dragons (each costs a keep-2 split and
+            # hands the body to a fresh process): the wider margin, no pearls as room, no farming
+            base_margin = max(base_margin, cfg.late_trap_margin)
+            occ.pearl_room = False
+        margin, cap = trap_limits(snap.length, base_margin + int(snap.length * cfg.trap_fill_ratio),
                                   cfg.trap_fill_cap, big_length, cfg.big_trap_margin_ratio, cfg.big_trap_cap_max)
         need = max(2, snap.length + margin)
         short = snap.length <= cfg.deadend_max_length
@@ -322,7 +329,7 @@ class Brain:
                 safe_dirs.append(d)
         if budget.over_hard():
             return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need)]), "budget-hard", steps=steps, areas=areas))
-        farm_ok = cfg.farm_enabled and farm.eligible(cfg, snap, plan.role != ROLE_NORMAL)
+        farm_ok = cfg.farm_enabled and not late and farm.eligible(cfg, snap, plan.role != ROLE_NORMAL)
         if farming or farm_ok:
             # claudeswarm3: into (or on through) a dead end of hot tiles or pearls (cb/farm.py)
             failed = [x for x in open_steps if x[1] not in safe_dirs]
