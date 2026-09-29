@@ -25,3 +25,26 @@ EXPLORE_TRIES = 7      # candidates (nearest first) whose first step is tried be
 
 # Endgame merge (communication.py, main.py): the longest dragon wins the round-500 tiebreak
 MERGE_ROUNDS = 75      # in the last this-many rounds, broadcast (head, length) by sonar and suicide next to a longer ally
+
+# Sonar feature rollout: optional behavior requires separate arena evidence.
+SONAR_STATIC = True
+SONAR_CHILDREN = False
+SONAR_PORTALS = False
+SONAR_ATTACKERS = False
+SONAR_MERGE = False
+SONAR_ENEMY_REPORTS = False  # deferred; no wire kind allocated
+SONAR_TEAM_CODE = 10
+SONAR_RECEIVE_LIMIT = 64
+SONAR_CACHE_LIMIT = 256
+SONAR_ASSEMBLY_LIMIT = 8
+SONAR_ASSEMBLY_TTL = 12
+SONAR_QUEUE_LIMIT = 256
+SONAR_FACT_BUDGET = 32
+SONAR_FAIR_INTERVAL = 8
+SONAR_PORTAL_RADIUS = 2
+SONAR_EXPLORER_TTL = 20
+SONAR_ATTACK_TTL = 2
+SONAR_COURIER_TTL = 12
+SONAR_ATTACK_MIN_ENEMY = 7
+SONAR_MERGE_TTL = 2
+SONAR_COLLECTION_TTL = 6
