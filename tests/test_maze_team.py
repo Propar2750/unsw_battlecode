@@ -165,7 +165,9 @@ def test_brain_waits_when_the_blocker_moves_on_soon():
              Part(I(5, 4), 7, False, False, g.W)]                         # its tail on (5,4)
     s = snap_of(me + other, 5, I(5, 5), unit_count=40, length=40)
     for wait_max, want in ((8, 2), (0, 20)):
-        cfg = Config(split_voluntary=False, emergency_split_huge_length=30, emergency_wait_max=wait_max)
+        no_huge_wait = {"emergency_wait_huge": False} if hasattr(Config, "emergency_wait_huge") else {}
+        cfg = Config(split_voluntary=False, emergency_split_huge_length=30, emergency_wait_max=wait_max,
+                     **no_huge_wait)
         brain = Brain(cfg, world)
         dec = brain.decide(s, Budget(10**15, 10**15))
         assert dec.reason == "emergency-split"
