@@ -29,7 +29,7 @@ own body. It cannot know whether it is the team's longest (no dragon sees more t
 every process applies alone, not a designated champion.
 """
 from .dragons import UNKNOWN_VACATE
-from .movement import pocket_certain, split_child_viable, split_legal
+from .movement import pocket_certain, split_child_safe_steps, split_child_viable, split_legal
 
 
 def child_length(length: int, cfg) -> int:
@@ -268,6 +268,13 @@ def trapped_split(world, occ, snap, segments: list[int], cfg, pocket, dest: int 
     return k
 
 
+def own_candidate(segments: list[int], length: int, neighbours) -> bool:
+    """Whether emergency_split has an own segment to free next to the head: some
+    segments[j], 2 <= j <= length - 2, among `neighbours` (the four step destinations)."""
+    near = set(n for n in neighbours if n >= 0)
+    return any(segments[j] in near for j in range(2, min(len(segments), length - 1)))
+
+
 def emergency_choice(world, occ, snap, segments: list[int], dests: list[int], cfg, budget=None) -> int:
     """The emergency split to make this turn (strategy calls it once emergency_allowed
     said yes and every step is fatal): emergency_split with the Config's choices, then
@@ -289,15 +296,45 @@ def emergency_choice(world, occ, snap, segments: list[int], dests: list[int], cf
         by an enemy). The child's head is our tail whatever k is, so a stuck bulk child
         cannot be fixed by another k; 2 keeps the length in the parent.
         Only with our whole body known (len(segments) == length), else unchanged.
+      - sacrifice the front (cfg.emergency_sacrifice_front, feat/c10-sacrifice): when the
+        parent is doomed (no own segment next to the head to free, and no blocked
+        neighbour is a foreign segment that may free within cfg.emergency_doomed_free turns:
+        kelp, edges, our own neck and body, bodies with a known later vacate time), split
+        off length - 2 (the parent keeps 2 and dies in place) whenever the child (head on
+        our tail, facing away) has a SAFE first step (movement.split_child_safe_steps), for
+        any length >= 4. With our tail out of sight (len(segments) < length) the child
+        cannot be checked; cfg.emergency_sacrifice_blind makes the split anyway: the child's
+        head is our tail whatever the split, so halving would not help it, only leave half
+        of us in the doomed parent (dilemma round 2: the rear of an 13-long dragon started
+        in a column is out of view for ten turns). dilemma/autarky: dragons start in
+        1-wide kelp columns whose ends are every-round pearl tiles; halving there gave
+        13 -> 7 -> 4 -> 2 -> dead in five rounds, botv3's "keep 2 at the front" shuttles
+        +2 -2 and holds 13-17 all game.
+    Order: an own segment to free (emergency_split's candidates) first; then a real wait
+    (keep_front and a foreign neighbour freeing within emergency_wait_max) splits off 2;
+    then, doomed, the sacrifice when the child can step; then the giants' wait
+    (emergency_wait_huge: 2), else halving, each followed by the stuck-child rule. The
+    sacrifice comes before the giants' wait because a parent walled by kelp and its own
+    neck never frees: waiting would pay 2 a turn to the end.
 
     Edge cases: every non-zero answer passes movement.split_legal (the stuck rule only
-    switches to 2 when 2 is legal); length < 4 or a team at the unit limit gives 0.
+    switches to 2 when 2 is legal); length < 4 or a team at the unit limit gives 0; a
+    foreign neighbour of unknown vacate time may free, so it is never doomed.
     """
     length = snap.length
     long_len = cfg.emergency_split_long_length
     keep_front = cfg.emergency_keep_front and 0 < long_len <= length
     wait = cfg.emergency_wait_max > 0 and min(
         (occ.vacate.get(x, 0) for x in dests if x >= 0), default=UNKNOWN_VACATE) <= cfg.emergency_wait_max
+    if (cfg.emergency_sacrifice_front and length >= 4 and segments
+            and not (keep_front and wait) and not own_candidate(segments, length, dests)
+            and not any(x >= 0 and x not in occ.own and (occ.vacate.get(x, 0) >= UNKNOWN_VACATE
+                                                        or occ.vacate.get(x, 0) <= cfg.emergency_doomed_free)
+                        for x in dests)
+            and split_legal(length, length - 2, snap.unit_count, snap.unit_limit)
+            and (split_child_safe_steps(world, occ, segments, length - 2) if len(segments) == length
+                 else cfg.emergency_sacrifice_blind)):
+        return length - 2
     huge = cfg.emergency_split_huge_length
     if cfg.emergency_wait_huge and 0 < huge <= length:
         wait = True
