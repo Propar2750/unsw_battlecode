@@ -173,6 +173,25 @@ class Config:
     sprint_max_steps: int = 8          # longest sprint searched (payment caps it further)
     sprint_max_nodes: int = 300        # simulated steps per turn, over every target
 
+    # --- sprint defence (cb/threat.py, copied from claudebot12 f112e7d with its values) ---
+    threat_defence: bool = True        # a SAFE first step a shorter enemy could sprint onto is RISKY
+    threat_min_length: int = 20        # ... only for a dragon at least this long (a valuable one)
+    threat_min_gain: int = 1           # an enemy counts if its known length <= ours - this
+    threat_max_steps: int = 8          # the longest sprint assumed
+    threat_pearl_slack: int = 1        # extra steps an enemy may pay for with pearls on the way
+    threat_pearl_seen: bool = False    # ... only when its sprint BFS passes a remembered pearl
+    threat_hidden_extra: int = 2       # extra length assumed for an enemy not wholly in view
+    threat_max_nodes: int = 200        # tiles the threat BFS expands per turn, all enemies together
+    # Decoy split (keep 2) when every survivable step is threatened (claudebot12: the RISKY
+    # marking alone rarely changes a step, the killers stand 1-2 tiles away)
+    threat_split: bool = True
+    threat_split_min_length: int = 20  # ... only for a dragon at least this long
+    threat_split_child_clear: int = 5  # ... and the child's head (our tail) this far from every enemy head
+    # claudeswarm2: the merge's champion (swarm.ROLE_CHAMPION) defends at any length
+    # (champion_threat) and decoy-splits from champion_split_min_length
+    champion_threat: bool = True
+    champion_split_min_length: int = 6
+
     # --- small-map profile (apply_map_profile, called once by main.py; VERSION.md) ---
     # On a map of at most small_map_area tiles the side with more dragons wins by
     # elimination, so the fields named in _SMALL_KEYS take their small_ value (looser
@@ -293,6 +312,14 @@ class Config:
     # dragon not wholly in view, at most champion_guard_cap; 0 = off) when it can.
     champion_guard_cap: int = 8
     champion_guard_unknown: int = 5
+    # claudeswarm2 bodyguards (swarm.guard_targets, hunt.guard_trade): once the champion
+    # plays as the champion (merge_champion_round), any other dragon of ours with the
+    # champion's head in its window sprint-trades an enemy head that threatens it: a shorter
+    # enemy (known length < the champion's) whose head is within its sprint reach
+    # (threat_max_steps, known length - 1 + threat_pearl_slack, + threat_hidden_extra when
+    # not wholly in view) + guard_margin (wrapped Manhattan) of the champion's head.
+    guard_enabled: bool = False
+    guard_margin: int = 1
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     # claudebot10's champion reserve (12 units, exempt from 48): with 6 / 16 a 226-long
     # dragon died of a self-hit on help at 63-64 units (no split was legal any more)
@@ -308,11 +335,15 @@ class Config:
     swarm_comms_enabled: bool = True
     swarm_hunt_enabled: bool = True
     swarm_merge_enabled: bool = True
+    # claudeswarm2: the champion's sprint defence (cb/threat.py, champion_threat) replaces
+    # claudeswarm1's Manhattan guard, and the bodyguards trade enemies that threaten it
+    swarm_champion_guard_cap: int = 0
+    swarm_guard_enabled: bool = True
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
                    "spread_enabled", "blind_portal_idle_turns", "comms_enabled",
-                   "hunt_enabled", "merge_enabled")
+                   "hunt_enabled", "merge_enabled", "champion_guard_cap", "guard_enabled")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

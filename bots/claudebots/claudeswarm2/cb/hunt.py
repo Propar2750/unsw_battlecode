@@ -108,7 +108,6 @@ def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None) -> 
     length = snap.length
     if length > cfg.sprint_attack_max_length or snap.unit_count < cfg.sprint_min_units:
         return None
-    my_id = snap.my_id
     targets = []
     n_enemy = 0
     gain = cfg.sprint_min_gain
@@ -125,6 +124,40 @@ def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None) -> 
         return None
     if cfg.sprint_max_enemy_heads and n_enemy > cfg.sprint_max_enemy_heads:
         return None
+    return _best_sprint(world, snap, own_segments, targets, cfg, budget)
+
+
+def guard_trade(world, snap, dragons: dict, own_segments, cfg, guard_heads, budget=None) -> list[int] | None:
+    """The directions of a certain (sprint) head-on with one of the enemy heads in
+    `guard_heads` (tiles), or None: the bodyguard's trade (claudeswarm2, cb/swarm.py
+    guard_targets picks the enemy heads that threaten our champion).
+
+    Unlike sprint_trade there is no length gate on either side and no crowd or team-size
+    gate: an enemy that can sprint onto the champion's head is worth any one of our
+    dragons (the champion is the round-500 tiebreak). cfg.trade_enabled and
+    cfg.sprint_attack stay the master switches. Targets are ranked like sprint_trade's
+    (the longest known enemy first, then the fewest steps); the path rules and the
+    search are the same (_best_sprint).
+    Edge cases: an empty `guard_heads`, or a tile in it that holds no enemy head this
+    turn, gives no target; a dragon of length 2 can still trade an adjacent head (one
+    step costs nothing)."""
+    if not (cfg.trade_enabled and cfg.sprint_attack) or not guard_heads:
+        return None
+    targets = []
+    for dv in dragons.values():
+        if not dv.is_mine and dv.head is not None and dv.head in guard_heads:
+            targets.append((-len(dv.parts), dv.dragon_id, dv.head))
+    if not targets:
+        return None
+    return _best_sprint(world, snap, own_segments, targets, cfg, budget)
+
+
+def _best_sprint(world, snap, own_segments, targets: list, cfg, budget=None) -> list[int] | None:
+    """The best certain sprint head-on with one of `targets` ((-known length, id, head
+    tile) tuples), or None; the shared search of sprint_trade and guard_trade (see the
+    module docstring for the path rules and the choice)."""
+    length = snap.length
+    my_id = snap.my_id
     visible = set(snap.visible)
     head = snap.head
     if not own_segments or own_segments[0] != head:

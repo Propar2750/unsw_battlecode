@@ -54,6 +54,11 @@ Turn plan (plan_turn, before the pipeline runs): a role and an optional goal til
     the gossip and a death notice spreads, so the next longest claims the place.
 The goal is walked to with goal_target over this turn's BFS (strategy.py), which keeps
 the pipeline's trap check at the end of the path.
+
+claudeswarm2, bodyguards (guard_targets): from cfg.merge_champion_round every other
+dragon that sees the champion's head in its window trades (hunt.guard_trade) any shorter
+enemy head in view whose sprint could reach the champion's head, whatever the lengths:
+the champion is the tiebreak. The champion itself defends with cb/threat.py (strategy.py).
 """
 from .geometry import signed_delta
 
@@ -64,8 +69,10 @@ class Plan:
     """This turn's role and goal. goal is a tile index or -1 (none); reason names the goal
     for the Decision ("hunt", "feed-travel"); feed is set when this turn's action is to die
     on purpose; reserve is the champion's head tile when the pearls around it are the
-    champion's food (a feeder never targets them, targets.score_targets `forbid`), else -1."""
-    __slots__ = ("role", "goal", "reason", "feed", "reserve")
+    champion's food (a feeder never targets them, targets.score_targets `forbid`), else -1.
+    guard (claudeswarm2) is the set of enemy head tiles a bodyguard trades this turn
+    (guard_targets; set by Brain.decide, empty by default)."""
+    __slots__ = ("role", "goal", "reason", "feed", "reserve", "guard")
 
     def __init__(self, role: int = ROLE_NORMAL, goal: int = -1, reason: str = "", feed: bool = False,
                  reserve: int = -1):
@@ -74,6 +81,7 @@ class Plan:
         self.reason = reason
         self.feed = feed
         self.reserve = reserve
+        self.guard = ()
 
 
 def diamond(center: int, r: int, w: int, h: int) -> set:
@@ -234,6 +242,44 @@ def sprint_threats(dragons: dict, unknown_reach: int, cap: int) -> list:
             reach = cap
         if reach >= 1:
             out.append((dv.head, reach))
+    return out
+
+
+def guard_targets(cfg, snap, champ, dragons) -> set:
+    """Enemy head tiles a bodyguard should trade this turn (claudeswarm2; hunt.guard_trade).
+
+    Empty unless cfg.guard_enabled, the round is at least cfg.merge_champion_round (the
+    champion plays as the champion), `champ` (the gossip's (id, length, head, round,
+    facing) record) is another dragon than us, and its head is in our window this turn
+    (champion_view: the only position we can trust). An enemy head in our window counts
+    when the enemy gains by a head-on with the champion (its known length, the visible
+    segment count, is below the champion's: the larger of the claimed length and the
+    segments we see) and the champion's head is within its sprint reach + cfg.guard_margin
+    (wrapped Manhattan, walls ignored: never less than the real path). The reach is
+    min(cfg.threat_max_steps, E - 1 + cfg.threat_pearl_slack), E the known length plus
+    cfg.threat_hidden_extra when the enemy is not wholly in view (as cb/threat.py).
+    Edge cases: dragons None or empty, or champ None, gives an empty set; our own id as
+    the champion gives an empty set (the champion defends itself, cb/threat.py)."""
+    out = set()
+    if (not cfg.guard_enabled or champ is None or not dragons or champ[0] == snap.my_id
+            or snap.round < cfg.merge_champion_round):
+        return out
+    seen = champion_view(dragons, champ[0])
+    if seen is None:
+        return out
+    chead = seen[0]
+    clen = max(champ[1], len(dragons[champ[0]].parts))
+    w, h = snap.w, snap.h
+    for dv in dragons.values():
+        if dv.is_mine or dv.head is None:
+            continue
+        e = len(dv.parts)
+        if e >= clen:
+            continue
+        est = e if dv.complete else e + cfg.threat_hidden_extra
+        reach = min(cfg.threat_max_steps, est - 1 + cfg.threat_pearl_slack)
+        if wrapped_manhattan(dv.head, chead, w, h) <= reach + cfg.guard_margin:
+            out.add(dv.head)
     return out
 
 

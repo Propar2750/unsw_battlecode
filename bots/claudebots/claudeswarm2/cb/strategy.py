@@ -38,6 +38,15 @@ asks cb/swarm.py for the turn's Plan. A Plan with a goal (a big enemy to converg
 is walked to (swarm.goal_target), with the same trap check at the end of its path,
 unless a visible pearl is at most cfg.goal_pearl_detour steps away.
 
+claudeswarm2, sprint defence (cb/threat.py, from claudebot12): for a dragon of
+cfg.threat_min_length or more, and for the merge's champion at any length
+(cfg.champion_threat), a SAFE first step a shorter enemy could sprint onto is RISKY; no
+voluntary split while our head is in such reach; when every survivable step is threatened
+a decoy split keeps a 2-long head and sends the bulk off as the child ("threat-split";
+the champion from cfg.champion_split_min_length). Bodyguards: a dragon that sees the
+champion's head and an enemy head that could sprint onto it trades that enemy first
+("guard-trade", swarm.guard_targets and hunt.guard_trade).
+
 A short dragon with a longer enemy head next to its own steps onto it ("trade": both
 die, see cb/hunt.py) before anything else is considered; with cfg.sprint_attack an
 enemy head a few steps away is reached by one sprinting MOVE ("sprint-trade",
@@ -54,15 +63,16 @@ from .comms import Gossip
 from .config import Config, split_cooldown_now
 from .dragons import OwnBody, reconstruct
 from .geometry import DIRS, opposite
-from .hunt import sprint_trade, trade_direction
+from .hunt import guard_trade, sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
                        fallback_direction, first_steps, giant_threat, neck_directions, pearl_at, pressing_risky,
                        trap_limits, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
-from .swarm import (ROLE_CHAMPION, ROLE_NORMAL, Plan, diamond, feed_direction, goal_target, plan_turn,
-                    spread_tables, sprint_threats, team_heads, threatened)
+from .swarm import (ROLE_CHAMPION, ROLE_NORMAL, Plan, diamond, feed_direction, goal_target, guard_targets,
+                    plan_turn, spread_tables, sprint_threats, team_heads, threatened)
 from .targets import KIND_EXPLORE, KIND_VISIBLE, score_targets
+from .threat import decoy_split, defence_threats, mark_steps
 from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
 
@@ -118,6 +128,8 @@ class Brain:
                 # a teammate whose whole body we see: its exact length competes for champion
                 gossip.offer_champ(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
         self.plan = plan_turn(self.cfg, snap, gossip, dragons, self.world)
+        if self.plan.role != ROLE_CHAMPION:
+            self.plan.guard = guard_targets(self.cfg, snap, gossip.champion(now), dragons)
         decision = self._decide(snap, budget, dragons, vacate)
         decision.sonar = gossip.outgoing(now, snap.my_id + now)
         return decision
@@ -136,6 +148,12 @@ class Brain:
                 and (not cfg.crowd_calm_max_area or snap.w * snap.h <= cfg.crowd_calm_max_area)):
             occ.flood_risky = pressing_risky(world, occ, cfg.crowd_calm_max_free)
         steps = first_steps(world, occ, snap.head)
+        plan = self.plan
+        # sprint defence (cb/threat.py): a step a shorter enemy can sprint onto is RISKY
+        # (claudeswarm2: the merge's champion defends at any length)
+        threats = defence_threats(world, snap, dragons, occ, self.body.segments, cfg, budget,
+                                  champion=plan.role == ROLE_CHAMPION)
+        steps = mark_steps(steps, threats, SAFE, RISKY)
         open_steps = [(s, d, dest) for s, d, dest in steps if s != BLOCKED]
         blind_open = ()
         if cfg.avoid_blind_portals and len(open_steps) > 1:
@@ -148,7 +166,11 @@ class Brain:
                     blind_open = [x for x in open_steps if x not in sighted]
                 open_steps = sighted
 
-        plan = self.plan
+        if plan.guard:
+            # claudeswarm2: a bodyguard trades an enemy head that threatens our champion
+            trade = guard_trade(world, snap, dragons, self.body.segments, cfg, plan.guard, budget)
+            if trade:
+                return self._commit(Decision(Move(trade), "guard-trade", steps=steps))
         if plan.role == ROLE_CHAMPION:
             pass                    # claudeswarm1: the merge's champion never trades itself away
         elif cfg.sprint_attack:
@@ -210,9 +232,16 @@ class Brain:
             # a dragon of the opening may split at once; a new process (a split child, or a
             # restart) waits the cooldown first
             self.split_round = snap.round - (cooldown if snap.round == 0 else 0)
-        split = 0
-        if plan.role == ROLE_NORMAL:
-            # the merge's champion and feeders never split voluntarily
+        split = decoy_split(world, occ, snap, self.body.segments, cfg, threats, open_steps, safe_dirs,
+                            [dv.head for dv in dragons.values() if not dv.is_mine and dv.head is not None], budget,
+                            cfg.champion_split_min_length if plan.role == ROLE_CHAMPION else None)
+        if split:
+            self.last_split = split
+            self.split_round = snap.round
+            return Decision(Split(split), "threat-split", steps=steps, areas=areas)
+        if plan.role == ROLE_NORMAL and snap.head not in threats:
+            # the merge's champion and feeders never split voluntarily, nor a dragon whose
+            # head a shorter enemy can sprint onto (it would stand still)
             split = choose_split(world, occ, snap, self.body.segments, cfg,
                                  snap.round - self.split_round + cfg.split_cooldown - cooldown, bool(safe_dirs),
                                  budget)
@@ -250,12 +279,12 @@ class Brain:
         enemy_heads = [dv.head for dv in dragons.values() if not dv.is_mine and dv.head is not None]
         if plan.role == ROLE_CHAMPION and enemy_heads and cfg.champion_guard_cap > 0:
             # claudeswarm1: the champion keeps out of every enemy head's sprint reach
-            threats = sprint_threats(dragons, cfg.champion_guard_unknown, cfg.champion_guard_cap)
-            if threats:
+            reach = sprint_threats(dragons, cfg.champion_guard_unknown, cfg.champion_guard_cap)
+            if reach:
                 dest_of = {d: dest for _, d, dest in steps}
-                calm = [d for d in first_dirs if not threatened(dest_of[d], threats, world.w, world.h)]
+                calm = [d for d in first_dirs if not threatened(dest_of[d], reach, world.w, world.h)]
                 if not calm:
-                    calm = [d for d in safe_dirs if not threatened(dest_of[d], threats, world.w, world.h)]
+                    calm = [d for d in safe_dirs if not threatened(dest_of[d], reach, world.w, world.h)]
                 if calm:
                     first_dirs = calm
         if 0 < cfg.giant_risky_length <= snap.length and status_by_dir[first_dirs[0]] != SAFE:
