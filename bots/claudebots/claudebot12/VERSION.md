@@ -72,3 +72,12 @@ teammate entered the region in 65% of bad runs), own coiling in pearl fields for
   64% -> 40%, but after "targets-trap" 6% -> 31%); all four together lost 15-37 to the base on the
   official maps (vs botv3 34-22, vs gptbot 42-14). Not merged. The real lever looks like the
   targets-trap fallback step and giants' pockets smaller than L/4 with the tail out of reach.
+- Sandbox timeout check of claudebot12 (`lab/cpucheck/out/c12-vs-gpt`, 14 games vs gptbot on the 7 heavy
+  maps): **PASS** — max 50.7M, 0 turns > 100M, 0 hidden restarts.
+
+## Status
+
+Frozen here (2026-09-29): claudebot11 + long-dragon sprint defence (threat marking + decoy split, >= 20).
+Negative and not merged: wait cap + spacing + density (9-19), wait cap alone (13-15), robust after_path
++ growth control (15-37). Next: claudebot13 = claudebot12 + claudeswarm1's sonar gossip and late-game
+champion merge (the swarm's merge lifted our longest at round 500 from 28 to 44 on average).
