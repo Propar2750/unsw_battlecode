@@ -87,3 +87,26 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
             return d
         rejected.add(d)
     return -1
+
+
+def goal_dir(m, body_tiles, head, goal, now, portal_slot=None):
+    """A bounded, safety-checked step toward an assigned tile or portal entrance."""
+    if head < 0 or not body_tiles:
+        return -1
+    if head == goal:
+        if portal_slot is None:
+            return -1
+        d = portal_slot & 3
+    else:
+        search = pathfinding.bfs(m, head, now, max_dist=hyperparameters.EXPLORE_RADIUS)
+        if goal not in search.dist:
+            return -1
+        d = search.first[goal]
+    if not movement.can_move(m, head, d, now):
+        return -1
+    nxt = m.nbr[head*4+d]
+    if nxt == -2:
+        return d if portal_slot is not None and head*4+d == portal_slot else -1
+    if nxt < 0 or safety.enemy_check(m,nxt,now):
+        return -1
+    return d if safety.safe_check(m,body_tiles,[nxt],now,eat=bool(m.pearl[nxt])) != safety.NO_WAY_BACK else -1

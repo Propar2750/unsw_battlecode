@@ -55,10 +55,29 @@ def execute_turn() -> None:
     pos = ct.get_position()
     head = m.idx(pos.x, pos.y)
     heading = movement.DIR_INT[ct.get_dir()]
-    fresh = first_turn and now != 0
+    fresh = first_turn and (now != 0 or sonar is not None)
     first_turn = False
+    if sonar is not None:
+        decision = sonar.plan_merge(ct, m, body, now) or sonar.plan_role(ct, m, body, now)
+        if decision:
+            if decision.action == 'MERGE_SACRIFICE':
+                if config.DEBUG:
+                    ct.output_log('MERGE_SACRIFICE', now)
+                return
+            if decision.action == 'split':
+                size, role, goal = decision.value
+                if ct.can_split(size):
+                    if split_child(size, now, role, goal):
+                        return
+            elif decision.action == 'attack':
+                attacking.attack(ct, decision.value)
+                return
+            elif decision.action == 'move':
+                movement.step(ct, m, head, decision.value, now)
+                return
     # An enemy in view definitely longer than us that we can sprint into: trade heads.
-    dirs = attacking.find_attack(m, body.tiles, head, now, ct.get_length())
+    dirs = (None if sonar is not None and (fresh or sonar.protects_information(now)) else
+            attacking.find_attack(m, body.tiles, head, now, ct.get_length()))
     if dirs:
         if config.DEBUG:
             ct.output_log("ATTACK", now, dirs)
@@ -120,9 +139,15 @@ def execute_turn() -> None:
 
 
 def split_child(size, now, role=NORMAL, goal=None):
+    required = role != NORMAL
     if sonar is not None:
-        sonar.pass_memory_to_child(m, body, size, role, goal, now)
+        if role == NORMAL and goal is None:
+            role, goal = sonar.child_mission(ct, m, body, size, now)
+        prepared = sonar.pass_memory_to_child(m, body, size, role, goal, now)
+        if required and not prepared:
+            return False
     actions.split(ct, size)
+    return True
 
 
 def play_turn():

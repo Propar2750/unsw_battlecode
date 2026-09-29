@@ -49,3 +49,29 @@ def test_directed_word_aborted_if_source_moves():
     son.communicate_with_ally(m,263,s.MERGE_OFFER,dict(collector_head=s.tile12(5,5,20,20),donor_head=s.tile12(7,5,20,20),token=1,flags=0),10)
     actions.move(ct,Direction.EAST);b.predict(ct,m)
     assert not son.flush(ct,m,b,10)
+
+
+def test_large_portal_id_rotates_independently_useful_endpoints():
+    ct,m,b,son=world()
+    m.set_edge(m.idx(15,15),0,3,2**29)
+    m.set_edge(m.idx(16,15),0,3,2**29)
+    son.share_static_map(m,10)
+    actions.move(ct,Direction.EAST);b.predict(ct,m)
+    first=son.flush(ct,m,b,10)
+    word=int(ct.sent[-1].split()[-1]);p=s.decode(word,10,10,20,20)
+    assert p.kind==s.PORTAL_ENDPOINT
+    son.share_static_map(m,11)
+    son.flush(ct,m,b,11)
+    q=s.decode(int(ct.sent[-1].split()[-1]),11,10,20,20)
+    assert q.kind==s.PORTAL_ENDPOINT and q.data['edge']!=p.data['edge']
+
+
+def test_pair_priority_and_lower_tier_fairness():
+    ct,m,b,son=world()
+    m.set_edge(m.idx(15,15),0,3,42);m.set_edge(m.idx(16,15),0,3,42)
+    m.set_edge(0,0,2,-1)
+    son.share_static_map(m,10)
+    assert son._routine(m)[1][0]==s.PORTAL_PAIR
+    son._remember_fact(('edge',0,2),2,(s.STATIC_EDGES,dict(entries=((0,1),))))
+    results=[son._routine(m)[1][0] for _ in range(hp.SONAR_FAIR_INTERVAL)]
+    assert s.STATIC_EDGES in results

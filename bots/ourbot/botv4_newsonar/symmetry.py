@@ -28,15 +28,14 @@ class SymmetryTracker:
         self.just_resolved = False
 
         n = w * h
-        mx = [0] * n
-        my = [0] * n
-        mxy = [0] * n
-        for idx in range(n):
-            x, y = idx % w, idx // w
-            mx[idx] = y * w + (w - 1 - x)
-            my[idx] = (h - 1 - y) * w + x
-            mxy[idx] = (h - 1 - y) * w + (w - 1 - x)
-            
+        # Build row permutations with C-level ranges; this also bounds newborn
+        # initialization on 64x64 boards without a Python loop per tile.
+        mx, my = [], []
+        for y in range(h):
+            mx.extend(range((y+1)*w-1,y*w-1,-1))
+            my.extend(range((h-y-1)*w,(h-y)*w))
+        mxy = list(range(n-1,-1,-1))
+
         self._mirror_idx = [mx, my, mxy]
         self._mirror_dir = [
             [N, W, S, E],    # SYM_X

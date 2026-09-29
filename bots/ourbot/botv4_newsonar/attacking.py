@@ -132,3 +132,64 @@ def attack(ct, dirs) -> None:
         actions.move(ct, DIRS[dirs[0]])
     else:
         actions.moves(ct, [DIRS[d] for d in dirs])
+
+
+def assigned_attack(m, body_tiles, head, target, target_id, now):
+    """An assignment is only a goal; local identity, value and simulation authorize a trade."""
+    if target < 0 or not (m.occ[target] & 4 and m.is_enemy(target, now, 0)):
+        return None
+    identity = m.occ[target] >> 5
+    if target_id is not None and identity != target_id:
+        return None
+    record = enemy_length.enemies.table.get(identity)
+    if record is None or record[0] != now or record[2] <= len(body_tiles):
+        return None
+    return sprint_attack_viable(m,body_tiles,head,target,now)
+
+
+def split_attack(m, body_tiles, now, can_split):
+    """Smallest legal reversed child with a freshly visible, affordable valuable trade.
+
+    Use an isolated projected map so the child's body, and the retained parent's
+    blocking segments, replace the parent's self layer during sprint simulation.
+    """
+    if not body_tiles or min(body_tiles) < 0:
+        return None
+    import copy
+    from mapping import pack_occ
+    import movement
+    import safety
+    head = body_tiles[-1]
+    if not any(movement.can_move(m,head,d,now) and m.nbr[head*4+d] >= 0
+               and not safety.enemy_check(m,m.nbr[head*4+d],now) for d in range(4)):
+        return None
+    targets = []
+    cx,cy = m.xy(body_tiles[0])
+    for t in m.enemy_view:
+        value = m.occ[t]
+        rec = enemy_length.enemies.table.get(value >> 5)
+        x,y = m.xy(t)
+        if (value & 4 and rec and rec[0] == now and rec[2] >= hyperparameters.SONAR_ATTACK_MIN_ENEMY
+                and min((x-cx)%m.w,(cx-x)%m.w) <= 3 and min((y-cy)%m.h,(cy-y)%m.h) <= 3):
+            targets.append((t,value>>5,rec[2]))
+    if not targets:
+        return None
+    for size in range(2,min(len(body_tiles)-2,hyperparameters.SPRINT_ATTACK_MAX_STEPS+1)+1):
+        if not can_split(size):
+            continue
+        child = list(reversed(body_tiles[:size]))
+        projected = copy.copy(m)
+        projected.self_seq = [-1]*m.n
+        projected.head_seq, projected.my_length = size-1,size
+        for index,t in enumerate(child):
+            projected.self_seq[t] = index
+        projected.occ = m.occ[:]
+        for t in body_tiles[size:]:
+            projected.occ[t] = pack_occ(m.my_team,int(t==head),0,m.my_id)
+        pathfinding.clear_cache()
+        for target,identity,minimum in targets:
+            if minimum > size and sprint_attack_viable(projected,child,child[-1],target,now):
+                pathfinding.clear_cache()
+                return size,target,identity
+    pathfinding.clear_cache()
+    return None

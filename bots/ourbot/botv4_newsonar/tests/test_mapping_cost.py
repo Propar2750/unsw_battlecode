@@ -56,7 +56,8 @@ def count_set_edge(monkeypatch):
     orig = Map.set_edge
 
     def wrapper(self, idx, d, edge_type, pid, **kwargs):
-        calls.append((idx, d))
+        if kwargs.get("source",2) == 2:
+            calls.append((idx, d))
         orig(self, idx, d, edge_type, pid, **kwargs)
 
     monkeypatch.setattr(Map, "set_edge", wrapper)

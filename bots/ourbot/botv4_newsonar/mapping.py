@@ -115,9 +115,9 @@ class Map:
         # self layer (written by SelfBody only — see selfbody.py)
         "self_seq", "head_seq", "my_length", "self_view",
         # internal
-        "_geo_nbr", "_portals", "provenance", "static_dirty", "static_slots", "_static_known", "quarantined",
+        "_geo_nbr", "_portals", "provenance", "static_dirty", "portal_dirty", "static_slots", "_static_known", "quarantined",
         # symmetry tracking
-        "sym", "seen_history"
+        "sym", "seen_history", "_updates"
     )
 
     def __init__(self, w: int, h: int) -> None:
@@ -133,6 +133,7 @@ class Map:
 
         self.provenance = [0] * (4 * n)  # 0=inferred/unknown, 1=shared, 2=direct
         self.static_dirty = set()
+        self.portal_dirty = set()
         self.static_slots = []
         self._static_known = set()
         self.quarantined = set()
@@ -164,6 +165,7 @@ class Map:
         # --- symmetry ---
         self.sym = SymmetryTracker(w, h)
         self.seen_history: list[int] = []
+        self._updates = 0
 
         # --- precompute geometric neighbours ---
         # _geo_nbr[slot] = tile idx you reach stepping in direction d from tile idx
@@ -236,6 +238,8 @@ class Map:
             self.provenance[slot] = source
             self.nbr[slot] = -2 if edge_type == 3 else (-1 if edge_type == 2 else self._geo_nbr[slot])
         if edge_type == 3 and pid >= 0:
+            if source:
+                self.portal_dirty.add(canon)
             self._portals.setdefault(pid, []).append(canon)
             self._rebuild_portal(pid)
         if source:
@@ -246,7 +250,10 @@ class Map:
 
     def set_edge(self, idx: int, d: int, edge_type: int, pid: int, source=2) -> None:
         """Write direct evidence (2), or symmetry inference (0); shared facts use merge_static_fact."""
-        canon = self.canonical_slot(idx * 4 + d)
+        slot = idx * 4 + d
+        if self.edge[slot] == edge_type and self.portal_id[slot] == pid and self.provenance[slot] >= source:
+            return
+        canon = self.canonical_slot(slot)
         if source == 0 and (self.provenance[canon] or canon in self.quarantined):
             return
         same = self.edge[canon] == edge_type and self.portal_id[canon] == pid
@@ -262,7 +269,21 @@ class Map:
                         if self.provenance[c] < 2:
                             self.quarantined.add(c)
                             self._write_static(c, 0, -1, 0)
-        self._write_static(canon, edge_type, pid, source)
+        if edge_type != 3 and self.edge[canon] != 3:
+            # Common open/kelp path: no registry needs repair.
+            other = self._geo_nbr[canon] * 4 + ((canon + 2) & 3)
+            self.edge[canon] = self.edge[other] = edge_type
+            self.portal_id[canon] = self.portal_id[other] = pid
+            self.provenance[canon] = self.provenance[other] = source
+            self.nbr[canon] = -1 if edge_type == 2 else self._geo_nbr[canon]
+            self.nbr[other] = -1 if edge_type == 2 else self._geo_nbr[other]
+            if source:
+                if canon not in self._static_known:
+                    self._static_known.add(canon)
+                    self.static_slots.append(canon)
+                self.static_dirty.add(canon)
+        else:
+            self._write_static(canon, edge_type, pid, source)
         if source != 2:
             return
         cands = self.sym.sym_candidates
@@ -538,6 +559,7 @@ class Map:
                 pid = edge_obj.get_portal_id()
                 self.set_edge(idx, d, etype, pid)
 
-        # Trigger backfill exactly once when symmetry resolves
-        if self.sym.just_resolved:
+        # Direct observation is immediate; defer inferred bulk fill past startup.
+        self._updates += 1
+        if self.sym.just_resolved and self._updates > 1:
             self.sym.backfill_all_seen(self, round_num)

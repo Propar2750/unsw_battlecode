@@ -4,16 +4,34 @@ The four-bit team code is a format filter, never authentication. All coordinates
 use six bits per axis; only sender_id8 deliberately compresses an engine ID.
 Static packets never carry identity/time and never update dynamic map evidence.
 """
-from collections import namedtuple, deque
+from collections import deque
 import hyperparameters as hp
 
 PORTAL_ENDPOINT, STATIC_EDGES, CHILD_ASSIGN, ALLY_STATUS = range(4)
 MERGE_OFFER, MERGE_READY, FACT_ACK, EXT_FRAGMENT, PORTAL_PAIR = range(4, 9)
 NORMAL, PORTAL_EXPLORER, PORTAL_COURIER, ATTACKER, DEFENDER = range(5)
-Packet = namedtuple('Packet', 'kind data sender_id8 sent_round', defaults=(None, None))
-ReceivedEvents = namedtuple('ReceivedEvents', 'assignments static_changes peers')
-RoleDecision = namedtuple('RoleDecision', 'action value', defaults=(None,))
-SendSummary = namedtuple('SendSummary', 'direction kind key route')
+class Packet:
+    __slots__ = ('kind', 'data', 'sender_id8', 'sent_round')
+    def __init__(self, kind, data, sender_id8=None, sent_round=None):
+        self.kind, self.data, self.sender_id8, self.sent_round = kind, data, sender_id8, sent_round
+
+
+class ReceivedEvents:
+    __slots__ = ('assignments', 'static_changes', 'peers')
+    def __init__(self, assignments, static_changes, peers):
+        self.assignments, self.static_changes, self.peers = assignments, static_changes, peers
+
+
+class RoleDecision:
+    __slots__ = ('action', 'value')
+    def __init__(self, action, value=None):
+        self.action, self.value = action, value
+
+
+class SendSummary:
+    __slots__ = ('direction', 'kind', 'key', 'route')
+    def __init__(self, direction, kind, key, route):
+        self.direction, self.kind, self.key, self.route = direction, kind, key, route
 
 
 def uint(value, bits):
@@ -281,6 +299,8 @@ class Sonar:
         self.offset = 0
         self.decoded = 0
         self.cursor = 0
+        self.portal_neighborhood = set()
+        self.portal_neighborhood_ends = set()
         self.facts = {}
         self.rotation = [deque(), deque(), deque()]
         self.routine_sends = 0
@@ -291,6 +311,7 @@ class Sonar:
         self.stream = None
         self.transfers = {}
         self.last_flush = -1
+        self.start_round = None
         self.last_summary = []
         self.echoes = None
         self.transaction = None
@@ -358,6 +379,8 @@ class Sonar:
         return value >> 5 < m.my_id and not value & 4
 
     def receive(self, ct, m, body, now, first_turn):
+        if self.start_round is None:
+            self.start_round = now
         self.directed.clear()
         self.pending_child = None
         self.echoes = ct.get_sonar_echoes()  # aggregate diagnostics only
@@ -372,7 +395,8 @@ class Sonar:
             del self.retired[next(iter(self.retired))]
         self.peers = {i:p for i,p in self.peers.items() if now - p['round'] <= 1}
         words = ct.get_sonar_messages()  # helper's own copy is outside the decode budget
-        count = min(len(words), hp.SONAR_RECEIVE_LIMIT)
+        budget = min(hp.SONAR_RECEIVE_LIMIT, hp.SONAR_STARTUP_RECEIVE_LIMIT) if self.start_round == now else hp.SONAR_RECEIVE_LIMIT
+        count = min(len(words), budget)
         assignments, reports, changes = [], [], 0
         for step in range(count):
             word = words[(self.offset + step) % len(words)]
@@ -401,10 +425,13 @@ class Sonar:
                 for fact in facts:
                     if m.merge_static_fact(fact):
                         changes += 1
-                        if fact[0] == 'pair':
+                        pid=fact[-1]
+                        ends=m._portals.get(pid,())
+                        if len(ends)==2:
                             self.metrics['pairs'] += 1
-                            a,b,pid = fact[1:]
-                            self.ack_pending.append(pair_digest(self._edge(a), self._edge(b), pid))
+                            digest=pair_digest(self._edge(ends[0]),self._edge(ends[1]),pid)
+                            if digest not in self.ack_pending:
+                                self.ack_pending.append(digest)
                 continue
             if kind == CHILD_ASSIGN:
                 if (hp.SONAR_CHILDREN and first_turn and body.tiles
@@ -480,22 +507,32 @@ class Sonar:
         self.facts[key] = tier, record
         self.rotation[tier].append(key)
 
+    def _add_neighborhood(self, m, slot):
+        if slot in self.portal_neighborhood_ends:
+            return
+        self.portal_neighborhood_ends.add(slot)
+        radius=hp.SONAR_PORTAL_RADIUS
+        for tile in (slot//4,m._geo_nbr[slot]):
+            x,y=m.xy(tile)
+            for dy in range(-radius,radius+1):
+                for dx in range(-radius,radius+1):
+                    self.portal_neighborhood.add(((y+dy)%m.h)*m.w+(x+dx)%m.w)
+
     def _portal_near(self, m, slot):
-        x,y = m.xy(slot // 4)
-        radius = hp.SONAR_PORTAL_RADIUS
-        for dy in range(-radius, radius + 1):
-            for dx in range(-radius, radius + 1):
-                t = ((y+dy)%m.h)*m.w + (x+dx)%m.w
-                if 3 in m.edge[t*4:t*4+4]:
-                    return True
-        return False
+        return slot//4 in self.portal_neighborhood or m._geo_nbr[slot] in self.portal_neighborhood
 
     def share_static_map(self, m, now):
-        if not hp.SONAR_STATIC:
+        # Leave import/initial map construction budget for the first decision.
+        # Child assignments retain their reserved ray even on this turn.
+        if self.start_round == now or not hp.SONAR_STATIC:
             return
         # Half new facts, half a persistent round-robin cursor: no full-board scan.
         slots = []
-        for _ in range(hp.SONAR_FACT_BUDGET // 2):
+        for _ in range(min(len(m.portal_dirty),hp.SONAR_FACT_BUDGET//2)):
+            slot=m.portal_dirty.pop()
+            m.static_dirty.discard(slot)
+            slots.append(slot)
+        for _ in range(hp.SONAR_FACT_BUDGET // 2 - len(slots)):
             if m.static_dirty:
                 slots.append(m.static_dirty.pop())
         for _ in range(min(hp.SONAR_FACT_BUDGET - len(slots), len(m.static_slots))):
@@ -507,6 +544,7 @@ class Sonar:
             state, pid = m.edge[slot], m.portal_id[slot]
             edge = self._edge(slot)
             if state == 3 and 0 <= pid < 2**64:
+                self._add_neighborhood(m,slot)
                 ends = m._portals.get(pid, [])
                 if len(ends) == 2 and ends[0] & 3 == ends[1] & 3:
                     a,b = sorted(self._edge(c) for c in ends)
@@ -598,6 +636,9 @@ class Sonar:
             return False
         child = tuple(reversed(body.tiles[:child_size]))
         if min(child) < 0:
+            return False
+        heading=m.self_view.get(body.tiles[-1])
+        if heading is None or self._ray(m,body.tiles[child_size:],heading,(heading+2)&3,now,child)[0]!='child':
             return False
         context, flags = 0, 0
         if isinstance(goal, dict):
@@ -717,8 +758,142 @@ class Sonar:
                 if d not in scheduled:
                     scheduled[d] = kind,data,key,self._ray(m,tiles,heading,d,now,child_tiles)[0]
         from movement import DIRS
+        encoded = {}
         for direction in sorted(scheduled):
             kind,data,key,route = scheduled[direction]
-            ct.send_sonar(DIRS[direction],self._encode(kind,data))
+            cache_key = kind, id(data)
+            if cache_key not in encoded:
+                encoded[cache_key] = self._encode(kind,data)
+            ct.send_sonar(DIRS[direction],encoded[cache_key])
             self.last_summary.append(SendSummary(direction,kind,key,route))
         return self.last_summary
+
+    def _in_window(self, m, head, slot):
+        hx,hy = m.xy(head)
+        for t in (slot//4,m._geo_nbr[slot]):
+            x,y = m.xy(t)
+            if min((x-hx)%m.w,(hx-x)%m.w) <= 3 and min((y-hy)%m.h,(hy-y)%m.h) <= 3:
+                return True
+        return False
+
+    def child_mission(self, ct, m, body, size, now):
+        """Choose a useful mission for an already legal ordinary split."""
+        if not hp.SONAR_CHILDREN or not hp.SONAR_PORTALS or len(body.tiles) < size+2 or min(body.tiles[:size]) < 0:
+            return NORMAL,None
+        child_head = body.tiles[0]
+        # Only inspect the child's initial visible window, not the whole map.
+        x,y = m.xy(child_head)
+        for dy in range(-3,4):
+            for dx in range(-3,4):
+                t = ((y+dy)%m.h)*m.w+(x+dx)%m.w
+                for d in range(4):
+                    slot=t*4+d
+                    if m.edge[slot] == 3 and m.nbr[slot] == -2:
+                        pid=m.portal_id[slot]
+                        return PORTAL_EXPLORER,dict(goal=self._edge(slot),flags=int(0<=pid<65536),context=pid if 0<=pid<65536 else 0)
+        return NORMAL,None
+
+    def protects_information(self, now):
+        if not hp.SONAR_PORTALS:
+            return False
+        return bool(self.urgent) or bool(self.role and self.role['role']==PORTAL_COURIER
+                                        and now-self.role['started']<hp.SONAR_COURIER_TTL)
+
+    def plan_role(self, ct, m, body, now):
+        import attacking
+        import explorer
+        import movement
+        if not hp.SONAR_CHILDREN:
+            self.role = None
+            return None
+        role = self.role
+        if role is None:
+            if hp.SONAR_ATTACKERS and not self.protects_information(now):
+                proposal = attacking.split_attack(m,body.tiles,now,ct.can_split)
+                if proposal:
+                    size,target,identity = proposal
+                    goal=dict(goal=self._tile(target),flags=int(identity<65536),context=identity if identity<65536 else 0)
+                    return RoleDecision('split',(size,ATTACKER,goal))
+            return None
+        kind = role['role']
+        ttl = hp.SONAR_ATTACK_TTL if kind==ATTACKER else (hp.SONAR_COURIER_TTL if kind==PORTAL_COURIER else hp.SONAR_EXPLORER_TTL)
+        if (now-role['started'] >= ttl or kind in (PORTAL_EXPLORER,PORTAL_COURIER) and not hp.SONAR_PORTALS
+                or kind==ATTACKER and not hp.SONAR_ATTACKERS):
+            self.role=None
+            return None
+        head=body.tiles[-1]
+        if kind==ATTACKER:
+            target=tile_index(role['goal'],self.w,self.h)
+            identity=role.get('bound_id',role['context'] if role['flags'] else None)
+            dirs=attacking.assigned_attack(m,body.tiles,head,target,identity,now)
+            if not dirs:
+                self.role=None
+                return None
+            role['bound_id']=m.occ[target]>>5
+            return RoleDecision('attack',dirs)
+        if kind==NORMAL:
+            if not role['flags']:
+                self.role=None
+                return None
+            target=tile_index(role['goal'],self.w,self.h)
+            if head==target:
+                self.role=None
+                return None
+            d=explorer.goal_dir(m,body.tiles,head,target,now)
+            return RoleDecision('move',d) if d>=0 else None
+        slot=edge_slot(role['goal'],self.w,self.h)
+        if kind==PORTAL_COURIER:
+            if not role['flags']:
+                self.role=None
+                return None
+            other=edge_slot(role['context'],self.w,self.h)
+            pid=m.portal_id[slot] if m.provenance[slot] else -1
+            if pid<0 and m.provenance[other]:
+                pid=m.portal_id[other]
+            if pid>=0:
+                m.merge_static_fact(('pair',slot,other,pid))
+                key=(*sorted((role['goal'],role['context'])),pid)
+                if key in self.urgent_history and key not in self.urgent:
+                    self.role=None
+            return None  # normal safe exploration carries the fact; no elective trades
+        # Portal explorer: observation after entry, never entry and split together.
+        if role.get('entry'):
+            entry=role['entry']
+            if now<=entry['round']:
+                return None
+            actual=body.last_action
+            exit_slot=head*4+((entry['direction']+2)&3)
+            if (actual != ('move',[movement.DIRS[entry['direction']]]) or m.provenance[exit_slot]!=2
+                    or m.edge[exit_slot]!=3 or m.portal_id[exit_slot]!=entry['pid']):
+                self.role=None
+                return None
+            pair=m._portals.get(entry['pid'],[])
+            if len(pair)!=2:
+                self.role=None
+                return None
+            a,b=sorted(self._edge(c) for c in pair)
+            self.role=dict(role=PORTAL_COURIER,goal=a,context=b,flags=1,started=now,stage='active')
+            if ct.can_split(2) and len(body.tiles)>=4 and min(body.tiles[:2])>=0:
+                # The child must see a real endpoint ID in its own first input.
+                can_inherit=any(self._in_window(m,body.tiles[0],c) and m.provenance[c]==2 for c in pair)
+                if can_inherit:
+                    return RoleDecision('split',(2,PORTAL_COURIER,dict(goal=a,context=b,flags=1)))
+            return None
+        if role['flags'] and m.portal_id[slot]>=0 and m.portal_id[slot]!=role['context']:
+            self.role=None
+            return None
+        if m.edge[slot]!=3:
+            return None
+        # Select the accessible side of the physical entrance, preserving direction.
+        options=(slot,m._geo_nbr[slot]*4+((slot+2)&3))
+        for entrance in sorted(options,key=lambda e:e//4!=head):
+            d=explorer.goal_dir(m,body.tiles,head,entrance//4,now,entrance)
+            if d<0:
+                continue
+            if head==entrance//4:
+                role['entry']=dict(round=now,direction=d,pid=m.portal_id[entrance],slot=entrance)
+            return RoleDecision('move',d)
+        return None
+
+    def plan_merge(self, ct, m, body, now):
+        return None
