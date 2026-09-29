@@ -93,6 +93,10 @@ def first_turn_dir(m, head: int, now: int, heading: int = 0) -> int:
     Split children often spawn next to enemies: the parent split because heads
     were close, and the child starts at the old tail, often beside the head.
 
+    A blind portal step (movement.blind: onto a tile out of view) is taken
+    only if no other such step exists: a child has no sonar warnings yet, and
+    portal exits are where our own heads crowd.
+
     Returns the direction, SPLIT if every legal step is in reach of an enemy
     head (main splits, or takes movement.first_safe if it can't), or -1 if no
     step is legal (or head < 0).
@@ -101,9 +105,15 @@ def first_turn_dir(m, head: int, now: int, heading: int = 0) -> int:
         return -1
     base = head * 4
     legal = False
+    blind = -1
     for d in (heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3):
         if movement.can_move(m, head, d, now):
             legal = True
             if not safety.enemy_check(m, m.nbr[base + d], now):
-                return d
+                if not movement.blind(m, head, d, now):
+                    return d
+                if blind < 0:
+                    blind = d
+    if blind >= 0:
+        return blind
     return SPLIT if legal else -1

@@ -109,6 +109,8 @@ class Map:
         "edge", "portal_id", "nbr", "spawns",
         # dynamic layer
         "last_seen", "pearl", "next_spawn", "occ", "pearl_tiles", "enemy_view",
+        # ally heads named by this turn's sonar messages (main.read_inbox)
+        "ally_heads",
         # identity
         "my_id", "my_team",
         # self layer (written by SelfBody only — see selfbody.py)
@@ -137,6 +139,9 @@ class Map:
         self.pearl_tiles: set[int] = set()
         # enemy-segment tiles in view this turn (rebuilt by update)
         self.enemy_view: list[int] = []
+        # ally head tiles our sonar inbox named this turn (main.read_inbox sets it; not Map.update):
+        # mostly heads on the far side of a portal, which vision can't show
+        self.ally_heads: set[int] = set()
 
         # --- identity (set by update from the controller) ---
         self.my_id:   int = -1

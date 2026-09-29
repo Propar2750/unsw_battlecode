@@ -137,15 +137,33 @@ def merging(now: int) -> bool:
 
 
 def send_status(now: int) -> None:
-    """While merging, sonar our head and length after this turn's action (sonars are cast after it).
+    """Sonar our head and length after this turn's action (sonars are cast after it).
+
+    While merging: all four directions. Otherwise the portal warning: only
+    through the portal edges of the head tile (communication.portal_dirs), so
+    an ally about to cross onto our head knows we are there.
     Call after body.predict. Sends nothing if the head after the move is unknown."""
-    if not merging(now):
-        return
     tiles = body.predicted
     if not tiles or tiles[-1] < 0:
         return
-    x, y = m.xy(tiles[-1])
-    communication.send_all(ct, x, y, len(tiles))
+    head = tiles[-1]
+    x, y = m.xy(head)
+    if merging(now):
+        communication.send_all(ct, x, y, len(tiles))
+        return
+    act = body.last_action
+    facing = (movement.DIR_INT[act[1][-1]] if act is not None and act[0] == "move"
+              else movement.DIR_INT[ct.get_dir()])
+    dirs = communication.portal_dirs(m, head, facing)
+    if dirs:
+        communication.send_dirs(ct, dirs, x, y, len(tiles))
+
+
+def read_inbox() -> None:
+    """This turn's ally messages -> m.ally_heads (heads we may not see, e.g. across a portal).
+
+    Call after m.update, before planning."""
+    m.ally_heads = communication.heads(communication.read(ct), m.w)
 
 
 def main() -> None:
@@ -159,13 +177,14 @@ def main() -> None:
         m.update(ct, game.get_round_num())   # vision -> map (pearls, edges, other dragons)
         body.update(ct, m)                   # last turn's prediction, checked -> self layer
         enemies.update(ct, m)                # enemy segments in view -> length estimates
+        read_inbox()                         # ally heads from sonar (portal warnings, merge status)
         if config.DEBUG and enemies.table:
             ct.output_log("ENEMY LEN", game.get_round_num(),
                           " ".join(f"{i}:{'=' if s else '>='}{n}@{r}"
                                    for i, (r, s, n) in enemies.table.items()))
         execute_turn()                       # planner: reads m + body, sends via actions
         body.predict(ct, m)                  # must run before end_turn: needs this turn's pearls
-        send_status(game.get_round_num())    # endgame merge: after predict (needs the post-move head)
+        send_status(game.get_round_num())    # portal warning / merge: after predict (needs the post-move head)
         unswbc.end_turn()
 
 

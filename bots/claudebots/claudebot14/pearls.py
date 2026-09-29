@@ -27,8 +27,9 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
     end we can't see yet). NO_WAY_BACK pearls are never taken.
 
     The first step never enters a tile next to an enemy head (safety.enemy_check,
-    which only applies from HEAD_SPLIT_MIN_LENGTH): the BFS leaves those first
-    steps out, so a pearl is reached another way round, or skipped.
+    which only applies from HEAD_SPLIT_MIN_LENGTH), nor an ally head a sonar
+    named (m.ally_heads: across a portal, out of view): the BFS leaves those
+    first steps out, so a pearl is reached another way round, or skipped.
 
     body_tiles: our body, tail first, head last (SelfBody.tiles).
 
@@ -50,7 +51,8 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
     if not pearl_tiles:
         return None
     hb = head * 4
-    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now)}
+    ally_heads = m.ally_heads
+    avoid = {n for n in m.nbr[hb:hb + 4] if n in ally_heads or safety.enemy_check(m, n, now)}
     # no danger: this turn's shared search (no new work yet); else a fresh one without those first steps
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
     cands = []
@@ -109,7 +111,8 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
     near = hyperparameters.PEARL_RADIUS
     budget = hyperparameters.MEMORY_PEARL_BUDGET - now
     hb = head * 4
-    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now)}
+    ally_heads = m.ally_heads
+    avoid = {n for n in m.nbr[hb:hb + 4] if n in ally_heads or safety.enemy_check(m, n, now)}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
     cands = []
 
