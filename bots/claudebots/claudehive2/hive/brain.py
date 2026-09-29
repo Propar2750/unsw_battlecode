@@ -1,7 +1,8 @@
 """One turn's decision, in the ladder meta's priority order:
 
 1. trade heads with an enemy we are not longer than (adjacent, else a 2-3 step sprint);
-2. merge: late (or at the unit cap) die next to a strictly longer teammate;
+2. merge: late (or at the unit cap) die next to a strictly longer teammate's head;
+   late, a dragon with a longer teammate in view walks to it (see merge.py);
 3. pick a step; if every step is fatal, or the best one leads into a pocket smaller
    than SMALL_ROOM that is too small for us and holds no food, split off all but 2
    when we can (the tail walks out), else send no action (only when every step is
@@ -16,7 +17,7 @@ no action (the engine then kills the dragon, which is what 2 and 3 want).
 from .danger import threats
 from .economy import escape_split, split_size
 from .grid import LETTERS
-from .merge import should_merge
+from .merge import MERGE_ROUND, feed_target, should_merge
 from .roam import give_up, goal_for
 from .steer import SMALL_ROOM, choose_step
 from .trade import find_trade
@@ -34,7 +35,8 @@ def decide(view, world, roam) -> str:
     if should_merge(view):
         return ""
     threat = threats(view, world)
-    choice = choose_step(view, world, threat, goal_for(roam, view))
+    ally = feed_target(view) if view.round >= MERGE_ROUND else None
+    choice = choose_step(view, world, threat, goal_for(roam, view), ally.head if ally else -1)
     if choice.target == view.head:
         give_up(roam)
     if choice.d is None or (choice.trapped and choice.room < SMALL_ROOM and not choice.food):

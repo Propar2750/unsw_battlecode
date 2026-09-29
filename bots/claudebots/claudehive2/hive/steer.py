@@ -30,6 +30,8 @@ BLIND_PORTAL = 50          # an idle step through an unlinked portal
 BLIND_PENALTY = 200        # a step through an unlinked portal when there is something to do
 UNSEEN_EXIT = 300          # a step through a linked portal onto a tile out of view (a
                            # teammate's head may sit there: vision stops at portals)
+FEED_PEARL = 2             # a feeder still eats a pearl this close before walking on
+FEED_SLACK = 6             # extra radius of the search back from a feeder's teammate
 
 
 def room_needed(length: int) -> int:
@@ -147,8 +149,12 @@ def pick_target(view, world, found, allies, goal: int):
     return best, False
 
 
-def choose_step(view, world, threats, goal: int = -1) -> Choice:
+def choose_step(view, world, threats, goal: int = -1, feed: int = -1) -> Choice:
     """Scores every non-fatal first step and returns the best (see the module doc).
+
+    feed: the head tile of a longer teammate we are walking to (merge.feed_target), or
+    -1. It replaces the pearl target unless a pearl is within FEED_PEARL steps, and
+    that teammate's head does not push us away (no spacing penalty for it).
 
     Edge cases: no non-fatal step gives Choice.d None; a step through an unlinked
     portal has an unknown landing tile, so it is taken on trust (never a trap), is
@@ -161,10 +167,13 @@ def choose_step(view, world, threats, goal: int = -1) -> Choice:
     allies = view.heads(True)
     found = reach(world, blocked, head, REACH_NODES)
     target, is_pearl = pick_target(view, world, found, allies, goal)
+    if feed >= 0 and not (is_pearl and found.dist[target] <= FEED_PEARL):
+        target, is_pearl = feed, False
     to_target = None
     if target is not None and target != head:
         steps = [nbr[head * 4 + d] for d in range(4)]
-        to_target = distances(world, blocked, target, found.dist[target] + 2,
+        radius = found.dist[target] + 2 if target in found.dist else manhattan(head, target, w, h) + FEED_SLACK
+        to_target = distances(world, blocked, target, radius,
                               wanted={t for t in steps if t >= 0 and blocked.get(t, 0) < 1},
                               max_nodes=len(found.dist) + REVERSE_SLACK)
     need = room_needed(length)
@@ -204,6 +213,8 @@ def choose_step(view, world, threats, goal: int = -1) -> Choice:
                 if manhattan(e, nxt, w, h) <= 3:
                     score -= ENEMY_NEAR
             for ally in allies:
+                if ally.head == feed:
+                    continue
                 md = manhattan(ally.head, nxt, w, h)
                 if md < 3:
                     score -= ALLY_SPACING * (3 - md)

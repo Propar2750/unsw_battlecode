@@ -61,3 +61,36 @@ def test_fountain_tiles_count_as_food():
     b.countdown[(5, 3)] = 1
     c, _ = step_of(b, 0)
     assert c.d == N and c.food == 2
+
+
+# ------------------------------------------------------------ merge: feed next to the head
+
+from hive.merge import FINAL_ROUND, MERGE_ROUND, feed_target, should_merge  # noqa: E402
+
+
+def test_merge_only_next_to_a_longer_teammates_head():
+    b = board()
+    add(b, 0, 0, [(5, 5), (4, 5)])
+    add(b, 1, 0, [(6, 6), (6, 7), (6, 8)])               # longer, head 2 away (diagonal)
+    v, _ = view_for(b, 0, round_num=MERGE_ROUND, units=10)
+    assert feed_target(v).id == 1 and not should_merge(v)
+    v, _ = view_for(b, 0, round_num=FINAL_ROUND, units=10)
+    assert should_merge(v)                               # no time left to walk
+    b.dragons[1] = (0, [(6, 5), (7, 5), (8, 5)])          # head next to ours
+    v, _ = view_for(b, 0, round_num=MERGE_ROUND - 1, units=10)
+    assert not should_merge(v)
+    v, _ = view_for(b, 0, round_num=MERGE_ROUND, units=10)
+    assert should_merge(v)
+    v, _ = view_for(b, 0, round_num=100, units=64)
+    assert should_merge(v)                               # at the cap, a 2-long frees a slot
+    b.dragons[1] = (0, [(6, 5), (7, 5)])                  # equal: never
+    v, _ = view_for(b, 0, round_num=FINAL_ROUND, units=10)
+    assert feed_target(v) is None and not should_merge(v)
+
+
+def test_feeder_walks_to_the_longer_teammate():
+    b = board()
+    add(b, 0, 0, [(5, 5), (5, 6)])                       # facing N
+    add(b, 1, 0, [(8, 6), (8, 7), (8, 8), (7, 8)])       # longer, 4 steps away
+    v, wm = view_for(b, 0, round_num=MERGE_ROUND, units=10)
+    assert decide(v, wm, Roam()) == "MOVE E"

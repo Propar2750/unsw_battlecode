@@ -86,6 +86,7 @@ def test_trade_comes_first():
     assert decide(v, wm, Roam()) == "MOVE E"
 
 
+@pytest.mark.skipif(BOT_DIR.name != "claudehive1", reason="claudehive2 merges only next to the head")
 def test_merge_sends_no_action():
     b = board()
     add(b, 0, 0, [(5, 5), (4, 5)])

@@ -1,11 +1,16 @@
 """claudehive1 rule modules: danger, trade, merge, economy, roam (CB_BOT=claudehive1)."""
+import pytest
+
 from hive.danger import max_steps, they_dive, threats, we_trade
 from hive.economy import escape_split, split_size
 from hive.merge import MERGE_ROUND, should_merge
 from hive.roam import GOAL_ROUNDS, Roam, goal_for
 from hive.trade import find_trade
 from hive.view import Dragon
+from tests.conftest import BOT_DIR
 from tests.hive_board import add, board, idx, view_for
+
+HIVE1_ONLY = pytest.mark.skipif(BOT_DIR.name != "claudehive1", reason="claudehive2 merges only next to the head")
 
 
 def dragon(count, exact=True):
@@ -104,6 +109,7 @@ def test_sprint_path_avoids_bodies():
 
 # ------------------------------------------------------------------- merge
 
+@HIVE1_ONLY
 def test_merge_only_late_or_at_cap_next_to_longer_ally():
     b = board()
     add(b, 0, 0, [(5, 5), (4, 5)])
@@ -175,6 +181,7 @@ def test_no_split_when_the_child_would_be_boxed_in():
     assert split_size(v, wm) == 2
 
 
+@HIVE1_ONLY
 def test_at_the_cap_only_two_long_dragons_merge_early():
     b = board()
     add(b, 0, 0, [(5, 5), (4, 5), (3, 5)])
