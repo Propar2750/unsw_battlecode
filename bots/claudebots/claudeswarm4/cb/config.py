@@ -206,6 +206,21 @@ class Config:
     # (champion_threat) and decoy-splits from champion_split_min_length
     champion_threat: bool = True
     champion_split_min_length: int = 6
+    # claudeswarm4 head safety (docs/ladder-analysis-2026-09-29.md; strategy.py, threat.near_threats,
+    # hunt.even_trade), every dragon: a SAFE first step within cfg.safety_reach steps (a step
+    # or a 2-step sprint) of an enemy head not longer than us is RISKY, and no voluntary split
+    # while our head is in such reach (safety_enabled); an adjacent enemy head at least as long
+    # as we are is traded first (safety_trade_first, with safety_trade_min_units dragons); with
+    # safety_crowd_heads or more enemy heads in view and no more of ours (us included), the
+    # first step keeps as far from them as it can (safety_crowd). Off in Config(); on through
+    # the swarm profile.
+    safety_enabled: bool = False
+    safety_reach: int = 2
+    safety_max_nodes: int = 120
+    safety_trade_first: bool = False
+    safety_trade_min_units: int = 2
+    safety_crowd: bool = False
+    safety_crowd_heads: int = 2
 
     # --- small-map profile (apply_map_profile, called once by main.py; VERSION.md) ---
     # On a map of at most small_map_area tiles the side with more dragons wins by
@@ -443,6 +458,9 @@ class Config:
     # claudeswarm4: survival margin 1 (claudebot10's 4 starved the swarm: on 5 fed ladder
     # maps vs botv4 margin 4 went 2-8, 2 6-4, 1 8-2, 0 7-3; small maps keep their own 3)
     swarm_trap_fill_margin: int = 1
+    swarm_safety_enabled: bool = True
+    swarm_safety_trade_first: bool = True
+    swarm_safety_crowd: bool = True
     swarm_value_explore: float = 0.35
     swarm_explore_stale_rounds: int = 10
     swarm_sprint_min_gain: int = 1
@@ -480,7 +498,7 @@ class Config:
                    "merge_feed_colour", "champion_big_length", "merge_carpet_pile", "comms_champ_margin",
                    "merge_space", "merge_front", "farm_enabled", "portal_explore_value",
                    "farm_lean_units", "farm_fresh_rounds", "split_stop_round", "scarce_units", "pearl_room_max_length",
-                   "trap_fill_margin")
+                   "trap_fill_margin", "safety_enabled", "safety_trade_first", "safety_crowd")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

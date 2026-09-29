@@ -99,6 +99,38 @@ def trade_direction(world, snap, dragons: dict, cfg) -> int | None:
     return best
 
 
+def even_trade(world, snap, dragons: dict, cfg) -> int | None:
+    """claudeswarm4 (cfg.safety_trade_first): the direction of an adjacent enemy head that is
+    at least as long as we are, or None. The ladder teams step onto an adjacent head 35-64%
+    of the time when equal and 73-88% when shorter, so a head next to ours that is not
+    shorter will often take the trade anyway; taking it first makes the 1-for-1 certain and
+    never costs us more length than it takes. "At least as long": its visible segment count,
+    plus cfg.threat_hidden_extra when it is not wholly in view, is >= our length.
+    Only while our team has at least cfg.safety_trade_min_units dragons (a trade by our last
+    dragons can end the game by elimination). Ties: the longest known enemy, then N, E, S, W.
+    Edge cases: cfg.trade_enabled off, no adjacent enemy head, or only shorter ones: None."""
+    if not cfg.trade_enabled or not cfg.safety_trade_first or snap.unit_count < cfg.safety_trade_min_units:
+        return None
+    heads = {}
+    for dv in dragons.values():
+        if not dv.is_mine and dv.head is not None:
+            heads[dv.head] = dv
+    if not heads:
+        return None
+    nbr = world.nbr
+    base = snap.head * 4
+    best, best_len = None, -1
+    for d in DIRS:
+        dest = nbr[base + d]
+        dv = heads.get(dest) if dest >= 0 else None
+        if dv is None:
+            continue
+        known = len(dv.parts)
+        est = known if dv.complete else known + cfg.threat_hidden_extra
+        if est >= snap.length and known > best_len:
+            best, best_len = d, known
+    return best
+
 
 def sprint_trade(world, snap, dragons: dict, own_segments, cfg, budget=None) -> list[int] | None:
     """The directions of the best certain (sprint) head-on with a worthwhile enemy head,

@@ -56,6 +56,14 @@ walks out the way we came). Out of the corridor it walks to the nearest hot tile
 BFS reaches ("farm-approach", farm.approach), claiming it over sonar so that one dragon
 farms each corridor; a farmer makes no voluntary split.
 
+claudeswarm4, head safety tuned to the ladder teams (cfg.safety_*): tiles an enemy head not
+longer than us reaches by a step or a 2-step sprint (threat.near_threats) are RISKY for every
+dragon, and no voluntary split while our head is in that reach; with no SAFE survivable step
+the least exposed one is taken (_least_exposed); an adjacent enemy head at least as long as us
+is traded first ("even-trade", hunt.even_trade); with 2+ enemy heads in view and no more of
+ours, the first step backs off (_back_off). Short dragons that can still split count pearls
+as room in the survival flood (Occupancy.pearl_room).
+
 A short dragon with a longer enemy head next to its own steps onto it ("trade": both
 die, see cb/hunt.py) before anything else is considered; with cfg.sprint_attack an
 enemy head a few steps away is reached by one sprinting MOVE ("sprint-trade",
@@ -73,7 +81,7 @@ from . import farm
 from .config import Config, split_cooldown_now
 from .dragons import OwnBody, reconstruct
 from .geometry import DIRS, manhattan, opposite
-from .hunt import guard_trade, sprint_trade, trade_direction
+from .hunt import even_trade, guard_trade, sprint_trade, trade_direction
 from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
                        fallback_direction, first_steps, giant_threat, neck_directions, pearl_at, pressing_risky,
                        trap_limits, trap_rank)
@@ -83,7 +91,7 @@ from .swarm import (ROLE_CHAMPION, ROLE_FEEDER, ROLE_NORMAL, Plan, champion_view
                     guard_targets, merge_start_for, plan_turn, scarce, spread_tables, sprint_threats, team_heads,
                     threatened)
 from .targets import KIND_EXPLORE, KIND_VISIBLE, score_targets
-from .threat import decoy_split, defence_threats, mark_steps
+from .threat import decoy_split, defence_threats, mark_steps, near_threats
 from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
 
@@ -203,6 +211,11 @@ class Brain:
         threats = defence_threats(world, snap, dragons, occ, self.body.segments, cfg, budget,
                                   champion=plan.role == ROLE_CHAMPION)
         steps = mark_steps(steps, threats, SAFE, RISKY)
+        # claudeswarm4 head safety: a step or a 2-step sprint of an enemy head not longer
+        # than us reaches these tiles (the ladder teams take such trades most of the time)
+        near = near_threats(world, snap, dragons, occ, self.body.segments, cfg, budget)
+        if near:
+            steps = mark_steps(steps, near, SAFE, RISKY)
         open_steps = [(s, d, dest) for s, d, dest in steps if s != BLOCKED]
         blind_open = ()
         if cfg.avoid_blind_portals and len(open_steps) > 1:
@@ -220,6 +233,11 @@ class Brain:
             trade = guard_trade(world, snap, dragons, self.body.segments, cfg, plan.guard, budget)
             if trade:
                 return self._commit(Decision(Move(trade), "guard-trade", steps=steps))
+        if plan.role != ROLE_CHAMPION and cfg.safety_trade_first:
+            # claudeswarm4: an adjacent enemy head at least as long as us is traded first
+            d = even_trade(world, snap, dragons, cfg)
+            if d is not None:
+                return self._commit(Decision(Move([d]), "even-trade", steps=steps))
         if plan.role == ROLE_CHAMPION:
             pass                    # claudeswarm1: the merge's champion never trades itself away
         elif cfg.sprint_attack:
@@ -338,7 +356,7 @@ class Brain:
         if not farmer and cfg.farm_lean_units > 0 and snap.unit_count >= cfg.farm_lean_units:
             # claudeswarm3: on a lean farm map a few long dragons, not a swarm
             farmer = farm.lean_map(cfg, world, self.gossip)
-        if (plan.role == ROLE_NORMAL and snap.head not in threats and not (lean and snap.length < cfg.scarce_split_min_length)
+        if (plan.role == ROLE_NORMAL and snap.head not in threats and snap.head not in near and not (lean and snap.length < cfg.scarce_split_min_length)
                 and not farmer):
             # the merge's champion and feeders never split voluntarily, nor a dragon whose
             # head a shorter enemy can sprint onto (it would stand still), nor a short
@@ -380,6 +398,15 @@ class Brain:
         # (queen_of_spades round 117: both of our dragons died on the far side of one.)
         first_dirs = [d for d in safe_dirs if status_by_dir[d] == SAFE] or safe_dirs
         enemy_heads = [dv.head for dv in dragons.values() if not dv.is_mine and dv.head is not None]
+        if cfg.safety_enabled and enemy_heads and status_by_dir[first_dirs[0]] != SAFE:
+            # claudeswarm4: no SAFE survivable step: a 2-step sprint reach beats a tile next
+            # to an enemy head (the ladder teams dive from there 73-88% of the time)
+            first_dirs = self._least_exposed(first_dirs, steps, near, enemy_heads)
+        if (cfg.safety_crowd and len(enemy_heads) >= cfg.safety_crowd_heads
+                and 1 + len(occ.team_heads) <= len(enemy_heads)):
+            # claudeswarm4: outnumbered in view: back off (75% of the trades the ladder teams
+            # started had 2+ of their heads within 3 tiles of ours)
+            first_dirs = self._back_off(first_dirs, steps, enemy_heads, world.w, world.h)
         if plan.role == ROLE_CHAMPION and enemy_heads and cfg.champion_guard_cap > 0:
             # claudeswarm1: the champion keeps out of every enemy head's sprint reach
             reach = sprint_threats(dragons, cfg.champion_guard_unknown, cfg.champion_guard_cap)
@@ -521,6 +548,35 @@ class Brain:
         return (snap.length <= cfg.blind_portal_max_length
                 and snap.unit_count >= cfg.blind_portal_min_units and not enemy_heads
                 and (not cfg.merge_enabled or snap.round < cfg.merge_start))
+
+    def _least_exposed(self, dirs, steps, near, enemy_heads) -> list:
+        """claudeswarm4: the directions of `dirs` whose destination is least exposed to an
+        enemy head: not next to one (a 1-step head-on) beats within `near` (a 2-step sprint
+        of a head not longer than us) beats both. `steps` are first_steps' (status, d, dest).
+        Edge cases: empty `dirs` returns it; the order within a tier is kept."""
+        if not dirs:
+            return dirs
+        nbr = self.world.nbr
+        adjacent = set()
+        for h in enemy_heads:
+            adjacent.update(nbr[h * 4:h * 4 + 4])
+        dest_of = {d: dest for _, d, dest in steps}
+        tiers = {}
+        for d in dirs:
+            dest = dest_of[d]
+            tiers.setdefault((dest in adjacent, dest in near), []).append(d)
+        return tiers[min(tiers)]
+
+    def _back_off(self, dirs, steps, enemy_heads, w: int, h: int) -> list:
+        """claudeswarm4: the directions of `dirs` whose destination is farthest (wrapped
+        Manhattan, walls ignored) from the nearest of `enemy_heads`; ties keep their order.
+        Edge cases: empty `dirs` or no heads returns `dirs`."""
+        if not dirs or not enemy_heads:
+            return dirs
+        dest_of = {d: dest for _, d, dest in steps}
+        score = {d: min(manhattan(dest_of[d], e, w, h) for e in enemy_heads) for d in dirs}
+        best = max(score.values())
+        return [d for d in dirs if score[d] == best]
 
     def _best_local(self, open_steps, areas, facing, need: int = 0) -> int:
         """The most survivable of open_steps, from areas[d] = (tail reached, pearl-free

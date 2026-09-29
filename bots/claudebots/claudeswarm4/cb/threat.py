@@ -36,9 +36,14 @@ LAST_ROUND = 499   # rounds are 0-indexed; after our turn in it only higher ids 
 
 
 def sprint_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg,
-                   budget=None) -> dict[int, int]:
+                   budget=None, min_gain: int | None = None, max_steps: int | None = None,
+                   pearl_seen: bool | None = None, max_nodes: int | None = None) -> dict[int, int]:
     """Tiles an enemy head could reach by a sprint before our next turn, mapped to the
     known length of the shortest such enemy.
+
+    min_gain, max_steps, pearl_seen and max_nodes replace cfg.threat_min_gain,
+    cfg.threat_max_steps, cfg.threat_pearl_seen and cfg.threat_max_nodes when given
+    (claudeswarm4's head safety, near_threats: every enemy not longer than us, 2 steps).
 
     An enemy dragon counts when:
       - it is not ours (teammates never count) and its head is in view;
@@ -67,7 +72,10 @@ def sprint_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg
     is a few set lookups over 4 neighbours), stopped early when budget.over_soft().
     """
     out: dict[int, int] = {}
-    max_len = snap.length - cfg.threat_min_gain
+    gain = cfg.threat_min_gain if min_gain is None else min_gain
+    cap_steps = cfg.threat_max_steps if max_steps is None else max_steps
+    only_seen = cfg.threat_pearl_seen if pearl_seen is None else pearl_seen
+    max_len = snap.length - gain
     if max_len < 2:
         return out
     last = snap.round >= LAST_ROUND
@@ -80,8 +88,8 @@ def sprint_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg
         if e > max_len:
             continue
         est = e if dv.complete else e + cfg.threat_hidden_extra
-        reach = min(cfg.threat_max_steps, est - 1 + cfg.threat_pearl_slack)
-        base = min(reach, est - 1) if cfg.threat_pearl_seen else reach
+        reach = min(cap_steps, est - 1 + cfg.threat_pearl_slack)
+        base = min(reach, est - 1) if only_seen else reach
         if reach >= 1:
             enemies.append((e, base, reach, dv))
     if not enemies:
@@ -94,7 +102,7 @@ def sprint_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg
     nbr = world.nbr
     head = snap.head
     head_nbrs = [n for n in nbr[head * 4:head * 4 + 4] if n >= 0]
-    left = cfg.threat_max_nodes
+    left = cfg.threat_max_nodes if max_nodes is None else max_nodes
     pearl = world.pearl
     for e, stop, reach, dv in sorted(enemies, key=lambda x: x[0]):
         if left <= 0 or (budget is not None and budget.over_soft()):
@@ -139,6 +147,24 @@ def defence_threats(world, snap, dragons: dict, occ, own_segments: list[int], cf
     if snap.length < cfg.threat_min_length and not (champion and cfg.champion_threat):
         return {}
     return sprint_threats(world, snap, dragons, occ, own_segments, cfg, budget)
+
+
+def near_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg,
+                 budget=None) -> dict[int, int]:
+    """claudeswarm4 head safety (cfg.safety_enabled; docs/ladder-analysis-2026-09-29.md): the
+    tiles an enemy head not longer than us could take by a step or a short sprint
+    (cfg.safety_reach, 2) before our next turn, mapped as sprint_threats maps them. Any length
+    of ours: the ladder teams step onto an adjacent head 73-88% of the time when they are the
+    shorter and 35-64% when equal (10-35% when longer), and sprint 2-3 tiles to do it.
+    An enemy counts when its visible segment count is at most our length (an enemy not wholly
+    in view is judged by what we see: unknown counts as not longer); the pearl slack only
+    counts with a remembered pearl on the way (a 2-long enemy reaches 1 tile without one).
+    {} when cfg.safety_enabled is off or cfg.safety_reach < 1. Cost: at most
+    cfg.safety_max_nodes expanded tiles."""
+    if not cfg.safety_enabled or cfg.safety_reach < 1:
+        return {}
+    return sprint_threats(world, snap, dragons, occ, own_segments, cfg, budget, min_gain=0,
+                          max_steps=cfg.safety_reach, pearl_seen=True, max_nodes=cfg.safety_max_nodes)
 
 
 def mark_steps(steps: list[tuple[int, int, int]], threats: dict[int, int], safe: int,
