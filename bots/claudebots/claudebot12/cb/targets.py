@@ -24,6 +24,25 @@ class Target:
         return f"Target(score={self.score:.3f}, idx={self.idx}, kind={self.kind}, dist={self.dist}, first={self.first})"
 
 
+def team_zone(nbr, tiles, radius: int) -> set[int]:
+    """Tiles within `radius` steps (through open edges and linked portals, world.nbr) of
+    any tile in `tiles`, the tiles themselves included. radius <= 0 gives set(tiles).
+    Cost: about 5**radius lookups per tile (radius 2: 21)."""
+    zone = set(tiles)
+    frontier = list(zone)
+    for _ in range(max(0, radius)):
+        nxt = []
+        for t in frontier:
+            base = t * 4
+            for d in (0, 1, 2, 3):
+                x = nbr[base + d]
+                if x >= 0 and x not in zone:
+                    zone.add(x)
+                    nxt.append(x)
+        frontier = nxt
+    return zone
+
+
 def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int],
                   first_status: dict[int, int], limit: int | None = None,
                   portals=None) -> list[Target]:
@@ -37,6 +56,14 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
     - ties keep BFS order (the sort is stable)
     - limit: return only the best `limit` targets (the same ones, in the same order, as
       the head of the full list); strategy asks for 1. None returns them all.
+    - teammate spacing (feat/c12-wait-spacing): with teammates' parts in view
+      (snap.parts, is_mine and not our id), a target within cfg.team_repulsion_radius
+      steps of one (team_zone) is worth x cfg.team_repulsion, a target reached through a
+      first step onto such a tile x cfg.team_step_repulsion, and a pearl or predicted
+      spawn a teammate head is strictly closer to (Manhattan, against our BFS distance)
+      x cfg.team_contested_penalty: the closer dragon takes it. 1.0 = off. claudebot11's
+      trap analysis: teammates closed 74-89% of the pockets of 2-9 long dragons, and a
+      teammate had entered the region in 65% of bad runs.
     - portals: tiles next to an unlinked portal (WorldMap.unlinked_portal_tiles), or
       None. Each one reached is a KIND_PORTAL target worth cfg.value_portal_explore at
       its distance + 1 (the crossing), never contested: the BFS cannot plan through a
@@ -59,6 +86,23 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
     # per first direction: the head-on factor (x1.0 is exact) and the straight bonus (+0.0 is exact)
     factor = [cfg.head_on_penalty if first_status.get(f, 2) == 1 else 1.0 for f in range(4)]
     bonus = [cfg.straight_bonus if f == snap.facing else 0.0 for f in range(4)]
+    rep, step_rep, t_cont = cfg.team_repulsion, cfg.team_step_repulsion, cfg.team_contested_penalty
+    zone = mates = None
+    if rep < 1.0 or step_rep < 1.0 or t_cont < 1.0:
+        my_id = snap.my_id
+        team = [p for p in snap.parts if p.is_mine and p.dragon_id != my_id]
+        if team:
+            if rep < 1.0 or step_rep < 1.0:
+                zone = team_zone(world.nbr, [p.idx for p in team], cfg.team_repulsion_radius)
+                if step_rep < 1.0:
+                    base = snap.head * 4
+                    for f in range(4):
+                        if world.nbr[base + f] in zone:
+                            factor[f] *= step_rep
+                if rep >= 1.0:
+                    zone = None
+            if t_cont < 1.0:
+                mates = [p.idx for p in team if p.is_head]
     scored = []
     append = scored.append
     dist_map, first_map = res.dist, res.first
@@ -101,6 +145,13 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
             for eh in enemy_heads:
                 if manhattan(eh, idx, w, h) <= d:
                     value *= contested
+                    break
+        if zone is not None and idx in zone:
+            value *= rep
+        if mates and kind != KIND_EXPLORE:
+            for mh in mates:
+                if manhattan(mh, idx, w, h) < d:
+                    value *= t_cont
                     break
         f = first_map[idx]
         append((value * factor[f] / (eff + 1.0) + bonus[f], idx, kind, d, f))

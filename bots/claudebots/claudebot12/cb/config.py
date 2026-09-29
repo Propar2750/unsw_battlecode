@@ -157,6 +157,13 @@ class Config:
     value_explore: float = 0.25
     explore_stale_rounds: int = 12     # tiles unseen for this long count as explore targets
     contested_penalty: float = 0.5     # multiplier when an enemy head is at least as close
+    # Teammate spacing (targets.score_targets; feat/c12-wait-spacing; 1.0 = off): a target within
+    # team_repulsion_radius steps of a teammate's head or body in view, a first step onto such
+    # a tile, and a pearl a teammate head is strictly closer to are worth these multipliers
+    team_repulsion: float = 0.3
+    team_repulsion_radius: int = 2
+    team_step_repulsion: float = 1.0
+    team_contested_penalty: float = 1.0
 
     # --- risk ---
     head_on_penalty: float = 0.35      # multiplier for a step an enemy head could also take

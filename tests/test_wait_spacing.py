@@ -179,3 +179,84 @@ def test_streak_caps_consecutive_waits():
     wt.observe(Snap(rnd=5))                      # a move (no record) ends it too
     wt.observe(Snap(rnd=6))
     assert wt.streak == 0
+
+
+# ------------------------------------------------------------------ teammate spacing (targets)
+
+needs_spacing = pytest.mark.skipif(not hasattr(Config, "team_repulsion"), reason="no teammate spacing")
+
+TW = 12
+T_NOW = 20
+
+
+def T(x, y):
+    return g.idx_of(x, y, TW)
+
+
+def spacing_world(team_parts, head=None):
+    """A fully explored, empty 12x12 world seen this round, our head (id 1) at (5,5)
+    facing W; `team_parts` are (tile, is_head) of teammate id 2."""
+    from cb.pathing import bfs
+    from cb.vision import Snapshot
+    head = T(5, 5) if head is None else head
+    world = WorldMap(TW, TW)
+    for idx in range(world.n):
+        world.observe_tile(idx, T_NOW, False, 100, 0)
+    parts = [Part(t, 2, True, h, g.N) for t, h in team_parts]
+    snap = Snapshot(T_NOW, 1, "A", 3, 2, 64, g.W, head, parts, g.window_indices(head, 3, TW, TW), [], TW, TW)
+    res = bfs(world, Occupancy({}, set(), set()), head, 10_000)
+    return world, snap, res
+
+
+def ranked(world, snap, res, **kw):
+    from cb.targets import score_targets
+    return [t.idx for t in score_targets(world, snap, res, Config(**kw), [], {})]
+
+
+@needs_spacing
+def test_pearl_next_to_a_teammate_loses_to_a_farther_free_one():
+    world, snap, res = spacing_world([(T(8, 2), True), (T(8, 1), False)])
+    near_mate, free = T(7, 3), T(5, 9)                   # distance 4 and 4; (7,3) is 2 from (8,2)
+    world.pearl[near_mate] = world.pearl[free] = 1
+    assert ranked(world, snap, res, team_repulsion=1.0) == [near_mate, free]     # BFS order tie
+    assert ranked(world, snap, res, team_repulsion=0.3) == [free, near_mate]
+    assert ranked(world, snap, res, team_repulsion=0.3, team_repulsion_radius=1) == [near_mate, free]
+
+
+@needs_spacing
+def test_our_own_parts_and_enemies_do_not_repel():
+    world, snap, res = spacing_world([])
+    snap.parts = [Part(T(8, 2), 1, True, False, g.N), Part(T(8, 1), 9, False, True, g.N)]
+    near, free = T(7, 3), T(5, 9)
+    world.pearl[near] = world.pearl[free] = 1
+    assert ranked(world, snap, res, team_repulsion=0.3) == [near, free]
+
+
+@needs_spacing
+def test_first_step_towards_a_teammate_is_discounted():
+    world, snap, res = spacing_world([(T(5, 2), True)])  # 2 north of the step N (5,4)
+    north, south = T(5, 1), T(5, 9)
+    world.pearl[north] = world.pearl[south] = 1          # distance 4 both ways
+    assert ranked(world, snap, res, team_repulsion=1.0, team_step_repulsion=1.0)[0] == north
+    assert ranked(world, snap, res, team_repulsion=1.0, team_step_repulsion=0.5)[0] == south
+
+
+@needs_spacing
+def test_pearl_a_teammate_head_is_closer_to():
+    world, snap, res = spacing_world([(T(9, 6), True)])
+    theirs, ours = T(7, 6), T(3, 3)                      # 3 and 4 from us; (7,6) is 2 from the mate
+    world.pearl[theirs] = world.pearl[ours] = 1
+    assert ranked(world, snap, res, team_repulsion=1.0, team_contested_penalty=1.0) == [theirs, ours]
+    assert ranked(world, snap, res, team_repulsion=1.0, team_contested_penalty=0.5) == [ours, theirs]
+
+
+@needs_spacing
+def test_team_zone_radius_and_kelp():
+    from cb.targets import team_zone
+    world = WorldMap(TW, TW)
+    assert team_zone(world.nbr, [T(5, 5)], 0) == {T(5, 5)}
+    assert len(team_zone(world.nbr, [T(5, 5)], 1)) == 5
+    assert len(team_zone(world.nbr, [T(5, 5)], 2)) == 13
+    world.set_edge(T(5, 5), g.E, EDGE_KELP)
+    zone = team_zone(world.nbr, [T(5, 5)], 1)
+    assert T(6, 5) not in zone and len(zone) == 4
