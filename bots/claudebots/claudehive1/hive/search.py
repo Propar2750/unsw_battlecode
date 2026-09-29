@@ -81,7 +81,8 @@ def reach(world, blocked: dict, head: int, max_nodes: int) -> Reach:
     return res
 
 
-def distances(world, blocked: dict, source: int, radius: int, free_from: int = 2) -> dict:
+def distances(world, blocked: dict, source: int, radius: int, free_from: int = 2,
+              wanted=None) -> dict:
     """Plain BFS from `source` up to `radius` steps: tile -> distance.
 
     A tile is passable when blocked.get(tile, 0) < free_from (so, by default, only our
@@ -89,6 +90,11 @@ def distances(world, blocked: dict, source: int, radius: int, free_from: int = 2
     even if occupied, so a search can start from a dragon's head. Portals and wraps
     follow world.nbr; unlinked portals and kelp stop the search. radius <= 0 gives
     only the source.
+
+    wanted: optional tiles we need distances for, all within 2 steps of each other
+    (the neighbours of our head). The search then stops two layers after the first of
+    them is reached, or once all are: nothing beyond can change their distances, and
+    a far target over optimistic unknown ground would otherwise flood hundreds of tiles.
     """
     dist = {source: 0}
     if radius <= 0:
@@ -96,6 +102,8 @@ def distances(world, blocked: dict, source: int, radius: int, free_from: int = 2
     nbr = world.nbr
     get = blocked.get
     layer = [source]
+    stop_at = radius
+    left = len(wanted) if wanted else -1
     for t in range(1, radius + 1):
         nxt_layer = []
         for cur in layer:
@@ -106,7 +114,11 @@ def distances(world, blocked: dict, source: int, radius: int, free_from: int = 2
                     continue
                 dist[nxt] = t
                 nxt_layer.append(nxt)
-        if not nxt_layer:
+                if left > 0 and nxt in wanted:
+                    left -= 1
+                    if stop_at > t + 2:
+                        stop_at = t + 2
+        if not nxt_layer or left == 0 or t >= stop_at:
             break
         layer = nxt_layer
     return dist

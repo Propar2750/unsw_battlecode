@@ -65,3 +65,13 @@ def test_room_unseen_counts_as_open():
     wm = WorldMap(8, 8)
     wm.last_seen[0] = 0
     assert room(wm, {}, 0, 12) == 12
+
+
+def test_distances_stops_once_wanted_tiles_are_found():
+    wm = seen_world(30, 30)
+    full = distances(wm, {}, 0, 20)
+    part = distances(wm, {}, 0, 20, wanted={3, 30 * 3})
+    assert part[3] == full[3] == 3 and part[90] == full[90] == 3
+    assert len(part) < len(full) and max(part.values()) == 3
+    one = distances(wm, {}, 0, 20, wanted={2, 9 * 30 + 9})    # second never within 2 of the first
+    assert one[2] == 2 and max(one.values()) == 4

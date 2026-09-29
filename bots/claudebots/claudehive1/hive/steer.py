@@ -114,7 +114,9 @@ def choose_step(view, world, threats, goal: int = -1) -> Choice:
     target, is_pearl = pick_target(view, world, found, allies, goal)
     to_target = None
     if target is not None and target != head:
-        to_target = distances(world, blocked, target, found.dist[target] + 2)
+        steps = [nbr[head * 4 + d] for d in range(4)]
+        to_target = distances(world, blocked, target, found.dist[target] + 2,
+                              wanted={t for t in steps if t >= 0 and blocked.get(t, 0) < 1})
     need = room_needed(length)
     probe = max(need, SMALL_ROOM)
     penalty = threats.penalty
