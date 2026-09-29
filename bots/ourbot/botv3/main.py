@@ -22,6 +22,8 @@ first_turn = True   # this process hasn't played yet; after round 0 that means a
 def execute_turn() -> None:
     """Step towards the nearest pearl we can survive eating; otherwise somewhere we can keep moving.
 
+    With no pearl in PEARL_RADIUS, a pearl we saw earlier further out is the
+    target (pearls.find_remembered_pearl).
     With no pearl target (and no idle split) the explorer heads for unseen
     territory if EXPLORE is on, and fallback_dir picks a step when it can't.
     If fallback_dir answers SPLIT (every step worth taking is in reach of an enemy
@@ -52,7 +54,8 @@ def execute_turn() -> None:
     if fresh:
         d = movement.first_safe(m, head, heading, now)
     else:
-        target = pearls.find_nearest_pearl(m, head, now, body.tiles)
+        target = (pearls.find_nearest_pearl(m, head, now, body.tiles)
+                  or pearls.find_remembered_pearl(m, head, now, body.tiles))
         if target:
             d = target[2]
         else:
