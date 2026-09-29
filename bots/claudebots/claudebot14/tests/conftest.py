@@ -41,6 +41,15 @@ def no_cpu_budget(monkeypatch):
     monkeypatch.setattr(hyperparameters, "CPU_HARD", 10 ** 18)
 
 
+@pytest.fixture(autouse=True)
+def plain_enemy_check():
+    """Grower mode (safety.STRICT) is module state main sets each turn: start every test without it."""
+    import safety
+    safety.STRICT = False
+    yield
+    safety.STRICT = False
+
+
 def dir_between(a, b, w, h):
     """Direction int d such that one wrapped step from a in d lands on b, else None."""
     for d, (dx, dy) in enumerate(OFF):

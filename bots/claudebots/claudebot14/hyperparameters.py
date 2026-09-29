@@ -16,6 +16,9 @@ SPLIT_MIN_LENGTH = 4      # ... and only when at least this long
 # Enemy heads (safety.enemy_check): don't step our head in reach of an enemy head when we could split instead
 HEAD_SPLIT_MIN_LENGTH = 7   # enemy_check only applies from this length (we must be able to split instead)
 SPRINT_KILL_MIN_LENGTH = 3  # an enemy head 2 steps away counts once its known minimum length is this (it can sprint 2 steps)
+GROWER_FROM = 150          # grower mode (safety.STRICT) from this round ...
+GROWER_MIN_LENGTH = 10     # ... for dragons at least this long: enemy_check also counts unknown sprinters 2 steps away ...
+GROWER_REACH = 3           # ... and, if 3, heads 3 steps away
 SPRINT_ATTACK_MAX_STEPS = 5  # attacking.sprint_attack_viable: longest sprint (steps, the last into the enemy head) it looks for
 
 # Exploring (explorer.explore_dir; history: bots/ourbot/botv4/docs/specs/2026-09-28-explore-unseen-design.md)

@@ -10,6 +10,7 @@ import helper as unswbc
 import hyperparameters
 import movement
 import pearls
+import safety
 from mapping import Map
 from selfbody import SelfBody
 
@@ -61,6 +62,9 @@ def execute_turn() -> None:
         return
     head = m.idx(pos.x, pos.y)
     heading = movement.DIR_INT[ct.get_dir()]
+    # grower mode: a long dragon late enough keeps further from enemy heads (safety.enemy_check)
+    safety.STRICT = (now >= hyperparameters.GROWER_FROM
+                     and ct.get_length() >= hyperparameters.GROWER_MIN_LENGTH)
     fresh = first_turn
     first_turn = False
     # An enemy in view definitely longer than us that we can sprint into: trade heads.

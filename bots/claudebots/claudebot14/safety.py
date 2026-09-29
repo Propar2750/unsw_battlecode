@@ -125,7 +125,12 @@ def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True) -> int:
     return _safety(m, body_tiles, path_tiles, now, eat)[0]
 
 
-def enemy_check(m, idx: int, now: int) -> bool:
+# Grower mode, set by main each turn (hyperparameters.GROWER_*): a long dragon late
+# enough keeps further from enemy heads (enemy_check's strict part).
+STRICT = False
+
+
+def enemy_check(m, idx: int, now: int, strict=None) -> bool:
     """True if an enemy dragon's head seen this round could reach idx this turn.
 
     1 step: a head next to idx. "Next to" means one step away over idx's 4
@@ -148,6 +153,16 @@ def enemy_check(m, idx: int, now: int) -> bool:
     alternative to stepping there. Shorter than that it is always False.
     Cost: at most 4 + 16 lookups, no cache.
 
+    strict (default: the module's STRICT, grower mode) adds, for a long
+    dragon we want to keep growing (on the ladder 2-4 step sprints traded 62
+    of botv4's 10+ long dragons in 60 games, 1-step moves only 7):
+      - 2 steps: any head except one surely 2 long (a 2-long dragon can't
+        sprint), so a head we saw only part of counts;
+      - 3 steps (if GROWER_REACH >= 3): a head three steps away over two
+        passable tiles, except one surely 2 long (3 steps cost 2 segments, or
+        fewer with pearls on the way).
+    Cost in strict mode: at most 4 + 16 + 64 lookups.
+
     Edge cases: idx < 0 (unknown or unlinked portal step) -> False. An enemy
     head on idx itself doesn't count (can_move already refuses that step).
     A 2-step route back through idx itself doesn't count.
@@ -167,6 +182,9 @@ def enemy_check(m, idx: int, now: int) -> bool:
     # 2 steps: an enemy head behind a passable middle tile, long enough to sprint to idx
     table = enemy_length.enemies.table
     min_len = hyperparameters.SPRINT_KILL_MIN_LENGTH
+    if strict is None:
+        strict = STRICT
+    three = hyperparameters.GROWER_REACH >= 3
     for d in range(4):
         n = nbr[base + d]
         if n < 0 or m.blocked_by_dragon(n, now, 0):
@@ -181,4 +199,17 @@ def enemy_check(m, idx: int, now: int) -> bool:
                 rec = table.get(v >> 5)                        # occ >> 5: dragon id
                 if rec is not None and rec[2] >= min_len:      # (last_seen, sure, est_length_min)
                     return True
+                if strict and not (rec is not None and rec[1] and rec[2] < min_len):
+                    return True
+            elif strict and three and not m.blocked_by_dragon(n2, now, 0):
+                n2b = n2 * 4
+                for d3 in range(4):
+                    n3 = nbr[n2b + d3]
+                    if n3 < 0 or n3 == n or n3 == idx:
+                        continue
+                    v3 = occ[n3]
+                    if v3 & 4 and m.is_enemy(n3, now, 0):
+                        rec = table.get(v3 >> 5)
+                        if not (rec is not None and rec[1] and rec[2] < min_len):
+                            return True
     return False

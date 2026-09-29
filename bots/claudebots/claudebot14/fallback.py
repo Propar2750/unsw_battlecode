@@ -48,6 +48,9 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
     Returns -1 only if no direction is legal (main then splits, or if it can't,
     movement.last_resort: an adjacent enemy head, else no action; never a teammate's head).
 
+    In grower mode (safety.STRICT) the strict check is tried first, and if
+    it leaves nothing worth taking, the plain one, before answering SPLIT.
+
     avoid_heads: legal steps onto a tile in reach of an enemy head
     (safety.enemy_check: next to one, or 2 steps from one long enough to
     sprint; only from HEAD_SPLIT_MIN_LENGTH on) are left out, and
@@ -73,15 +76,21 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
         return -1
     if avoid_heads:
         base = head * 4
-        clear = [d for d in dirs if not safety.enemy_check(m, m.nbr[base + d], now)]
-        if len(clear) < len(dirs):
-            if not clear:
-                return SPLIT
-            d, code = _pick(m, body_tiles, head, now, clear)
-            if code != safety.NO_WAY_BACK:
-                return d
-            # a portal step with an unknown exit isn't a certain trap: take it over a split
-            return next((c for c in clear if m.nbr[base + c] < 0), SPLIT)
+        # grower mode first (safety.STRICT), then the plain check: strictness is a preference
+        for strict in ((True, False) if safety.STRICT else (False,)):
+            clear = [d for d in dirs if not safety.enemy_check(m, m.nbr[base + d], now, strict)]
+            if len(clear) == len(dirs):
+                break
+            if clear:
+                d, code = _pick(m, body_tiles, head, now, clear)
+                if code != safety.NO_WAY_BACK:
+                    return d
+                # a portal step with an unknown exit isn't a certain trap: take it over a split
+                p = next((c for c in clear if m.nbr[base + c] < 0), -1)
+                if p >= 0:
+                    return p
+        else:
+            return SPLIT
     return _pick(m, body_tiles, head, now, dirs)[0]
 
 
