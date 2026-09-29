@@ -31,7 +31,7 @@ def _draw(seed: int, n: int) -> int:
 
 def goal_for(roam: Roam, view) -> int:
     """This turn's roaming goal, drawing a new one when there is none, it is reached
-    (Manhattan distance <= REACHED, wrapped) or it is GOAL_ROUNDS old.
+    (plain Manhattan distance <= REACHED) or it is GOAL_ROUNDS old.
 
     Edge cases: a goal drawn at our own head is redrawn once with another seed (a
     1-tile map would keep it; harmless). Returns a tile index on the board.
@@ -40,9 +40,7 @@ def goal_for(roam: Roam, view) -> int:
     head = view.head
     g = roam.goal
     if g >= 0 and view.round - roam.since < GOAL_ROUNDS:
-        dx = abs(g % w - head % w)
-        dy = abs(g // w - head // w)
-        if min(dx, w - dx) + min(dy, h - dy) > REACHED:
+        if abs(g % w - head % w) + abs(g // w - head // w) > REACHED:
             return g
     seed = view.my_id * 1000003 + view.round
     g = _draw(seed, w * h)
@@ -50,3 +48,8 @@ def goal_for(roam: Roam, view) -> int:
         g = _draw(seed + 1, w * h)
     roam.goal, roam.since = g, view.round
     return g
+
+
+def give_up(roam: Roam) -> None:
+    """Forgets the goal (we cannot get closer to it from here); the next turn draws a new one."""
+    roam.goal = -1

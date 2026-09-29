@@ -39,16 +39,18 @@ class Choice:
     """d        the chosen direction, None when every step is fatal
     score    its score
     trapped  True when the chosen step is a trap (or there is none)
+    room     the room the chosen step leads to (counted up to max(need, SMALL_ROOM))
     roomy    True when some step leads to at least SMALL_ROOM tiles, so a 2-long
              piece left here after a split can still get away
     target   the tile we are heading for, or None
     """
-    __slots__ = ("d", "score", "trapped", "roomy", "target")
+    __slots__ = ("d", "score", "trapped", "room", "roomy", "target")
 
     def __init__(self):
         self.d = None
         self.score = -1 << 40
         self.trapped = True
+        self.room = 0
         self.roomy = False
         self.target = None
 
@@ -69,9 +71,11 @@ def pick_target(view, world, found, allies, goal: int):
     1. the nearest reachable pearl (present, or spawning before we arrive) that no
        teammate has claimed;
     2. else an unlinked portal's near tile (rule 6: explore through portals when idle);
-    3. else, with a roaming goal (>= 0), the reached tile closest to it (Manhattan,
-       plus half the path length to get there), so we walk towards it through what we
-       know. Never-seen tiles count as reached, so the frontier pulls us outwards.
+    3. else, with a roaming goal (>= 0), the reached tile closest to it (plain
+       Manhattan without wrap-around, since many maps have a kelp border; ties by path
+       length), so we walk towards it through what we know. Never-seen tiles count as
+       reached, so the frontier pulls us outwards. When that tile is our own head the
+       goal cannot be approached from here: roam.give_up redraws it.
     """
     now = view.round
     w, h = view.w, view.h
@@ -85,12 +89,11 @@ def pick_target(view, world, found, allies, goal: int):
     if goal < 0:
         return None, False
     gx, gy = goal % w, goal // w
-    best, best_score = None, None
+    head = view.head
+    best, best_score = head, 4 * (abs(head % w - gx) + abs(head // w - gy))
     for tile in found.order:
-        dx = abs(tile % w - gx)
-        dy = abs(tile // w - gy)
-        score = 2 * (min(dx, w - dx) + min(dy, h - dy)) + dist[tile]
-        if best_score is None or score < best_score:
+        score = 4 * (abs(tile % w - gx) + abs(tile // w - gy)) + dist[tile]
+        if score < best_score:
             best, best_score = tile, score
     return best, False
 
@@ -127,6 +130,7 @@ def choose_step(view, world, threats, goal: int = -1) -> Choice:
         if nxt == -2:
             score = BLIND_PORTAL if (target == head and not is_pearl) else -BLIND_PENALTY
             trapped = False
+            space = probe
             choice.roomy = True
         elif nxt < 0 or blocked.get(nxt, 0) >= 1:
             continue
@@ -155,6 +159,6 @@ def choose_step(view, world, threats, goal: int = -1) -> Choice:
         if d == view.facing:
             score += MOMENTUM
         if score > choice.score:
-            choice.d, choice.score, choice.trapped = d, score, trapped
+            choice.d, choice.score, choice.trapped, choice.room = d, score, trapped, space
     return choice
 
