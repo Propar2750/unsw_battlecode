@@ -38,8 +38,9 @@ Turn plan (plan_turn, before the pipeline runs): a role and an optional goal til
     cfg.merge_keep_units dragons or fewer (a champion that dies alone loses the game by
     elimination). During the merge a feeder short enough to trade hunts an enemy sighting
     at least cfg.merge_hunt_ratio of the champion's length instead (the enemy's longest
-    decides the tiebreak too). The champion (ROLE_CHAMPION) plays safe: no trades, no
-    voluntary split (strategy.py). A champion seen dead (champion_gone) is dropped from
+    decides the tiebreak too). The champion (ROLE_CHAMPION, from
+    cfg.merge_champion_round, which may be well before merge_start so that it grows
+    first) plays safe: no trades, no voluntary split (strategy.py). A champion seen dead (champion_gone) is dropped from
     the gossip and a death notice spreads, so the next longest claims the place.
 The goal is walked to with goal_target over this turn's BFS (strategy.py), which keeps
 the pipeline's trap check at the end of the path.
@@ -129,14 +130,20 @@ def plan_turn(cfg, snap, gossip, dragons=None) -> Plan:
     first, then hunting; ROLE_NORMAL with no goal when nothing applies. `dragons` is this
     turn's dragons.reconstruct result (None: nothing in view)."""
     now = snap.round
-    if cfg.merge_enabled and gossip is not None and now >= cfg.merge_travel_earliest:
+    if (cfg.merge_enabled and gossip is not None
+            and now >= min(cfg.merge_travel_earliest, cfg.merge_champion_round)):
         champ = gossip.champion(now)
         if champ is not None and dragons is not None and champion_gone(snap, dragons, champ):
             gossip.mark_dead(champ[0], now)
             gossip.offer_champ(snap.my_id, snap.length, snap.head, now, snap.facing, now)
             champ = gossip.champion(now)
         if champ is None or champ[0] == snap.my_id:
-            return Plan(ROLE_CHAMPION if now >= cfg.merge_start else ROLE_NORMAL)
+            return Plan(ROLE_CHAMPION if now >= cfg.merge_champion_round else ROLE_NORMAL)
+        if now < cfg.merge_travel_earliest:
+            champ = None            # the champion is growing; the rest play on (hunting below)
+    else:
+        champ = None
+    if champ is not None:
         w, h = snap.w, snap.h
         seen = champion_view(dragons, champ[0])
         chead, cface = seen if seen is not None else (champ[2], champ[4])

@@ -245,6 +245,8 @@ class Config:
     comms_enemy_stale: int = 12
     comms_enemy_min_length: int = 6
     comms_enemy_keep: int = 6
+    # also offer the champion's place to teammates whose whole body is in view (exact length)
+    comms_view_claims: bool = True
     # Hunting (swarm.hunt_goal): a dragon short enough to sprint-trade, in a team of at
     # least hunt_min_units, walks towards the longest fresh (<= hunt_max_age rounds) enemy
     # sighting at least max(hunt_min_enemy, our length + sprint_min_gain) long within
@@ -274,6 +276,9 @@ class Config:
     merge_last_round: int = 499
     merge_keep_units: int = 2
     merge_hunt_ratio: float = 0.75
+    # From this round the gossip's champion plays as the champion (no trades, no voluntary
+    # split: it grows while the others keep splitting); feeders still wait for the merge.
+    merge_champion_round: int = 400
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     swarm_emergency_reserve_units: int = 6       # the swarm fills the team: voluntary splits stop here too
     swarm_emergency_reserve_min_length: int = 16  # a 16+ dragon is a champion candidate: keep its split legal

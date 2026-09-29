@@ -192,3 +192,25 @@ def test_champion_never_trades():
     champ = Brain(c, WorldMap(W, H))
     dec = champ.decide(_brain_snap([], extra=enemy), Budget(10 ** 15, 10 ** 15))
     assert champ.plan.role == swarm.ROLE_CHAMPION and dec.reason != "trade"
+
+
+def test_champion_round_starts_the_champion_early_but_not_the_feeders():
+    c = cfg(merge_champion_round=250)
+    s = snap(rnd=260, length=6)
+    go = Gossip(W, H, c)
+    go.offer_champ(s.my_id, s.length, s.head, s.round, s.facing, s.round)
+    assert swarm.plan_turn(c, s, go, {}).role == swarm.ROLE_CHAMPION
+    other = gossip_with(c, 9, 30, I(30, 10), 259)
+    plan = swarm.plan_turn(c, snap(rnd=260), other, {})
+    assert plan.role == swarm.ROLE_NORMAL and plan.goal < 0
+    assert swarm.plan_turn(cfg(), snap(rnd=260, length=6), go, {}).role == swarm.ROLE_NORMAL
+
+
+def test_brain_offers_complete_teammates_as_champion():
+    mate = champ_parts(9, [(12, 10), (13, 10), (14, 10), (15, 10), (16, 10)], facing=g.W)
+    brain = Brain(cfg(), WorldMap(W, H))
+    brain.decide(_brain_snap([], rnd=100, extra=mate), Budget(10 ** 15, 10 ** 15))
+    assert brain.gossip.champ[0] == 9 and brain.gossip.champ[1] == 5
+    off = Brain(cfg(comms_view_claims=False), WorldMap(W, H))
+    off.decide(_brain_snap([], rnd=100, extra=mate), Budget(10 ** 15, 10 ** 15))
+    assert off.gossip.champ[0] == 5
