@@ -115,6 +115,7 @@ class Brain:
         self.farm_until = -1        # claudeswarm3: farming (farm.py) until this round
         self.farm_goal_round = -100  # claudeswarm3: the last round we walked to a hot tile (farm.approach)
         self.hot_known = 0          # claudeswarm3: len(world.hot_tiles) last copied into the gossip
+        self.born = None            # claudeswarm3: the first round this process played
         if self.gossip is not None:
             self.gossip.world = world
 
@@ -178,6 +179,8 @@ class Brain:
 
     def _decide(self, snap, budget: Budget, dragons, vacate) -> Decision:
         cfg, world = self.cfg, self.world
+        if self.born is None:
+            self.born = snap.round
         self.body.update(snap, dragons, self.last_moves, self.last_split)
         self.last_moves, self.last_split = [], 0
         occ = build_occupancy(world, snap, dragons, vacate, self.body.vacate_table(), cfg.occupancy_stale_turns,
@@ -290,7 +293,9 @@ class Brain:
                 self.farm_until = snap.round + cfg.farm_memory
                 self._farm_claim(next((t for t in tiles if world.hot[t]), -1), snap, True)
                 return self._commit(Decision(Move([d]), "farm", steps=steps, areas=areas))
-            if farming and not safe_dirs:
+            if farming and not safe_dirs and not any(
+                    areas[x[1]][0] or areas[x[1]][2] >= snap.length for x in open_steps):
+                # every open step is a pocket that cannot hold us (and none reaches our tail)
                 k = farm.farm_split(world, occ, snap, self.body.segments, cfg, budget)
                 if k:
                     self.last_split = k
@@ -317,6 +322,11 @@ class Brain:
                 self.small_since = snap.round
         lean = scarce(cfg, snap, self.small_since, world)
         farmer = farming or self.farm_goal_round >= snap.round - 1
+        if (not farmer and cfg.farm_fresh_rounds > 0 and snap.round > 0 and snap.length >= 5
+                and snap.round - self.born < cfg.farm_fresh_rounds):
+            # claudeswarm3: a long split child (a farmer's bulk, most likely) first looks at
+            # the map before it splits: it may be a lean farm map
+            farmer = True
         if not farmer and cfg.farm_lean_units > 0 and snap.unit_count >= cfg.farm_lean_units:
             # claudeswarm3: on a lean farm map a few long dragons, not a swarm
             farmer = farm.lean_map(cfg, world, self.gossip)

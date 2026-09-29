@@ -29,7 +29,8 @@ Word layout, most significant bit first:
     bits 13-14  facing   the head's heading, N E S W = 0-3
     bit     12  threat   (claudeswarm2, T_CHAMP only) the champion saw a shorter enemy head
                          within cfg.merge_threat_hold rounds of `round` (F_THREAT)
-    bits  0-11  spare    0, except bits 0-1 of a T_HOT word: F_INSIDE, F_LEAN
+    bits  0-11  spare    0, except bits 0-1 of a T_HOT word: F_INSIDE, F_LEAN, and bit 1 of
+                         a T_CHAMP word: F_LEAN (claudeswarm3)
 
 Gossip state (class Gossip, one per process):
   champ    (id, length, head, round, facing) of the best champion claim heard or made:
@@ -139,6 +140,8 @@ class Gossip:
                 self.offer_champ(did, length, y * w + x, rnd, facing, now)
                 if word & F_THREAT:
                     self.note_threat(did, rnd)
+                if word & F_LEAN:
+                    self.lean = True
             elif kind == T_ENEMY:
                 self.see_enemy(did, length, y * w + x, rnd, facing, now)
             elif kind == T_DEAD:
@@ -329,7 +332,7 @@ class Gossip:
         if c is not None:
             head = c[2]
             cw = encode(T_CHAMP, c[0], c[1], head % w, head // w, c[3], c[4],
-                        F_THREAT if self.champion_threatened(now) else 0)
+                        (F_THREAT if self.champion_threatened(now) else 0) | (F_LEAN if self.lean else 0))
         big = self.big_enemies(now) if self.enemies else ()
         ew = [encode(T_ENEMY, e[1], e[0], e[2] % w, e[2] // w, e[3], e[4]) for e in big[:2]]
         slots = [cw, ew[0] if ew else cw, cw, ew[1] if len(ew) > 1 else (ew[0] if ew else cw)]

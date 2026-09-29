@@ -38,24 +38,24 @@ from .world import SPAWN_NEVER, SPAWN_YES, part_id
 
 
 def lean_map(cfg, world, gossip=None) -> bool:
-    """Whether this is a lean farm map (claudeswarm3): the food comes from a few hot tiles,
-    so the team keeps few, long dragons (strategy: no voluntary split once the team has
-    cfg.farm_lean_units dragons). True when cfg.farm_lean_units > 0 and either a teammate
-    said so (gossip.lean, from a T_HOT word's F_LEAN; a split child learns it that way) or
-    we know a hot tile and at most cfg.scarce_spawn_fraction of the tiles we have seen (at
-    least cfg.scarce_min_seen of them) can spawn at all (trauma 12%, stronghold 18%,
-    autarky 19%, dilemma 17% of the tiles; g13_rich_pearls, full of hot tiles, 100%).
+    """Whether this is a lean map (claudeswarm3): the food comes from few tiles (and the
+    pearls pile up in the dead ends of mazes, which farming harvests), so the team keeps
+    few, long dragons (strategy: no voluntary split once the team has cfg.farm_lean_units
+    dragons). True when cfg.farm_lean_units > 0 and either a teammate said so (gossip.lean,
+    from the F_LEAN flag of a T_HOT or T_CHAMP word; a split child learns it that way) or
+    at most cfg.farm_lean_fraction of the tiles we have seen (at least cfg.scarce_min_seen
+    of them) can spawn at all. Official maps: trauma 12%, schooltime 14%, dilemma 17%,
+    stronghold 18%, autarky 19% (the maps botv3 beat claudeswarm2 on); devil 34%, the rest
+    and every bench map 35% or more.
     Sticky: once True it is recorded in the gossip (and sent on)."""
     if cfg.farm_lean_units <= 0:
         return False
     if gossip is not None and gossip.lean:
         return True
-    if not world.hot_tiles:
-        return False
     spawns = world.spawns
     yes = spawns.count(SPAWN_YES)
     n = yes + spawns.count(SPAWN_NEVER)
-    if n < cfg.scarce_min_seen or yes > cfg.scarce_spawn_fraction * n:
+    if n < cfg.scarce_min_seen or yes > cfg.farm_lean_fraction * n:
         return False
     if gossip is not None:
         gossip.lean = True

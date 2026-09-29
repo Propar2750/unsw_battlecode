@@ -220,7 +220,9 @@ def test_lean_map_needs_hot_tiles_and_few_spawning_tiles():
     rich = corridor_world()
     rich.spawns = [SPAWN_YES] * (W * H)
     assert not farm.lean_map(c, rich, Gossip(W, H, c))
-    assert not farm.lean_map(c, corridor_world(hot=False), None)   # nothing seen, no hot tile
+    nothing = corridor_world(hot=False)
+    nothing.spawns = [0] * (W * H)
+    assert not farm.lean_map(c, nothing, None)                     # nothing classified yet
     # a teammate's word makes a fresh process lean at once
     child = Gossip(W, H, c)
     child.world = WorldMap(W, H)

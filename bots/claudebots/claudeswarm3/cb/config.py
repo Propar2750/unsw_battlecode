@@ -408,9 +408,12 @@ class Config:
     farm_cluster_radius: int = 8
     farm_busy_rounds: int = 15
     farm_claim_rounds: int = 10
-    # On a lean farm map (farm.lean_map: hot tiles and few spawning tiles) no voluntary
-    # split once the team has this many dragons (0 = off)
+    # On a lean map (farm.lean_map: at most farm_lean_fraction of the tiles seen spawn) no
+    # voluntary split once the team has farm_lean_units dragons (0 = off); a process that
+    # is at least 5 long makes none in its first farm_fresh_rounds rounds (0 = off)
     farm_lean_units: int = 0
+    farm_lean_fraction: float = 0.22
+    farm_fresh_rounds: int = 0
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     # claudebot10's champion reserve (12 units, exempt from 48): with 6 / 16 a 226-long
     # dragon died of a self-hit on help at 63-64 units (no split was legal any more)
@@ -443,6 +446,7 @@ class Config:
     swarm_farm_enabled: bool = True
     swarm_portal_explore_value: float = 0.35
     swarm_farm_lean_units: int = 6
+    swarm_farm_fresh_rounds: int = 3
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
@@ -451,7 +455,7 @@ class Config:
                    "merge_adaptive", "merge_reserve_radius", "merge_reserve_steps", "merge_feed_front",
                    "merge_feed_colour", "champion_big_length", "merge_carpet_pile", "comms_champ_margin",
                    "merge_space", "merge_front", "farm_enabled", "portal_explore_value",
-                   "farm_lean_units")
+                   "farm_lean_units", "farm_fresh_rounds")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
