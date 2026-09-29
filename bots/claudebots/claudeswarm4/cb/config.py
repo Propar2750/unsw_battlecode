@@ -293,7 +293,9 @@ class Config:
     # whose far side is unseen (claudebot10 never does while another step is open). 0 = off.
     blind_portal_idle_turns: int = 0
     blind_portal_max_length: int = 8
-    blind_portal_min_units: int = 4    # trauma: a team of ~8 starved in a pearl-less room whose exits are portals
+    # claudeswarm4: 1 (was 4). On the ladder's Portals map we start with 3 dragons of length 3, which
+    # cannot split, so the team never reached 4 and circled a 2x2 block for 500 rounds (0 pearls)
+    blind_portal_min_units: int = 1
     # claudeswarm3: a dragon that may take a blind portal (as above, idleness aside) also
     # scores the tiles next to a portal whose other end it never saw as explore targets
     # worth this much (targets.score_targets `frontier`; 0 = off), and steps through at once
