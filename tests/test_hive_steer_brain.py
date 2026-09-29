@@ -144,3 +144,32 @@ def test_main_plays_two_turns_over_stdin():
                          text=True, timeout=30)
     assert out.returncode == 0, out.stderr
     assert out.stdout.split("\n")[:4] == ["MOVE S", "ENDTURN", "MOVE S", "ENDTURN"]
+
+
+def test_long_dragon_farms_a_pocket_shorter_than_itself():
+    b = board()
+    pocket(b, 5, 2, 4)                                   # 3 tiles, open to (5,5)
+    add(b, 0, 0, [(5, 5), (5, 6), (5, 7), (5, 8), (6, 8)])   # length 5 > 3
+    b.pearls.add((5, 3))
+    c, _ = step_of(b, 0)
+    assert c.d == N and not c.trapped
+
+
+def test_pocket_as_long_as_the_dragon_is_a_trap():
+    b = board()
+    pocket(b, 5, 2, 4)                                   # 3 tiles
+    add(b, 0, 0, [(5, 5), (5, 6), (6, 6)])               # length 3: never
+    b.pearls.add((5, 3))
+    c, _ = step_of(b, 0)
+    assert c.d != N
+    b.dragons[0] = (0, [(5, 5), (5, 6), (5, 7), (6, 7)])  # length 4 > 3 tiles: may enter
+    c, _ = step_of(b, 0)
+    assert c.d == N
+
+
+def test_dead_end_reached_splits_the_tail_out():
+    b = board()
+    pocket(b, 5, 2, 4)
+    add(b, 0, 0, [(5, 2), (5, 3), (5, 4), (5, 5), (5, 6)])   # head at the closed end
+    v, wm = view_for(b, 0, round_num=20, units=3)
+    assert decide(v, wm, Roam()) == "SPLIT 3"

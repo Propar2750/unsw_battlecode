@@ -22,14 +22,15 @@ PEARL_HERE = 15            # the step eats a pearl
 MOMENTUM = 3               # the step keeps our heading
 BLIND_PORTAL = 50          # an idle step through an unlinked portal
 BLIND_PENALTY = 200        # a step through an unlinked portal when there is something to do
-UNSEEN_EXIT = 60           # a step through a linked portal onto a tile out of view (a
+UNSEEN_EXIT = 300          # a step through a linked portal onto a tile out of view (a
                            # teammate's head may sit there: vision stops at portals)
 
 
 def room_needed(length: int) -> int:
     """How many tiles a step must lead to for it not to be a trap. Short dragons cannot
     split their way out of a dead end, so they keep a wide margin; longer ones need
-    room for their body plus two."""
+    room for their body plus two, except that a pocket shorter than their body is not
+    a trap for them (see choose_step)."""
     if length <= 3:
         return SMALL_ROOM
     return min(length + 2, 24)
@@ -141,7 +142,9 @@ def choose_step(view, world, threats, goal: int = -1) -> Choice:
             unseen_exit = world.edge[head * 4 + d] == EDGE_PORTAL and nxt not in view.window
             if space >= SMALL_ROOM:
                 choice.roomy = True
-            trapped = space < need
+            # a pocket shorter than a 4+ dragon is fine: at its end we split off all but 2
+            # and the rest walks out from the tail (B's "keep 2" splits, analysis 4.1)
+            trapped = space < need and (length < 4 or space >= length)
             score = -(TRAP - 10 * space) if trapped else 0
             score -= penalty.get(nxt, 0)
             for e in enemy_heads:
