@@ -398,6 +398,7 @@ class Config:
     # for farm_busy_rounds, one walking to it for farm_claim_rounds if it is longer.
     farm_enabled: bool = False
     farm_min_length: int = 2
+    farm_small_maps: bool = False      # farm on small maps too (config.apply_map_profile)
     farm_unit_slack: int = 2
     farm_max_pocket: int = 20
     farm_min_hot: int = 2
@@ -414,6 +415,9 @@ class Config:
     farm_lean_units: int = 0
     farm_lean_fraction: float = 0.22
     farm_fresh_rounds: int = 0
+    # A dragon at least this long that holds the champion claim (the longest it knows of)
+    # makes no voluntary split (0 = off)
+    champion_keep_length: int = 0
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     # claudebot10's champion reserve (12 units, exempt from 48): with 6 / 16 a 226-long
     # dragon died of a self-hit on help at 63-64 units (no split was legal any more)

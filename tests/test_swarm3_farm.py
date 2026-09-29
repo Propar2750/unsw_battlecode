@@ -243,3 +243,11 @@ def test_pocket_target_finds_the_dead_end_behind_a_path():
     assert not farm.pocket_target(world, path, snap, cfg())        # 3 pearls
     assert not farm.pocket_target(world, [I(8, 7), I(9, 7)], snap, cfg())   # open field
     assert not farm.pocket_target(world, [], snap, cfg())
+
+
+def test_no_farming_on_small_maps():
+    c = cfg()
+    c.small_map_active = True
+    assert not farm.eligible(c, Snap(0, 3), False)
+    c.farm_small_maps = True
+    assert farm.eligible(c, Snap(0, 3), False)

@@ -68,8 +68,12 @@ def eligible(cfg, snap, role_feeder: bool) -> bool:
     hand its body to a new process with a new id, and the feeders on their way lose it;
     trauma: a 14-long champion fed from 7 farm-split down to 3), at least cfg.farm_min_length long, and at least cfg.farm_unit_slack free unit slots (the
     exit split needs one; a team at the unit limit cannot split and the farmer would die
-    at the dead end). Edge cases: a unit_limit <= 0 (malformed) is read as 64."""
+    at the dead end), and not on a small map (cfg.small_map_active) unless
+    cfg.farm_small_maps: there elimination decides and every unit counts.
+    Edge cases: a unit_limit <= 0 (malformed) is read as 64."""
     if not cfg.farm_enabled or role_feeder or snap.length < cfg.farm_min_length:
+        return False
+    if cfg.small_map_active and not cfg.farm_small_maps:
         return False
     limit = snap.unit_limit if snap.unit_limit > 0 else 64
     return snap.unit_count + cfg.farm_unit_slack <= limit
