@@ -508,7 +508,11 @@ class Config:
     swarm_cascade_enabled: bool = False
     swarm_merge_start: int = 400
     swarm_merge_travel_earliest: int = 330
-    swarm_merge_champion_round: int = 400
+    # claudeswarm4 protected grower: the gossip's champion plays as the champion (no split, no
+    # trade, keeps out of every enemy head's step or 2-step sprint) from round 150. Leading on
+    # longest at r300 decides >= 1800 games (docs/ladder-analysis-2); real ladder maps: 12-8
+    # against the same build with 400, and 9-11 vs botv4 against 6-14
+    swarm_merge_champion_round: int = 150
     swarm_cascade_lead_hold: bool = True
     swarm_champion_avoid_all: bool = True
     swarm_value_explore: float = 0.35
