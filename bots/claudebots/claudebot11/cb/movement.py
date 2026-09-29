@@ -409,6 +409,24 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
     than the body leaves only path tiles; budget as in flood.
     """
     k = len(path)
+    future, segs, new_len = future_state(world, occ, body, length, path)
+    tail = segs[-1] if len(segs) == new_len and segs else None
+    end = path[-1] if k else (body[0] if body else -1)
+    if end < 0:
+        return False, -1, 0, 0
+    need = max(2, new_len + margin)
+    count, room, slack, is_open = flood(world, future, end, 0, need, cap, tail, budget, True)
+    return (room >= need or slack >= tail_slack or is_open), slack, room, count
+
+
+def future_state(world: WorldMap, occ: Occupancy, body: list[int], length: int,
+                 path: list[int]) -> tuple[Occupancy, list[int], int]:
+    """(occupancy, segments, length) once `path` is followed, as after_path judges it:
+    pearls on the path are eaten (pearl_at), our body is the path reversed followed by the
+    front of `body` cut to the new length (own vacate times exact), every other segment's
+    vacate time drops by len(path) (gone at 0, unknown stays unknown), no tile is risky,
+    and occ.now advances by len(path). An empty path keeps `body` as it is."""
+    k = len(path)
     now = occ.now
     eaten = 0
     for i, idx in enumerate(path):
@@ -427,15 +445,9 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
         elif v > k:
             vac[idx] = v - k
     vac.update(own)
-    tail = segs[-1] if len(segs) == new_len and segs else None
-    end = path[-1] if k else (body[0] if body else -1)
-    if end < 0:
-        return False, -1, 0, 0
     future = Occupancy(vac, occ.head_tiles, set(), own, now + k, occ.remembered, occ.visible,
                        occ.seen_only, None, occ.contested)
-    need = max(2, new_len + margin)
-    count, room, slack, is_open = flood(world, future, end, 0, need, cap, tail, budget, True)
-    return (room >= need or slack >= tail_slack or is_open), slack, room, count
+    return future, segs, new_len
 
 
 def pocket_certain(world: WorldMap, occ: Occupancy, dest: int, length: int, cap: int,
@@ -543,6 +555,45 @@ def split_child_viable(world: WorldMap, occ: Occupancy, segments: list[int], k: 
             good += 1
             if good >= exits:
                 return True
+    return False
+
+
+def split_child_safe_steps(world: WorldMap, occ: Occupancy, segments: list[int], k: int) -> list[int]:
+    """The destinations of the SAFE first steps (classify_step on child_occupancy, t = 1)
+    of the child of `SPLIT k`, whose head is our tail segments[-1]; no room check.
+    feat/c10-sacrifice: a child running down a dead-end corridor full of pearls has a
+    first step but never trap_rank's room (it eats, grows and splits again at the end).
+    Edge cases: an illegal k (child_occupancy None) or a body shorter than k + 2 is []."""
+    cocc = child_occupancy(occ, segments, k)
+    if cocc is None:
+        return []
+    head = segments[-1]
+    out = []
+    for d in DIRS:
+        status, dest = classify_step(world, cocc, head, d, 1)
+        if status == SAFE:
+            out.append(dest)
+    return out
+
+
+def split_child_loose(world: WorldMap, occ: Occupancy, segments: list[int], k: int, min_pearls: int,
+                      reach: int, budget=None) -> bool:
+    """The loose child test of trapped_split (cfg.trapped_split_loose_child): the child of
+    `SPLIT k` has a SAFE first step (split_child_safe_steps) and either can split again
+    itself (k >= 4) or finds at least `min_pearls` pearls (pearl_at: seen, or a spawn due
+    before it gets there) among the first `reach` tiles of a flood from one of those steps,
+    with the child's occupancy. Cost: at most one flood of `reach` nodes per SAFE step.
+    Edge cases: no SAFE step is False; min_pearls <= 0 accepts any SAFE step."""
+    dests = split_child_safe_steps(world, occ, segments, k)
+    if not dests:
+        return False
+    if k >= 4 or min_pearls <= 0:
+        return True
+    cocc = child_occupancy(occ, segments, k)
+    for dest in dests:
+        count, room, _ = flood(world, cocc, dest, 1, reach + 1, reach, None, budget)
+        if count - room >= min_pearls:
+            return True
     return False
 
 

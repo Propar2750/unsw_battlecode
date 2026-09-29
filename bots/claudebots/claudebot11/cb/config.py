@@ -108,6 +108,28 @@ class Config:
     trapped_split: bool = True
     trapped_split_margin: int = 4
     trapped_split_strict: bool = True  # ... and only if the pocket is too small even with every other dragon out of the way
+    # feat/c10-sacrifice (split.emergency_choice / trapped_split): a doomed emergency split
+    # keeps 2 at the front and hands the rest to the child when the child has a SAFE first
+    # step; a trapped split accepts a child with a SAFE first step that can split again
+    # (>= 4 long) or reaches trapped_loose_min_pearls pearls within trapped_loose_reach tiles.
+    emergency_sacrifice_front: bool = True
+    emergency_sacrifice_blind: bool = True   # ... also when our tail (the child's head) is out of sight
+    emergency_doomed_free: int = 8           # ... doomed: no foreign neighbour frees within this many turns
+    trapped_split_loose_child: bool = True
+    trapped_loose_min_pearls: int = 2
+    trapped_loose_reach: int = 12
+    # Corridor harvest (cb/harvest.py): a pearl target (or a pocket step) whose path ends in
+    # a dead-end pocket of at most harvest_max_depth tiles is taken when the pocket's pearls
+    # - 2 >= harvest_min_net, an emergency split will be legal at the end, our tail there
+    # (the child's head) has room for the child + harvest_child_margin outside the pocket, no
+    # enemy head is within harvest_enemy_radius of the mouth, and fewer than
+    # harvest_max_per_farm of our other dragons (no enemy) are in or next to the pocket.
+    corridor_harvest: bool = False     # off: vs sacrifice alone 4-12 on dilemma/autarky/stronghold/trauma (VERSION.md)
+    harvest_min_net: int = 2
+    harvest_child_margin: int = 4
+    harvest_max_depth: int = 10
+    harvest_enemy_radius: int = 4
+    harvest_max_per_farm: int = 1
 
     # --- voluntary splits (split.choose_split; values from the sweeps in claudebot3/VERSION.md) ---
     split_voluntary: bool = True
