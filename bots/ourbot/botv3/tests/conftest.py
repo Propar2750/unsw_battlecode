@@ -60,6 +60,7 @@ class FakeCt:
         self.sent = []        # raw commands make_move/make_moves/do_split would print
         self.unit_count = 1   # our team's dragons; can_split needs unit_count < unit_limit
         self.unit_limit = 10
+        self.sonar_in = []    # u64 words get_sonar_messages returns
 
     # --- helper.Controller API used by botv3 ---
     def get_id(self):
@@ -91,6 +92,13 @@ class FakeCt:
 
     def do_split(self, k):
         self.sent.append(f"SPLIT {k}")
+
+    def get_sonar_messages(self):
+        return list(self.sonar_in)
+
+    def send_sonar(self, d, word):
+        self.sent.append(f"SONAR {d.value} {word}")
+        return True
 
     def _edge(self, x, y, d):
         dx, dy = OFF[d]
