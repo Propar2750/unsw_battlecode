@@ -37,7 +37,9 @@ Turn plan (plan_turn, before the pipeline runs): a role and an optional goal til
     cfg.merge_pile_radius of the champion's head; and no feeder targets a pearl within
     cfg.merge_reserve_radius of it (Plan.reserve), which is the champion's food. A feeder
     within cfg.merge_block_radius of the champion's head feeds whatever the pile (alive
-    there it only boxes the champion in). A champion at least cfg.merge_max_champion long
+    there it only boxes the champion in), unless the pile is a carpet of at least
+    cfg.merge_carpet_pile pearls (claudeswarm2 anti-coil: more pearls there only coil a
+    long champion). A champion at least cfg.merge_max_champion long
     (> 0) is not fed at all: its gain is at most a pearl a turn, and on help a 240-long
     champion coiled in the feeders' pearl carpet and paid 116 segments in emergency splits. A feeder farther away leaves
     earlier, once round + distance * cfg.merge_travel_factor >= merge_start (never before
@@ -298,8 +300,11 @@ def plan_turn(cfg, snap, gossip, dragons=None, world=None) -> Plan:
             reserve = chead if cfg.merge_reserve_radius >= 0 else -1
             if (now >= mine and seen is not None and dist <= cfg.merge_feed_radius
                     and not (cfg.merge_feed_front and behind(snap.head, chead, cface, w, h))):
-                if (world is None or cfg.merge_feed_pile <= 0 or dist <= cfg.merge_block_radius
-                        or pile_near(world, snap, chead, cfg.merge_pile_radius) < cfg.merge_feed_pile):
+                pile = pile_near(world, snap, chead, cfg.merge_pile_radius) if world is not None else 0
+                if (world is None or cfg.merge_feed_pile <= 0
+                        or (dist <= cfg.merge_block_radius
+                            and not (0 < cfg.merge_carpet_pile <= pile))
+                        or pile < cfg.merge_feed_pile):
                     if (cfg.merge_feed_colour and world is not None
                             and not colour_ok(world, snap, chead, cfg.merge_pile_radius)):
                         # our pearls would all sit on the colour the champion already has

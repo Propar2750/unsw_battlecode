@@ -309,6 +309,12 @@ class Config:
     # swarm.behind); and it waits a step while the pearls near the champion are mostly of
     # its head's colour (merge_feed_colour, swarm.colour_ok: its own pearls would all be
     # of that colour, and the champion alternates colours step by step).
+    # Anti-coil: the champion's trap check treats it as a big dragon from
+    # champion_big_length (movement.trap_limits: margin + length * big_trap_margin_ratio,
+    # a flood cap of up to 2 x length; 0: off), and a feeder within merge_block_radius does
+    # not feed into a pile of merge_carpet_pile or more pearls (0: off).
+    champion_big_length: int = 0
+    merge_carpet_pile: int = 0
     merge_reserve_steps: bool = False
     merge_feed_front: bool = False
     merge_feed_colour: bool = False
@@ -366,13 +372,15 @@ class Config:
     swarm_merge_reserve_steps: bool = True
     swarm_merge_feed_front: bool = True
     swarm_merge_feed_colour: bool = True
+    swarm_champion_big_length: int = 40
+    swarm_merge_carpet_pile: int = 8
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
                    "spread_enabled", "blind_portal_idle_turns", "comms_enabled",
                    "hunt_enabled", "merge_enabled", "champion_guard_cap", "guard_enabled",
                    "merge_adaptive", "merge_reserve_radius", "merge_reserve_steps", "merge_feed_front",
-                   "merge_feed_colour")
+                   "merge_feed_colour", "champion_big_length", "merge_carpet_pile")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

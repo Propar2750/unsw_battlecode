@@ -109,3 +109,18 @@ def test_feeder_does_not_step_on_the_champion_food():
     free = Brain(cfg(merge_reserve_steps=False, merge_reserve_radius=8, merge_feed_radius=4), world2)
     free.gossip.offer_champ(9, 30, I(10, 5), 419, g.S, 420)
     assert free.decide(s, Budget(10 ** 15, 10 ** 15)).action.dirs[0] == g.N
+
+
+def test_block_radius_feeder_does_not_feed_a_carpet():
+    champ = line(9, True, (10, 9), 4, g.N)
+    me = line(5, True, (11, 8), 3, g.N)                      # 2 from the champion's head
+    s = snap(me + champ)
+    d = reconstruct(s)[0]
+    world = WorldMap(W, H)
+    carpet = [I(x, y) for x in range(8, 13) for y in range(6, 9) if (x, y) not in ((10, 8), (11, 8), (11, 7))]
+    for t in carpet[:9]:
+        world.pearl[t] = 1
+    base = dict(merge_feed_pile=4, merge_block_radius=2, merge_feed_front=False, merge_feed_colour=False)
+    assert swarm.plan_turn(cfg(**base, merge_carpet_pile=0), s, gossip(cfg(), I(10, 9)), d, world).feed
+    plan = swarm.plan_turn(cfg(**base, merge_carpet_pile=8), s, gossip(cfg(), I(10, 9)), d, world)
+    assert not plan.feed and plan.reason == "feed-wait"

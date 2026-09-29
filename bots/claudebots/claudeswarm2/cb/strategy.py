@@ -223,8 +223,13 @@ class Brain:
         areas = {}
         safe_dirs = []
         own_tail = self.body.tail() if self.body.complete else None
+        big_length = cfg.big_length
+        if plan.role == ROLE_CHAMPION and cfg.champion_big_length > 0:
+            # claudeswarm2 anti-coil: the champion judges pockets as a big dragon (a region
+            # about twice its size) so it does not coil in the pearls it is fed
+            big_length = cfg.champion_big_length if big_length <= 0 else min(big_length, cfg.champion_big_length)
         margin, cap = trap_limits(snap.length, cfg.trap_fill_margin + int(snap.length * cfg.trap_fill_ratio),
-                                  cfg.trap_fill_cap, cfg.big_length, cfg.big_trap_margin_ratio, cfg.big_trap_cap_max)
+                                  cfg.trap_fill_cap, big_length, cfg.big_trap_margin_ratio, cfg.big_trap_cap_max)
         need = max(2, snap.length + margin)
         for s, d, dest in open_steps:
             ok, slack, room, count = trap_rank(world, occ, dest, snap.length, margin,
