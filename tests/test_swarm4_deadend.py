@@ -99,3 +99,16 @@ def test_short_dragon_does_not_enter_a_deep_dead_end():
     assert _deep_corridor_decision(deadend_max_length=3, trap_fill_margin=1).action.dirs[0] != g.E
     # the rule is what keeps it out: the survival flood alone counts the corridor as room
     assert _deep_corridor_decision(deadend_max_length=0, trap_fill_margin=1).action.dirs[0] == g.E
+
+
+def test_split_parent_needs_a_way_out():
+    from cb.movement import Occupancy, split_parent_viable
+    segs = [I(7, 5), I(6, 5), I(5, 5), I(4, 5)]                    # head in the corridor, facing E
+    own = {s: 4 - i for i, s in enumerate(segs)}
+    occ = Occupancy(dict(own), set(), set(), dict(own))
+    occ.visible = set(range(W * H))
+    # closed corridor: the 2-long front would have only the dead end (8,5) ahead
+    assert not split_parent_viable(corridor(), occ, segs, 2, 1, 140, 1, None, 3, 24)
+    # the corridor opens at its east end: the front walks out
+    assert split_parent_viable(corridor(end_open=True), occ, segs, 2, 1, 140, 1, None, 3, 24)
+    assert not split_parent_viable(corridor(end_open=True), occ, segs, 3, 1, 140)    # parent of 1: illegal

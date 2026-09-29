@@ -70,6 +70,10 @@ class Config:
     # step (movement.dead_end; 0 = off). claudeswarm2 lost 179 2-3-long dragons in such pockets.
     deadend_max_length: int = 0
     deadend_cap: int = 24
+    # claudeswarm4: a voluntary split also needs a way out for the front we keep
+    # (movement.split_parent_viable: a first step next turn that survives the trap check at
+    # the parent's length and, when that is <= deadend_max_length, no dead end)
+    split_parent_check: bool = False
     occupancy_stale_turns: int = 3     # remembered (unseen) segments older than this are ignored
     flood_seen_only: bool = True       # survival flood counts never-seen tiles but does not expand them
     # --- crowd survival (lab/crowd/VERSION.md; all off = claudebot6's survival flood) ---
@@ -480,6 +484,7 @@ class Config:
     # a length that can split out of the corridor)
     swarm_deadend_max_length: int = 3
     swarm_farm_min_length: int = 4
+    swarm_split_parent_check: bool = True
     # claudeswarm4 merge: the cascade replaces the travelling feeders (merge_start and
     # merge_travel_earliest 500: no dragon feeds the gossip's champion on purpose), and the
     # champion plays safe (no trades or splits, sprint defence, bodyguards) for the last 150
@@ -526,7 +531,7 @@ class Config:
                    "merge_space", "merge_front", "farm_enabled", "portal_explore_value",
                    "farm_lean_units", "farm_fresh_rounds", "split_stop_round", "scarce_units", "pearl_room_max_length",
                    "trap_fill_margin", "safety_enabled", "safety_trade_first", "safety_crowd",
-                   "deadend_max_length", "farm_min_length", "cascade_enabled", "merge_start",
+                   "deadend_max_length", "farm_min_length", "split_parent_check", "cascade_enabled", "merge_start",
                    "merge_travel_earliest", "merge_champion_round")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",

@@ -29,7 +29,7 @@ own body. It cannot know whether it is the team's longest (no dragon sees more t
 every process applies alone, not a designated champion.
 """
 from .dragons import UNKNOWN_VACATE
-from .movement import pocket_certain, split_child_viable, split_legal
+from .movement import pocket_certain, split_child_viable, split_legal, split_parent_viable
 
 
 def child_length(length: int, cfg) -> int:
@@ -91,6 +91,11 @@ def choose_split(world, occ, snap, segments: list[int], cfg, rounds_since_split:
     if not split_child_viable(world, occ, segments, k, cfg.split_child_margin, cfg.trap_fill_cap,
                               cfg.trap_tail_slack, cfg.split_child_exits, budget,
                               cfg.crowd_child_exits_unseen or None):
+        return 0
+    if cfg.split_parent_check and not split_parent_viable(
+            world, occ, segments, k, cfg.trap_fill_margin, cfg.trap_fill_cap, cfg.trap_tail_slack, budget,
+            cfg.deadend_max_length, cfg.deadend_cap):
+        # claudeswarm4: the front we keep must have a way out too (movement.split_parent_viable)
         return 0
     return k
 

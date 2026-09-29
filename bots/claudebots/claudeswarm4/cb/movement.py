@@ -599,6 +599,46 @@ def split_child_viable(world: WorldMap, occ: Occupancy, segments: list[int], k: 
     return False
 
 
+def split_parent_viable(world: WorldMap, occ: Occupancy, segments: list[int], k: int, margin: int,
+                        cap: int, tail_slack: int = 0, budget=None, deadend_max: int = 0,
+                        deadend_cap: int = 24) -> bool:
+    """claudeswarm4: whether the parent of `SPLIT k` (our front length - k segments, which
+    stands still this turn) has a first step next turn that is not blocked, survives the
+    trap check at its new length, and, when that length is at most `deadend_max`, does not
+    enter a static dead end (dead_end). In the fed ladder games 2 of 3 of the swarm's
+    split-parent deaths were 2-long parents of 2+2 splits dying in kelp or a teammate within
+    two rounds: the split was judged by the 4-long dragon's steps.
+
+    The parent's next move is judged with: its own segments i vacating after P - i moves; the
+    child (the rear, reversed) having moved once, so every child segment but its old tail
+    still blocks for two steps (its new head tile is unknown and not counted); everything
+    else as in `occ`. Edge cases: an illegal k (P < 2 or k < 2) or a body shorter than
+    length gives False."""
+    n = len(segments)
+    p = n - k
+    if k < 2 or p < 2:
+        return False
+    own_old = occ.own
+    vac = {idx: v for idx, v in occ.vacate.items() if idx not in own_old}
+    for j in range(p + 1, n):
+        vac[segments[j]] = 2
+    own = {segments[i]: p - i for i in range(p)}
+    vac.update(own)
+    pocc = Occupancy(vac, occ.head_tiles, occ.risky_tiles, own, occ.now + 1, occ.remembered, occ.visible,
+                     occ.seen_only, None, occ.contested)
+    pocc.pearl_room = occ.pearl_room
+    head, tail = segments[0], segments[p - 1]
+    for d in DIRS:
+        status, dest = classify_step(world, pocc, head, d, 1)
+        if status == BLOCKED:
+            continue
+        if p <= deadend_max and dead_end(world, head, dest, deadend_cap):
+            continue
+        if trap_rank(world, pocc, dest, p, margin, cap, tail, tail_slack, budget)[0]:
+            return True
+    return False
+
+
 def closes_teammate(world: WorldMap, occ: Occupancy, dest: int, eats: bool = False,
                     cap: int = 10) -> bool:
     """Whether moving our head onto `dest` this turn shuts a teammate into a pocket it
