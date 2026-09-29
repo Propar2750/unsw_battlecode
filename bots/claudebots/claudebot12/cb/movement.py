@@ -385,7 +385,7 @@ def trap_rank(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: i
 def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, path: list[int],
                margin: int, cap: int, tail_slack: int = 0, budget=None, headroom: int = 0,
                headroom_ratio: float = 0.0, head_reach: int = 0,
-               head_near: int = 0) -> tuple[bool, int, int, int]:
+               head_near: int = 0, strict_length: int = 0, cap_max: int = 0) -> tuple[bool, int, int, int]:
     """How survivable it is to have followed `path` (tiles, start excluded, the last one
     is where the head ends): trap_rank's (safe, tail_slack_reached, room, count), judged
     from the end of the path with the body we would have then.
@@ -419,6 +419,10 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
       - head_reach / head_near: tiles within head_reach steps of a foreign head (teammates
         included) whose head is within head_near (wrapped Manhattan) of the path end count
         as taken (future_state): heads move while we walk the path
+      - strict_length (> 0): from that new length on, hitting the cap is not "open" (only
+        room or the tail make the end safe) and the cap rises to
+        max(cap, min(cap_max, 2 * new_len)), so a giant measures a region twice its size
+        (a 140-tile cap called "open" regions smaller than the dragon itself)
     """
     k = len(path)
     future, segs, new_len = future_state(world, occ, body, length, path, head_reach, head_near)
@@ -429,8 +433,11 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
     need = max(2, new_len + margin)
     if headroom > 0 or headroom_ratio > 0:
         need += max(headroom, int(new_len * headroom_ratio))
+    strict = 0 < strict_length <= new_len
+    if strict:
+        cap = max(cap, min(cap_max, 2 * new_len))
     count, room, slack, is_open = flood(world, future, end, 0, need, cap, tail, budget, True)
-    return (room >= need or slack >= tail_slack or is_open), slack, room, count
+    return (room >= need or slack >= tail_slack or (is_open and not strict)), slack, room, count
 
 
 def future_state(world: WorldMap, occ: Occupancy, body: list[int], length: int,

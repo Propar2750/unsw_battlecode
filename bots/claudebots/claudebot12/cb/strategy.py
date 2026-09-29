@@ -227,9 +227,14 @@ class Brain:
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
                                 limit=max(1, cfg.target_checks), portals=portals)
         chosen = None
+        # a long dragon (cfg.after_path_cap_strict_length) whose check failed does not take
+        # the next target unchecked once the budget runs out (its larger floods run out more)
+        strict = 0 < cfg.after_path_cap_strict_length <= snap.length
+        rejected = False
         for best in targets:
             if cfg.target_checks <= 0 or budget.over_soft():
-                chosen = best
+                if not (strict and rejected):
+                    chosen = best
                 break
             path = path_to(world, res, best.idx)
             if path is None:
@@ -237,10 +242,12 @@ class Brain:
             ok = after_path(world, occ, self.body.segments, snap.length, path, margin,
                             cap, cfg.trap_tail_slack, budget, cfg.after_path_headroom,
                             cfg.after_path_headroom_ratio, cfg.after_path_head_reach,
-                            cfg.after_path_head_near)[0]
+                            cfg.after_path_head_near, cfg.after_path_cap_strict_length,
+                            cfg.after_path_cap_max)[0]
             if ok:
                 chosen = best
                 break
+            rejected = True
             if cfg.corridor_harvest and harvest_ok(world, occ, snap, dragons, self.body.segments, path, cfg,
                                                    None, budget):
                 self.harvest_round = snap.round

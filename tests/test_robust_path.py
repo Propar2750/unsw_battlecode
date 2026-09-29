@@ -109,3 +109,23 @@ def test_after_path_counts_a_head_that_can_seal_the_lane():
     # the head reaches (10,5) in two steps and seals the mouth: x 4..9 (our tail blocks x <= 3)
     safe, _, room, _ = after_path(world, occ, body, 2, path, 10, 140, 1000, None, 0, 0.0, 2, 6)
     assert not safe and room == 6
+
+
+# ------------------------------------------------------------------ strict cap
+
+@needs("after_path_cap_strict_length")
+def test_after_path_strict_cap_is_not_open_for_long_dragons():
+    from cb.movement import after_path
+    world = WorldMap(W, H)                    # 144 open tiles
+    body = [I(3, 3), I(2, 3)]                 # only the front is known: the tail cannot pass
+    occ = own_occ(body)
+    path = [I(4, 3)]
+    # length 40, need 48: a 10-node cap stops the flood early and calls the region open
+    assert after_path(world, occ, body, 40, path, 8, 10, 1)[0]
+    # strict from 40: at the cap is no longer open ...
+    assert not after_path(world, occ, body, 40, path, 8, 10, 1, None, 0, 0.0, 0, 0, 40, 10)[0]
+    # ... but the cap rises to min(cap_max, 2 * 40) = 80 nodes, enough to count 48 rooms
+    safe, _, room, _ = after_path(world, occ, body, 40, path, 8, 10, 1, None, 0, 0.0, 0, 0, 40, 300)
+    assert safe and room >= 48
+    # a dragon shorter than strict_length keeps the old rule
+    assert after_path(world, occ, body, 39, path, 8, 10, 1, None, 0, 0.0, 0, 0, 40, 10)[0]

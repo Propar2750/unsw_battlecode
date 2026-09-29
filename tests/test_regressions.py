@@ -501,7 +501,10 @@ def test_default_r296_mirror_fill_knows_the_room_behind_the_portal():
 
 def test_help_greedy_r100_long_dragon_in_open_pearl_field_is_not_trapped():
     brain, world, snap, decision, occ = replayed("help_greedy_A_r100.json.gz")
-    assert snap.length > 90 and decision.reason == "target"
+    # feat/c12-robust-path: with a strict cap (after_path_cap_strict_length) a giant no longer
+    # takes a pearl target whose end is only "open" at the cap; it still has a safe step
+    strict = 0 < getattr(brain.cfg, "after_path_cap_strict_length", 0) <= snap.length
+    assert snap.length > 90 and decision.reason in (("target", "targets-trap") if strict else ("target",))
     d = decision.action.dirs[0]
     safe, slack, room, count = area_of(brain, world, snap, occ, d)
     assert safe and room < snap.length and count > brain.cfg.trap_fill_cap
