@@ -54,21 +54,43 @@ def first_safe(m, head: int, d: int, now: int) -> int:
     return -1
 
 
+def last_resort(m, head: int, now: int) -> int:
+    """With no safe step left: the direction into an enemy head next to us seen
+    this round (both die, a trade), else -1, meaning send no action and die alone.
+
+    Order when doomed: enemy head > no action > a teammate's head, which is
+    never chosen (it kills two of ours). Checks the 4 edges as m.nbr has them
+    (a linked portal counts, kelp and unlinked portals don't).
+    """
+    if head < 0:
+        return -1
+    nbr, occ = m.nbr, m.occ
+    for d in range(4):
+        nxt = nbr[head * 4 + d]
+        if nxt >= 0 and occ[nxt] & 4 and m.is_enemy(nxt, now, 0):   # bit 2: is_head
+            return d
+    return -1
+
+
 def step(ct, m, head: int, d: int, now: int) -> int:
     """Send one step in direction d, or a safe replacement if d is unsafe.
 
-    Replacements come from first_safe(). If none is safe we send d anyway,
-    because sending nothing also kills us.
-    Returns the direction actually sent.
+    Replacements come from first_safe(). If none is safe, last_resort():
+    into an adjacent enemy head, else nothing is sent (we die alone rather
+    than risk taking a teammate with us).
+    Returns the direction actually sent, or -1 if nothing was sent.
     """
     reason = why_not(m, head, d, now)
     if reason:
         if config.DEBUG:
             ct.output_log("MOVE bad", now, "dir", d, reason)
         alt = first_safe(m, head, d, now)
-        if alt >= 0:
-            d = alt
-        elif config.DEBUG:
-            ct.output_log("MOVE trapped", now)
+        if alt < 0:
+            alt = last_resort(m, head, now)
+            if config.DEBUG:
+                ct.output_log("MOVE trapped", now, "last resort", alt)
+            if alt < 0:
+                return -1
+        d = alt
     actions.move(ct, DIRS[d])
     return d
