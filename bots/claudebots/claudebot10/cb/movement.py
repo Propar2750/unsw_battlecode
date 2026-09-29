@@ -564,6 +564,27 @@ def split_child_safe_steps(world: WorldMap, occ: Occupancy, segments: list[int],
     return out
 
 
+def split_child_loose(world: WorldMap, occ: Occupancy, segments: list[int], k: int, min_pearls: int,
+                      reach: int, budget=None) -> bool:
+    """The loose child test of trapped_split (cfg.trapped_split_loose_child): the child of
+    `SPLIT k` has a SAFE first step (split_child_safe_steps) and either can split again
+    itself (k >= 4) or finds at least `min_pearls` pearls (pearl_at: seen, or a spawn due
+    before it gets there) among the first `reach` tiles of a flood from one of those steps,
+    with the child's occupancy. Cost: at most one flood of `reach` nodes per SAFE step.
+    Edge cases: no SAFE step is False; min_pearls <= 0 accepts any SAFE step."""
+    dests = split_child_safe_steps(world, occ, segments, k)
+    if not dests:
+        return False
+    if k >= 4 or min_pearls <= 0:
+        return True
+    cocc = child_occupancy(occ, segments, k)
+    for dest in dests:
+        count, room, _ = flood(world, cocc, dest, 1, reach + 1, reach, None, budget)
+        if count - room >= min_pearls:
+            return True
+    return False
+
+
 def closes_teammate(world: WorldMap, occ: Occupancy, dest: int, eats: bool = False,
                     cap: int = 10) -> bool:
     """Whether moving our head onto `dest` this turn shuts a teammate into a pocket it

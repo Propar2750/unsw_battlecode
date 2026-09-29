@@ -108,11 +108,16 @@ class Config:
     trapped_split: bool = True
     trapped_split_margin: int = 4
     trapped_split_strict: bool = True  # ... and only if the pocket is too small even with every other dragon out of the way
-    # feat/c10-sacrifice (split.emergency_choice): a doomed emergency split keeps 2 at the
-    # front and hands the rest to the child when the child has a SAFE first step.
+    # feat/c10-sacrifice (split.emergency_choice / trapped_split): a doomed emergency split
+    # keeps 2 at the front and hands the rest to the child when the child has a SAFE first
+    # step; a trapped split accepts a child with a SAFE first step that can split again
+    # (>= 4 long) or reaches trapped_loose_min_pearls pearls within trapped_loose_reach tiles.
     emergency_sacrifice_front: bool = True
     emergency_sacrifice_blind: bool = True   # ... also when our tail (the child's head) is out of sight
     emergency_doomed_free: int = 8           # ... doomed: no foreign neighbour frees within this many turns
+    trapped_split_loose_child: bool = True
+    trapped_loose_min_pearls: int = 2
+    trapped_loose_reach: int = 12
 
     # --- voluntary splits (split.choose_split; values from the sweeps in claudebot3/VERSION.md) ---
     split_voluntary: bool = True

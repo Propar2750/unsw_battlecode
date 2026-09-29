@@ -3,6 +3,8 @@
 - split.emergency_choice, cfg.emergency_sacrifice_front: a doomed parent keeps 2 at the
   front and hands the rest to the child, only when the child has a SAFE first step
   (or, with cfg.emergency_sacrifice_blind, when our tail is out of sight)
+- split.trapped_split, cfg.trapped_split_loose_child: a child with a SAFE first step
+  that can split again (>= 4) or reaches pearls is accepted without full room
 Skipped for bots without these options.
 """
 import pytest
@@ -13,8 +15,9 @@ from cb.config import Config
 if not hasattr(Config, "emergency_sacrifice_front"):
     pytest.skip("this bot has no sacrifice-front rule", allow_module_level=True)
 
-from cb.movement import Occupancy, first_steps, split_child_safe_steps, split_legal
-from cb.split import emergency_choice
+from cb.movement import (Occupancy, first_steps, split_child_loose, split_child_safe_steps, split_legal,
+                         trap_rank)
+from cb.split import emergency_choice, trapped_split
 from cb.world import EDGE_KELP, WorldMap
 
 W = H = 12
@@ -144,3 +147,41 @@ def test_sacrifice_respects_the_unit_limit():
     occ = own_occ(SEGS6)
     dests = dests_of(world, occ, SEGS6[0])
     assert emergency_choice(world, occ, Snap(6, units=64, limit=64), SEGS6, dests, Config()) == 0
+
+
+# ------------------------------------------------------------------ trapped split, loose child
+
+def trapped(n, pearls=(), **kw):
+    """Head (5,2) facing N in a closed column (x = 5, y 0..11): the only step, N, is a
+    2-tile pocket. The body runs south to (5, n + 1)."""
+    world = column_world()
+    for p in pearls:
+        world.pearl[p] = 1
+    segs = [I(5, 2 + i) for i in range(n)]
+    occ = own_occ(segs)
+    dest = I(5, 1)
+    _, slack, room, count = trap_rank(world, occ, dest, n, 8, 140, segs[-1], 1)
+    cfg = Config(**kw)
+    return trapped_split(world, occ, Snap(n), segs, cfg, (1 if slack >= 0 else 0, room, count), dest)
+
+
+def test_trapped_split_accepts_a_child_that_can_split_again():
+    assert trapped(8) == 6                                      # parent keeps 2, child 6 >= 4
+    assert trapped(8, trapped_split_loose_child=False) == 0     # split_child_viable wants room
+
+
+def test_trapped_split_short_child_needs_pearls():
+    # n = 5: child 3 long, head (5,6); tiles (5,7)..(5,11) below it
+    assert trapped(5) == 0
+    assert trapped(5, pearls=(I(5, 8), I(5, 9))) == 3
+    assert trapped(5, pearls=(I(5, 8),)) == 0
+    assert trapped(5, pearls=(I(5, 8),), trapped_loose_min_pearls=1) == 3
+
+
+def test_loose_child_needs_a_safe_step():
+    world = column_world(y1=9)                                  # the column ends at the tail
+    segs = [I(5, 2 + i) for i in range(8)]
+    occ = own_occ(segs)
+    assert not split_child_loose(world, occ, segs, 6, 2, 12)
+    world = column_world()
+    assert split_child_loose(world, own_occ(segs), segs, 6, 2, 12)
