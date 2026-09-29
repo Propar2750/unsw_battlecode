@@ -465,6 +465,13 @@ class Config:
     cascade_start: int = 300
     cascade_radius: int = 3
     cascade_last_round: int = 490
+    # ... and not while our champion claim already leads the longest enemy seen (below the
+    # unit limit; swarm.cascade_feed): a tied longest goes to total length, which merging spends
+    cascade_lead_hold: bool = False
+    # claudeswarm4 protected grower: the merge's champion keeps out of a step or 2-step
+    # sprint of EVERY enemy head, longer ones too (threat.near_threats any_length); strong
+    # ladder teams dive 28-44% of the time even when longer (docs/ladder-analysis-2)
+    champion_avoid_all: bool = False
     # A dragon at least this long that holds the champion claim (the longest it knows of)
     # makes no voluntary split (0 = off)
     champion_keep_length: int = 0
@@ -500,6 +507,8 @@ class Config:
     swarm_merge_start: int = 500
     swarm_merge_travel_earliest: int = 500
     swarm_merge_champion_round: int = 350
+    swarm_cascade_lead_hold: bool = True
+    swarm_champion_avoid_all: bool = True
     swarm_value_explore: float = 0.35
     swarm_explore_stale_rounds: int = 10
     swarm_sprint_min_gain: int = 1
@@ -539,7 +548,7 @@ class Config:
                    "farm_lean_units", "farm_fresh_rounds", "split_stop_round", "scarce_units", "pearl_room_max_length",
                    "trap_fill_margin", "safety_enabled", "safety_trade_first", "safety_crowd",
                    "deadend_max_length", "farm_min_length", "split_parent_check", "late_caution_round", "cascade_enabled", "merge_start",
-                   "merge_travel_earliest", "merge_champion_round")
+                   "merge_travel_earliest", "merge_champion_round", "cascade_lead_hold", "champion_avoid_all")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

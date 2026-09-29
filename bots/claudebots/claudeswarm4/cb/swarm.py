@@ -392,7 +392,7 @@ def plan_turn(cfg, snap, gossip, dragons=None, world=None) -> Plan:
     return Plan()
 
 
-def cascade_feed(cfg, snap, dragons) -> bool:
+def cascade_feed(cfg, snap, dragons, gossip=None) -> bool:
     """claudeswarm4, the ladder teams' merge (cfg.cascade_enabled): whether this dragon dies
     now so that a longer teammate next to it eats its body (ceil(L/2) pearls at its head and
     every second segment). True when all of these hold:
@@ -406,14 +406,24 @@ def cascade_feed(cfg, snap, dragons) -> bool:
     Small feeds medium, medium feeds large: no champion, no travel (on the ladder 95-100% of
     the teams' deliberate deaths had a strictly longer ally within 3; 85-95% were more than
     4 tiles from their longest dragon). Edge cases: dragons None or empty gives False; our
-    own id never counts as the teammate."""
+    own id never counts as the teammate.
+    With cfg.cascade_lead_hold and `gossip` (comms.Gossip), no cascade below the unit limit
+    while our champion claim is already longer than the longest enemy seen (> 0) in the last
+    cfg.comms_enemy_best_stale rounds: a tied longest goes to total length, which a merge
+    only spends (docs/ladder-analysis-2: we lost 6 of 7 such ties)."""
     if not cfg.cascade_enabled or not dragons:
         return False
     now = snap.round
     if now > cfg.cascade_last_round or snap.unit_count <= cfg.merge_keep_units:
         return False
-    if now < cfg.cascade_start and snap.unit_count < snap.unit_limit:
+    at_limit = snap.unit_count >= snap.unit_limit
+    if now < cfg.cascade_start and not at_limit:
         return False
+    if cfg.cascade_lead_hold and gossip is not None and not at_limit:
+        champ = gossip.champion(now)
+        best = gossip.longest_enemy(now)
+        if champ is not None and 0 < best < champ[1]:
+            return False
     w, h = snap.w, snap.h
     hx, hy = snap.head % w, snap.head // w
     r = cfg.cascade_radius

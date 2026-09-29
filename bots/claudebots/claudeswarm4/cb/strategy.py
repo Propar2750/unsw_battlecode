@@ -191,7 +191,7 @@ class Brain:
         """claudeswarm4: turns this turn's plan into a feed ("cascade") when a normal dragon
         has a strictly longer teammate next to it late in the game or at the unit limit
         (swarm.cascade_feed). The champion and the merge's own feeders keep their plans."""
-        if self.plan.role == ROLE_NORMAL and cascade_feed(self.cfg, snap, dragons):
+        if self.plan.role == ROLE_NORMAL and cascade_feed(self.cfg, snap, dragons, self.gossip):
             self.plan = Plan(ROLE_FEEDER, feed=True, reason="cascade")
 
     def _decide(self, snap, budget: Budget, dragons, vacate) -> Decision:
@@ -222,7 +222,8 @@ class Brain:
         steps = mark_steps(steps, threats, SAFE, RISKY)
         # claudeswarm4 head safety: a step or a 2-step sprint of an enemy head not longer
         # than us reaches these tiles (the ladder teams take such trades most of the time)
-        near = near_threats(world, snap, dragons, occ, self.body.segments, cfg, budget)
+        near = near_threats(world, snap, dragons, occ, self.body.segments, cfg, budget,
+                            any_length=plan.role == ROLE_CHAMPION and cfg.champion_avoid_all)
         if near:
             steps = mark_steps(steps, near, SAFE, RISKY)
         open_steps = [(s, d, dest) for s, d, dest in steps if s != BLOCKED]

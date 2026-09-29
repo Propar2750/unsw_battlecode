@@ -86,3 +86,18 @@ def test_brain_dies_into_its_neck_next_to_a_longer_teammate():
     d = run(320)
     assert d.reason == "cascade" and d.action.dirs == [g.W]                 # into our own neck
     assert run(200).reason != "cascade"
+
+
+def test_no_cascade_while_our_champion_leads():
+    from cb.comms import Gossip
+    ds = {5: dv(5, True, I(10, 10), 3), 7: dv(7, True, I(12, 13), 4)}
+    c = cfg(cascade_lead_hold=True)
+    go = Gossip(W, H, c)
+    go.offer_champ(9, 30, I(20, 20), 350, 0, 350)
+    assert swarm.cascade_feed(c, snap(), ds, go)                         # no enemy seen: merge
+    go.see_enemy(70, 20, I(25, 25), 350, 0, 350)
+    assert not swarm.cascade_feed(c, snap(), ds, go)                     # 30 leads 20: keep total length
+    assert swarm.cascade_feed(c, snap(units=64), ds, go)                 # the unit limit still recycles
+    go.see_enemy(71, 40, I(25, 5), 350, 0, 350)
+    assert swarm.cascade_feed(c, snap(), ds, go)                         # behind: merge
+    assert swarm.cascade_feed(cfg(), snap(), ds, go)

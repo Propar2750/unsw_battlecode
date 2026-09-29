@@ -150,7 +150,7 @@ def defence_threats(world, snap, dragons: dict, occ, own_segments: list[int], cf
 
 
 def near_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg,
-                 budget=None) -> dict[int, int]:
+                 budget=None, any_length: bool = False) -> dict[int, int]:
     """claudeswarm4 head safety (cfg.safety_enabled; docs/ladder-analysis-2026-09-29.md): the
     tiles an enemy head not longer than us could take by a step or a short sprint
     (cfg.safety_reach, 2) before our next turn, mapped as sprint_threats maps them. Any length
@@ -160,10 +160,13 @@ def near_threats(world, snap, dragons: dict, occ, own_segments: list[int], cfg,
     in view is judged by what we see: unknown counts as not longer); the pearl slack only
     counts with a remembered pearl on the way (a 2-long enemy reaches 1 tile without one).
     {} when cfg.safety_enabled is off or cfg.safety_reach < 1. Cost: at most
-    cfg.safety_max_nodes expanded tiles."""
+    cfg.safety_max_nodes expanded tiles.
+    any_length (the protected grower, cfg.champion_avoid_all): every enemy counts, longer
+    ones too (docs/ladder-analysis-2: strong teams dive 28-44% of the time even when longer)."""
     if not cfg.safety_enabled or cfg.safety_reach < 1:
         return {}
-    return sprint_threats(world, snap, dragons, occ, own_segments, cfg, budget, min_gain=0,
+    return sprint_threats(world, snap, dragons, occ, own_segments, cfg, budget,
+                          min_gain=-(1 << 20) if any_length else 0,
                           max_steps=cfg.safety_reach, pearl_seen=True, max_nodes=cfg.safety_max_nodes)
 
 

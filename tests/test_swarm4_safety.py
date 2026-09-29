@@ -155,3 +155,15 @@ def test_not_outnumbered_with_a_teammate_in_view():
     assert brain._back_off([g.N, g.E, g.W], [(2, g.N, I(10, 9)), (2, g.E, I(11, 10)), (2, g.W, I(9, 10))],
                            [I(13, 9), I(13, 11)], W, H) == [g.W]
     assert decide(b, c).reason != "even-trade"
+
+
+def test_any_length_counts_longer_enemies_for_the_grower():
+    c = cfg()
+    long_enemy = [(11, 12), (12, 12), (12, 11), (13, 11), (13, 12), (13, 13)]    # wholly in view? 6 long
+    b = board(OURS_E, [long_enemy])
+    world, snap = observe_for(b, c)
+    dragons, vacate = reconstruct(snap, world.nbr)
+    occ = build_occupancy(world, snap, dragons, vacate, {}, c.occupancy_stale_turns, c.flood_seen_only)
+    assert near_threats(world, snap, dragons, occ, [], c) == {}
+    t = near_threats(world, snap, dragons, occ, [], c, any_length=True)
+    assert I(11, 10) in t and I(10, 11) in t
