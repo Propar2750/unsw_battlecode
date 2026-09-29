@@ -82,7 +82,7 @@ from .config import Config, split_cooldown_now
 from .dragons import OwnBody, reconstruct
 from .geometry import DIRS, manhattan, opposite
 from .hunt import even_trade, guard_trade, sprint_trade, trade_direction
-from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate,
+from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occupancy, closes_teammate, dead_end,
                        fallback_direction, first_steps, giant_threat, neck_directions, pearl_at, pressing_risky,
                        trap_limits, trap_rank)
 from .pathing import bfs, path_to
@@ -297,10 +297,18 @@ class Brain:
         margin, cap = trap_limits(snap.length, cfg.trap_fill_margin + int(snap.length * cfg.trap_fill_ratio),
                                   cfg.trap_fill_cap, big_length, cfg.big_trap_margin_ratio, cfg.big_trap_cap_max)
         need = max(2, snap.length + margin)
+        short = snap.length <= cfg.deadend_max_length
         for s, d, dest in open_steps:
             ok, slack, room, count = trap_rank(world, occ, dest, snap.length, margin,
                                                cap, own_tail, cfg.trap_tail_slack, budget)
             areas[d] = (1 if slack >= 0 else 0, room, count)
+            if short:
+                # claudeswarm4: a dragon too short to split out never enters a static dead
+                # end (it cannot turn round in it); it lasts as many turns as the pocket has tiles
+                n = dead_end(world, snap.head, dest, cfg.deadend_cap)
+                if n:
+                    ok = False
+                    areas[d] = (0, min(room, n), min(count, n))
             if ok:
                 safe_dirs.append(d)
         if budget.over_hard():

@@ -65,6 +65,11 @@ class Config:
     # classrooms (5-60 pearls eaten by round 100, botv4 230-350); a dragon that splits at 4
     # sheds what it eats as children, so it does not coil in there.
     pearl_room_max_length: int = 0
+    # claudeswarm4: a dragon at most this long (too short to split out) never steps into a
+    # static dead end, a closed cycle-free region of fewer than deadend_cap tiles behind the
+    # step (movement.dead_end; 0 = off). claudeswarm2 lost 179 2-3-long dragons in such pockets.
+    deadend_max_length: int = 0
+    deadend_cap: int = 24
     occupancy_stale_turns: int = 3     # remembered (unseen) segments older than this are ignored
     flood_seen_only: bool = True       # survival flood counts never-seen tiles but does not expand them
     # --- crowd survival (lab/crowd/VERSION.md; all off = claudebot6's survival flood) ---
@@ -461,6 +466,10 @@ class Config:
     swarm_safety_enabled: bool = True
     swarm_safety_trade_first: bool = True
     swarm_safety_crowd: bool = True
+    # claudeswarm4 no self-kills: no 2-3-long dragon in a dead end, farming included (it needs
+    # a length that can split out of the corridor)
+    swarm_deadend_max_length: int = 3
+    swarm_farm_min_length: int = 4
     swarm_value_explore: float = 0.35
     swarm_explore_stale_rounds: int = 10
     swarm_sprint_min_gain: int = 1
@@ -498,7 +507,8 @@ class Config:
                    "merge_feed_colour", "champion_big_length", "merge_carpet_pile", "comms_champ_margin",
                    "merge_space", "merge_front", "farm_enabled", "portal_explore_value",
                    "farm_lean_units", "farm_fresh_rounds", "split_stop_round", "scarce_units", "pearl_room_max_length",
-                   "trap_fill_margin", "safety_enabled", "safety_trade_first", "safety_crowd")
+                   "trap_fill_margin", "safety_enabled", "safety_trade_first", "safety_crowd",
+                   "deadend_max_length", "farm_min_length")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

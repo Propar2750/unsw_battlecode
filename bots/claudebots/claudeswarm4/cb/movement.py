@@ -464,6 +464,52 @@ def pocket_certain(world: WorldMap, occ: Occupancy, dest: int, length: int, cap:
     return count < length and slack < 0 and not is_open
 
 
+def dead_end(world: WorldMap, head: int, dest: int, cap: int) -> int:
+    """claudeswarm4: the size of the static dead end that stepping from `head` onto `dest`
+    enters, or 0 when it is none (or we cannot tell).
+
+    A dead end is the region reachable from dest over open edges and linked portals
+    (world.nbr; kelp and unlinked portals close it, dragons are ignored: they move) without
+    passing through `head`, when that region is closed (fewer than `cap` tiles, all of
+    them seen: world.last_seen >= 0) and holds no cycle (a tree: edges == tiles - 1). A
+    dragon can only leave such a region the way it came, which needs it to turn round, and
+    turning round needs a cycle; a dragon of length <= 3 cannot split out either (a split
+    needs 4). The ladder's 179 kelp deaths of claudeswarm2 were 2-3-long dragons in
+    exactly these 1-wide pockets, which the survival flood counts as room when they are
+    deep enough (it ignores that a dragon cannot reverse).
+    A region that reaches a neighbour of `head` other than dest (a loop through our head
+    tile) is not a dead end. Edge cases: dest < 0 or dest == head gives 0; a region with
+    an unseen tile gives 0 (its edges are unknown); cap <= 0 gives 0.
+    Cost: at most `cap` tiles, 4 lookups each."""
+    if dest < 0 or dest == head or cap <= 0:
+        return 0
+    nbr = world.nbr
+    last_seen = world.last_seen
+    seen = {dest}
+    queue = [dest]
+    qi = 0
+    ends = 0
+    while qi < len(queue):
+        cur = queue[qi]
+        qi += 1
+        if last_seen[cur] < 0:
+            return 0
+        for n in nbr[cur * 4:cur * 4 + 4]:
+            if n < 0:
+                continue
+            if n == head:
+                if cur != dest:
+                    return 0            # a loop back to our head: not a dead end
+                continue
+            ends += 1
+            if n not in seen:
+                if len(seen) >= cap:
+                    return 0
+                seen.add(n)
+                queue.append(n)
+    return len(seen) if ends // 2 < len(seen) else 0
+
+
 def split_legal(length: int, k: int, unit_count: int, unit_limit: int) -> bool:
     """Whether `SPLIT k` is legal (documentation/official/splitting.md): the child keeps
     k >= 2 segments, the parent keeps length - k >= 2, and the team has fewer than
