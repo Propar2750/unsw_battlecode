@@ -234,7 +234,7 @@ class Config:
     # whose far side is unseen (claudebot10 never does while another step is open). 0 = off.
     blind_portal_idle_turns: int = 0
     blind_portal_max_length: int = 8
-    blind_portal_min_units: int = 12
+    blind_portal_min_units: int = 4    # trauma: a team of ~8 starved in a pearl-less room whose exits are portals
     # Sonar gossip (cb/comms.py): every turn each dragon merges what it hears, claims the
     # champion's place when it is longer than the best claim it knows, records the enemy
     # dragons of at least comms_enemy_min_length in view, and sends the champion claim and

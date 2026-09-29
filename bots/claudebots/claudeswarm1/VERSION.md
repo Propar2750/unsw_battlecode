@@ -25,7 +25,7 @@ the keys both set) and turns on the rush below.
   60 rounds, so split siblings head different ways) x1.5. Explore value 0.35 (claudebot10 0.25),
   stale after 10 rounds (12).
 - **Idle blind portals** (strategy, Brain._blind_idle_ok): after 3 turns in a row without a
-  pearl target, a dragon <= 8 long of a team of >= 12 with no enemy head in view steps through a
+  pearl target, a dragon <= 8 long of a team of >= 4 with no enemy head in view steps through a
   portal whose far side is out of view, or whose other end it has never seen (claudebot10 never
   does while another step is open). Before the merge only.
 - **Sonar gossip** (cb/comms.py; protocol 3, cb/protocol.py reads the ECHOES line). One u64
