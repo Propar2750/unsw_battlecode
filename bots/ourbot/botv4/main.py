@@ -1,0 +1,163 @@
+import actions
+import attacking
+import communication
+import config
+import enemy_length
+import explorer
+import fallback
+import helper as unswbc
+import hyperparameters
+import movement
+import pearls
+from mapping import Map
+from selfbody import SelfBody
+
+ct: unswbc.Controller
+game: unswbc.Game
+m: Map
+body: SelfBody
+enemies: enemy_length.EnemyLengths   # the shared enemy_length.enemies (safety reads it too)
+first_turn = True   # this process hasn't played yet; after round 0 that means a split child
+
+
+def execute_turn() -> None:
+    """Step towards the nearest pearl we can survive eating; otherwise somewhere we can keep moving.
+
+    With no pearl in PEARL_RADIUS, a pearl we saw earlier further out is the
+    target (pearls.find_remembered_pearl).
+    With no pearl target (and no idle split) the explorer heads for unseen
+    territory if EXPLORE is on, and fallback_dir picks a step when it can't.
+    If fallback_dir answers SPLIT (every step worth taking is in reach of an enemy
+    head), split off all but 2 segments; if that isn't legal, take fallback's
+    plain answer (avoid_heads=False).
+
+    A split child's first turn (first turn of the process, round > 0) has already
+    paid for the imports, so it skips the searches and takes the first legal step
+    not in reach of an enemy head (fallback.first_turn_dir); if every legal step
+    is, it splits off all but 2 segments, or if it can't, takes any legal step.
+    Trapped (no safe step, or head unknown): split off all but 2 segments so the
+    tail lives on as a new dragon; if the split isn't legal, movement.last_resort:
+    into an adjacent enemy head, else send no action (never into a teammate's head).
+
+    Attack: if an enemy in view is definitely longer than us (its known minimum
+    length) and a sprint can reach its head this turn, sprint into it (a trade:
+    both die). Otherwise the rest below runs as before.
+
+    Endgame merge (last MERGE_ROUNDS rounds): if a longer ally's sonar says its
+    head is within vision range of ours, send no action, so we die and it eats us.
+    """
+    global first_turn
+    now = game.get_round_num()
+    pos = ct.get_position()
+    if merging(now) and communication.should_suicide(
+            communication.read(ct), pos.x, pos.y, ct.get_length(), *game.get_map_size()):
+        # No action this turn: the engine kills us, and the longer ally in view eats our pearls.
+        if config.DEBUG:
+            ct.output_log("MERGE suicide", now, ct.get_length())
+        return
+    head = m.idx(pos.x, pos.y)
+    heading = movement.DIR_INT[ct.get_dir()]
+    fresh = first_turn and now != 0
+    first_turn = False
+    # An enemy in view definitely longer than us that we can sprint into: trade heads.
+    dirs = attacking.find_attack(m, body.tiles, head, now, ct.get_length())
+    if dirs:
+        if config.DEBUG:
+            ct.output_log("ATTACK", now, dirs)
+        attacking.attack(ct, dirs)
+        return
+    if fresh:
+        d = fallback.first_turn_dir(m, head, now, heading)
+        if d == fallback.SPLIT:
+            child_size = ct.get_length() - 2
+            if ct.can_split(child_size):
+                if config.DEBUG:
+                    ct.output_log("FIRST split", now, child_size)
+                actions.split(ct, child_size)
+                return
+            d = movement.first_safe(m, head, heading, now)
+    else:
+        target = (pearls.find_nearest_pearl(m, head, now, body.tiles)
+                  or pearls.find_remembered_pearl(m, head, now, body.tiles))
+        if target:
+            d = target[2]
+        else:
+            # Nothing to eat early on: spend the length on a second dragon instead.
+            length = ct.get_length()
+            if (hyperparameters.IDLE_SPLIT and now < hyperparameters.SPLIT_BEFORE_ROUND
+                    and length >= hyperparameters.SPLIT_MIN_LENGTH and ct.can_split(length // 2)):
+                if config.DEBUG:
+                    ct.output_log("IDLE split", now, length // 2)
+                actions.split(ct, length // 2)
+                return
+            d = -1
+            if hyperparameters.EXPLORE:
+                d = explorer.explore_dir(m, body.tiles, head, now, heading)
+            if d < 0:
+                # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
+                d = fallback.fallback_dir(m, body.tiles, head, now, heading)
+                if d == fallback.SPLIT:
+                    child_size = ct.get_length() - 2
+                    if ct.can_split(child_size):
+                        if config.DEBUG:
+                            ct.output_log("HEAD split", now, child_size)
+                        actions.split(ct, child_size)
+                        return
+                    d = fallback.fallback_dir(m, body.tiles, head, now, heading, avoid_heads=False)
+    if d < 0:
+        child_size = ct.get_length() - 2
+        if ct.can_split(child_size):
+            if config.DEBUG:
+                ct.output_log("TRAPPED split", now, child_size)
+            actions.split(ct, child_size)
+            return
+        # Doomed: into an adjacent enemy head (a trade), else no action (die alone), never a teammate's head.
+        d = movement.last_resort(m, head, now)
+        if config.DEBUG:
+            ct.output_log("TRAPPED last resort", now, d)
+        if d >= 0:
+            actions.move(ct, movement.DIRS[d])
+        return
+    movement.step(ct, m, head, d, now)
+
+
+def merging(now: int) -> bool:
+    """In the last MERGE_ROUNDS rounds: broadcast our head and length, and die next to a longer ally."""
+    return now >= unswbc.Constants.MAX_ROUNDS - hyperparameters.MERGE_ROUNDS
+
+
+def send_status(now: int) -> None:
+    """While merging, sonar our head and length after this turn's action (sonars are cast after it).
+    Call after body.predict. Sends nothing if the head after the move is unknown."""
+    if not merging(now):
+        return
+    tiles = body.predicted
+    if not tiles or tiles[-1] < 0:
+        return
+    x, y = m.xy(tiles[-1])
+    communication.send_all(ct, x, y, len(tiles))
+
+
+def main() -> None:
+    global ct, game, m, body, enemies
+    ct, game = unswbc.init()
+    m = Map(*game.get_map_size())
+    body = SelfBody()
+    enemies = enemy_length.enemies
+
+    while unswbc.update(ct, game):
+        m.update(ct, game.get_round_num())   # vision -> map (pearls, edges, other dragons)
+        body.update(ct, m)                   # last turn's prediction, checked -> self layer
+        enemies.update(ct, m)                # enemy segments in view -> length estimates
+        if config.DEBUG and enemies.table:
+            ct.output_log("ENEMY LEN", game.get_round_num(),
+                          " ".join(f"{i}:{'=' if s else '>='}{n}@{r}"
+                                   for i, (r, s, n) in enemies.table.items()))
+        execute_turn()                       # planner: reads m + body, sends via actions
+        body.predict(ct, m)                  # must run before end_turn: needs this turn's pearls
+        send_status(game.get_round_num())    # endgame merge: after predict (needs the post-move head)
+        unswbc.end_turn()
+
+
+if __name__ == "__main__":
+    main()
