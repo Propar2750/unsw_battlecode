@@ -241,8 +241,12 @@ class Config:
     swarm_profile: bool = True
     swarm_small_maps: bool = True      # False: a small map (small_map_active) stays claudebot10's bot
     swarm_split_cooldown: int = 1
-    swarm_rush_rounds: int = 300
-    swarm_cells_per_dragon: int = 12
+    # claudeswarm4 economy (the ladder meta, docs/ladder-analysis-2026-09-29.md): every dragon of
+    # 4+ splits all game while the team is below the unit limit (claudeswarm3: 300 rounds and
+    # ceil(area / 12) dragons; its food-poor rule and 12-unit reserve left 3 splits all game on
+    # Schooltime, where the ladder teams reach 64 dragons by round ~100)
+    swarm_rush_rounds: int = 500
+    swarm_cells_per_dragon: int = 0
     swarm_active: bool = False         # set by apply_swarm_profile, not a tuning knob
     swarm_unit_cap: int = 0            # set by apply_swarm_profile, not a tuning knob
     # Exploration spread (targets.score_targets, swarm.spread_tables): a pearl a teammate
@@ -420,9 +424,15 @@ class Config:
     champion_keep_length: int = 0
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     # claudebot10's champion reserve (12 units, exempt from 48): with 6 / 16 a 226-long
-    # dragon died of a self-hit on help at 63-64 units (no split was legal any more)
-    swarm_emergency_reserve_units: int = 12
+    # dragon died of a self-hit on help at 63-64 units (no split was legal any more).
+    # claudeswarm4: off (0). On the ladder it blocked 40 escape splits of 4-10-long dragons at
+    # 52-55 units, and it stops the voluntary splits 12 units short of the limit.
+    swarm_emergency_reserve_units: int = 0
     swarm_emergency_reserve_min_length: int = 48
+    # claudeswarm4: no voluntary-split cut-off (the ladder teams split until round 499) and no
+    # food-poor rule (swarm.scarce: it switched splitting off exactly where they exploded)
+    swarm_split_stop_round: int = 500
+    swarm_scarce_units: int = 0
     swarm_value_explore: float = 0.35
     swarm_explore_stale_rounds: int = 10
     swarm_sprint_min_gain: int = 1
@@ -459,7 +469,7 @@ class Config:
                    "merge_adaptive", "merge_reserve_radius", "merge_reserve_steps", "merge_feed_front",
                    "merge_feed_colour", "champion_big_length", "merge_carpet_pile", "comms_champ_margin",
                    "merge_space", "merge_front", "farm_enabled", "portal_explore_value",
-                   "farm_lean_units", "farm_fresh_rounds")
+                   "farm_lean_units", "farm_fresh_rounds", "split_stop_round", "scarce_units")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
