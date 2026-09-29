@@ -421,3 +421,26 @@ def test_split_child_first_turn_all_in_reach_no_split_takes_legal_step():
     ct.unit_count = ct.unit_limit
     run_turn(ct, 30)
     assert ct.sent == ["MOVE N"]
+
+
+def _enemy_north(length):
+    """Us: 3 long, head (5, 5) facing north. An enemy `length` long lies east from (5, 3), head at (5, 3)."""
+    from helper import Team
+    ct = FakeCt(12, 12, head=(5, 5), pearl_time=50)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.place([(5 + i, 3) for i in range(length)], 7, Team.B, heading=Direction.WEST)
+    ct.pearls.add((3, 5))
+    setup(ct)
+    return ct
+
+
+def test_attacks_a_definitely_longer_enemy():
+    ct = _enemy_north(4)                     # 4 segments seen: at least 4 > 3
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE NN"]
+
+
+def test_no_attack_on_an_enemy_not_longer():
+    ct = _enemy_north(3)
+    run_turn(ct, 1)
+    assert ct.sent and ct.sent[0] != "MOVE NN"

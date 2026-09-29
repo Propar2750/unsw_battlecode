@@ -1,4 +1,5 @@
 import actions
+import attacking
 import communication
 import config
 import enemy_length
@@ -38,6 +39,10 @@ def execute_turn() -> None:
     tail lives on as a new dragon; if the split isn't legal, movement.last_resort:
     into an adjacent enemy head, else send no action (never into a teammate's head).
 
+    Attack: if an enemy in view is definitely longer than us (its known minimum
+    length) and a sprint can reach its head this turn, sprint into it (a trade:
+    both die). Otherwise the rest below runs as before.
+
     Endgame merge (last MERGE_ROUNDS rounds): if a longer ally's sonar says its
     head is within vision range of ours, send no action, so we die and it eats us.
     """
@@ -54,6 +59,13 @@ def execute_turn() -> None:
     heading = movement.DIR_INT[ct.get_dir()]
     fresh = first_turn and now != 0
     first_turn = False
+    # An enemy in view definitely longer than us that we can sprint into: trade heads.
+    dirs = attacking.find_attack(m, body.tiles, head, now, ct.get_length())
+    if dirs:
+        if config.DEBUG:
+            ct.output_log("ATTACK", now, dirs)
+        attacking.attack(ct, dirs)
+        return
     if fresh:
         d = fallback.first_turn_dir(m, head, now, heading)
         if d == fallback.SPLIT:

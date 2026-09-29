@@ -108,3 +108,51 @@ def test_simulate_own_body():
     # a path back through our own neck dies on step 1
     assert not simulate(m, body, [m.idx(5, 6), m.idx(5, 7)])
     assert simulate(m, body, [m.idx(6, 5), m.idx(6, 6)])
+
+
+# --- find_attack / attack ---
+
+import enemy_length                                   # noqa: E402
+from attacking import attack, find_attack             # noqa: E402
+from conftest import FakeCt                           # noqa: E402
+from helper import Direction as D                     # noqa: E402
+
+
+def enemy_in_view(m, x, y, dragon_id, min_len):
+    i = part(m, x, y)
+    m.occ[i] = pack_occ(1, 1, 0, dragon_id)
+    m.enemy_view.append(i)
+    enemy_length.enemies.table[dragon_id] = (NOW, False, min_len)
+    return i
+
+
+def test_find_attack_only_definitely_longer_enemies():
+    m, body = board(LEN3)
+    enemy_in_view(m, 5, 3, 11, 3)            # same length: no
+    assert find_attack(m, body, body[-1], NOW, 3) is None
+    enemy_length.enemies.table[11] = (NOW, False, 4)
+    assert find_attack(m, body, body[-1], NOW, 3) == [N, N]
+
+
+def test_find_attack_needs_a_length_record():
+    m, body = board(LEN3)
+    i = enemy_in_view(m, 5, 3, 11, 9)
+    del enemy_length.enemies.table[11]
+    assert find_attack(m, body, body[-1], NOW, 3) is None
+    assert i in m.enemy_view
+
+
+def test_find_attack_prefers_the_longest_viable():
+    m, body = board(LEN3)
+    enemy_in_view(m, 5, 3, 11, 5)            # 2 steps north
+    enemy_in_view(m, 7, 5, 12, 8)            # 2 steps east, longer
+    assert find_attack(m, body, body[-1], NOW, 3) == [E, E]
+    enemy_in_view(m, 5, 0, 13, 20)           # longest, but 5 steps: length 3 can't pay
+    assert find_attack(m, body, body[-1], NOW, 3) == [E, E]
+
+
+def test_attack_sends_move_or_sprint():
+    ct = FakeCt(10, 10, head=(5, 5))
+    attack(ct, [E])
+    attack(ct, [N, N, W])
+    assert ct.sent == ["MOVE E", "MOVE NNW"]
