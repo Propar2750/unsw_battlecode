@@ -3,8 +3,9 @@
 1. trade heads with an enemy we are not longer than (adjacent, else a 2-3 step sprint);
 2. merge: late (or at the unit cap) die next to a strictly longer teammate;
 3. pick a step; if every step is fatal, or the best one leads into a pocket smaller
-   than SMALL_ROOM that is too small for us, split off all but 2 when we can (the tail
-   walks out), else send no action (only when every step is fatal);
+   than SMALL_ROOM that is too small for us and holds no food, split off all but 2
+   when we can (the tail walks out), else send no action (only when every step is
+   fatal). A farmed pocket is eaten out first: the split comes at its dead end;
 4. split a length-4+ dragon (2+2) unless a diving enemy head is within 2 steps or no
    step leaves room for the 2-long piece that stays;
 5. otherwise take the step.
@@ -36,7 +37,7 @@ def decide(view, world, roam) -> str:
     choice = choose_step(view, world, threat, goal_for(roam, view))
     if choice.target == view.head:
         give_up(roam)
-    if choice.d is None or (choice.trapped and choice.room < SMALL_ROOM):
+    if choice.d is None or (choice.trapped and choice.room < SMALL_ROOM and not choice.food):
         k = escape_split(view)
         if k:
             return f"SPLIT {k}"

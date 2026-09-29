@@ -2,6 +2,8 @@
 import subprocess
 import sys
 
+import pytest
+
 from hive.brain import decide
 from hive.danger import threats
 from hive.merge import MERGE_ROUND
@@ -162,6 +164,7 @@ def test_long_dragon_farms_a_pocket_shorter_than_itself():
     assert c.d == N and not c.trapped
 
 
+@pytest.mark.skipif(BOT_DIR.name != "claudehive1", reason="claudehive2 farms any pocket with 2+ food")
 def test_pocket_as_long_as_the_dragon_is_a_trap():
     b = board()
     pocket(b, 5, 2, 4)                                   # 3 tiles

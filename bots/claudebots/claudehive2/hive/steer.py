@@ -20,9 +20,11 @@ NO_ROUTE = 300             # a step from which the target cannot be reached
 ALLY_SPACING = 20          # per missing step of distance (below 3) to a teammate's head
 ENEMY_NEAR = 20            # per enemy head within Manhattan distance 3
 PEARL_HERE = 15            # the step eats a pearl
-POCKET_PEARLS = 2          # pearls a pocket must hold for a 4+ dragon to enter it
-POCKET_MAX_LEN = 6         # longer dragons never farm pockets: in a maze every nook looks
+POCKET_PEARLS = 2          # food (pearls, or spawns due next round) a pocket must hold to be farmed
+POCKET_MAX_LEN = 8         # longer dragons never farm pockets: in a maze every nook looks
                            # like one, and a 25-long split its way through ten of them
+FARM_UNIT_MARGIN = 2       # the way out of a farmed pocket is a split: the team must be at
+                           # least this far below the unit cap when we go in
 MOMENTUM = 3               # the step keeps our heading
 BLIND_PORTAL = 50          # an idle step through an unlinked portal
 BLIND_PENALTY = 200        # a step through an unlinked portal when there is something to do
@@ -45,19 +47,41 @@ class Choice:
     score    its score
     trapped  True when the chosen step is a trap (or there is none)
     room     the room the chosen step leads to (counted up to max(need, SMALL_ROOM))
+    food     food (see pocket_food) in the pocket the chosen step leads into; 0 when
+             the step does not lead into a pocket
     roomy    True when some step leads to at least SMALL_ROOM tiles, so a 2-long
              piece left here after a split can still get away
     target   the tile we are heading for, or None
     """
-    __slots__ = ("d", "score", "trapped", "room", "roomy", "target")
+    __slots__ = ("d", "score", "trapped", "room", "food", "roomy", "target")
 
     def __init__(self):
         self.d = None
         self.score = -1 << 40
         self.trapped = True
         self.room = 0
+        self.food = 0
         self.roomy = False
         self.target = None
+
+
+def pocket_food(world, pocket, now: int) -> int:
+    """Tiles of `pocket` that hold a pearl, or will have one by next round (a spawn
+    tile whose countdown runs out; the fountain tiles of Autarky, Trauma and Prisoners
+    Dilemma spawn every round they are empty)."""
+    has = world.has_pearl
+    return sum(1 for t in pocket if has(t, now + 1))
+
+
+def farmable(length: int, food: int, units: int, limit: int) -> bool:
+    """Whether a dragon may walk into a pocket too small for it to turn in (analysis
+    of B: its dragons farm the dead ends that hold the fountain tiles, and walk out by
+    a "keep 2" split at the end). It needs food >= POCKET_PEARLS (the 2-long stub left
+    at the dead end dies and costs 1 net), enough length after eating to split
+    (length + food >= 4), a free unit slot for that split, and length <= POCKET_MAX_LEN.
+    """
+    return (food >= POCKET_PEARLS and length + food >= 4 and length <= POCKET_MAX_LEN
+            and units <= limit - FARM_UNIT_MARGIN)
 
 
 def ally_claims(view, world, allies) -> dict:
@@ -158,6 +182,7 @@ def choose_step(view, world, threats, goal: int = -1) -> Choice:
         if nxt == -2:
             score = BLIND_PORTAL if (target == head and not is_pearl) else -BLIND_PENALTY
             trapped = False
+            food = 0
             space = probe
             choice.roomy = True
         elif nxt < 0 or blocked.get(nxt, 0) >= 1:
@@ -168,11 +193,11 @@ def choose_step(view, world, threats, goal: int = -1) -> Choice:
             unseen_exit = world.edge[head * 4 + d] == EDGE_PORTAL and nxt not in view.window
             if space >= SMALL_ROOM:
                 choice.roomy = True
-            # a pocket shorter than a 4-6 dragon holding 2+ pearls is worth it: at its end
-            # we split off all but 2 and the rest walks out from the tail (B's "keep 2"
-            # splits, analysis 4.1); the 2 left behind cost what the pearls give
-            trapped = space < need and (length < 4 or length > POCKET_MAX_LEN or space >= length
-                                        or sum(world.pearl[t] for t in pocket) < POCKET_PEARLS)
+            # a pocket holding 2+ food is worth it: at its end we split off all but 2 and
+            # the rest walks out from the tail (B's "keep 2" splits, analysis 4.1); the 2
+            # left behind cost 1 net, and the pearl they drop feeds the next visitor
+            food = pocket_food(world, pocket, now) if space < need else 0
+            trapped = space < need and not farmable(length, food, view.units, view.limit)
             score = -(TRAP - 10 * space) if trapped else 0
             score -= penalty.get(nxt, 0)
             for e in enemy_heads:
@@ -193,5 +218,6 @@ def choose_step(view, world, threats, goal: int = -1) -> Choice:
             score += MOMENTUM
         if score > choice.score:
             choice.d, choice.score, choice.trapped, choice.room = d, score, trapped, space
+            choice.food = food
     return choice
 
