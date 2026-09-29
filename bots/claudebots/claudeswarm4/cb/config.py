@@ -465,6 +465,7 @@ class Config:
     cascade_start: int = 300
     cascade_radius: int = 3
     cascade_last_round: int = 490
+    cascade_recycle_max_length: int = 2   # before cascade_start: at the unit limit, only this short
     # ... and not while our champion claim already leads the longest enemy seen (below the
     # unit limit; swarm.cascade_feed): a tied longest goes to total length, which merging spends
     cascade_lead_hold: bool = False

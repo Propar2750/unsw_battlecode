@@ -40,7 +40,8 @@ def test_longer_teammate_within_three_after_the_start():
     ds = {5: dv(5, True, I(10, 10), 3), 7: dv(7, True, I(12, 13), 4)}
     assert swarm.cascade_feed(cfg(), snap(), ds)
     assert not swarm.cascade_feed(cfg(), snap(rnd=299), ds)            # before the start
-    assert swarm.cascade_feed(cfg(), snap(rnd=100, units=64), ds)      # at the unit limit: recycle
+    assert not swarm.cascade_feed(cfg(), snap(rnd=100, units=64), ds)  # 3 long: no early recycling
+    assert swarm.cascade_feed(cfg(), snap(rnd=100, units=64, length=2), ds)   # at the unit limit, 2 long: recycle
 
 
 def test_not_for_equal_far_enemy_or_small_team():

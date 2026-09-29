@@ -417,7 +417,9 @@ def cascade_feed(cfg, snap, dragons, gossip=None) -> bool:
     if now > cfg.cascade_last_round or snap.unit_count <= cfg.merge_keep_units:
         return False
     at_limit = snap.unit_count >= snap.unit_limit
-    if now < cfg.cascade_start and not at_limit:
+    if now < cfg.cascade_start and (not at_limit or snap.length > cfg.cascade_recycle_max_length):
+        # before the start only the unit limit recycles, and only dragons this short (in the
+        # fed ladder games recycling every length burnt ~55 dragons a game in r100-299)
         return False
     if cfg.cascade_lead_hold and gossip is not None and not at_limit:
         champ = gossip.champion(now)
