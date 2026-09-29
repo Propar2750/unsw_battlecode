@@ -60,3 +60,27 @@ def test_read_keeps_order_drops_foreign_and_own():
 
 def test_read_with_no_messages():
     assert comm.read(SonarCt()) == []
+
+
+def test_suicide_next_to_longer_ally():
+    assert comm.should_suicide([(8, 8, 10)], 5, 5, 6, 20, 20)        # dx = dy = 3
+
+
+def test_no_suicide_for_shorter_or_equal_ally():
+    assert not comm.should_suicide([(6, 6, 6), (7, 7, 5)], 5, 5, 6, 20, 20)
+
+
+def test_no_suicide_when_longer_ally_out_of_vision():
+    assert not comm.should_suicide([(9, 5, 10)], 5, 5, 6, 20, 20)     # dx = 4
+    assert not comm.should_suicide([(5, 1, 10)], 5, 5, 6, 20, 20)     # dy = 4
+
+
+def test_vision_range_wraps_round_the_map():
+    assert comm.should_suicide([(18, 1, 10)], 1, 18, 6, 20, 20)       # dx = dy = 3 across the edges
+    assert not comm.should_suicide([(17, 1, 10)], 1, 18, 6, 20, 20)   # dx = 4 across the edge
+
+
+def test_any_qualifying_message_is_enough():
+    msgs = [(5, 5, 2), (15, 15, 50), (4, 6, 7)]
+    assert comm.should_suicide(msgs, 5, 5, 6, 20, 20)
+    assert not comm.should_suicide([], 5, 5, 6, 20, 20)
