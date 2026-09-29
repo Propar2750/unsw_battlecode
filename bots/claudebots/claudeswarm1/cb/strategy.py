@@ -60,7 +60,7 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
                        trap_limits, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
-from .swarm import Plan, goal_target, plan_turn, spread_tables, team_heads
+from .swarm import ROLE_CHAMPION, ROLE_NORMAL, Plan, feed_direction, goal_target, plan_turn, spread_tables, team_heads
 from .targets import KIND_EXPLORE, KIND_VISIBLE, score_targets
 from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
@@ -108,7 +108,7 @@ class Brain:
         for dv in dragons.values():
             if not dv.is_mine and dv.head is not None and len(dv.parts) >= enemy_min:
                 gossip.see_enemy(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
-        self.plan = plan_turn(self.cfg, snap, gossip)
+        self.plan = plan_turn(self.cfg, snap, gossip, dragons)
         decision = self._decide(snap, budget, dragons, vacate)
         decision.sonar = gossip.outgoing(now, snap.my_id + now)
         return decision
@@ -139,7 +139,10 @@ class Brain:
                     blind_open = [x for x in open_steps if x not in sighted]
                 open_steps = sighted
 
-        if cfg.sprint_attack:
+        plan = self.plan
+        if plan.role == ROLE_CHAMPION:
+            pass                    # claudeswarm1: the merge's champion never trades itself away
+        elif cfg.sprint_attack:
             # a certain head-on with a longer enemy dragon, in one step or a sprint (cb/hunt.py)
             trade = sprint_trade(world, snap, dragons, self.body.segments, cfg, budget)
             if trade:
@@ -150,6 +153,11 @@ class Brain:
             if trade is not None:
                 # a certain head-on with a longer, adjacent enemy dragon (cb/hunt.py)
                 return self._commit(Decision(Move([trade]), "trade", steps=steps))
+        if plan.feed:
+            # claudeswarm1: a feeder next to the champion dies here, so its body becomes
+            # pearls in the champion's view (cb/swarm.py, the merge)
+            return self._commit(Decision(Move([feed_direction(world.nbr, snap, self.body.segments)]), "feed",
+                                         steps=steps))
 
         if not open_steps:
             k = 0
@@ -193,8 +201,12 @@ class Brain:
             # a dragon of the opening may split at once; a new process (a split child, or a
             # restart) waits the cooldown first
             self.split_round = snap.round - (cooldown if snap.round == 0 else 0)
-        split = choose_split(world, occ, snap, self.body.segments, cfg,
-                             snap.round - self.split_round + cfg.split_cooldown - cooldown, bool(safe_dirs), budget)
+        split = 0
+        if plan.role == ROLE_NORMAL:
+            # the merge's champion and feeders never split voluntarily
+            split = choose_split(world, occ, snap, self.body.segments, cfg,
+                                 snap.round - self.split_round + cfg.split_cooldown - cooldown, bool(safe_dirs),
+                                 budget)
         if split:
             self.last_split = split
             self.split_round = snap.round
@@ -247,7 +259,6 @@ class Brain:
             spread = spread_tables(cfg, snap, team_heads(dragons, snap.my_id, cfg.spread_max_heads))
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
                                 limit=max(1, cfg.target_checks), spread=spread)
-        plan = self.plan
         if plan.goal >= 0 and not (targets and targets[0].kind == KIND_VISIBLE
                                    and targets[0].dist <= cfg.goal_pearl_detour):
             # claudeswarm1: walk towards the plan's goal (a big enemy to trade), keeping the
@@ -297,7 +308,7 @@ class Brain:
         n = cfg.blind_portal_idle_turns
         return (0 < n <= self.idle_turns and snap.length <= cfg.blind_portal_max_length
                 and snap.unit_count >= cfg.blind_portal_min_units and not enemy_heads
-                and snap.round < getattr(cfg, "merge_start", 1 << 30))
+                and (not cfg.merge_enabled or snap.round < cfg.merge_start))
 
     def _best_local(self, open_steps, areas, facing, need: int = 0) -> int:
         """The most survivable of open_steps, from areas[d] = (tail reached, pearl-free

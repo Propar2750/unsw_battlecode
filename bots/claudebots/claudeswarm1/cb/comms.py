@@ -14,7 +14,8 @@ our own rays come back to us, is either rejected or harmless: merging is idempot
 
 Word layout, most significant bit first:
 
-    bits 62-63  type     T_CHAMP (0): our team's champion claim; T_ENEMY (1): a big enemy
+    bits 62-63  type     T_CHAMP (0): our team's champion claim; T_ENEMY (1): a big enemy;
+                         T_DEAD (2): our champion seen dead (id; length, x, y unused but valid)
     bits 48-61  id       dragon id (14 bits, ids above 16383 wrap: harmless, see below)
     bits 36-47  length   known length (12 bits, clamped to 4095)
     bits 30-35  x        head column
@@ -28,6 +29,10 @@ Gossip state (class Gossip, one per process):
            the longest dragon of our team, ties to the lower id. A newer record of the
            same id replaces an older one; a record older than cfg.comms_champ_stale
            rounds is forgotten (its dragon may be dead), after which the next claim wins.
+  dead     id -> round of champions seen dead (swarm.champion_gone): a claim of that id
+           no newer than the death is refused, and the notice is gossiped on (one ray)
+           for cfg.comms_champ_stale rounds; a newer claim (the dragon was alive after
+           all) clears it.
   enemies  id -> (length, head, round, facing) of enemy dragons at least
            cfg.comms_enemy_min_length long, seen by us or heard of; kept for
            cfg.comms_enemy_stale rounds, at most cfg.comms_enemy_keep of them (longest).
@@ -36,7 +41,7 @@ length is below 2 is ignored; ids are compared as sent (a 14-bit wrap could only
 two dragons 16384 ids apart, which a 500-round game never makes).
 """
 
-T_CHAMP, T_ENEMY = 0, 1
+T_CHAMP, T_ENEMY, T_DEAD = 0, 1, 2
 _ID_MASK = (1 << 14) - 1
 _LEN_MAX = (1 << 12) - 1
 
@@ -61,12 +66,13 @@ def decode(word: int) -> tuple:
 class Gossip:
     """What this dragon knows about the team's champion and the enemy's big dragons.
     See the module docstring for the rules."""
-    __slots__ = ("w", "h", "champ", "enemies", "champ_stale", "enemy_stale", "enemy_min", "enemy_keep")
+    __slots__ = ("w", "h", "champ", "enemies", "dead", "champ_stale", "enemy_stale", "enemy_min", "enemy_keep")
 
     def __init__(self, w: int, h: int, cfg):
         self.w, self.h = w, h
         self.champ = None                 # (id, length, head, round, facing)
         self.enemies: dict[int, tuple] = {}
+        self.dead: dict[int, int] = {}
         self.champ_stale = cfg.comms_champ_stale
         self.enemy_stale = cfg.comms_enemy_stale
         self.enemy_min = cfg.comms_enemy_min_length
@@ -93,6 +99,8 @@ class Gossip:
                 self.offer_champ(did, length, y * w + x, rnd, facing, now)
             elif kind == T_ENEMY:
                 self.see_enemy(did, length, y * w + x, rnd, facing, now)
+            elif kind == T_DEAD:
+                self.mark_dead(did, rnd)
             else:
                 continue
             used += 1
@@ -104,6 +112,11 @@ class Gossip:
         a different dragon that is longer (ties: the lower id). A stale claim is ignored."""
         if now - rnd > self.champ_stale:
             return
+        dead = self.dead
+        if dead and did in dead:
+            if rnd <= dead[did]:
+                return
+            del dead[did]
         c = self.champ
         if c is None or now - c[3] > self.champ_stale:
             self.champ = (did, length, head, rnd, facing)
@@ -114,6 +127,16 @@ class Gossip:
             return
         if length > c[1] or (length == c[1] and did < c[0]):
             self.champ = (did, length, head, rnd, facing)
+
+    def mark_dead(self, did: int, rnd: int) -> None:
+        """Records that champion `did` was seen dead in round `rnd` and forgets its claim
+        unless the claim is newer than that."""
+        if self.dead.get(did, -1) >= rnd:
+            return
+        self.dead[did] = rnd
+        c = self.champ
+        if c is not None and c[0] == did and c[3] <= rnd:
+            self.champ = None
 
     def see_enemy(self, did: int, length: int, head: int, rnd: int, facing: int, now: int) -> None:
         """Records an enemy dragon of at least cfg.comms_enemy_min_length (shorter ones are
@@ -163,7 +186,8 @@ class Gossip:
     def outgoing(self, now: int, rotate: int) -> list:
         """The words to send this turn for N, E, S, W in that order (None: that direction
         stays silent): the champion claim on two rays and the two longest fresh enemy
-        records on the other two (the champion again when there are fewer), rotated by
+        records on the other two (the champion again when there are fewer), a fresh death
+        notice (T_DEAD, the latest) in place of the second champion claim, rotated by
         `rotate` so every kind leaves in every direction over a few turns. Nothing known:
         an empty list."""
         c = self.champion(now)
@@ -175,7 +199,11 @@ class Gossip:
         big = self.big_enemies(now) if self.enemies else ()
         ew = [encode(T_ENEMY, e[1], e[0], e[2] % w, e[2] // w, e[3], e[4]) for e in big[:2]]
         slots = [cw, ew[0] if ew else cw, cw, ew[1] if len(ew) > 1 else (ew[0] if ew else cw)]
-        if cw is None and not ew:
+        if self.dead:
+            did, rnd = max(self.dead.items(), key=lambda kv: kv[1])
+            if now - rnd <= self.champ_stale:
+                slots[2] = encode(T_DEAD, did, 2, 0, 0, rnd, 0)
+        if cw is None and not ew and not self.dead:
             return []
         r = rotate & 3
         slots = slots[r:] + slots[:r]

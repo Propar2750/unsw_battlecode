@@ -256,6 +256,24 @@ class Config:
     hunt_max_age: int = 6
     hunt_min_units: int = 6
     goal_pearl_detour: int = 2
+    # The merge (cb/swarm.py plan_turn; the round-500 tiebreak is the longest living
+    # dragon): from merge_start every dragon but the gossip's champion feeds it: walks to
+    # merge_front tiles in front of its head and, with the champion's head in view within
+    # merge_feed_radius, dies there (ceil(L/2) pearls). A feeder farther away leaves when
+    # round + distance * merge_travel_factor >= merge_start (not before
+    # merge_travel_earliest). No feeding unless round + distance + merge_eat_slack <=
+    # merge_last_round and the team has more than merge_keep_units dragons. A short
+    # feeder hunts enemies at least merge_hunt_ratio x the champion's length instead.
+    merge_enabled: bool = False
+    merge_start: int = 400
+    merge_travel_earliest: int = 330
+    merge_travel_factor: float = 1.5
+    merge_front: int = 2
+    merge_feed_radius: int = 4
+    merge_eat_slack: int = 2
+    merge_last_round: int = 499
+    merge_keep_units: int = 2
+    merge_hunt_ratio: float = 0.75
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     swarm_emergency_reserve_units: int = 6       # the swarm fills the team: voluntary splits stop here too
     swarm_emergency_reserve_min_length: int = 16  # a 16+ dragon is a champion candidate: keep its split legal
@@ -268,11 +286,12 @@ class Config:
     swarm_blind_portal_idle_turns: int = 3
     swarm_comms_enabled: bool = True
     swarm_hunt_enabled: bool = True
+    swarm_merge_enabled: bool = True
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
                    "spread_enabled", "blind_portal_idle_turns", "comms_enabled",
-                   "hunt_enabled")
+                   "hunt_enabled", "merge_enabled")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

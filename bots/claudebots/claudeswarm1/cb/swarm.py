@@ -1,5 +1,5 @@
 """The swarm's team play (claudeswarm1): spreading out to explore, converging on big
-enemy dragons to trade them off.
+enemy dragons to trade them off, and merging into one champion at the end.
 
 Every dragon runs this alone; the only shared knowledge is what it sees in its window
 and what arrives over sonar (cb/comms.py). This module turns that into small per-turn
@@ -23,6 +23,24 @@ Turn plan (plan_turn, before the pipeline runs): a role and an optional goal til
     cfg.hunt_radius (wrapped Manhattan) of our head; ties to the nearer. Every dragon
     that hears the sighting converges; the sprint trade (hunt.sprint_trade) fires as
     soon as one of them can reach the enemy head in one MOVE.
+  - the merge (cfg.merge_enabled; the round-500 tiebreak is our LONGEST living dragon):
+    the champion is the best claim in the gossip (comms.Gossip: the longest dragon
+    known, ties to the lower id; every dragon claims the place when it is longer).
+    From cfg.merge_start every other dragon is a feeder (ROLE_FEEDER): it walks towards
+    the tile cfg.merge_front steps in front of the champion's head (its own view when
+    the champion is in the window, else the gossiped position), and once the champion's
+    head is in view and within cfg.merge_feed_radius (Manhattan) it dies on purpose
+    (Plan.feed): its body turns into ceil(L/2) pearls at its head and every second
+    segment, right where the champion can see and eat them. A feeder farther away leaves
+    earlier, once round + distance * cfg.merge_travel_factor >= merge_start (never before
+    cfg.merge_travel_earliest). No feeding when the pearls could not be eaten in time
+    (round + distance + cfg.merge_eat_slack > cfg.merge_last_round) or when the team has
+    cfg.merge_keep_units dragons or fewer (a champion that dies alone loses the game by
+    elimination). During the merge a feeder short enough to trade hunts an enemy sighting
+    at least cfg.merge_hunt_ratio of the champion's length instead (the enemy's longest
+    decides the tiebreak too). The champion (ROLE_CHAMPION) plays safe: no trades, no
+    voluntary split (strategy.py). A champion seen dead (champion_gone) is dropped from
+    the gossip and a death notice spreads, so the next longest claims the place.
 The goal is walked to with goal_target over this turn's BFS (strategy.py), which keeps
 the pipeline's trap check at the end of the path.
 """
@@ -50,16 +68,17 @@ def wrapped_manhattan(a: int, b: int, w: int, h: int) -> int:
     return min(dx, w - dx) + min(dy, h - dy)
 
 
-def hunt_goal(cfg, snap, gossip) -> int:
+def hunt_goal(cfg, snap, gossip, min_enemy: int = 0) -> int:
     """The head tile of the enemy to hunt this turn, or -1 (see the module docstring).
-    None gossip (comms off) never hunts."""
+    None gossip (comms off) never hunts. `min_enemy` raises the enemy's minimum length
+    (the merge hunts only enemies that threaten the champion)."""
     if not cfg.hunt_enabled or gossip is None or snap.unit_count < cfg.hunt_min_units:
         return -1
     length = snap.length
     if length > cfg.sprint_attack_max_length:
         return -1
     now = snap.round
-    need = max(cfg.hunt_min_enemy, length + cfg.sprint_min_gain)
+    need = max(cfg.hunt_min_enemy, length + cfg.sprint_min_gain, min_enemy)
     w, h, head = snap.w, snap.h, snap.head
     best, best_key = -1, None
     for elen, _eid, ehead, eround, _ef in gossip.big_enemies(now):
@@ -74,13 +93,85 @@ def hunt_goal(cfg, snap, gossip) -> int:
     return best
 
 
-def plan_turn(cfg, snap, gossip) -> Plan:
-    """This turn's Plan (see the module docstring); ROLE_NORMAL with no goal when nothing
-    applies."""
+def ahead(tile: int, facing: int, k: int, w: int, h: int) -> int:
+    """The tile k geometric steps from `tile` along `facing` (wrapped; walls ignored)."""
+    x, y = tile % w, tile // w
+    x = (x + (0, 1, 0, -1)[facing & 3] * k) % w
+    y = (y + (-1, 0, 1, 0)[facing & 3] * k) % h
+    return y * w + x
+
+
+def champion_view(dragons: dict, champ_id: int):
+    """(head, facing) of the champion when its head is in our window, else None."""
+    dv = dragons.get(champ_id) if dragons else None
+    if dv is None or not dv.is_mine or dv.head is None:
+        return None
+    return dv.head, dv.parts[dv.head].facing
+
+
+def champion_gone(snap, dragons: dict, champ) -> bool:
+    """Whether the champion record `champ` (id, length, head, round, facing) is surely
+    dead: the record is at most one round old, its head tile is well inside our window
+    (Chebyshev distance <= 2 from our head, so a head that moved one step would still be
+    in view), and no segment of that dragon is in view. Never for our own id."""
+    if champ[0] == snap.my_id or snap.round - champ[3] > 1:
+        return False
+    w, h = snap.w, snap.h
+    dx = abs(champ[2] % w - snap.head % w)
+    dy = abs(champ[2] // w - snap.head // w)
+    if min(dx, w - dx) > 2 or min(dy, h - dy) > 2:
+        return False
+    return champ[0] not in dragons
+
+
+def plan_turn(cfg, snap, gossip, dragons=None) -> Plan:
+    """This turn's Plan (see the module docstring): the merge's role, feeding and travel
+    first, then hunting; ROLE_NORMAL with no goal when nothing applies. `dragons` is this
+    turn's dragons.reconstruct result (None: nothing in view)."""
+    now = snap.round
+    if cfg.merge_enabled and gossip is not None and now >= cfg.merge_travel_earliest:
+        champ = gossip.champion(now)
+        if champ is not None and dragons is not None and champion_gone(snap, dragons, champ):
+            gossip.mark_dead(champ[0], now)
+            gossip.offer_champ(snap.my_id, snap.length, snap.head, now, snap.facing, now)
+            champ = gossip.champion(now)
+        if champ is None or champ[0] == snap.my_id:
+            return Plan(ROLE_CHAMPION if now >= cfg.merge_start else ROLE_NORMAL)
+        w, h = snap.w, snap.h
+        seen = champion_view(dragons, champ[0])
+        chead, cface = seen if seen is not None else (champ[2], champ[4])
+        dist = wrapped_manhattan(snap.head, chead, w, h)
+        if now >= cfg.merge_start or (now + dist * cfg.merge_travel_factor >= cfg.merge_start):
+            in_time = now + dist + cfg.merge_eat_slack <= cfg.merge_last_round
+            if not in_time or snap.unit_count <= cfg.merge_keep_units:
+                return Plan(ROLE_NORMAL)
+            if now >= cfg.merge_start and seen is not None and dist <= cfg.merge_feed_radius:
+                return Plan(ROLE_FEEDER, feed=True, reason="feed")
+            if now >= cfg.merge_start and cfg.merge_hunt_ratio > 0:
+                goal = hunt_goal(cfg, snap, gossip, min_enemy=int(champ[1] * cfg.merge_hunt_ratio))
+                if goal >= 0:
+                    return Plan(ROLE_FEEDER, goal, "hunt")
+            return Plan(ROLE_FEEDER, ahead(chead, cface, cfg.merge_front, w, h), "feed-travel")
     goal = hunt_goal(cfg, snap, gossip)
     if goal >= 0:
         return Plan(ROLE_NORMAL, goal, "hunt")
     return Plan()
+
+
+def feed_direction(nbr, snap, segments) -> int:
+    """A step that kills us for sure without touching anyone else: back into our own neck
+    (the step across the edge we last crossed; the self-collision check runs before the
+    body moves, so the neck, or the tail of a 2-long dragon, is always there). The neck
+    comes from `segments` (our body, head first) when it is known and adjacent, else
+    it is opposite our facing, which crosses that same edge back (portals included).
+    Death drops ceil(L/2) pearls: at the head and every second segment."""
+    if len(segments) > 1 and segments[0] == snap.head:
+        neck = segments[1]
+        base = snap.head * 4
+        for d in range(4):
+            if nbr[base + d] == neck:
+                return d
+    return (snap.facing + 2) & 3
 
 
 def goal_target(res, goal: int, w: int, h: int) -> int:
