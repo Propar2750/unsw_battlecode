@@ -160,6 +160,18 @@ class Config:
     # claudebot6 on the portal maps of arena/genmaps: 39-58% of such steps died at once,
     # against 0.3% of other target steps and 1-2% of "all-trapped" steps (lab/robust/VERSION.md).
     avoid_blind_portals: bool = True
+    # Portal exploration (strategy.decide, VERSION.md): an "exploring" dragon (for
+    # blind_portal_idle_rounds rounds it has neither grown nor taken a visible pearl as
+    # its target, or it sees at least blind_portal_crowd teammate heads) keeps its blind
+    # portal steps, walks to tiles next to an unlinked portal (targets.KIND_PORTAL, worth
+    # value_portal_explore) and steps through such a portal when that beats the target it
+    # would take. Stronghold and trauma: the home rooms reach the rest of the map only
+    # through portals whose far end is never in view from inside, so without this no
+    # dragon of ours ever leaves its room.
+    blind_portal_explore: bool = False
+    blind_portal_idle_rounds: int = 20
+    blind_portal_crowd: int = 6
+    value_portal_explore: float = 0.5
     # A dragon at least giant_risky_length long (0 = off) whose only survivable steps are
     # RISKY next to an enemy head (or blind portals) takes a SAFE pocket step instead, if
     # one reaches at least giant_pocket_min_count tiles (strategy.decide, "giant-pocket").
@@ -212,11 +224,13 @@ class Config:
     small_emergency_reserve_min_length: int = 0
     small_split_respect_reserve: bool = False
     small_emergency_stuck_child: bool = False
+    small_blind_portal_explore: bool = False   # portal exploration is for the big maps
     small_map_active: bool = False     # set by apply_map_profile, not a tuning knob
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
-                   "emergency_reserve_min_length", "split_respect_reserve", "emergency_stuck_child")
+                   "emergency_reserve_min_length", "split_respect_reserve", "emergency_stuck_child",
+                   "blind_portal_explore")
 
     _FIELDS = tuple(k for k, v in list(locals().items())
                     if not k.startswith("_") and not callable(v))

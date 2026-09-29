@@ -56,8 +56,8 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
                        trap_limits, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
-from .targets import score_targets
-from .world import EDGE_PORTAL, WorldMap
+from .targets import KIND_VISIBLE, score_targets
+from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
 
 class Decision:
@@ -81,12 +81,17 @@ class Brain:
         self.last_split = 0
         self.split_round = None     # round of our last split (see decide); None before the first turn
         self.harvest_round = -99    # round we last stepped towards a harvest (cb/harvest.py)
+        self.fed_round = None       # last round we grew or targeted a visible pearl (cfg.blind_portal_explore)
+        self.prev_length = 0
 
     def decide(self, snap, budget: Budget) -> Decision:
         cfg, world = self.cfg, self.world
         dragons, vacate = reconstruct(snap, world.nbr)
         self.body.update(snap, dragons, self.last_moves, self.last_split)
         self.last_moves, self.last_split = [], 0
+        if self.fed_round is None or snap.length > self.prev_length:
+            self.fed_round = snap.round
+        self.prev_length = snap.length
         occ = build_occupancy(world, snap, dragons, vacate, self.body.vacate_table(), cfg.occupancy_stale_turns,
                               cfg.flood_seen_only)
         # Survival flood tuning (lab/crowd/VERSION.md): other bodies vacate a step later
@@ -98,7 +103,10 @@ class Brain:
             occ.flood_risky = pressing_risky(world, occ, cfg.crowd_calm_max_free)
         steps = first_steps(world, occ, snap.head)
         open_steps = [(s, d, dest) for s, d, dest in steps if s != BLOCKED]
-        if cfg.avoid_blind_portals and len(open_steps) > 1:
+        # exploring (cfg.blind_portal_explore): idle for a while, or in a crowd of teammates
+        explore = cfg.blind_portal_explore and (snap.round - self.fed_round >= cfg.blind_portal_idle_rounds
+                                                or len(occ.team_heads) >= cfg.blind_portal_crowd)
+        if cfg.avoid_blind_portals and len(open_steps) > 1 and not explore:
             # a portal step onto an unseen tile is the last resort before a fatal one:
             # the room behind it is counted from stale memory (no bodies), so it passes
             # the trap check far too easily and then dies (see Config.avoid_blind_portals)
@@ -215,22 +223,39 @@ class Brain:
                   budget=budget, min_nodes=cfg.bfs_min_nodes)
         if budget.over_soft():
             return self._commit(Decision(Move([self._best_local([x for x in open_steps if x[1] in safe_dirs], areas, snap.facing, need)]), "budget-soft", steps=steps, areas=areas))
+        portals = world.unlinked_portal_tiles() if explore and world.portals else None
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
-                                limit=max(1, cfg.target_checks))
+                                limit=max(1, cfg.target_checks), portals=portals)
+        chosen = None
         for best in targets:
             if cfg.target_checks <= 0 or budget.over_soft():
-                return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))
+                chosen = best
+                break
             path = path_to(world, res, best.idx)
             if path is None:
                 continue
             ok = after_path(world, occ, self.body.segments, snap.length, path, margin,
                             cap, cfg.trap_tail_slack, budget)[0]
             if ok:
-                return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))
+                chosen = best
+                break
             if cfg.corridor_harvest and harvest_ok(world, occ, snap, dragons, self.body.segments, path, cfg,
                                                    None, budget):
                 self.harvest_round = snap.round
                 return self._commit(Decision(Move([best.first]), "harvest", target=best, steps=steps, areas=areas))
+        if portals and snap.head in portals:
+            # step through the unlinked portal here when that beats the target we would
+            # take (worth value_portal_explore at distance 1): where we land is unknown,
+            # but it is not in this pocket of the map
+            base = snap.head * 4
+            cross = [d for d in DIRS if world.nbr[base + d] == NBR_UNLINKED and world.edge[base + d] == EDGE_PORTAL]
+            if cross and (chosen is None or chosen.score < cfg.value_portal_explore / 2.0):
+                d = snap.facing if snap.facing in cross else cross[0]
+                return self._commit(Decision(Move([d]), "portal-explore", steps=steps, areas=areas))
+        if chosen is not None:
+            if chosen.kind == KIND_VISIBLE:
+                self.fed_round = snap.round     # heading for a pearl we can see: not idle
+            return self._commit(Decision(Move([chosen.first]), "target", target=chosen, steps=steps, areas=areas))
         safe_open = [x for x in open_steps if x[1] in safe_dirs]
         reason = "wander" if not targets else "targets-trap"
         return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing, need)]), reason, steps=steps, areas=areas))

@@ -137,6 +137,19 @@ class WorldMap:
         self.nbr[C * 4 + d0] = B
         self.nbr[B * 4 + back] = C
 
+    def unlinked_portal_tiles(self) -> list[int]:
+        """The tiles with a portal side whose far end has not been seen yet (nbr ==
+        NBR_UNLINKED): both tiles next to every portal edge seen only once. Stepping
+        through that side leads somewhere unknown. A malformed pair (orientation
+        mismatch, see _register_portal) is left out. Costs one loop over self.portals."""
+        out = []
+        for ends in self.portals.values():
+            if len(ends) == 1:
+                slot = ends[0]
+                out.append(slot >> 2)
+                out.append(self._geo_step(slot))
+        return out
+
     def set_tile_edges(self, idx: int, kinds, pids) -> None:
         """set_edge for all four sides of one tile: kinds and pids are indexed by direction.
 

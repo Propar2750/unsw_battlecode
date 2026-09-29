@@ -6,7 +6,7 @@ from .config import Config
 from .geometry import manhattan
 from .world import SPAWN_NEVER, WorldMap
 
-KIND_VISIBLE, KIND_REMEMBERED, KIND_PREDICTED, KIND_EXPLORE = 0, 1, 2, 3
+KIND_VISIBLE, KIND_REMEMBERED, KIND_PREDICTED, KIND_EXPLORE, KIND_PORTAL = 0, 1, 2, 3, 4
 _SCORE = itemgetter(0)
 
 
@@ -25,7 +25,8 @@ class Target:
 
 
 def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int],
-                  first_status: dict[int, int], limit: int | None = None) -> list[Target]:
+                  first_status: dict[int, int], limit: int | None = None,
+                  portals=None) -> list[Target]:
     """Every reached tile that is worth going to, best first.
 
     - visible pearl: full value; remembered pearl: less; predicted spawn: less still, with
@@ -36,6 +37,11 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
     - ties keep BFS order (the sort is stable)
     - limit: return only the best `limit` targets (the same ones, in the same order, as
       the head of the full list); strategy asks for 1. None returns them all.
+    - portals: tiles next to an unlinked portal (WorldMap.unlinked_portal_tiles), or
+      None. Each one reached is a KIND_PORTAL target worth cfg.value_portal_explore at
+      its distance + 1 (the crossing), never contested: the BFS cannot plan through a
+      portal whose far end is unknown, so this is what draws an exploring dragon to
+      one (strategy.decide crosses it once the head stands there).
 
     Runs once per reached tile, so it is written for the judge's pricing (~0.5k points
     per bytecode): tiles that can never spawn are skipped first, per-direction factors
@@ -98,6 +104,13 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
                     break
         f = first_map[idx]
         append((value * factor[f] / (eff + 1.0) + bonus[f], idx, kind, d, f))
+    if portals:
+        v_portal = cfg.value_portal_explore
+        for idx in portals:
+            f = first_map.get(idx)
+            if f is not None:
+                d = dist_map[idx]
+                append((v_portal * factor[f] / (d + 2.0) + bonus[f], idx, KIND_PORTAL, d, f))
     scored.sort(key=_SCORE, reverse=True)       # stable: equal scores keep BFS order
     if limit is not None:
         del scored[max(limit, 0):]
