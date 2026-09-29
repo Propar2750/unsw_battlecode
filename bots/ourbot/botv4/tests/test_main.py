@@ -300,6 +300,7 @@ def test_fallback_split_sends_split_down_to_two(monkeypatch):
     import config
     import fallback
     monkeypatch.setattr(config, "DEBUG", True)
+    monkeypatch.setattr(hyperparameters, "IDLE_SPLIT", False)   # else the idle split (half) comes first
     fake_explore(monkeypatch, -1)
     calls = record_fallback(monkeypatch)
     ct = _heads_all_round()
