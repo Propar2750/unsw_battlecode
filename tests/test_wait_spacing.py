@@ -260,3 +260,65 @@ def test_team_zone_radius_and_kelp():
     world.set_edge(T(5, 5), g.E, EDGE_KELP)
     zone = team_zone(world.nbr, [T(5, 5)], 1)
     assert T(6, 5) not in zone and len(zone) == 4
+
+
+# ------------------------------------------------------------------ density cap for forced splits
+
+needs_density = pytest.mark.skipif(not hasattr(Config, "involuntary_split_cells_per_dragon"),
+                                   reason="no density cap")
+
+
+def sized_snap(length, units, w=48, h=24):
+    from cb.vision import Snapshot
+    return Snapshot(100, 0, "A", length, units, 64, g.N, 0, [], [], [], w, h)
+
+
+@needs_density
+def test_short_dragons_stop_forced_splits_when_the_team_is_dense():
+    from cb.split import emergency_allowed, too_dense
+    cfg = Config(involuntary_split_cells_per_dragon=40, involuntary_split_min_length=10,
+                 emergency_reserve_units=0)
+    # 48 x 24 = 1152 tiles: 28 dragons need 1120, 29 need 1160
+    assert not too_dense(sized_snap(9, 28), cfg) and emergency_allowed(sized_snap(9, 28), cfg)
+    assert too_dense(sized_snap(9, 29), cfg) and not emergency_allowed(sized_snap(9, 29), cfg)
+    assert not too_dense(sized_snap(10, 40), cfg) and emergency_allowed(sized_snap(10, 40), cfg)
+    assert not too_dense(sized_snap(9, 60), Config(involuntary_split_cells_per_dragon=0))
+
+
+@needs_density
+def test_density_cap_needs_a_map_size_and_is_off_on_small_maps():
+    from cb.config import apply_map_profile
+    from cb.split import too_dense
+    cfg = Config(involuntary_split_cells_per_dragon=40)
+    assert not too_dense(Snap(length=5, units=60), cfg)          # no w/h: never dense
+    small = Config()
+    apply_map_profile(small, 16, 16)
+    assert small.involuntary_split_cells_per_dragon == small.small_involuntary_split_cells_per_dragon == 0
+    assert not too_dense(sized_snap(5, 60, 16, 16), small)
+    assert too_dense(sized_snap(5, 60, 16, 16), Config(involuntary_split_cells_per_dragon=40))
+
+
+@needs_density
+def test_trapped_split_obeys_the_density_cap():
+    from cb.split import trapped_split
+    from cb.movement import trap_rank
+    world = WorldMap(W, H)                                      # 30 x 30 = 900 tiles
+    for y in range(0, 12):                                     # a closed 1-wide column at x = 5
+        world.set_edge(I(5, y), g.W, EDGE_KELP)
+        world.set_edge(I(5, y), g.E, EDGE_KELP)
+    world.set_edge(I(5, 0), g.N, EDGE_KELP)
+    world.set_edge(I(5, 11), g.S, EDGE_KELP)
+    segs = [I(5, 2 + i) for i in range(8)]
+    own = {s: 8 - i for i, s in enumerate(segs)}
+    occ = Occupancy(dict(own), set(), set(), own)
+    dest = I(5, 1)
+    _, slack, room, count = trap_rank(world, occ, dest, 8, 8, 140, segs[-1], 1)
+    pocket = (1 if slack >= 0 else 0, room, count)
+    from cb.vision import Snapshot
+    loose = Snapshot(10, 0, "A", 8, 20, 64, g.N, segs[0], [], [], [], W, H)       # 20 * 40 < 900
+    dense = Snapshot(10, 0, "A", 8, 30, 64, g.N, segs[0], [], [], [], W, H)       # 30 * 40 > 900
+    cfg = Config(emergency_reserve_units=0)
+    assert trapped_split(world, occ, loose, segs, cfg, pocket, dest) == 6
+    assert trapped_split(world, occ, dense, segs, cfg, pocket, dest) == 0
+    assert trapped_split(world, occ, dense, segs, Config(emergency_reserve_units=0,
+                                                         involuntary_split_cells_per_dragon=0), pocket, dest) == 6

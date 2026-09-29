@@ -16,6 +16,9 @@ from cb.config import Config
 # feat/c10-champion moved the reserve exemption to 48 by default; these tests pin claudebot8's
 # rule (exempt from emergency_split_long_length on)
 OLD_RESERVE = {"emergency_reserve_min_length": 0} if hasattr(Config, "emergency_reserve_min_length") else {}
+# feat/c12-wait-spacing: no density cap for short dragons (split.too_dense) in these tests
+if hasattr(Config, "involuntary_split_cells_per_dragon"):
+    OLD_RESERVE["involuntary_split_cells_per_dragon"] = 0
 from cb.movement import split_legal
 from cb.split import emergency_allowed, emergency_split
 from cb.strategy import Brain

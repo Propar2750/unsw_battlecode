@@ -120,6 +120,27 @@ def reserve_blocks(snap, cfg) -> bool:
     return not 0 < exempt <= snap.length
 
 
+def too_dense(snap, cfg) -> bool:
+    """Density cap for involuntary splits (feat/c12-wait-spacing): True when
+    cfg.involuntary_split_cells_per_dragon > 0, the team has more dragons than the map
+    has room for (unit_count * cells > map area) and we are shorter than
+    cfg.involuntary_split_min_length. emergency_allowed then says no, so such a dragon
+    neither emergency-splits nor trapped-splits: it takes the least-bad move instead.
+
+    Why: forced splits filled the team to 52 dragons (64 - reserve 12) on big maps from
+    round ~150 (stronghold 16 -> 36, every split above 16 involuntary); more dragons,
+    more crowding, more traps, and 28-51% of forced children died within 10 turns.
+    Edge cases: cells <= 0 is off; a snapshot without a map size (hand-built, e.g.
+    harvest's future snapshot) is never dense; the small-map profile turns it off
+    (small_involuntary_split_cells_per_dragon), where numbers win by elimination.
+    """
+    cells = cfg.involuntary_split_cells_per_dragon
+    if cells <= 0 or snap.length >= cfg.involuntary_split_min_length:
+        return False
+    area = getattr(snap, "w", 0) * getattr(snap, "h", 0)
+    return 0 < area < snap.unit_count * cells
+
+
 def emergency_allowed(snap, cfg) -> bool:
     """Whether the emergency split may be used this turn (strategy asks before calling
     emergency_split). True when cfg.emergency_split is on, the team is below
@@ -146,7 +167,8 @@ def emergency_allowed(snap, cfg) -> bool:
     kept for long dragons, which otherwise die on all-blocked turns at the unit limit
     where no split is legal (the tiebreak counts the longest living dragon).
     feat/c10-champion: the exemption length is cfg.emergency_reserve_min_length when
-    that is > 0 (see reserve_blocks).
+    that is > 0 (see reserve_blocks). feat/c12-wait-spacing: False too when the team is
+    too dense for a short dragon's forced split (too_dense).
 
     Edge cases: emergency_split_long_length <= 0 disables the exemption (claudebot3's
     rule); a dragon shorter than 4 gets True here but emergency_split still returns 0
@@ -154,7 +176,7 @@ def emergency_allowed(snap, cfg) -> bool:
     """
     if not cfg.emergency_split or snap.unit_count >= snap.unit_limit:
         return False
-    if reserve_blocks(snap, cfg):
+    if reserve_blocks(snap, cfg) or too_dense(snap, cfg):
         return False
     if snap.unit_count < cfg.emergency_split_max_units:
         return True

@@ -102,6 +102,10 @@ class Config:
     # at 64/64, where no split is legal. Voluntary splits obey the same reserve
     # (split_respect_reserve).
     emergency_reserve_min_length: int = 48
+    # feat/c12-wait-spacing (split.too_dense): once unit_count * this > map area, a dragon
+    # shorter than involuntary_split_min_length neither emergency- nor trapped-splits (0 = off)
+    involuntary_split_cells_per_dragon: int = 40
+    involuntary_split_min_length: int = 10
     # All-blocked fallback ranks a step into our own neck below kelp and every body, above
     # only a teammate's head (movement.neck_directions / fallback_direction). False =
     # claudebot9's order, where the neck tied with any body segment.
@@ -237,12 +241,13 @@ class Config:
     small_split_respect_reserve: bool = False
     small_emergency_stuck_child: bool = False
     small_blind_portal_explore: bool = False   # portal exploration is for the big maps
+    small_involuntary_split_cells_per_dragon: int = 0   # small maps: numbers win, no density cap
     small_map_active: bool = False     # set by apply_map_profile, not a tuning knob
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
                    "emergency_reserve_min_length", "split_respect_reserve", "emergency_stuck_child",
-                   "blind_portal_explore")
+                   "blind_portal_explore", "involuntary_split_cells_per_dragon")
 
     _FIELDS = tuple(k for k, v in list(locals().items())
                     if not k.startswith("_") and not callable(v))
