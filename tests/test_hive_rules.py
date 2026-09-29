@@ -173,3 +173,13 @@ def test_no_split_when_the_child_would_be_boxed_in():
     b.dragons[1] = (0, [(8, 8), (8, 7)])
     v, wm = view_for(b, 0, round_num=10, units=5)
     assert split_size(v, wm) == 2
+
+
+def test_at_the_cap_only_two_long_dragons_merge_early():
+    b = board()
+    add(b, 0, 0, [(5, 5), (4, 5), (3, 5)])
+    add(b, 1, 0, [(6, 6), (6, 7), (6, 8), (7, 8)])
+    v, _ = view_for(b, 0, round_num=100, units=64)
+    assert not should_merge(v)
+    v, _ = view_for(b, 0, round_num=MERGE_ROUND, units=64)
+    assert should_merge(v)
