@@ -20,12 +20,27 @@ staleness is decided at read time with last_seen):
     pearl[idx]       1 if a pearl was on it when last seen
     next_spawn[idx]  absolute round of the next spawn attempt; 0 unknown; -1 never
     occ[idx]         0 empty when last seen, else a packed dragon part (see pack_part)
+
+Hot tiles (claudeswarm3, note_countdowns / mark_hot): a tile whose spawn range is 1-1
+(documentation/official/map-files.md: "a pearl EVERY round when free") always shows a
+countdown of 1 on our turn, since the countdown ticks and redraws before any dragon
+moves. The gaps are not given to bots, so a tile is taken for hot once it has shown a
+countdown <= HOT_LOW on HOT_HITS different rounds and never more than HOT_COLD:
+    cd_hits[idx]     rounds the tile showed a countdown <= HOT_LOW (at most one per round)
+    cd_round[idx]    the last such round, -1 never
+    cold[idx]        1 once it showed a countdown > HOT_COLD (never hot again)
+    hot[idx]         1 while it counts as hot; hot_tiles lists those tiles in order found
+A tile with a range of 1-200 shows 1 on a given round with probability ~1/100, and on
+the next round again only with 1/200, so two hits are a false positive about once per
+20,000 tile-watches; a single countdown above HOT_COLD rules the tile out for good.
+Gossip (comms T_HOT) can mark a tile hot directly (mark_hot), unless it is known cold.
 """
 from .geometry import DIRS, build_step_table, check_size, opposite, step
 
 EDGE_UNKNOWN, EDGE_OPEN, EDGE_KELP, EDGE_PORTAL = 0, 1, 2, 3
 NBR_BLOCKED, NBR_UNLINKED = -1, -2
 SPAWN_UNKNOWN, SPAWN_YES, SPAWN_NEVER = 0, 1, 2
+HOT_LOW, HOT_COLD, HOT_HITS = 1, 3, 2      # see "Hot tiles" in the module docstring
 
 
 def pack_part(is_mine: bool, is_head: bool, facing: int, dragon_id: int) -> int:
@@ -52,7 +67,7 @@ def part_id(packed: int) -> int:
 class WorldMap:
     __slots__ = ("w", "h", "n", "edge", "portal_id", "nbr", "spawns",
                  "last_seen", "pearl", "next_spawn", "occ", "occ_seen",
-                 "portals", "seen_tiles")
+                 "portals", "seen_tiles", "cd_hits", "cd_round", "cold", "hot", "hot_tiles")
 
     def __init__(self, w: int, h: int):
         check_size(w, h)
@@ -71,6 +86,11 @@ class WorldMap:
         self.occ_seen = [-1] * n
         self.portals: dict[int, list[int]] = {}   # portal id -> canonical slots seen (at most 2)
         self.seen_tiles = 0
+        self.cd_hits = [0] * n
+        self.cd_round = [-1] * n
+        self.cold = [0] * n
+        self.hot = [0] * n
+        self.hot_tiles: list[int] = []
 
     # ------------------------------------------------------------------ static
 
@@ -209,6 +229,42 @@ class WorldMap:
             occ[idx] = parts_get(idx, 0)
             occ_seen[idx] = now
         self.seen_tiles += new
+
+    def note_countdowns(self, idxs, pearl_ins, now: int) -> None:
+        """Updates the hot-tile tables (module docstring, "Hot tiles") from one window:
+        idxs and pearl_ins are parallel sequences (a tile's countdown as the protocol
+        reports it; -1 = never spawns). A tile seen twice in one round (tiny maps, where
+        the window wraps onto itself) counts once. Off-map indices are skipped.
+        One pass of a few comparisons per tile: cheap next to the rest of the turn."""
+        n = self.n
+        cd_hits, cd_round, cold, hot = self.cd_hits, self.cd_round, self.cold, self.hot
+        for idx, p in zip(idxs, pearl_ins):
+            if p > HOT_LOW:
+                if p > HOT_COLD and 0 <= idx < n and not cold[idx]:
+                    cold[idx] = 1
+                    if hot[idx]:
+                        hot[idx] = 0
+                        self.hot_tiles.remove(idx)
+                continue
+            if p < 0 or idx < 0 or idx >= n or cold[idx] or cd_round[idx] == now:
+                continue
+            cd_round[idx] = now
+            cd_hits[idx] += 1
+            if cd_hits[idx] >= HOT_HITS and not hot[idx]:
+                hot[idx] = 1
+                self.hot_tiles.append(idx)
+
+    def mark_hot(self, idx: int) -> bool:
+        """Marks a tile hot on a teammate's word (comms T_HOT). Returns whether it is hot
+        now: False for an off-map index or a tile we have seen cold."""
+        if idx < 0 or idx >= self.n or self.cold[idx]:
+            return False
+        if not self.hot[idx]:
+            self.hot[idx] = 1
+            if self.cd_hits[idx] < HOT_HITS:
+                self.cd_hits[idx] = HOT_HITS
+            self.hot_tiles.append(idx)
+        return True
 
     def probable_pearl(self, idx: int, now: int) -> bool:
         """Whether a pearl is probably on the tile now, from memory alone.

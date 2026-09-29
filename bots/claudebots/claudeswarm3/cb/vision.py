@@ -137,7 +137,9 @@ def _read_lines(world: WorldMap, now: int, my_team: str, body_lines, tile_lines,
     nums = list(map(int, " ".join(tile_lines).split()))
     visible = [y * w + x for x, y in zip(nums[0::4], nums[1::4])]
     parts = [part_by_idx[idx] for idx in visible if idx in part_by_idx] if part_by_idx else []
-    world.observe_tiles(visible, now, nums[2::4], nums[3::4], part_at)
+    pearl_ins = nums[3::4]
+    world.observe_tiles(visible, now, nums[2::4], pearl_ins, part_at)
+    world.note_countdowns(visible, pearl_ins, now)
 
     edge_known = world.edge
     horizontal = vertical = None
@@ -184,11 +186,13 @@ def _observe_tiles(ct, game, world: WorldMap) -> Snapshot:
 
     edge_known = world.edge
     set_edge = world.set_edge
+    pearl_ins = []
     for tile in tiles:
         pos = tile.get_position()
         idx = pos.y * w + pos.x
         visible.append(idx)
-        world.observe_tile(idx, now, tile.has_pearl(), tile.get_pearl_time(), part_at.get(idx, 0))
+        pearl_ins.append(tile.get_pearl_time())
+        world.observe_tile(idx, now, tile.has_pearl(), pearl_ins[-1], part_at.get(idx, 0))
         base = idx * 4
         edges = tile._edges  # (N, E, S, W) in helper order; avoids 4 method calls per tile
         for d in range(4):
@@ -197,5 +201,6 @@ def _observe_tiles(ct, game, world: WorldMap) -> Snapshot:
                 kind = _EDGE_KIND.get(e.edge_type.value, EDGE_UNKNOWN)
                 if kind != EDGE_UNKNOWN:
                     set_edge(idx, d, kind, e.portal_id)
+    world.note_countdowns(visible, pearl_ins, now)
 
     return _snapshot(ct, game, world, now, my_id, my_team, parts, visible)
