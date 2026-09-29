@@ -214,3 +214,45 @@ def test_brain_offers_complete_teammates_as_champion():
     off = Brain(cfg(comms_view_claims=False), WorldMap(W, H))
     off.decide(_brain_snap([], rnd=100, extra=mate), Budget(10 ** 15, 10 ** 15))
     assert off.gossip.champ[0] == 5
+
+
+def test_feeder_waits_while_the_champion_has_food_and_never_takes_it():
+    c = cfg(merge_feed_pile=2, merge_pile_radius=4, merge_reserve_radius=5)
+    parts = champ_parts(9, [(12, 11), (12, 12), (12, 13)])
+    s = snap(parts=parts)
+    world = WorldMap(W, H)
+    go = gossip_with(c, 9, 30, I(12, 11), 399)
+    assert swarm.plan_turn(c, s, go, dragons_of(s), world).feed
+    world.pearl[I(13, 11)] = 1
+    world.pearl[I(11, 10)] = 1
+    plan = swarm.plan_turn(c, s, go, dragons_of(s), world)
+    assert not plan.feed and plan.reason == "feed-wait" and plan.reserve == I(12, 11)
+    assert swarm.plan_turn(cfg(merge_feed_pile=0), s, go, dragons_of(s), world).feed
+
+
+def test_diamond_and_pile():
+    d = swarm.diamond(I(0, 0), 2, W, H)
+    assert len(d) == 13 and I(39, 39) in d and I(0, 38) in d and I(2, 1) not in d
+    assert swarm.diamond(I(5, 5), -1, W, H) == set()
+    world = WorldMap(W, H)
+    s = snap()
+    for t in (I(10, 10), I(12, 10), I(30, 30)):
+        world.pearl[t] = 1
+    assert swarm.pile_near(world, s, I(11, 10), 1) == 2      # (30, 30) is out of view
+
+
+def test_forbidden_pearls_are_not_targets():
+    from cb.movement import Occupancy
+    from cb.pathing import bfs
+    from cb.targets import KIND_VISIBLE, score_targets
+    world = WorldMap(W, H)
+    for idx in range(world.n):
+        world.observe_tile(idx, 400, False, 100, 0)
+    world.pearl[I(11, 10)] = 1
+    world.pearl[I(10, 13)] = 1
+    s = snap()
+    res = bfs(world, Occupancy({}, set(), set()), s.head, 2000)
+    best = score_targets(world, s, res, Config(), [], {})[0]
+    assert best.idx == I(11, 10)
+    best = score_targets(world, s, res, Config(), [], {}, forbid={I(11, 10)})[0]
+    assert best.idx == I(10, 13) and best.kind == KIND_VISIBLE

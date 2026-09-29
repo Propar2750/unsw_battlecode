@@ -25,7 +25,8 @@ class Target:
 
 
 def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int],
-                  first_status: dict[int, int], limit: int | None = None, spread=None) -> list[Target]:
+                  first_status: dict[int, int], limit: int | None = None, spread=None,
+                  forbid=None) -> list[Target]:
     """Every reached tile that is worth going to, best first.
 
     - visible pearl: full value; remembered pearl: less; predicted spawn: less still, with
@@ -42,6 +43,9 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
       cfg.spread_team_contested when that head is strictly closer than our BFS distance;
       an explore target is also worth x sector[column] (on_x) or x sector[row]. Applied
       after the contested and before the first-step factors.
+    - forbid (claudeswarm1; a set of tiles, None = off): pearls and predicted spawns on these
+      tiles are not targets (the merge's champion's food, swarm.Plan.reserve); explore
+      targets there still are.
 
     Runs once per reached tile, so it is written for the judge's pricing (~0.5k points
     per bytecode): tiles that can never spawn are skipped first, per-direction factors
@@ -69,7 +73,11 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
         if not near:
             near = None
         repel, team_cont = cfg.spread_team_repel, cfg.spread_team_contested
+    if not forbid:
+        forbid = None
     for idx in res.order:
+        if forbid is not None and idx in forbid and (pearl[idx] or next_spawn[idx] > 0):
+            continue
         if pearl[idx]:
             d = dist_map[idx]
             eff = d

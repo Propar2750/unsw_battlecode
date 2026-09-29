@@ -60,7 +60,8 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
                        trap_limits, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
-from .swarm import ROLE_CHAMPION, ROLE_NORMAL, Plan, feed_direction, goal_target, plan_turn, spread_tables, team_heads
+from .swarm import (ROLE_CHAMPION, ROLE_NORMAL, Plan, diamond, feed_direction, goal_target, plan_turn,
+                    spread_tables, team_heads)
 from .targets import KIND_EXPLORE, KIND_VISIBLE, score_targets
 from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
@@ -116,7 +117,7 @@ class Brain:
             elif view_claims and dv.complete and dv.dragon_id != snap.my_id:
                 # a teammate whose whole body we see: its exact length competes for champion
                 gossip.offer_champ(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
-        self.plan = plan_turn(self.cfg, snap, gossip, dragons)
+        self.plan = plan_turn(self.cfg, snap, gossip, dragons, self.world)
         decision = self._decide(snap, budget, dragons, vacate)
         decision.sonar = gossip.outgoing(now, snap.my_id + now)
         return decision
@@ -265,8 +266,11 @@ class Brain:
         spread = None
         if cfg.spread_enabled:
             spread = spread_tables(cfg, snap, team_heads(dragons, snap.my_id, cfg.spread_max_heads))
+        forbid = None
+        if plan.reserve >= 0:
+            forbid = diamond(plan.reserve, cfg.merge_reserve_radius, world.w, world.h)
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
-                                limit=max(1, cfg.target_checks), spread=spread)
+                                limit=max(1, cfg.target_checks), spread=spread, forbid=forbid)
         if plan.goal >= 0 and not (targets and targets[0].kind == KIND_VISIBLE
                                    and targets[0].dist <= cfg.goal_pearl_detour):
             # claudeswarm1: walk towards the plan's goal (a big enemy to trade), keeping the

@@ -31,7 +31,11 @@ Turn plan (plan_turn, before the pipeline runs): a role and an optional goal til
     the champion is in the window, else the gossiped position), and once the champion's
     head is in view and within cfg.merge_feed_radius (Manhattan) it dies on purpose
     (Plan.feed): its body turns into ceil(L/2) pearls at its head and every second
-    segment, right where the champion can see and eat them. A feeder farther away leaves
+    segment, right where the champion can see and eat them. The champion eats at most one
+    pearl a turn (a sprint pays a segment per extra step), so a feeder in range waits
+    alive ("feed-wait") while it sees cfg.merge_feed_pile or more pearls within
+    cfg.merge_pile_radius of the champion's head; and no feeder targets a pearl within
+    cfg.merge_reserve_radius of it (Plan.reserve), which is the champion's food. A feeder farther away leaves
     earlier, once round + distance * cfg.merge_travel_factor >= merge_start (never before
     cfg.merge_travel_earliest). No feeding when the pearls could not be eaten in time
     (round + distance + cfg.merge_eat_slack > cfg.merge_last_round) or when the team has
@@ -52,14 +56,47 @@ ROLE_NORMAL, ROLE_CHAMPION, ROLE_FEEDER = 0, 1, 2
 
 class Plan:
     """This turn's role and goal. goal is a tile index or -1 (none); reason names the goal
-    for the Decision ("hunt"); feed is set when this turn's action is to die on purpose."""
-    __slots__ = ("role", "goal", "reason", "feed")
+    for the Decision ("hunt", "feed-travel"); feed is set when this turn's action is to die
+    on purpose; reserve is the champion's head tile when the pearls around it are the
+    champion's food (a feeder never targets them, targets.score_targets `forbid`), else -1."""
+    __slots__ = ("role", "goal", "reason", "feed", "reserve")
 
-    def __init__(self, role: int = ROLE_NORMAL, goal: int = -1, reason: str = "", feed: bool = False):
+    def __init__(self, role: int = ROLE_NORMAL, goal: int = -1, reason: str = "", feed: bool = False,
+                 reserve: int = -1):
         self.role = role
         self.goal = goal
         self.reason = reason
         self.feed = feed
+        self.reserve = reserve
+
+
+def diamond(center: int, r: int, w: int, h: int) -> set:
+    """The tiles within wrapped Manhattan distance r of `center` (walls ignored); r < 0: empty."""
+    out = set()
+    if r < 0:
+        return out
+    cx, cy = center % w, center // w
+    for dy in range(-r, r + 1):
+        row = ((cy + dy) % h) * w
+        k = r - abs(dy)
+        for dx in range(-k, k + 1):
+            out.add(row + (cx + dx) % w)
+    return out
+
+
+def pile_near(world, snap, center: int, r: int) -> int:
+    """Pearls in this turn's window within Manhattan distance r of `center`."""
+    pearl = world.pearl
+    w, h = snap.w, snap.h
+    cx, cy = center % w, center // w
+    n = 0
+    for t in set(snap.visible):
+        if pearl[t]:
+            dx = abs(t % w - cx)
+            dy = abs(t // w - cy)
+            if min(dx, w - dx) + min(dy, h - dy) <= r:
+                n += 1
+    return n
 
 
 def wrapped_manhattan(a: int, b: int, w: int, h: int) -> int:
@@ -125,10 +162,11 @@ def champion_gone(snap, dragons: dict, champ) -> bool:
     return champ[0] not in dragons
 
 
-def plan_turn(cfg, snap, gossip, dragons=None) -> Plan:
+def plan_turn(cfg, snap, gossip, dragons=None, world=None) -> Plan:
     """This turn's Plan (see the module docstring): the merge's role, feeding and travel
     first, then hunting; ROLE_NORMAL with no goal when nothing applies. `dragons` is this
-    turn's dragons.reconstruct result (None: nothing in view)."""
+    turn's dragons.reconstruct result (None: nothing in view); `world` (the WorldMap, for
+    the pearls around the champion; None: no pile check)."""
     now = snap.round
     if (cfg.merge_enabled and gossip is not None
             and now >= min(cfg.merge_travel_earliest, cfg.merge_champion_round)):
@@ -152,13 +190,19 @@ def plan_turn(cfg, snap, gossip, dragons=None) -> Plan:
             in_time = now + dist + cfg.merge_eat_slack <= cfg.merge_last_round
             if not in_time or snap.unit_count <= cfg.merge_keep_units:
                 return Plan(ROLE_NORMAL)
+            reserve = chead if cfg.merge_reserve_radius >= 0 else -1
             if now >= cfg.merge_start and seen is not None and dist <= cfg.merge_feed_radius:
-                return Plan(ROLE_FEEDER, feed=True, reason="feed")
+                if (world is None or cfg.merge_feed_pile <= 0
+                        or pile_near(world, snap, chead, cfg.merge_pile_radius) < cfg.merge_feed_pile):
+                    return Plan(ROLE_FEEDER, feed=True, reason="feed")
+                # the champion has food enough in front of it: wait nearby, alive
+                return Plan(ROLE_FEEDER, reason="feed-wait", reserve=reserve)
             if now >= cfg.merge_start and cfg.merge_hunt_ratio > 0:
                 goal = hunt_goal(cfg, snap, gossip, min_enemy=int(champ[1] * cfg.merge_hunt_ratio))
                 if goal >= 0:
-                    return Plan(ROLE_FEEDER, goal, "hunt")
-            return Plan(ROLE_FEEDER, ahead(chead, cface, cfg.merge_front, w, h), "feed-travel")
+                    return Plan(ROLE_FEEDER, goal, "hunt", reserve=reserve)
+            return Plan(ROLE_FEEDER, ahead(chead, cface, cfg.merge_front, w, h), "feed-travel",
+                        reserve=reserve)
     goal = hunt_goal(cfg, snap, gossip)
     if goal >= 0:
         return Plan(ROLE_NORMAL, goal, "hunt")

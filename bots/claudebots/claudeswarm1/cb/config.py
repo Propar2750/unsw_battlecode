@@ -276,6 +276,12 @@ class Config:
     merge_last_round: int = 499
     merge_keep_units: int = 2
     merge_hunt_ratio: float = 0.75
+    # A feeder in range waits while it sees at least merge_feed_pile pearls within
+    # merge_pile_radius of the champion's head (0: never waits), and feeders never target
+    # pearls within merge_reserve_radius of it (-1: they may).
+    merge_feed_pile: int = 4
+    merge_pile_radius: int = 4
+    merge_reserve_radius: int = 5
     # From this round the gossip's champion plays as the champion (no trades, no voluntary
     # split: it grows while the others keep splitting); feeders still wait for the merge.
     merge_champion_round: int = 400
