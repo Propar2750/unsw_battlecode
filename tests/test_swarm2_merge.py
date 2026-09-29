@@ -127,3 +127,34 @@ def test_champion_role_starts_at_the_adaptive_start_and_ignores_threats():
     go.note_threat(s.my_id, 299)
     assert swarm.plan_turn(c, s, go, {}).role == swarm.ROLE_CHAMPION
     assert swarm.plan_turn(cfg(merge_adaptive=False), s, go, {}).role == swarm.ROLE_NORMAL
+
+
+# ------------------------------------------------------------------ champion unification
+
+def test_champion_margin_keeps_the_holder_until_clearly_beaten():
+    c = cfg(comms_champ_margin=2)
+    go = Gossip(W, H, c)
+    go.offer_champ(9, 30, I(20, 20), 300, g.N, 300)
+    go.offer_champ(4, 32, I(5, 5), 300, g.N, 300)       # 2 longer: not enough
+    assert go.champ[0] == 9
+    go.offer_champ(4, 33, I(5, 5), 301, g.N, 301)       # 3 longer: takes over
+    assert go.champ[0] == 4
+    go.offer_champ(9, 31, I(20, 20), 302, g.N, 302)     # the old one is now the shorter: a feeder
+    assert go.champ[0] == 4
+    go.offer_champ(4, 2, I(5, 5), 303, g.N, 303)        # the same id's newer record always replaces
+    assert go.champ == (4, 2, I(5, 5), 303, g.N)
+    plain = Gossip(W, H, cfg(comms_champ_margin=0))
+    plain.offer_champ(9, 30, I(20, 20), 300, g.N, 300)
+    plain.offer_champ(4, 30, I(5, 5), 300, g.N, 300)     # tie: the lower id
+    assert plain.champ[0] == 4
+
+
+def test_the_shorter_of_two_champions_becomes_a_feeder():
+    c = cfg(comms_champ_margin=2, merge_spread=0.0)
+    s = snap(rnd=420, units=20, length=20)
+    go = Gossip(W, H, c)
+    go.offer_champ(s.my_id, 20, s.head, 419, g.N, 419)   # we were a champion
+    go.offer_champ(9, 40, I(30, 30), 419, g.N, 419)      # we hear of a longer one
+    assert go.champ[0] == 9
+    plan = swarm.plan_turn(c, s, go, {})
+    assert plan.role == swarm.ROLE_FEEDER

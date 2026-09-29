@@ -265,6 +265,9 @@ class Config:
     comms_enemy_stale: int = 12
     comms_enemy_min_length: int = 6
     comms_enemy_keep: int = 6
+    # claudeswarm2: a different dragon takes the champion's place only when it is more than
+    # this much longer than the claim held (0: longer, ties to the lower id; comms.offer_champ)
+    comms_champ_margin: int = 0
     # also offer the champion's place to teammates whose whole body is in view (exact length)
     comms_view_claims: bool = True
     # Hunting (swarm.hunt_goal): a dragon short enough to sprint-trade, in a team of at
@@ -374,13 +377,14 @@ class Config:
     swarm_merge_feed_colour: bool = True
     swarm_champion_big_length: int = 40
     swarm_merge_carpet_pile: int = 8
+    swarm_comms_champ_margin: int = 2
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
                    "spread_enabled", "blind_portal_idle_turns", "comms_enabled",
                    "hunt_enabled", "merge_enabled", "champion_guard_cap", "guard_enabled",
                    "merge_adaptive", "merge_reserve_radius", "merge_reserve_steps", "merge_feed_front",
-                   "merge_feed_colour", "champion_big_length", "merge_carpet_pile")
+                   "merge_feed_colour", "champion_big_length", "merge_carpet_pile", "comms_champ_margin")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

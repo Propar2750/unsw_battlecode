@@ -76,7 +76,7 @@ class Gossip:
     """What this dragon knows about the team's champion and the enemy's big dragons.
     See the module docstring for the rules."""
     __slots__ = ("w", "h", "champ", "enemies", "dead", "champ_stale", "enemy_stale", "enemy_min", "enemy_keep",
-                 "threat", "threat_hold")
+                 "threat", "threat_hold", "champ_margin")
 
     def __init__(self, w: int, h: int, cfg):
         self.w, self.h = w, h
@@ -89,6 +89,7 @@ class Gossip:
         self.enemy_keep = cfg.comms_enemy_keep
         self.threat = None                # (id, round) of the latest threat flag
         self.threat_hold = cfg.merge_threat_hold
+        self.champ_margin = max(0, cfg.comms_champ_margin)
 
     # ----------------------------------------------------------------- receiving
 
@@ -123,7 +124,11 @@ class Gossip:
     def offer_champ(self, did: int, length: int, head: int, rnd: int, facing: int, now: int) -> None:
         """Takes a champion claim if it beats ours: ours is missing or stale, or the claim
         is a newer record of the same dragon (same round: the longer), or a fresh claim of
-        a different dragon that is longer (ties: the lower id). A stale claim is ignored."""
+        a different dragon that is longer (ties: the lower id). A stale claim is ignored.
+        claudeswarm2 (cfg.comms_champ_margin = m > 0): a different dragon must be more than
+        m longer than the claim we hold (no id tie-break), so two champions of about the
+        same length do not swap roles back and forth as they eat; the shorter of two that
+        hear of each other stays a feeder of the other (swarm.plan_turn)."""
         if now - rnd > self.champ_stale:
             return
         dead = self.dead
@@ -139,7 +144,8 @@ class Gossip:
             if rnd > c[3] or (rnd == c[3] and length > c[1]):
                 self.champ = (did, length, head, rnd, facing)
             return
-        if length > c[1] or (length == c[1] and did < c[0]):
+        m = self.champ_margin
+        if length > c[1] + m or (m == 0 and length == c[1] and did < c[0]):
             self.champ = (did, length, head, rnd, facing)
 
     def note_threat(self, did: int, rnd: int) -> None:
