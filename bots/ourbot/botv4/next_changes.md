@@ -10,11 +10,13 @@
 
 > https://game.battlecode.au/visualiser?match=614026 A big number of portal related debts, evidence to view when working on it
 
+> Another change to do is that when even if our bot is getting trapped and it can earn more pearls than it will lose, it should go ahead and get trapped and it can always split and escape, like that is a valid strategy.
+
 ("The above mentioned change" is the dragon #1171 pearl-radius loop, change 1 below.)
 
 ---
 
-Seven changes, in order. Each one is its own branch and merge. None of them is implemented yet.
+Eight changes, in order. Each one is its own branch and merge. None of them is implemented yet.
 Unfinished ideas from before this list are still in `changestodo.md`.
 
 ---
@@ -211,3 +213,46 @@ Fight alone. #1171's loop (change 1) also started because teammates packed the p
   outside the endgame?
 - First step: count our teammate-caused deaths and teammate-boxed traps properly across both ladder
   batches, to see how big this is next to changes 1–6.
+
+---
+
+## 8. Take a trapped pearl when it pays, then split out
+
+**Idea.** Today any pearl that `safe_check` calls `NO_WAY_BACK` is never taken. But a trapped
+dragon can already escape: main's TRAPPED split keeps 2 segments at the head, which die, and the
+tail lives on as a new dragon. So walking into a trap is fine when the pearls eaten are worth more
+than what the split loses.
+
+**Rough accounting.**
+- Enter at length L, eat k pearls, reach length L + k.
+- Once trapped, split off L + k − 2 segments. The 2-segment head part dies.
+- Net gain is about k − 2, plus whatever the dead head drops (every second segment) where we can
+  get it back.
+- So it pays when k ≥ 3, or when the pocket's pearls respawn and we can come back.
+
+**Only if the escape is real.**
+- The split must be legal when we get there: unit count below the limit, and the child at least 2
+  long, so L + k ≥ 4.
+- The child, the tail left outside or in the corridor, must itself have room (`safe_check` from its
+  side).
+- No enemy head should be close enough to turn the pocket into a kill.
+
+**Evidence.** Dragon #1171 (change 1) ignored a pocket of 4 pearls, (37,25), (38,25), (37,26) and
+(38,26), because each was `NO_WAY_BACK`. With this rule it would have eaten them and split out,
+instead of looping for 85 rounds.
+
+**Caution.** Early in `M608645`, our dragons died again and again in the same pearl pockets, at
+(31,21) and (29,26), every 2 rounds from round 6 to about round 18. Each one walked in, got trapped,
+split, and the child repeated it. Doing this on purpose needs a stop rule, for example no repeat
+until the pocket has refilled, or the "pays" test fails.
+
+**Where.** `pearls.find_nearest_pearl`, the `NO_WAY_BACK` branch. `safety` would need to count the
+pearls along the path and whether a split escape exists. The exit is main's TRAPPED split, which
+already exists.
+
+**Interaction.** This changes which pearls count as "rejected" in change 1. Design the two together.
+
+**To figure out with you.**
+- The threshold: k ≥ 3, or a real count of pearls in the pocket, including ones that respawn soon?
+- Should it apply only while the team is below the unit limit?
+- Should it be off when the pocket is next to an enemy?
