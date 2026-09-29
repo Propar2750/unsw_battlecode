@@ -75,3 +75,9 @@ def test_distances_stops_once_wanted_tiles_are_found():
     assert len(part) < len(full) and max(part.values()) == 3
     one = distances(wm, {}, 0, 20, wanted={2, 9 * 30 + 9})    # second never within 2 of the first
     assert one[2] == 2 and max(one.values()) == 4
+
+
+def test_distances_node_cap():
+    wm = seen_world(30, 30)
+    capped = distances(wm, {}, 0, 20, wanted={29 * 30 + 15}, max_nodes=50)   # never found within 20
+    assert 50 <= len(capped) < 120

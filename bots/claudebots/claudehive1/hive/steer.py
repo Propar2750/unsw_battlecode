@@ -12,6 +12,7 @@ from .search import distances, reach, room
 from .world import EDGE_PORTAL
 
 REACH_NODES = 160          # the head's search reaches at most this many tiles
+REVERSE_SLACK = 40         # the search back from the target labels at most this many more
 SMALL_ROOM = 10            # a dragon of length <= 3 never enters a pocket smaller than this
 TRAP = 10000
 STEP_COST = 10             # per step of distance to the target
@@ -140,7 +141,8 @@ def choose_step(view, world, threats, goal: int = -1) -> Choice:
     if target is not None and target != head:
         steps = [nbr[head * 4 + d] for d in range(4)]
         to_target = distances(world, blocked, target, found.dist[target] + 2,
-                              wanted={t for t in steps if t >= 0 and blocked.get(t, 0) < 1})
+                              wanted={t for t in steps if t >= 0 and blocked.get(t, 0) < 1},
+                              max_nodes=len(found.dist) + REVERSE_SLACK)
     need = room_needed(length)
     probe = max(need, SMALL_ROOM)
     penalty = threats.penalty

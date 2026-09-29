@@ -82,7 +82,7 @@ def reach(world, blocked: dict, head: int, max_nodes: int) -> Reach:
 
 
 def distances(world, blocked: dict, source: int, radius: int, free_from: int = 2,
-              wanted=None) -> dict:
+              wanted=None, max_nodes: int = 1 << 30) -> dict:
     """Plain BFS from `source` up to `radius` steps: tile -> distance.
 
     A tile is passable when blocked.get(tile, 0) < free_from (so, by default, only our
@@ -95,6 +95,8 @@ def distances(world, blocked: dict, source: int, radius: int, free_from: int = 2
     (the neighbours of our head). The search then stops two layers after the first of
     them is reached, or once all are: nothing beyond can change their distances, and
     a far target over optimistic unknown ground would otherwise flood hundreds of tiles.
+    max_nodes: the search also stops (after the current layer) once it has labelled
+    this many tiles, e.g. when none of `wanted` can be reached at all.
     """
     dist = {source: 0}
     if radius <= 0:
@@ -118,7 +120,7 @@ def distances(world, blocked: dict, source: int, radius: int, free_from: int = 2
                     left -= 1
                     if stop_at > t + 2:
                         stop_at = t + 2
-        if not nxt_layer or left == 0 or t >= stop_at:
+        if not nxt_layer or left == 0 or t >= stop_at or len(dist) >= max_nodes:
             break
         layer = nxt_layer
     return dist
