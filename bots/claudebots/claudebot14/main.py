@@ -88,15 +88,20 @@ def execute_turn() -> None:
                 ct.output_log("IDLE split", now, length // 2)
             actions.split(ct, length // 2)
             return
-        target = (pearls.find_nearest_pearl(m, head, now, body.tiles)
-                  or pearls.find_remembered_pearl(m, head, now, body.tiles))
+        target = pearls.find_nearest_pearl(m, head, now, body.tiles)
+        src = "pearl"
+        if not target:
+            target = pearls.find_remembered_pearl(m, head, now, body.tiles)
+            src = "remembered"
         if target:
             d = target[2]
         else:
+            src = "explore"
             d = -1
             if hyperparameters.EXPLORE:
                 d = explorer.explore_dir(m, body.tiles, head, now, heading)
             if d < 0:
+                src = "fallback"
                 # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
                 d = fallback.fallback_dir(m, body.tiles, head, now, heading)
                 if d == fallback.SPLIT:
@@ -121,6 +126,8 @@ def execute_turn() -> None:
         if d >= 0:
             actions.move(ct, movement.DIRS[d])
         return
+    if config.DEBUG:
+        ct.output_log("SRC", now, "fresh" if fresh else src, d)
     movement.step(ct, m, head, d, now)
 
 
