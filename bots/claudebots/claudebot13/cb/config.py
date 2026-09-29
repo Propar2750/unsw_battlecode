@@ -214,6 +214,22 @@ class Config:
     threat_split_min_length: int = 20  # ... only for a dragon at least this long
     threat_split_child_clear: int = 5  # ... and the child's head (our tail) this far from every enemy head
 
+    # --- sonar gossip (cb/comms.py, ported from claudeswarm1) ---
+    # Every turn each dragon merges what it hears, claims the champion's place when it is
+    # longer than the best claim it knows, records the enemy dragons of at least
+    # comms_enemy_min_length in view, and sends the champion claim and the two longest
+    # enemy records on its four rays. Claims older than comms_champ_stale rounds and
+    # enemy records older than comms_enemy_stale are forgotten. Config() leaves it off
+    # (the plain claudebot12 bot the older tests pin); main.py's apply_merge_profile turns
+    # it on.
+    comms_enabled: bool = False
+    comms_champ_stale: int = 20
+    comms_enemy_stale: int = 12
+    comms_enemy_min_length: int = 6
+    comms_enemy_keep: int = 6
+    # also offer the champion's place to teammates whose whole body is in view (exact length)
+    comms_view_claims: bool = True
+
     # --- small-map profile (apply_map_profile, called once by main.py; VERSION.md) ---
     # On a map of at most small_map_area tiles the side with more dragons wins by
     # elimination, so the fields named in _SMALL_KEYS take their small_ value (looser

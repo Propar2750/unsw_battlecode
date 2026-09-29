@@ -12,7 +12,8 @@ _PROCESS_START_NS = time.perf_counter_ns()   # the judge charges imports and set
 
 # cb's modules, each after every cb module it imports.
 _CB_MODULES = ("config", "geometry", "budget", "protocol", "world", "vision", "dragons", "movement",
-               "pathing", "targets", "split", "threat", "harvest", "sprint", "hunt", "actions", "strategy")
+               "pathing", "targets", "split", "threat", "harvest", "sprint", "hunt", "actions", "comms",
+               "strategy")
 
 
 def _preload_compiled(package: str, names: tuple) -> None:
@@ -123,7 +124,12 @@ def main() -> None:
         try:
             snap = observe_turn(turn, world)
             decision = brain.decide(snap, budget)
-            print(decision.action.to_line())
+            line = decision.action.to_line()
+            if decision.sonar:
+                for d, word in enumerate(decision.sonar):
+                    if word is not None:
+                        line += "\nSONAR " + "NESW"[d] + " " + str(word)
+            print(line)
             if cfg.indicator:
                 print(f"INDICATOR {decision.reason} {decision.action!r}")
             if cfg.debug_log:

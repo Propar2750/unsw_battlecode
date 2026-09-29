@@ -47,11 +47,16 @@ hunt.sprint_trade). That is the one deliberately fatal move, and it is decided i
 hunt.py, never here. _commit records every direction of a sprint, so OwnBody.update
 follows it should the engine let us live.
 
+Sonar gossip (cfg.comms_enabled, cb/comms.py): before the pipeline Brain.decide merges
+the sonar inbox, claims the champion's place when we are the longest it knows of, and
+the Decision carries the words to send (Decision.sonar).
+
 Every phase has a fallback so a turn always ends with a legal action, and the budget
 is checked between phases so an expensive search degrades to a safe local move.
 """
 from .actions import Move, Split
 from .budget import Budget
+from .comms import Gossip
 from .config import Config, split_cooldown_now
 from .dragons import OwnBody, reconstruct
 from .harvest import harvest_ok, harvest_step
@@ -68,10 +73,13 @@ from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
 
 class Decision:
-    """The action plus what led to it, for logging and tests."""
-    __slots__ = ("action", "reason", "target", "steps", "areas")
+    """The action plus what led to it, for logging and tests. `sonar` holds the words to
+    send N, E, S, W (None: that ray stays silent; empty: send nothing), set by
+    Brain.decide when cfg.comms_enabled."""
+    __slots__ = ("action", "reason", "target", "steps", "areas", "sonar")
 
     def __init__(self, action, reason: str, target=None, steps=None, areas=None):
+        self.sonar = ()
         self.action = action
         self.reason = reason
         self.target = target
@@ -90,10 +98,39 @@ class Brain:
         self.harvest_round = -99    # round we last stepped towards a harvest (cb/harvest.py)
         self.fed_round = None       # last round we grew or targeted a visible pearl (cfg.blind_portal_explore)
         self.prev_length = 0
+        self.gossip = Gossip(world.w, world.h, cfg) if cfg.comms_enabled else None
 
     def decide(self, snap, budget: Budget) -> Decision:
+        """This turn's Decision. With cfg.comms_enabled the sonar inbox is merged into the
+        gossip first (cb/comms.py), this dragon offers itself as champion (and, with
+        cfg.comms_view_claims, so does every teammate whose whole body is in view), the
+        enemy dragons in view are recorded, and the Decision carries the words to send
+        (Decision.sonar, from Gossip.outgoing). Without comms Decision.sonar stays empty."""
+        dragons, vacate = reconstruct(snap, self.world.nbr)
+        gossip = self.gossip
+        if gossip is None:
+            return self._decide(snap, budget, dragons, vacate)
+        now = snap.round
+        if snap.sonar:
+            gossip.hear(snap.sonar, now)
+        gossip.offer_champ(snap.my_id, snap.length, snap.head, now, snap.facing, now)
+        enemy_min = gossip.enemy_min
+        view_claims = self.cfg.comms_view_claims
+        for dv in dragons.values():
+            if dv.head is None:
+                continue
+            if not dv.is_mine:
+                if len(dv.parts) >= enemy_min:
+                    gossip.see_enemy(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
+            elif view_claims and dv.complete and dv.dragon_id != snap.my_id:
+                # a teammate whose whole body we see: its exact length competes for champion
+                gossip.offer_champ(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
+        decision = self._decide(snap, budget, dragons, vacate)
+        decision.sonar = gossip.outgoing(now, snap.my_id + now)
+        return decision
+
+    def _decide(self, snap, budget: Budget, dragons, vacate) -> Decision:
         cfg, world = self.cfg, self.world
-        dragons, vacate = reconstruct(snap, world.nbr)
         self.body.update(snap, dragons, self.last_moves, self.last_split)
         self.last_moves, self.last_split = [], 0
         if self.fed_round is None or snap.length > self.prev_length:
