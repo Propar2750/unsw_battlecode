@@ -63,8 +63,10 @@ def lean_map(cfg, world, gossip=None) -> bool:
 
 
 def eligible(cfg, snap, role_feeder: bool) -> bool:
-    """Whether this dragon may farm this turn: cfg.farm_enabled, not a merge feeder, at
-    least cfg.farm_min_length long, and at least cfg.farm_unit_slack free unit slots (the
+    """Whether this dragon may farm this turn: cfg.farm_enabled, not a merge feeder nor
+    the merge's champion (`role_feeder` is True for both: the champion's exit split would
+    hand its body to a new process with a new id, and the feeders on their way lose it;
+    trauma: a 14-long champion fed from 7 farm-split down to 3), at least cfg.farm_min_length long, and at least cfg.farm_unit_slack free unit slots (the
     exit split needs one; a team at the unit limit cannot split and the farmer would die
     at the dead end). Edge cases: a unit_limit <= 0 (malformed) is read as 64."""
     if not cfg.farm_enabled or role_feeder or snap.length < cfg.farm_min_length:

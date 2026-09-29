@@ -283,7 +283,7 @@ class Brain:
                 safe_dirs.append(d)
         if budget.over_hard():
             return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need)]), "budget-hard", steps=steps, areas=areas))
-        farm_ok = cfg.farm_enabled and farm.eligible(cfg, snap, plan.role == ROLE_FEEDER)
+        farm_ok = cfg.farm_enabled and farm.eligible(cfg, snap, plan.role != ROLE_NORMAL)
         if farming or farm_ok:
             # claudeswarm3: into (or on through) a dead end of hot tiles or pearls (cb/farm.py)
             failed = [x for x in open_steps if x[1] not in safe_dirs]
@@ -327,6 +327,10 @@ class Brain:
             # claudeswarm3: a long split child (a farmer's bulk, most likely) first looks at
             # the map before it splits: it may be a lean farm map
             farmer = True
+        if not farmer and 0 < cfg.champion_keep_length <= snap.length and self.gossip is not None:
+            # claudeswarm3: the longest dragon we know of (our own claim holds) keeps growing
+            champ = self.gossip.champion(snap.round)
+            farmer = champ is None or champ[0] == snap.my_id
         if not farmer and cfg.farm_lean_units > 0 and snap.unit_count >= cfg.farm_lean_units:
             # claudeswarm3: on a lean farm map a few long dragons, not a swarm
             farmer = farm.lean_map(cfg, world, self.gossip)
