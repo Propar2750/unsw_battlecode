@@ -445,8 +445,8 @@ class Config:
     swarm_merge_front: int = 3         # the feed-travel goal stays outside that space
     swarm_farm_enabled: bool = True
     swarm_portal_explore_value: float = 0.35
-    swarm_farm_lean_units: int = 6
-    swarm_farm_fresh_rounds: int = 3
+    swarm_farm_lean_units: int = 0      # off: vs claudeswarm2 39-17 without, 30-26 with; vs botv3 on the lean maps 10-10 without, 11-9 with
+    swarm_farm_fresh_rounds: int = 0    # off with the lean rule (it is part of it)
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
