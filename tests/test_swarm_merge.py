@@ -282,3 +282,21 @@ def test_sprint_threats_and_the_champion_keeps_out_of_reach():
     assert brain.plan.role == swarm.ROLE_CHAMPION and dec.action.dirs[0] == g.N
     free = Brain(cfg(champion_guard_cap=0), world)
     assert free.decide(snap2, Budget(10 ** 15, 10 ** 15)).action.dirs[0] == g.E
+
+
+def test_block_radius_feeds_despite_the_pile_and_giants_are_not_fed():
+    parts = champ_parts(9, [(11, 11), (11, 12), (11, 13)])
+    s = snap(parts=parts)
+    world = WorldMap(W, H)
+    for t in (I(12, 11), I(12, 12), I(11, 10), I(10, 12)):
+        world.pearl[t] = 1
+    c = cfg(merge_feed_pile=2, merge_block_radius=0)
+    go = gossip_with(c, 9, 30, I(11, 11), 399)
+    assert swarm.plan_turn(c, s, go, dragons_of(s), world).reason == "feed-wait"
+    c = cfg(merge_feed_pile=2, merge_block_radius=2)          # 2 from its head: in the way
+    assert swarm.plan_turn(c, s, gossip_with(c, 9, 30, I(11, 11), 399), dragons_of(s), world).feed
+    c = cfg(merge_max_champion=30)
+    plan = swarm.plan_turn(c, snap(), gossip_with(c, 9, 30, I(30, 10), 399), {})
+    assert plan.role == swarm.ROLE_NORMAL and plan.goal < 0
+    c = cfg(merge_max_champion=31)
+    assert swarm.plan_turn(c, snap(), gossip_with(c, 9, 30, I(30, 10), 399), {}).reason == "feed-travel"

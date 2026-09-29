@@ -283,6 +283,8 @@ class Config:
     merge_feed_pile: int = 4
     merge_pile_radius: int = 4
     merge_reserve_radius: int = 5
+    merge_block_radius: int = 0        # a feeder this close to the champion's head feeds anyway (0: off)
+    merge_max_champion: int = 0        # no merge once the champion is this long (0: off)
     # From this round the gossip's champion plays as the champion (no trades, no voluntary
     # split: it grows while the others keep splitting); feeders still wait for the merge.
     merge_champion_round: int = 400
