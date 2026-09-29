@@ -166,6 +166,9 @@ def test_brain_waits_when_the_blocker_moves_on_soon():
     s = snap_of(me + other, 5, I(5, 5), unit_count=40, length=40)
     for wait_max, want in ((8, 2), (0, 20)):
         no_huge_wait = {"emergency_wait_huge": False} if hasattr(Config, "emergency_wait_huge") else {}
+        if hasattr(Config, "emergency_wait_requires_moving"):
+            # a fresh Brain has no previous turn to see the blocker move (tests/test_wait_spacing.py)
+            no_huge_wait["emergency_wait_requires_moving"] = False
         cfg = Config(split_voluntary=False, emergency_split_huge_length=30, emergency_wait_max=wait_max,
                      **no_huge_wait)
         brain = Brain(cfg, world)
