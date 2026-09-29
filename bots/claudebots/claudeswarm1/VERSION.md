@@ -17,7 +17,8 @@ the keys both set) and turns on the rush below.
 - **Swarm growth** (config.apply_swarm_profile, split_cooldown_now): on every map, voluntary
   splits every round (fresh children too) while round <= 300 and the team has fewer than
   ceil(area / 12) dragons, capped at the unit limit; split_max_units becomes that cap. The unit
-  reserve is 6 (dragons shorter than 16 stop splitting at 58).
+  reserve stays claudebot10's 12 (dragons shorter than 48 stop splitting at 52; with 6 / 16 a
+  226-long dragon died of a self-hit on help at 63-64 units).
 - **Exploration spread** (cb/swarm.py spread_tables, targets.score_targets `spread`): a pearl a
   teammate head in view is strictly closer to is worth x0.5; an explore target within 3 of a
   teammate head x0.5; an explore target on the dragon's preferred side (id mod 4, rotating every

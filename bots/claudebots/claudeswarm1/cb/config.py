@@ -291,8 +291,10 @@ class Config:
     champion_guard_cap: int = 8
     champion_guard_unknown: int = 5
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
-    swarm_emergency_reserve_units: int = 6       # the swarm fills the team: voluntary splits stop here too
-    swarm_emergency_reserve_min_length: int = 16  # a 16+ dragon is a champion candidate: keep its split legal
+    # claudebot10's champion reserve (12 units, exempt from 48): with 6 / 16 a 226-long
+    # dragon died of a self-hit on help at 63-64 units (no split was legal any more)
+    swarm_emergency_reserve_units: int = 12
+    swarm_emergency_reserve_min_length: int = 48
     swarm_value_explore: float = 0.35
     swarm_explore_stale_rounds: int = 10
     swarm_sprint_min_gain: int = 1
