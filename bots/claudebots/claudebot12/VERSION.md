@@ -61,3 +61,6 @@ teammate entered the region in 65% of bad runs), own coiling in pearl fields for
   botv3 20-8 (21-7). Not merged. The wait cap alone is untested (the density cap, which makes short
   dragons walk into pockets instead of splitting, is the likelier culprit).
 - claudebot12 @ 320b41b (with long-dragon defence) in that run: vs gptbot 22-6 (79%), vs botv3 21-7 (75%).
+- Sandbox timeout check of frozen claudebot11 (`lab/cpucheck/out/c11-vs-{botv3,gpt}`): 28 games on
+  help, big_empty, stronghold, Colosseum, g06, g07, g22, both colours: **PASS** — max 50.2M, 0 turns
+  > 100M, 0 hidden restarts (botv3 had 54 hidden restarts in the same games).
