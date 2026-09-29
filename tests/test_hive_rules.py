@@ -124,28 +124,28 @@ def test_merge_only_late_or_at_cap_next_to_longer_ally():
 def test_split_sizes():
     b = board()
     add(b, 0, 0, [(5, 5), (4, 5), (3, 5), (2, 5)])
-    v, _ = view_for(b, 0, round_num=10, units=5)
-    assert split_size(v) == 2 and escape_split(v) == 2
-    v, _ = view_for(b, 0, round_num=10, units=64)
-    assert split_size(v) == 0 and escape_split(v) == 0
+    v, wm = view_for(b, 0, round_num=10, units=5)
+    assert split_size(v, wm) == 2 and escape_split(v) == 2
+    v, wm = view_for(b, 0, round_num=10, units=64)
+    assert split_size(v, wm) == 0 and escape_split(v) == 0
     b.dragons[0] = (0, [(5, 5), (4, 5), (3, 5)])
-    v, _ = view_for(b, 0, round_num=10, units=5)
-    assert split_size(v) == 0 and escape_split(v) == 0
+    v, wm = view_for(b, 0, round_num=10, units=5)
+    assert split_size(v, wm) == 0 and escape_split(v) == 0
     b.dragons[0] = (0, [(x, 5) for x in range(8, 1, -1)])     # length 7
-    v, _ = view_for(b, 0, round_num=10, units=5)
-    assert split_size(v) == 3 and escape_split(v) == 5
-    v, _ = view_for(b, 0, round_num=MERGE_ROUND, units=5)
-    assert split_size(v) == 0                            # late: long dragons keep growing
+    v, wm = view_for(b, 0, round_num=10, units=5)
+    assert split_size(v, wm) == 3 and escape_split(v) == 5
+    v, wm = view_for(b, 0, round_num=MERGE_ROUND, units=5)
+    assert split_size(v, wm) == 0                            # late: long dragons keep growing
 
 
 def test_late_split_only_when_alone():
     b = board()
     add(b, 0, 0, [(5, 5), (4, 5), (3, 5), (2, 5)])
-    v, _ = view_for(b, 0, round_num=MERGE_ROUND, units=5)
-    assert split_size(v) == 2
+    v, wm = view_for(b, 0, round_num=MERGE_ROUND, units=5)
+    assert split_size(v, wm) == 2
     add(b, 1, 0, [(7, 7), (7, 8)])
-    v, _ = view_for(b, 0, round_num=MERGE_ROUND, units=5)
-    assert split_size(v) == 0
+    v, wm = view_for(b, 0, round_num=MERGE_ROUND, units=5)
+    assert split_size(v, wm) == 0
 
 
 # -------------------------------------------------------------------- roam
@@ -162,3 +162,14 @@ def test_roam_goal_is_kept_then_redrawn():
     v, _ = view_for(b, 0, round_num=1 + GOAL_ROUNDS)
     goal_for(roam, v)
     assert roam.since == 1 + GOAL_ROUNDS
+
+
+def test_no_split_when_the_child_would_be_boxed_in():
+    b = board()
+    add(b, 0, 0, [(5, 5), (4, 5), (3, 5), (3, 6)])       # tail at (3,6)
+    add(b, 1, 0, [(2, 6), (2, 7), (3, 7), (4, 7), (4, 6)])   # wraps round our tail
+    v, wm = view_for(b, 0, round_num=10, units=5)
+    assert split_size(v, wm) == 0
+    b.dragons[1] = (0, [(8, 8), (8, 7)])
+    v, wm = view_for(b, 0, round_num=10, units=5)
+    assert split_size(v, wm) == 2

@@ -42,7 +42,7 @@ def decide(view, world, roam) -> str:
             return f"SPLIT {k}"
         if choice.d is None:
             return ""
-    k = split_size(view)
+    k = split_size(view, world)
     if k and choice.roomy and (threat.head_k is None or threat.head_k > SPLIT_SAFE_K):
         return f"SPLIT {k}"
     return "MOVE " + LETTERS[choice.d]

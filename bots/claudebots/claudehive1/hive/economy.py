@@ -13,18 +13,38 @@ SPLIT_AT = 4
 LATE_SPLIT_MAX = 5
 
 
-def split_size(view) -> int:
+def split_size(view, world) -> int:
     """The child size of this turn's voluntary split, or 0 for no split.
 
     Edge cases: length < 4 or a team at the unit cap never splits (an illegal split
-    kills the parent); both halves are always >= 2.
+    kills the parent); both halves are always >= 2; no split when the child would be
+    born boxed in (see child_can_move), e.g. inside the coiled start dragons of
+    Slithery Fight.
     """
     length = view.length
     if length < SPLIT_AT or view.units >= view.limit:
         return 0
     if view.round >= MERGE_ROUND and (length > LATE_SPLIT_MAX or view.heads(True)):
         return 0
+    if not child_can_move(view, world):
+        return 0
     return length // 2
+
+
+def child_can_move(view, world) -> bool:
+    """Whether a child split off now has a first step: its head is our tail tile, so it
+    needs a neighbour of that tile across no kelp with no dragon part on it. True when
+    our tail is out of view (we cannot tell)."""
+    if len(view.body) < view.length:
+        return True
+    tail = view.body[-1]
+    nbr = world.nbr
+    occupied = view.occupied
+    for d in range(4):
+        n = nbr[tail * 4 + d]
+        if n >= 0 and n not in occupied:
+            return True
+    return False
 
 
 def escape_split(view) -> int:
