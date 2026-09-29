@@ -80,6 +80,10 @@ def test_brain_dies_into_its_neck_next_to_a_longer_teammate():
         c = Config()
         apply_map_profile(c, w, h)
         apply_swarm_profile(c, w, h, 64)
+        # the cascade mode (off by default since the A/B): no travelling feeders
+        c.cascade_enabled, c.merge_adaptive = True, False
+        c.merge_start = c.merge_travel_earliest = 500
+        c.merge_champion_round = 350
         world = WorldMap(w, h)
         world.last_seen = [0] * (w * h)
         snap = observe(FakeController(b, 0), make_game(b, rnd), world)

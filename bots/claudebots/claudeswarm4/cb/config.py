@@ -500,14 +500,15 @@ class Config:
     swarm_farm_min_length: int = 4
     swarm_split_parent_check: bool = True
     swarm_late_caution_round: int = 400
-    # claudeswarm4 merge: the cascade replaces the travelling feeders (merge_start and
-    # merge_travel_earliest 500: no dragon feeds the gossip's champion on purpose), and the
-    # champion plays safe (no trades or splits, sprint defence, bodyguards) for the last 150
-    # rounds (merge_champion_round 350; not adaptive)
-    swarm_cascade_enabled: bool = True
-    swarm_merge_start: int = 500
-    swarm_merge_travel_earliest: int = 500
-    swarm_merge_champion_round: int = 350
+    # claudeswarm4 merge: claudeswarm3's adaptive merge (travelling feeders, the champion from
+    # min(400, the adaptive start)) beat the ladder teams' cascade on the real ladder maps,
+    # 32-8 head to head and 16-24 vs 6-34 against botv4 (2 repeats). The cascade stays in the
+    # code, off. With it on: merge_start and merge_travel_earliest 500, not adaptive, the
+    # champion from 350.
+    swarm_cascade_enabled: bool = False
+    swarm_merge_start: int = 400
+    swarm_merge_travel_earliest: int = 330
+    swarm_merge_champion_round: int = 400
     swarm_cascade_lead_hold: bool = True
     swarm_champion_avoid_all: bool = True
     swarm_value_explore: float = 0.35
@@ -524,7 +525,7 @@ class Config:
     # claudeswarm1's Manhattan guard, and the bodyguards trade enemies that threaten it
     swarm_champion_guard_cap: int = 0
     swarm_guard_enabled: bool = True
-    swarm_merge_adaptive: bool = False     # claudeswarm4: off (the adaptive start sends feeders; the cascade replaces them)
+    swarm_merge_adaptive: bool = True
     swarm_merge_reserve_radius: int = 8
     swarm_merge_reserve_steps: bool = True
     swarm_merge_feed_front: bool = True
