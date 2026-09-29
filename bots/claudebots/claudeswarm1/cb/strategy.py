@@ -50,6 +50,7 @@ from .movement import (BLOCKED, RISKY, SAFE, after_path, blind_step, build_occup
                        trap_limits, trap_rank)
 from .pathing import bfs, path_to
 from .split import choose_split, emergency_allowed, emergency_choice, trapped_split
+from .swarm import spread_tables, team_heads
 from .targets import score_targets
 from .world import EDGE_PORTAL, WorldMap
 
@@ -202,8 +203,11 @@ class Brain:
                   budget=budget, min_nodes=cfg.bfs_min_nodes)
         if budget.over_soft():
             return self._commit(Decision(Move([self._best_local([x for x in open_steps if x[1] in safe_dirs], areas, snap.facing, need)]), "budget-soft", steps=steps, areas=areas))
+        spread = None
+        if cfg.spread_enabled:
+            spread = spread_tables(cfg, snap, team_heads(dragons, snap.my_id, cfg.spread_max_heads))
         targets = score_targets(world, snap, res, cfg, enemy_heads, status_by_dir,
-                                limit=max(1, cfg.target_checks))
+                                limit=max(1, cfg.target_checks), spread=spread)
         for best in targets:
             if cfg.target_checks <= 0 or budget.over_soft():
                 return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))

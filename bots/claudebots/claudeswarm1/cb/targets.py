@@ -25,7 +25,7 @@ class Target:
 
 
 def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int],
-                  first_status: dict[int, int], limit: int | None = None) -> list[Target]:
+                  first_status: dict[int, int], limit: int | None = None, spread=None) -> list[Target]:
     """Every reached tile that is worth going to, best first.
 
     - visible pearl: full value; remembered pearl: less; predicted spawn: less still, with
@@ -36,6 +36,12 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
     - ties keep BFS order (the sort is stable)
     - limit: return only the best `limit` targets (the same ones, in the same order, as
       the head of the full list); strategy asks for 1. None returns them all.
+    - spread (claudeswarm1; swarm.spread_tables, None = off): (near, sector, on_x). A
+      target in `near` (within the radius of a teammate head in view) is worth x
+      cfg.spread_team_repel when it is an explore target, else x
+      cfg.spread_team_contested when that head is strictly closer than our BFS distance;
+      an explore target is also worth x sector[column] (on_x) or x sector[row]. Applied
+      after the contested and before the first-step factors.
 
     Runs once per reached tile, so it is written for the judge's pricing (~0.5k points
     per bytecode): tiles that can never spawn are skipped first, per-direction factors
@@ -56,6 +62,13 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
     scored = []
     append = scored.append
     dist_map, first_map = res.dist, res.first
+    near = sector = None
+    on_x = False
+    if spread is not None:
+        near, sector, on_x = spread
+        if not near:
+            near = None
+        repel, team_cont = cfg.spread_team_repel, cfg.spread_team_contested
     for idx in res.order:
         if pearl[idx]:
             d = dist_map[idx]
@@ -96,6 +109,15 @@ def score_targets(world: WorldMap, snap, res, cfg: Config, enemy_heads: list[int
                 if manhattan(eh, idx, w, h) <= d:
                     value *= contested
                     break
+        if near is not None:
+            td = near.get(idx)
+            if td is not None:
+                if kind == KIND_EXPLORE:
+                    value *= repel
+                elif td < d:
+                    value *= team_cont
+        if sector is not None and kind == KIND_EXPLORE:
+            value *= sector[idx % w] if on_x else sector[idx // w]
         f = first_map[idx]
         append((value * factor[f] / (eff + 1.0) + bonus[f], idx, kind, d, f))
     scored.sort(key=_SCORE, reverse=True)       # stable: equal scores keep BFS order
