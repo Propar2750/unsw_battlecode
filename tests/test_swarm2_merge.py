@@ -179,6 +179,8 @@ def test_scarce_needs_a_long_run_of_a_small_team():
 def test_brain_keeps_a_short_dragon_whole_on_a_scarce_map():
     world = WorldMap(W, H)
     world.last_seen = [0] * (W * H)
+    from cb.world import SPAWN_NEVER, SPAWN_YES
+    world.spawns = [SPAWN_NEVER] * 180 + [SPAWN_YES] * 20 + world.spawns[200:]   # 10% spawn
     parts = [Part(I(10, 10 + i), 5, True, i == 0, g.N) for i in range(6)]
 
     def run(**over):
@@ -210,3 +212,18 @@ def test_a_champion_well_ahead_merges_at_merge_start():
     small.offer_champ(9, 12, I(20, 20), 300, g.N, 300)               # below merge_lead_min
     assert swarm.merge_start_for(c, s, small) == 277
     assert swarm.merge_start_for(cfg(merge_lead_ratio=0), s, go) == 277
+
+
+def test_scarce_needs_few_spawning_tiles_when_the_world_is_known():
+    from cb.world import SPAWN_NEVER, SPAWN_YES
+    c = cfg(scarce_units=10, scarce_window=50, scarce_spawn_fraction=0.3, scarce_min_seen=100)
+    c.swarm_active = True
+    s = snap(rnd=200, units=8)
+    world = WorldMap(W, H)
+    assert not swarm.scarce(c, s, 100, world)                 # nothing classified yet
+    world.spawns = [SPAWN_NEVER] * 150 + [SPAWN_YES] * 50 + world.spawns[200:]
+    assert swarm.spawn_fraction(world) == (200, 0.25)
+    assert swarm.scarce(c, s, 100, world)
+    world.spawns = [SPAWN_NEVER] * 100 + [SPAWN_YES] * 100 + world.spawns[200:]
+    assert not swarm.scarce(c, s, 100, world)                 # half the tiles spawn (default: all)
+    assert swarm.scarce(c, s, 100)                            # no world: the units test alone

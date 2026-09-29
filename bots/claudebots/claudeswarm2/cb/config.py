@@ -275,12 +275,16 @@ class Config:
     comms_enemy_min_length: int = 6
     comms_enemy_keep: int = 6
     # claudeswarm2 food-poor maps (swarm.scarce): a team that has had at most scarce_units
-    # dragons for scarce_window rounds (0: off; not on small maps) makes no voluntary split
-    # of a dragon shorter than scarce_split_min_length (fewer, longer dragons). Off: the
-    # trigger feeds itself (no splits keep the team small, so it stays "scarce"); on default
-    # vs gptbot the team stayed at 8-9 dragons and lost 3 of 4 (claudeswarm1 grows to ~52
-    # and wins there), and vs claudeswarm1 it lost dilemma 0-4 (VERSION.md).
-    scarce_units: int = 0
+    # dragons for scarce_window rounds (0: off; not on small maps), on a map where at most
+    # scarce_spawn_fraction of the tiles seen (at least scarce_min_seen) can spawn pearls,
+    # makes no voluntary split of a dragon shorter than scarce_split_min_length (fewer,
+    # longer dragons). Final runs vs botv3 (14 maps x 2 x 2): 46-10 with the units test
+    # alone, 38-18 without the rule; but the units test alone feeds itself (no splits keep
+    # the team small) and lost default 1-3 to gptbot (every tile spawns there, slowly), hence
+    # the spawn test (VERSION.md).
+    scarce_units: int = 12
+    scarce_spawn_fraction: float = 0.3
+    scarce_min_seen: int = 100
     scarce_window: int = 50
     scarce_split_min_length: int = 10
     # claudeswarm2: a different dragon takes the champion's place only when it is more than

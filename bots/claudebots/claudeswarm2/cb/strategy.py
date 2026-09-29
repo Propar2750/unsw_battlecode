@@ -267,7 +267,7 @@ class Brain:
                 self.small_since = None
             elif self.small_since is None:
                 self.small_since = snap.round
-        lean = scarce(cfg, snap, self.small_since)
+        lean = scarce(cfg, snap, self.small_since, world)
         if plan.role == ROLE_NORMAL and snap.head not in threats and not (lean and snap.length < cfg.scarce_split_min_length):
             # the merge's champion and feeders never split voluntarily, nor a dragon whose
             # head a shorter enemy can sprint onto (it would stand still), nor a short

@@ -74,6 +74,7 @@ claudeswarm2 (VERSION.md):
   - food-poor maps (scarce): a team that stays small keeps fewer, longer dragons.
 """
 from .geometry import signed_delta
+from .world import SPAWN_NEVER, SPAWN_YES
 
 ROLE_NORMAL, ROLE_CHAMPION, ROLE_FEEDER = 0, 1, 2
 
@@ -286,20 +287,41 @@ def leave_round(cfg, my_id: int, start: int) -> int:
     return start + int(span * cfg.merge_spread * frac)
 
 
-def scarce(cfg, snap, small_since) -> bool:
+def spawn_fraction(world) -> tuple[int, float]:
+    """(tiles classified, fraction of them that can spawn pearls) over every tile this
+    dragon has seen (WorldMap.spawns: a countdown of -1 means never). (0, 1.0) before
+    any tile is classified. Two C-level list counts: cheap even on 64x64."""
+    yes = world.spawns.count(SPAWN_YES)
+    never = world.spawns.count(SPAWN_NEVER)
+    n = yes + never
+    return n, (yes / n if n else 1.0)
+
+
+def scarce(cfg, snap, small_since, world=None) -> bool:
     """Whether the team looks food-poor to this dragon (claudeswarm2): cfg.scarce_units > 0,
     the swarm profile is on and the map is not a small one (there the rush and elimination
-    decide), and our team has had at most cfg.scarce_units dragons for at least
+    decide), our team has had at most cfg.scarce_units dragons for at least
     cfg.scarce_window rounds of this process's life (`small_since`: the first round of
-    that run, None when the team is bigger now; Brain tracks it).
-    On a map whose pearls cannot feed a swarm (trauma, dilemma: the team stays at 6-12
-    dragons of 2-3 segments for 100+ rounds) splitting only makes more 2-long dragons;
-    such a team keeps fewer, longer ones instead (strategy: no voluntary split below
-    cfg.scarce_split_min_length).
-    Edge cases: a fresh process (a split child) needs its own window of observation."""
+    that run, None when the team is bigger now; Brain tracks it), and, with `world`, at
+    most cfg.scarce_spawn_fraction of the tiles we have seen (at least
+    cfg.scarce_min_seen of them) can spawn pearls at all (spawn_fraction).
+    On rooms-and-kelp maps whose pearls come from a few tiles (trauma, dilemma, autarky,
+    stronghold: 12-19% of tiles spawn) a team of short dragons cannot hold the pearl
+    tiles against long enemies; such a team keeps fewer, longer dragons (strategy: no
+    voluntary split below cfg.scarce_split_min_length). The spawn test keeps the rule off
+    maps where every tile spawns but slowly (default: there the swarm's numbers win, and
+    the units test alone feeds itself: no splits keep the team small).
+    Edge cases: a fresh process (a split child) needs its own window of observation;
+    world None skips the spawn test."""
     if cfg.scarce_units <= 0 or small_since is None or not cfg.swarm_active or cfg.small_map_active:
         return False
-    return snap.round - small_since >= cfg.scarce_window
+    if snap.round - small_since < cfg.scarce_window:
+        return False
+    if world is not None and cfg.scarce_spawn_fraction < 1.0:
+        n, frac = spawn_fraction(world)
+        if n < cfg.scarce_min_seen or frac > cfg.scarce_spawn_fraction:
+            return False
+    return True
 
 
 def plan_turn(cfg, snap, gossip, dragons=None, world=None) -> Plan:
