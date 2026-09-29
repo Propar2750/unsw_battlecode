@@ -169,10 +169,13 @@ class Config:
     small_rush_rounds: int = 50
     small_cells_per_dragon: int = 12
     small_blind_portal_explore: bool = False   # portal exploration is for the big maps
+    # split_max_units above is the big-map cap (the round-500 tiebreak counts the longest
+    # dragon, and a crowd of short dragons never grows one); small maps keep 16
+    small_split_max_units: int = 16
     small_map_active: bool = False     # set by apply_map_profile, not a tuning knob
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
-                   "sprint_min_units", "sprint_max_enemy_heads", "blind_portal_explore")
+                   "sprint_min_units", "sprint_max_enemy_heads", "blind_portal_explore", "split_max_units")
 
     _FIELDS = tuple(k for k, v in list(locals().items())
                     if not k.startswith("_") and not callable(v))

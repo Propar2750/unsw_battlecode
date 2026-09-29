@@ -156,3 +156,17 @@ def test_small_maps_never_explore():
     cfg = Config(blind_portal_explore=True)
     apply_map_profile(cfg, 11, 11)
     assert not cfg.blind_portal_explore
+
+
+# ------------------------------------------------------------------ big-map split cap
+
+def test_small_maps_keep_their_own_split_cap():
+    cfg = Config()
+    apply_map_profile(cfg, 16, 16)
+    assert cfg.split_max_units == Config.small_split_max_units
+
+
+def test_big_maps_use_the_base_split_cap():
+    cfg = Config()
+    apply_map_profile(cfg, 48, 24)
+    assert cfg.split_max_units == Config.split_max_units
