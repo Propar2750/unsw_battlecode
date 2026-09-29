@@ -44,6 +44,7 @@ is checked between phases so an expensive search degrades to a safe local move.
 """
 from .actions import Move, Split
 from .budget import Budget
+from .comms import Gossip
 from .config import Config, split_cooldown_now
 from .dragons import OwnBody, reconstruct
 from .geometry import DIRS, opposite
@@ -60,9 +61,10 @@ from .world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 
 class Decision:
     """The action plus what led to it, for logging and tests."""
-    __slots__ = ("action", "reason", "target", "steps", "areas")
+    __slots__ = ("action", "reason", "target", "steps", "areas", "sonar")
 
     def __init__(self, action, reason: str, target=None, steps=None, areas=None):
+        self.sonar = ()             # words for N, E, S, W (None: silent); set by Brain.decide
         self.action = action
         self.reason = reason
         self.target = target
@@ -79,10 +81,31 @@ class Brain:
         self.last_split = 0
         self.split_round = None     # round of our last split (see decide); None before the first turn
         self.idle_turns = 0         # turns in a row without a pearl target (idle blind portals)
+        self.gossip = Gossip(world.w, world.h, cfg) if cfg.comms_enabled else None
 
     def decide(self, snap, budget: Budget) -> Decision:
+        """This turn's Decision. With cfg.comms_enabled (claudeswarm1) the sonar inbox is
+        merged into the gossip first, this dragon offers itself as champion, the enemy
+        dragons in view are recorded, and the Decision carries the words to send
+        (Decision.sonar, from Gossip.outgoing)."""
+        dragons, vacate = reconstruct(snap, self.world.nbr)
+        gossip = self.gossip
+        if gossip is None:
+            return self._decide(snap, budget, dragons, vacate)
+        now = snap.round
+        if snap.sonar:
+            gossip.hear(snap.sonar, now)
+        gossip.offer_champ(snap.my_id, snap.length, snap.head, now, snap.facing, now)
+        enemy_min = gossip.enemy_min
+        for dv in dragons.values():
+            if not dv.is_mine and dv.head is not None and len(dv.parts) >= enemy_min:
+                gossip.see_enemy(dv.dragon_id, len(dv.parts), dv.head, now, dv.parts[dv.head].facing, now)
+        decision = self._decide(snap, budget, dragons, vacate)
+        decision.sonar = gossip.outgoing(now, snap.my_id + now)
+        return decision
+
+    def _decide(self, snap, budget: Budget, dragons, vacate) -> Decision:
         cfg, world = self.cfg, self.world
-        dragons, vacate = reconstruct(snap, world.nbr)
         self.body.update(snap, dragons, self.last_moves, self.last_split)
         self.last_moves, self.last_split = [], 0
         occ = build_occupancy(world, snap, dragons, vacate, self.body.vacate_table(), cfg.occupancy_stale_turns,

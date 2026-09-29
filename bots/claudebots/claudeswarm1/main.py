@@ -124,7 +124,12 @@ def main() -> None:
         try:
             snap = observe_turn(turn, world)
             decision = brain.decide(snap, budget)
-            print(decision.action.to_line())
+            line = decision.action.to_line()
+            if decision.sonar:
+                for d, word in enumerate(decision.sonar):
+                    if word is not None:
+                        line += "\nSONAR " + "NESW"[d] + " " + str(word)
+            print(line)
             if cfg.indicator:
                 print(f"INDICATOR {decision.reason} {decision.action!r}")
             if cfg.debug_log:

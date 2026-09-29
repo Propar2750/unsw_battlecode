@@ -235,6 +235,16 @@ class Config:
     blind_portal_idle_turns: int = 0
     blind_portal_max_length: int = 8
     blind_portal_min_units: int = 12
+    # Sonar gossip (cb/comms.py): every turn each dragon merges what it hears, claims the
+    # champion's place when it is longer than the best claim it knows, records the enemy
+    # dragons of at least comms_enemy_min_length in view, and sends the champion claim and
+    # the two longest enemy records on its four rays. Claims older than comms_champ_stale
+    # rounds and enemy records older than comms_enemy_stale are forgotten.
+    comms_enabled: bool = False
+    comms_champ_stale: int = 20
+    comms_enemy_stale: int = 12
+    comms_enemy_min_length: int = 6
+    comms_enemy_keep: int = 6
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     swarm_emergency_reserve_units: int = 6       # the swarm fills the team: voluntary splits stop here too
     swarm_emergency_reserve_min_length: int = 16  # a 16+ dragon is a champion candidate: keep its split legal
@@ -245,10 +255,11 @@ class Config:
     swarm_sprint_max_enemy_heads: int = 0
     swarm_spread_enabled: bool = True
     swarm_blind_portal_idle_turns: int = 3
+    swarm_comms_enabled: bool = True
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
-                   "spread_enabled", "blind_portal_idle_turns")
+                   "spread_enabled", "blind_portal_idle_turns", "comms_enabled")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",
