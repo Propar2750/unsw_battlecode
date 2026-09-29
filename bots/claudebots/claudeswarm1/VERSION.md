@@ -149,3 +149,10 @@ this goes to the ladder.
 `lab/cpucheck/out/sw1-vs-{botv3,gpt}`: 28 games on help, big_empty, stronghold, Colosseum, g06_max_open,
 g07_max_maze, g22_crowded_small, both colours: **PASS** — max 54.1M per turn, 0 turns > 100M, 0 hidden
 restarts.
+
+## Bench (orchestrator, after the freeze)
+
+`20260929-121415-sw1-bench`: 97 bench maps x 2 colours: **vs gptbot 181-13 (93.3%)**, **vs botv3 185-9
+(95.4%)**. Losses to gptbot: tiny/small maps by elimination (g01/g02 tiny, g03 small portals, Colosseum)
+plus g09 portal-heavy, g10, g13, queen_of_spades on length. Losses to botv3: g06_max_open x5, help,
+g04_thin_tall, s3_g17_deadends, s3_g21 (length tiebreak: botv3's single giant).
