@@ -88,6 +88,10 @@ Per map, losses: vs botv3 trauma 0/4, autarky 1/4, dilemma 1/4, stronghold 1/4, 
 vs gptbot trauma 1/4, devil 3/4; vs claudebot10 dilemma 0/4, Colosseum 1/4, default_small 1/4,
 default 2/4, devil 2/4.
 
+HEAD (0cf1f72, with merge_block_radius 2), 14 official maps x 2 colours x 1 repeat (`head-*`):
+vs botv3 20-8, vs gptbot 27-1, vs claudebot10 18-10. No crashes (`LOG ERROR`) or stderr in any
+run.
+
 Bench maps (arena/bench g06_max_open, g07_max_maze, help, big_empty; 2 colours): vs botv3 6-2,
 vs gptbot 8-0, vs claudebot10 6-2.
 
@@ -116,3 +120,26 @@ Typical cases: stronghold vs botv3 4 -> 52, autarky 4 -> 44, big_empty 61 -> 78;
   only boxes it in); + merge_max_champion 100 34-14 / 24-24 (not adopted, stays 0).
 - Small maps (arena, Colosseum, default_small x 4 repeats) with the swarm on or off there
   (swarm_small_maps): identical results, 13-11 vs claudebot10, 22-2 vs gptbot. Kept on.
+
+## CPU
+
+No sandboxed run was made for this version (the task asked for plain runs only). The swarm
+adds, per turn: decoding a handful of sonar words, one champion offer and an enemy record per
+dragon in view, 4 words encoded and ~120 bytes of SONAR lines (~0.5M points), spread tables
+(<= 6 heads x 25 offsets and one w- or h-long list, ~1.5M), and for a dragon with a goal one
+pass over the BFS order with two table lookups per tile (~5M, replacing most of the target
+scoring). Everything runs after claudebot10's budgeted phases or is bounded by them. A
+sandboxed check on help / big_empty / g06 / g07 (hidden restarts counted) is still owed before
+this goes to the ladder.
+
+## Known weaknesses
+
+- trauma (0/4 vs botv3) and dilemma (0/4 vs claudebot10): food-poor maps where the team's whole
+  length is ~20-40, so even a perfect merge (at most ~0.5-1 pearl a turn for the champion)
+  cannot catch a single grower of 30-40.
+- The merge costs ~50-88% of the dropped pearls (one pearl a turn is the champion's limit);
+  on pearl-rich maps (help) the carpet can coil a giant champion into 2-segment emergency waits.
+- A lone champion is a target for sprint-trading swarms (claudebot10): the guard only looks
+  one step ahead and at visible heads.
+- Election is by length only; two sub-swarms that cannot hear each other grow two champions.
+- Local win rates are noisy (28-game runs moved by +-5) and the ladder differs.
