@@ -54,3 +54,10 @@ teammate entered the region in 65% of bad runs), own coiling in pearl fields for
   devil x 2 colours, 1 repeat, round robin): claudebot12 vs c12base (claudebot12 before the
   defence) 6-6, vs gptbot 11-1 (base 11-1), vs botv3 10-2 (base 11-1). Head-on deaths of 20+
   dragons over all of each bot's games: 237 against base's 288.
+
+- feat/c12-wait-spacing (wait cap 3 + requires-moving, team_repulsion 0.3, involuntary-split density
+  cap 40 for dragons < 10), merged on top of 320b41b and played on the 14 official maps x 2 colours
+  (`20260929-091025-c12-ws-check`): **lost 9-19 head to head**; vs gptbot 20-8 (claudebot12 22-6), vs
+  botv3 20-8 (21-7). Not merged. The wait cap alone is untested (the density cap, which makes short
+  dragons walk into pockets instead of splitting, is the likelier culprit).
+- claudebot12 @ 320b41b (with long-dragon defence) in that run: vs gptbot 22-6 (79%), vs botv3 21-7 (75%).
