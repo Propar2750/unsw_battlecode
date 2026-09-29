@@ -383,7 +383,8 @@ def trap_rank(world: WorldMap, occ: Occupancy, dest: int, length: int, margin: i
 
 
 def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, path: list[int],
-               margin: int, cap: int, tail_slack: int = 0, budget=None) -> tuple[bool, int, int, int]:
+               margin: int, cap: int, tail_slack: int = 0, budget=None, headroom: int = 0,
+               headroom_ratio: float = 0.0) -> tuple[bool, int, int, int]:
     """How survivable it is to have followed `path` (tiles, start excluded, the last one
     is where the head ends): trap_rank's (safe, tail_slack_reached, room, count), judged
     from the end of the path with the body we would have then.
@@ -407,6 +408,13 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
     a `body` shorter than `length` (we have not seen all of ourselves) keeps what is
     known, the tail is then unknown and only room can make the end safe; a path longer
     than the body leaves only path tiles; budget as in flood.
+
+    Robust end check (feat/c12-robust-path; all 0 = claudebot11's check). Half of the
+    bad runs (trapped / emergency split, all-blocked) came one turn after a target whose
+    end passed with room exactly == need, or "open" at the cap, and the pocket then shrank
+    ~90% as other heads moved in (claudebot12/VERSION.md):
+      - headroom / headroom_ratio: the room must reach need + max(headroom,
+        int(new_len * headroom_ratio)) (the flood keeps going that far, within `cap`)
     """
     k = len(path)
     future, segs, new_len = future_state(world, occ, body, length, path)
@@ -415,6 +423,8 @@ def after_path(world: WorldMap, occ: Occupancy, body: list[int], length: int, pa
     if end < 0:
         return False, -1, 0, 0
     need = max(2, new_len + margin)
+    if headroom > 0 or headroom_ratio > 0:
+        need += max(headroom, int(new_len * headroom_ratio))
     count, room, slack, is_open = flood(world, future, end, 0, need, cap, tail, budget, True)
     return (room >= need or slack >= tail_slack or is_open), slack, room, count
 

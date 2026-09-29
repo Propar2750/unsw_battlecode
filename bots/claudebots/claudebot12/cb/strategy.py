@@ -235,7 +235,8 @@ class Brain:
             if path is None:
                 continue
             ok = after_path(world, occ, self.body.segments, snap.length, path, margin,
-                            cap, cfg.trap_tail_slack, budget)[0]
+                            cap, cfg.trap_tail_slack, budget, cfg.after_path_headroom,
+                            cfg.after_path_headroom_ratio)[0]
             if ok:
                 chosen = best
                 break

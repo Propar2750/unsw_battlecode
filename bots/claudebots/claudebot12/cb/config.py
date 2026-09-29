@@ -144,6 +144,10 @@ class Config:
     split_child_margin: int = 4        # the child's first step needs room for k + this
     split_child_exits: int = 1         # safe, survivable first steps the child must have
     target_checks: int = 3             # best targets whose path end is trap-checked (movement.after_path); 0 = off
+    # Robust target checks (feat/c12-robust-path, VERSION.md; movement.after_path, strategy.decide).
+    # after_path needs room >= need + max(headroom, int(new_len * ratio)) (both 0 = off).
+    after_path_headroom: int = 4
+    after_path_headroom_ratio: float = 0.25
 
     # --- target values ---
     value_visible_pearl: float = 1.0
