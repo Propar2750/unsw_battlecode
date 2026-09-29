@@ -241,8 +241,10 @@ class Config:
     # merge_keep_units dragons.
     merge_profile: bool = True
     merge_enabled: bool = False
-    merge_start: int = 400
-    merge_travel_earliest: int = 330
+    # merge_start swept 380 / 400 / 420 (VERSION.md): 380 won 76 of 112 games against
+    # c13base, botv3, gptbot and claudeswarm1, 400 67 and 72, 420 69 (noise is ~+-5)
+    merge_start: int = 380
+    merge_travel_earliest: int = 310
     merge_travel_factor: float = 1.5
     merge_front: int = 2
     merge_feed_radius: int = 4
@@ -259,7 +261,7 @@ class Config:
     merge_max_champion: int = 0        # no merge once the champion is this long (0: off)
     # From this round the gossip's champion plays as the champion: no trades, no voluntary
     # split, no blind-portal exploring (feeders still wait for the merge).
-    merge_champion_round: int = 400
+    merge_champion_round: int = 380
     # The champion runs the sprint defence (cb/threat.py: RISKY marking, no split while in
     # reach, decoy split from threat_split_min_length) from this length instead of
     # threat_min_length (the lone champion is the one dragon that decides the tiebreak).

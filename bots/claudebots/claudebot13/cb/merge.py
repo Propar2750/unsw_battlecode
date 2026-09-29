@@ -42,7 +42,7 @@ A champion seen dead (champion_gone) is dropped from the gossip, a death notice 
 
 Measured in claudeswarm1 (VERSION.md there): our longest at round 500 rose from 28.0
 (round 399) to 43.6 on average; merging at 330 instead of 400 lost (a lone champion gets
-sprint-traded).
+sprint-traded). claudebot13 merges from 380 (swept 380 / 400 / 420, see its VERSION.md).
 """
 
 ROLE_NORMAL, ROLE_CHAMPION, ROLE_FEEDER = 0, 1, 2
