@@ -132,17 +132,42 @@ def test_trapped_splits_down_to_two(monkeypatch):
     assert main.body.predicted == [main.m.idx(5, 6), main.m.idx(5, 5)]   # tail first: parent kept neck + head
 
 
-def test_trapped_too_short_to_split_still_moves():
+def test_trapped_too_short_to_split_sends_no_action():
     ct = _boxed(3)
     run_turn(ct, 1)
-    assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
+    assert ct.sent == []                         # die alone
 
 
-def test_trapped_at_unit_limit_still_moves():
+def test_trapped_at_unit_limit_sends_no_action():
     ct = _boxed(6)
     ct.unit_count = ct.unit_limit
     run_turn(ct, 1)
-    assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
+    assert ct.sent == []
+
+
+def _boxed_by_head(team, dragon_id):
+    """Like _boxed(3), but the N side is a dragon's head at (5, 4) instead of kelp."""
+    ct = FakeCt(12, 12, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    for d in (1, 3):
+        ct.kelp.add((5, 5, d))
+    ct.place([(5, 4), (5, 3), (5, 2)], dragon_id, team, heading=Direction.SOUTH)
+    setup(ct)
+    return ct
+
+
+def test_trapped_trades_into_an_adjacent_enemy_head():
+    from helper import Team
+    ct = _boxed_by_head(Team.B, 7)
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE N"]
+
+
+def test_trapped_never_moves_into_a_teammate_head():
+    from helper import Team
+    ct = _boxed_by_head(Team.A, 7)
+    run_turn(ct, 1)
+    assert ct.sent == []
 
 
 def test_split_child_first_turn_takes_legal_step_not_pearl():

@@ -76,14 +76,48 @@ def test_step_no_log_without_debug(monkeypatch):
     assert ct.logs == []
 
 
-def test_step_trapped_still_sends_something(monkeypatch):
+def test_step_trapped_sends_nothing(monkeypatch):
     monkeypatch.setattr(config, "DEBUG", True)
     m, ct = make(), FakeCt(10, 10, head=(5, 5))
     for d in range(4):
         m.set_edge(m.idx(5, 5), d, 2, -1)
-    assert movement.step(ct, m, m.idx(5, 5), N, 1) == N
+    assert movement.step(ct, m, m.idx(5, 5), N, 1) == -1
+    assert ct.sent == []
+    assert ct.logs == ["MOVE bad 1 dir 0 kelp", "MOVE trapped 1 last resort -1"]
+
+
+def _boxed_with_head(team):
+    """Kelp on E/S/W of (5, 5); a head of `team` (we are 0) on (5, 4), seen this round."""
+    m = make()
+    m.my_team = 0
+    h = m.idx(5, 5)
+    for d in (E, S, W):
+        m.set_edge(h, d, 2, -1)
+    i = m.idx(5, 4)
+    m.occ[i] = pack_occ(team, 1, 2, 9)
+    return m, h
+
+
+def test_last_resort_enemy_head_only():
+    m, h = _boxed_with_head(1)
+    assert movement.last_resort(m, h, 1) == N
+    m, h = _boxed_with_head(0)
+    assert movement.last_resort(m, h, 1) == -1       # teammate's head: never
+    m, h = _boxed_with_head(1)
+    m.last_seen[m.idx(5, 4)] = 0
+    assert movement.last_resort(m, h, 1) == -1       # not seen this round
+    assert movement.last_resort(m, -1, 1) == -1
+
+
+def test_step_trapped_trades_into_enemy_head_not_teammate():
+    m, h = _boxed_with_head(1)
+    ct = FakeCt(10, 10, head=(5, 5))
+    assert movement.step(ct, m, h, E, 1) == N
     assert ct.sent == ["MOVE N"]
-    assert ct.logs == ["MOVE bad 1 dir 0 kelp", "MOVE trapped 1"]
+    m, h = _boxed_with_head(0)
+    ct = FakeCt(10, 10, head=(5, 5))
+    assert movement.step(ct, m, h, N, 1) == -1
+    assert ct.sent == []
 
 
 def test_first_safe_order_and_none():
