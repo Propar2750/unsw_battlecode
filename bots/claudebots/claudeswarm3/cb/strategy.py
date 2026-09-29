@@ -281,8 +281,8 @@ class Brain:
         if budget.over_hard():
             return self._commit(Decision(Move([self._best_local(open_steps, areas, snap.facing, need)]), "budget-hard", steps=steps, areas=areas))
         farm_ok = cfg.farm_enabled and farm.eligible(cfg, snap, plan.role == ROLE_FEEDER)
-        if (farming or farm_ok) and world.hot_tiles:
-            # claudeswarm3: into (or on through) a dead end of hot tiles (cb/farm.py)
+        if farming or farm_ok:
+            # claudeswarm3: into (or on through) a dead end of hot tiles or pearls (cb/farm.py)
             failed = [x for x in open_steps if x[1] not in safe_dirs]
             fsteps = farm.farm_steps(world, snap, failed, cfg, farming, self.gossip)
             if fsteps:
@@ -468,6 +468,11 @@ class Brain:
                             cap, cfg.trap_tail_slack, budget)[0]
             if ok:
                 return self._commit(Decision(Move([best.first]), "target", target=best, steps=steps, areas=areas))
+            if farm_ok and not farming and farm.pocket_target(world, path, snap, cfg, self.gossip):
+                # claudeswarm3: a pearl in a dead end worth farming (the exit split gets us out)
+                self.farm_goal_round = snap.round
+                return self._commit(Decision(Move([best.first]), "farm-target", target=best, steps=steps,
+                                             areas=areas))
         safe_open = [x for x in open_steps if x[1] in safe_dirs]
         reason = "wander" if not targets else "targets-trap"
         return self._commit(Decision(Move([self._best_local(safe_open, areas, snap.facing, need)]), reason, steps=steps, areas=areas))

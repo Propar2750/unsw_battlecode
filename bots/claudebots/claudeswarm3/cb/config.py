@@ -390,7 +390,8 @@ class Config:
     # A dragon at least farm_min_length long, not a feeder, with at least farm_unit_slack
     # free unit slots, may step into a dead end (closed within farm_max_pocket tiles, no
     # other dragon's part seen in it within farm_recent rounds) holding at least
-    # farm_min_hot hot tiles, keeps farming for farm_memory rounds after each such step,
+    # farm_min_hot hot tiles or farm_min_food pearls (a pearl target there may be walked
+    # to despite the after-path check), keeps farming for farm_memory rounds after each step,
     # and splits off all but 2 segments at the end. With nothing better to eat it walks to
     # the nearest hot tile within farm_approach_dist BFS steps. Claims (comms T_HOT): a
     # teammate inside a corridor keeps others out of hot tiles within farm_cluster_radius
@@ -400,6 +401,7 @@ class Config:
     farm_unit_slack: int = 2
     farm_max_pocket: int = 20
     farm_min_hot: int = 2
+    farm_min_food: int = 4             # ... or this many hot tiles and pearls together
     farm_recent: int = 3
     farm_memory: int = 8
     farm_approach_dist: int = 30

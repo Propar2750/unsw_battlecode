@@ -77,14 +77,14 @@ def snapshot(parts, my_id=3, rnd=20, units=4):
 
 def test_pocket_finds_the_dead_end_and_its_hot_tiles():
     world = corridor_world()
-    tiles, nhot, closed, busy = farm.pocket(world, I(5, 5), I(5, 6), 20, 3, 20, 3)
-    assert closed and not busy and nhot == 5 and len(tiles) == 6 and tiles[0] == I(5, 5)
+    tiles, nhot, closed, busy, food = farm.pocket(world, I(5, 5), I(5, 6), 20, 3, 20, 3)
+    assert closed and not busy and nhot == 5 and food == 5 and len(tiles) == 6 and tiles[0] == I(5, 5)
     # from the field, a step is no pocket
-    _, _, closed2, _ = farm.pocket(world, I(6, 6), I(5, 6), 20, 3, 20, 3)
+    _, _, closed2, _, _ = farm.pocket(world, I(6, 6), I(5, 6), 20, 3, 20, 3)
     assert not closed2
     # a never-seen tile is counted, not expanded
     world.last_seen[I(5, 3)] = -1
-    tiles3, _, closed3, _ = farm.pocket(world, I(5, 5), I(5, 6), 20, 3, 20, 3)
+    tiles3, _, closed3, _, _ = farm.pocket(world, I(5, 5), I(5, 6), 20, 3, 20, 3)
     assert closed3 and len(tiles3) == 3
 
 
@@ -109,6 +109,11 @@ def test_farm_steps_need_hot_tiles_and_no_claim():
     assert [s[0] for s in fs] == [g.N]
     cold = corridor_world(hot=False)
     assert farm.farm_steps(cold, snap, steps, c, False) == []
+    for y in (0, 2, 4):                                    # 3 pearls: not worth an exit split
+        cold.pearl[I(5, y)] = 1
+    assert farm.farm_steps(cold, snap, steps, c, False) == []
+    cold.pearl[I(5, 1)] = 1                                # 4: worth it
+    assert [s[0] for s in farm.farm_steps(cold, snap, steps, c, False)] == [g.N]
     go = Gossip(W, H, c)
     go.claim_hot(I(5, 2), 7, 10, 18, True)                 # a teammate is inside
     assert farm.farm_steps(world, snap, steps, c, False, go) == []
@@ -223,3 +228,16 @@ def test_lean_map_needs_hot_tiles_and_few_spawning_tiles():
     words = [w for w in go.outgoing(30, 0) if w is not None]
     child.hear(words, 30)
     assert child.lean and farm.lean_map(c, WorldMap(W, H), child)
+
+
+def test_pocket_target_finds_the_dead_end_behind_a_path():
+    world = corridor_world(hot=False)
+    for y in range(4):
+        world.pearl[I(5, y)] = 1
+    snap = Snap(I(7, 7), 3)
+    path = [I(6, 7), I(5, 7), I(5, 6), I(5, 5), I(5, 4), I(5, 3)]
+    assert farm.pocket_target(world, path, snap, cfg())
+    world.pearl[I(5, 0)] = 0
+    assert not farm.pocket_target(world, path, snap, cfg())        # 3 pearls
+    assert not farm.pocket_target(world, [I(8, 7), I(9, 7)], snap, cfg())   # open field
+    assert not farm.pocket_target(world, [], snap, cfg())

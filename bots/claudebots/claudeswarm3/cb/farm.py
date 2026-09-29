@@ -13,12 +13,15 @@ away. The split reverses the dragon for free; each trip is worth ~7 pearls - 2.
 This module decides:
   - eligible: whether this dragon may farm at all this turn (role, unit slots, length)
   - pocket: the static dead end behind one step (kelp and the map only, never-seen tiles
-    counted but not expanded, as the survival flood does), its hot tiles, and whether a
-    dragon part other than ours was seen in it lately
+    counted but not expanded, as the survival flood does), its hot tiles and food (hot
+    tiles and probable pearls), and whether a dragon part other than ours was seen in it
   - farm_steps: which of this turn's open steps (that failed the trap check) lead into a
     farm pocket: closed within cfg.farm_max_pocket tiles, at least cfg.farm_min_hot hot
-    tiles (1 once we are farming: the corridor's last tiles), nothing else in it, and no
-    teammate's claim on it (comms.Gossip.farm_blocked)
+    tiles or cfg.farm_min_food food (1 once we are farming: the corridor's last tiles),
+    nothing else in it, and no teammate's claim on it (comms.Gossip.farm_blocked)
+  - pocket_target: whether a pearl target whose path fails the after-path trap check lies
+    in such a pocket (trauma's maze: hundreds of pearls pile up in small dead ends that
+    the trap check never enters), so it may be walked to all the same
   - farm_split: the exit split (keep 2 at the front, the child takes the rest), when it is
     legal and the child has a way out
   - approach: the nearest hot tile the BFS reaches, to walk towards (its path ends in a
@@ -72,35 +75,41 @@ def eligible(cfg, snap, role_feeder: bool) -> bool:
 
 def pocket(world, start: int, head: int, cap: int, my_id: int, now: int, recent: int):
     """The static region reachable from `start` without passing `head` (our head tile):
-    (tiles, hot, closed, busy).
+    (tiles, hot, closed, busy, food).
 
     tiles   the tiles found, `start` first, in BFS order over world.nbr (kelp, portals and
             the wrap as known; an unknown edge is open, as everywhere in world)
     hot     how many of them are hot (world.hot)
+    food    how many of them are hot or probably hold a pearl now (movement.pearl_at)
     closed  True when the region ran out within `cap` tiles: a dead end behind `start`.
             A never-seen tile is counted but not expanded (its edges are unknown), as the
             survival flood does, so a corridor seen only up to the edge of our window is
             closed at its first unseen tile.
     busy    a dragon part other than ours was seen on one of the tiles within the last
             `recent` rounds (world.occ / occ_seen): someone else is in there, or was
-    Edge cases: start == head or start < 0 gives ([], 0, False, False); cap < 1 gives an
+    Edge cases: start == head or start < 0 gives ([], 0, False, False, 0); cap < 1 gives an
     open region. Only the map is used: bodies block nothing here (the corridor is judged,
     not this turn's traffic, which the pipeline's own checks handle)."""
     if start < 0 or start == head:
-        return [], 0, False, False
+        return [], 0, False, False, 0
     nbr, hot, last_seen = world.nbr, world.hot, world.last_seen
+    pearl, next_spawn = world.pearl, world.next_spawn
     occ, occ_seen = world.occ, world.occ_seen
     seen = {head, start}
     tiles = [start]
-    nhot = 0
+    nhot = food = 0
     busy = False
     qi = 0
     while qi < len(tiles):
         if len(tiles) > cap:
-            return tiles, nhot, False, busy
+            return tiles, nhot, False, busy, food
         cur = tiles[qi]
         qi += 1
-        nhot += hot[cur]
+        if hot[cur]:
+            nhot += 1
+            food += 1
+        elif pearl[cur] or 0 < next_spawn[cur] <= now and last_seen[cur] < next_spawn[cur]:
+            food += 1
         packed = occ[cur]
         if packed and occ_seen[cur] >= now - recent and part_id(packed) != my_id:
             busy = True
@@ -111,7 +120,17 @@ def pocket(world, start: int, head: int, cap: int, my_id: int, now: int, recent:
             if nxt >= 0 and nxt not in seen:
                 seen.add(nxt)
                 tiles.append(nxt)
-    return tiles, nhot, len(tiles) <= cap, busy
+    return tiles, nhot, len(tiles) <= cap, busy, food
+
+
+def qualifies(cfg, nhot: int, food: int, active: bool) -> bool:
+    """Whether a closed, quiet pocket is worth farming: at least cfg.farm_min_hot hot tiles
+    or cfg.farm_min_food food (hot tiles and pearls), or, when `active` (already farming),
+    any food at all. The exit split costs 2 segments (and a unit for a turn), so a pocket
+    of fewer pearls than about 4 is not worth it unless it refills every round."""
+    if active:
+        return food > 0
+    return nhot >= cfg.farm_min_hot or food >= cfg.farm_min_food
 
 
 def farm_steps(world, snap, candidates, cfg, active: bool, gossip=None) -> list:
@@ -120,30 +139,62 @@ def farm_steps(world, snap, candidates, cfg, active: bool, gossip=None) -> list:
 
     candidates are (status, d, dest) steps that are open but failed the trap check; only
     SAFE ones are considered (a RISKY step may meet a head). A step qualifies when its
-    pocket (see pocket, cap cfg.farm_max_pocket) is closed, not busy, holds at least
-    cfg.farm_min_hot hot tiles (1 when `active`: already farming, the corridor's end may
-    hold only one), and no teammate's claim blocks it (gossip.farm_blocked on the first
-    hot tile of the pocket; gossip None: no claims).
-    Edge cases: no hot tile known (world.hot_tiles empty) returns [] without a search."""
-    if not world.hot_tiles or not candidates:
+    pocket (see pocket, cap cfg.farm_max_pocket) is closed, not busy, worth it (qualifies:
+    hot tiles or food; any food when `active`, already farming), and no teammate's claim
+    blocks it (gossip.farm_blocked on the first hot tile of the pocket, when it has one;
+    gossip None: no claims).
+    Edge cases: no candidates returns [] without a search."""
+    if not candidates:
         return []
-    need = 1 if active else cfg.farm_min_hot
     now = snap.round
     out = []
     for status, d, dest in candidates:
         if status != SAFE:
             continue
-        tiles, nhot, closed, busy = pocket(world, dest, snap.head, cfg.farm_max_pocket, snap.my_id, now,
-                                           cfg.farm_recent)
-        if not closed or busy or nhot < need:
+        tiles, nhot, closed, busy, food = pocket(world, dest, snap.head, cfg.farm_max_pocket, snap.my_id, now,
+                                                 cfg.farm_recent)
+        if not closed or busy or not qualifies(cfg, nhot, food, active):
             continue
-        if gossip is not None and not active:
+        if gossip is not None and not active and nhot:
             first_hot = next(t for t in tiles if world.hot[t])
             if gossip.farm_blocked(first_hot, snap.my_id, snap.length, now):
                 continue
         out.append((d, dest, tiles, nhot))
     out.sort(key=lambda s: -pearl_at(world, s[1], now))
     return out
+
+
+def pocket_target(world, path, snap, cfg, gossip=None) -> bool:
+    """Whether the end of `path` (tiles, start excluded, the target last) lies in a farm
+    pocket, so that a target whose path fails the after-path trap check may be walked to
+    anyway (the step into the pocket is then a farm step, farm_steps).
+
+    Walking back from the target, the pocket behind path[j] (entered from path[j-1], our
+    head for j = 0) grows until it is no longer closed within cfg.farm_max_pocket tiles;
+    the last closed one is the pocket, and it must be quiet (not busy) and worth it
+    (qualifies, not active) and, when it holds a hot tile, not claimed by a teammate.
+    Edge cases: an empty path, or a target whose own pocket is open, is False (one small
+    search in that common case)."""
+    if not path:
+        return False
+    now, head = snap.round, snap.head
+    best = None
+    for j in range(len(path) - 1, -1, -1):
+        res = pocket(world, path[j], path[j - 1] if j else head, cfg.farm_max_pocket, snap.my_id, now,
+                     cfg.farm_recent)
+        if not res[2]:
+            break
+        best = res
+    if best is None:
+        return False
+    tiles, nhot, _closed, busy, food = best
+    if busy or not qualifies(cfg, nhot, food, False):
+        return False
+    if gossip is not None and nhot:
+        first_hot = next(t for t in tiles if world.hot[t])
+        if gossip.farm_blocked(first_hot, snap.my_id, snap.length, now):
+            return False
+    return True
 
 
 def farm_split(world, occ, snap, segments, cfg, budget=None) -> int:
