@@ -223,7 +223,7 @@ def test_no_decoy_split_when_the_child_head_is_threatened():
 
 
 def test_decoy_split_switches_and_thresholds():
-    assert decide(_cornered(), split_voluntary=False).reason != "threat-split"   # off by default
+    assert decide(_cornered(), split_voluntary=False, threat_split=False).reason != "threat-split"
     assert decide(_cornered(), split_voluntary=False, threat_split=False).reason != "threat-split"
     assert decide(_cornered(), split_voluntary=False, threat_split=True, threat_split_min_length=13).reason != "threat-split"
     assert decide(_cornered(), split_voluntary=False, threat_split=True, threat_min_length=13).reason != "threat-split"
@@ -279,7 +279,8 @@ def test_no_voluntary_split_while_our_head_is_in_sprint_reach():
 
 def test_default_scope_is_valuable_dragons_only():
     cfg = Config()
-    assert cfg.threat_defence and cfg.threat_min_length == 20 and not cfg.threat_split
+    assert cfg.threat_defence and cfg.threat_min_length == 20
+    assert cfg.threat_split and cfg.threat_split_min_length == 20 and not cfg.threat_pearl_seen
     parts = body(me_line(10), 5, True) + body(straight(4, 8, 3, g.E), 7, False)
     world = seen_world()
     dec = Brain(Config(split_voluntary=False), world).decide(snap_of(parts), Budget(10**15, 10**15))

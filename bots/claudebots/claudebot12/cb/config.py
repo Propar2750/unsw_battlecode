@@ -207,8 +207,11 @@ class Config:
     threat_pearl_seen: bool = False    # ... only when its sprint BFS passes a remembered pearl
     threat_hidden_extra: int = 2       # extra length assumed for an enemy not wholly in view
     threat_max_nodes: int = 200        # tiles the threat BFS expands per turn, all enemies together
-    threat_split: bool = False         # decoy split (keep 2) when every survivable step is threatened
-    threat_split_min_length: int = 48  # ... only for a dragon at least this long
+    # Decoy split (keep 2) when every survivable step is threatened (feat/c12-defence: the RISKY
+    # marking alone rarely changes a step, the killers stand 1-2 tiles away; the split cut our
+    # 20+ dragons' head-on deaths in the mirror from 503 to 365 over 112 games, VERSION.md)
+    threat_split: bool = True
+    threat_split_min_length: int = 20  # ... only for a dragon at least this long
     threat_split_child_clear: int = 5  # ... and the child's head (our tail) this far from every enemy head
 
     # --- small-map profile (apply_map_profile, called once by main.py; VERSION.md) ---

@@ -16,11 +16,12 @@ dragon; a short one loses little and the defence costs it food and room):
     threatened tiles as walls (lab-notes/guard.md: filtering steps near enemy heads cost
     the bench 88-106);
   - a voluntary split never happens while our head is threatened (we would stand still);
-  - decoy_split (cfg.threat_split, off by default): when every survivable step is
-    threatened, split off all but 2 segments so the enemy can only trade with a 2-long
-    head while the bulk lives on as the child, whose head is at our old tail (botv3's
-    HEAD split for dragons >= 7; here only for giants, with the child's head well clear
-    of every enemy head).
+  - decoy_split (cfg.threat_split): when every survivable step is threatened, split
+    off all but 2 segments so the enemy can only trade with a 2-long head while the bulk
+    lives on as the child, whose head is at our old tail (botv3's HEAD split for dragons
+    >= 7; here for dragons >= cfg.threat_split_min_length, with the child's head well
+    clear of every enemy head). This is the part that matters: gptbot's attackers strike
+    from 1-2 tiles, where every step we have is in reach and the marking changes nothing.
 
 What a dragon can know: enemy lengths only from their segments in our 7x7 window (a
 lower bound, exact when the whole body is in view: DragonView.complete); the board
