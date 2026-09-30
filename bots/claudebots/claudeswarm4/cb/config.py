@@ -1,5 +1,14 @@
 """Every tunable number in one place.
 
+claudeswarm4 (the ladder meta's economy on claudeswarm3; VERSION.md), all through swarm_
+twins: splits to the unit limit all game (swarm_rush_rounds, swarm_cells_per_dragon 0,
+split_stop_round, scarce_units, no unit reserve), pearls as room for short dragons and
+survival margin 1 (pearl_room_max_length, trap_fill_margin), head safety (safety_*), idle
+portals at any team size (blind_portal_min_units), the protected grower from round 150
+(merge_champion_round, champion_avoid_all). Measured and left OFF in the profile, code kept:
+the dead-end rule (deadend_*), the split-parent check (split_parent_check), the late caution
+(late_caution_*), the merge cascade (cascade_*).
+
 claudeswarm2 (claudeswarm1 improved; VERSION.md): the sprint defence (threat_*,
 champion_threat, champion_split_min_length, from claudebot12), the bodyguards (guard_*),
 the adaptive merge (merge_adaptive and the merge_* fields after it), the feeding rules
