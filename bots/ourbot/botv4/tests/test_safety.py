@@ -358,6 +358,146 @@ def test_same_room_fully_seen_is_room():
     assert safe_check(m, body, [], 1, eat=False) == ROOM     # known risk: a long dead end passes
 
 
+# --- _seen_length: what an enemy head sees of us ---
+
+def test_seen_length_counts_tiles_in_the_7x7_window():
+    m = blank()
+    body = set(tiles(m, [(5, 2), (5, 3), (5, 4), (5, 5), (5, 6), (5, 7), (5, 8), (5, 9)]))
+    assert safety._seen_length(m, body, m.idx(5, 5)) == 7       # y 2..8; (5, 9) is 4 away
+    assert safety._seen_length(m, body, m.idx(8, 5)) == 7       # dx 3 still in view
+    assert safety._seen_length(m, body, m.idx(9, 5)) == 0       # dx 4: out of view
+    assert safety._seen_length(m, body, m.idx(2, 1)) == 3       # rows 10, 11, 0..4: only y 2..4
+    assert safety._seen_length(m, set(), m.idx(5, 5)) == 0
+
+
+def test_seen_length_wraps_round_the_board():
+    m = blank()                                                  # 12 x 12
+    body = set(tiles(m, [(0, 0), (11, 0), (11, 11), (0, 11), (2, 2), (3, 3)]))
+    assert safety._seen_length(m, body, m.idx(10, 10)) == 4     # (2, 2) and (3, 3) are 4+ away
+    assert safety._seen_length(m, body, m.idx(1, 1)) == 6
+
+
+def test_seen_length_on_a_board_narrower_than_the_window_counts_each_tile_once():
+    m = blank(5, 20)
+    body = set(tiles(m, [(x, 10) for x in range(5)] + [(0, 14)]))
+    assert safety._seen_length(m, body, m.idx(2, 10)) == 5      # the window repeats columns
+    assert safety._seen_length(m, body, m.idx(2, 11)) == 6
+
+
+# --- _can_reach: can an enemy head sprint to a tile ---
+
+def reach(m, h_xy, idx_xy, length, post=(), now=1):
+    return safety._can_reach(m, m.idx(*h_xy), m.idx(*idx_xy), length, set(tiles(m, post)), now)
+
+
+def test_can_reach_one_step_is_always_affordable():
+    m = see_all(blank())
+    assert reach(m, (5, 4), (5, 5), 1)
+    assert reach(m, (5, 4), (5, 5), 2)
+
+
+def test_can_reach_pays_for_each_step_after_the_first():
+    m = see_all(blank())
+    # 2 steps: pay once, at length 3 or more
+    assert not reach(m, (5, 3), (5, 5), 2)
+    assert reach(m, (5, 3), (5, 5), 3)
+    assert reach(m, (6, 4), (5, 5), 3)                           # diagonal: round a corner
+    # 3 steps: pay twice; at 3 the length is 2 before the last step
+    assert not reach(m, (5, 2), (5, 5), 3)
+    assert reach(m, (5, 2), (5, 5), 4)
+
+
+def test_can_reach_a_pearl_on_the_way_pays_for_a_step():
+    for px, py in [(5, 3), (5, 4)]:
+        m = see_all(blank())
+        assert not reach(m, (5, 2), (5, 5), 3)
+        m.pearl[m.idx(px, py)] = 1
+        assert reach(m, (5, 2), (5, 5), 3)
+
+
+def test_can_reach_a_pearl_on_the_target_does_not_pay():
+    m = see_all(blank())
+    m.pearl[m.idx(5, 5)] = 1
+    assert not reach(m, (5, 2), (5, 5), 3)
+
+
+def test_can_reach_at_most_sprint_attack_max_steps(monkeypatch):
+    m = see_all(blank(20, 20))
+    assert reach(m, (5, 0), (5, 5), 10)                          # 5 steps
+    assert not reach(m, (5, 19), (5, 5), 10)                     # 6 steps
+    monkeypatch.setattr(hyperparameters, "SPRINT_ATTACK_MAX_STEPS", 6)
+    assert reach(m, (5, 19), (5, 5), 10)
+    monkeypatch.setattr(hyperparameters, "SPRINT_ATTACK_MAX_STEPS", 2)
+    assert not reach(m, (5, 2), (5, 5), 10)
+
+
+CORRIDOR = [(5, y) for y in range(1, 7)]                          # 1-wide, north-south
+
+
+def test_can_reach_blocked_by_our_body():
+    m = carve(blank(), CORRIDOR)
+    assert reach(m, (5, 2), (5, 5), 5)
+    assert not reach(m, (5, 2), (5, 5), 5, post=[(5, 3)])
+    assert not reach(m, (5, 2), (5, 5), 5, post=[(5, 4)])
+    assert reach(m, (5, 2), (5, 5), 5, post=[(5, 6), (5, 5)])   # the target itself isn't tested
+
+
+def test_can_reach_blocked_by_dragons_seen_this_round_only():
+    m = carve(blank(now=5), CORRIDOR)
+    i = m.idx(5, 4)
+    m.occ[i] = pack_occ(1, 0, 0, 3)
+    assert not reach(m, (5, 2), (5, 5), 5, now=5)
+    m.last_seen[i] = 4
+    assert reach(m, (5, 2), (5, 5), 5, now=5)
+
+
+def test_can_reach_goes_round_a_blocked_tile_if_it_can_pay():
+    m = see_all(blank())
+    post = [(5, 3)]
+    assert not reach(m, (5, 2), (5, 5), 4, post=post)            # 5 steps round: pays 4
+    assert reach(m, (5, 2), (5, 5), 6, post=post)
+
+
+def test_can_reach_kelp_and_unlinked_portals_are_not_usable():
+    m = carve(blank(), CORRIDOR)
+    m.set_edge(m.idx(5, 3), S, 2, -1)                            # kelp between (5, 3) and (5, 4)
+    assert not reach(m, (5, 2), (5, 5), 5)
+    m = carve(blank(), CORRIDOR)
+    m.set_edge(m.idx(5, 3), S, 3, 4)                             # a portal we haven't seen the exit of
+    assert m.nbr[m.idx(5, 3) * 4 + S] == -2
+    assert not reach(m, (5, 2), (5, 5), 5)
+
+
+def test_can_reach_unseen_edges_are_usable():
+    # the enemy sees its own surroundings: an edge we haven't seen may well be open
+    m = carve(blank(), CORRIDOR, unseen=[(5, 3, S), (5, 4, N)])
+    assert m.edge[m.idx(5, 3) * 4 + S] == 0
+    assert reach(m, (5, 2), (5, 5), 5)
+    assert reach(blank(), (5, 2), (5, 5), 5)                     # a board we know nothing of
+
+
+def test_can_reach_through_a_linked_portal():
+    m = see_all(blank())
+    m.set_edge(m.idx(5, 5), E, 3, 1)
+    m.set_edge(m.idx(9, 9), E, 3, 1)
+    far = m.nbr[m.idx(5, 5) * 4 + E]
+    fx, fy = m.xy(far)
+    assert (fx, fy) == (10, 9)
+    assert reach(m, (fx, fy), (5, 5), 1)
+    assert reach(m, (fx, fy + 1), (5, 5), 3)
+
+
+def test_can_reach_across_the_board_edge():
+    m = see_all(blank())
+    assert reach(m, (5, 11), (5, 1), 3)                          # (5, 0) then (5, 1)
+    assert not reach(m, (5, 11), (5, 1), 2)
+
+
+def test_can_reach_own_tile_is_not_a_sprint():
+    m = see_all(blank())
+    assert not reach(m, (5, 5), (5, 5), 10)
+
+
 # --- enemy_check ---
 
 def head_board(length=7, now=5):
