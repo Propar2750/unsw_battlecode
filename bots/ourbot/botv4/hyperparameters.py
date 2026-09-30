@@ -13,10 +13,8 @@ IDLE_SPLIT = True  # early on, split the tail half off when long, before chasing
 SPLIT_BEFORE_ROUND = 175  # idle split only before this round ...
 SPLIT_MIN_LENGTH = 4      # ... and only when at least this long
 
-# Enemy heads (safety.enemy_check): don't step our head in reach of an enemy head when we could split instead
-HEAD_SPLIT_MIN_LENGTH = 7   # enemy_check only applies from this length (we must be able to split instead)
-SPRINT_KILL_MIN_LENGTH = 3  # an enemy head 2 steps away counts once its known minimum length is this (it can sprint 2 steps)
-SPRINT_ATTACK_MAX_STEPS = 5  # attacking.sprint_attack_viable: longest sprint (steps, the last into the enemy head) it looks for
+# Enemy heads (safety.enemy_check): don't step our head where an enemy head that sees us as longer can sprint to it
+SPRINT_ATTACK_MAX_STEPS = 5  # longest sprint (steps, the last into the head) attacking.sprint_attack_viable looks for, and enemy_check fears
 
 # Exploring (explorer.explore_dir; history: docs/specs/2026-09-28-explore-unseen-design.md)
 EXPLORE = True         # head for unseen tiles or unlinked portals when there is no pearl target (main.py)
