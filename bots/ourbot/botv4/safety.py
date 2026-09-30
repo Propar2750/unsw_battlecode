@@ -60,30 +60,24 @@ def clear_cache() -> None:
     _enemy_now = None
 
 
-def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True):
-    """(code, tiles reached) for the state after walking path_tiles. See safe_check.
-
-    Cached for the turn: asking again about the same final body gives the
-    stored answer without searching.
-    """
-    if not body_tiles:
-        return NO_WAY_BACK, 0
-    final = final_body(body_tiles, path_tiles, eat)
-    head = final[-1]
-    if head < 0:
-        return NO_WAY_BACK, 0
+def _turn_cache(m, now: int) -> dict:
+    """_safety_cache, emptied first if the Map or the round changed since it was filled."""
     global _safety_m, _safety_now
     if _safety_m is not m or _safety_now != now:
         _safety_cache.clear()
         _safety_m = m
         _safety_now = now
-    key = tuple(final)
-    hit = _safety_cache.get(key)
-    if hit is not None:
-        return hit
+    return _safety_cache
+
+
+def _room_search(m, vb, head: int, now: int):
+    """(code, tiles reached) of the room search from head for the body vb (see safe_check).
+
+    Seen edges only. ROOM at the first trail tile or at ROOM_TILES tiles; else
+    UNKNOWN_NO_PATH if an unseen edge was left out, else NO_WAY_BACK.
+    """
     room = hyperparameters.ROOM_TILES
     gap = hyperparameters.TRAIL_GAP
-    vb = pathfinding.VirtualBody(final)
     length = vb.length
     seg = vb.seg
     known = vb.known_prefix
@@ -107,7 +101,27 @@ def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True):
         code = UNKNOWN_NO_PATH
     else:
         code = NO_WAY_BACK
-    res = _safety_cache[key] = (code, count)
+    return code, count
+
+
+def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True):
+    """(code, tiles reached) for the state after walking path_tiles. See safe_check.
+
+    Cached for the turn: asking again about the same final body gives the
+    stored answer without searching.
+    """
+    if not body_tiles:
+        return NO_WAY_BACK, 0
+    final = final_body(body_tiles, path_tiles, eat)
+    head = final[-1]
+    if head < 0:
+        return NO_WAY_BACK, 0
+    cache = _turn_cache(m, now)
+    key = tuple(final)
+    hit = cache.get(key)
+    if hit is not None:
+        return hit
+    res = cache[key] = _room_search(m, pathfinding.VirtualBody(final), head, now)
     return res
 
 
@@ -134,6 +148,76 @@ def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True) -> int:
     An empty path checks the current state.
     """
     return _safety(m, body_tiles, path_tiles, now, eat)[0]
+
+
+# Segment index given to the parent's tiles in escape_check's search: blen - BLOCKED is always
+# more than the step, so the tile never frees (and the trail rule never counts it).
+BLOCKED = -(1 << 30)
+
+
+def escape_check(m, final_tiles, now: int) -> bool:
+    """True if, after the planned split, the tail half has room to walk out (spec 2026-09-30 §4).
+
+    final_tiles: our body (tail first) the turn after the last bite. The planned
+    split keeps the 2 head segments (the parent) and splits the rest off as a
+    child, whose head is our old tail final_tiles[0], facing away from
+    final_tiles[1]. The child's first turn is fallback.first_turn_dir: of
+    heading, right, left, back, the first step that is legal (movement.can_move:
+    not kelp, not its own body, not the parent, not a dragon seen this round;
+    an unlinked portal counts as legal) and not flagged by enemy_check. That
+    step is modelled here, then the room search (_room_search) runs from the
+    child's body after it, with the parent's 2 tiles blocked for good. Only
+    ROOM passes.
+
+    Cached for the turn by final body, like _safety.
+
+    Edge cases: fewer than 4 tiles (a half would be under 2) -> False; the
+    child's head unknown (-1) -> False; no legal step, or every legal step
+    flagged by enemy_check (the child would split again) -> False; the step
+    first_turn_dir would take is an unlinked portal (can't follow it) -> False.
+    Heading: the direction from final_tiles[1] to final_tiles[0], or N if
+    final_tiles[1] is unknown or not a neighbour.
+    """
+    L = len(final_tiles)
+    if L < 4 or final_tiles[0] < 0:
+        return False
+    cache = _turn_cache(m, now)
+    key = ("escape", tuple(final_tiles))
+    hit = cache.get(key)
+    if hit is not None:
+        return hit
+    ch = final_tiles[0]
+    child = list(final_tiles[L - 3::-1])            # tail first; its head is our old tail
+    child_set = set(child)
+    parent = {t for t in final_tiles[L - 2:] if t >= 0}
+    nbr, occ, last_seen, pearl = m.nbr, m.occ, m.last_seen, m.pearl
+    neck = final_tiles[1]
+    heading = 0
+    if neck >= 0:
+        for d in range(4):
+            if nbr[neck * 4 + d] == ch:
+                heading = d
+                break
+    res = False
+    base = ch * 4
+    for d in (heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3):
+        nxt = nbr[base + d]
+        if nxt == -1:
+            continue                                # kelp
+        if nxt == -2:
+            break                                   # first_turn_dir takes an unlinked portal: can't follow
+        if nxt in child_set or nxt in parent or (occ[nxt] and last_seen[nxt] == now):
+            continue
+        if enemy_check(m, nxt, now, child):
+            continue
+        after = final_body(child, [nxt], eat=bool(pearl[nxt]))
+        vb = pathfinding.VirtualBody(after)
+        for p in parent:
+            vb.seg[p] = BLOCKED
+        res = _room_search(m, vb, nxt, now)[0] == ROOM
+        break
+    cache[key] = res
+    return res
 
 
 def _seen_length(m, tiles_set, h: int) -> int:

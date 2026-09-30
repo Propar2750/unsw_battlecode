@@ -876,3 +876,55 @@ def test_enemy_check_cached_matches_uncached_on_random_states():
         safety.clear_cache()
         cached = [safety.enemy_check(m, q, 5, body) for q in queries]
         assert cached == [check(m, q, body) for q in queries]
+
+
+# --- escape_check (spec 2026-09-30 §4): the tail half, split off after the last bite, walks out ---
+
+EN, EE, ES, EW = 0, 1, 2, 3
+
+
+def _open_board():
+    return see_all(blank(12, 12))
+
+
+def _line():
+    """Final body (tail first) straight up from (5,5): the child's head is (5,5), facing S."""
+    return [(5, 5), (5, 4), (5, 3), (5, 2)]
+
+
+def test_escape_open_board_passes():
+    m = _open_board()
+    assert safety.escape_check(m, tiles(m, _line()), 1) is True
+
+
+def test_escape_needs_both_halves_at_least_two():
+    m = _open_board()
+    assert safety.escape_check(m, tiles(m, [(5, 5), (5, 4), (5, 3)]), 1) is False
+
+
+def test_escape_unknown_child_head_fails():
+    m = _open_board()
+    assert safety.escape_check(m, tiles(m, [None, (5, 4), (5, 3), (5, 2)]), 1) is False
+
+
+def test_escape_parent_tiles_block():
+    # U shape: the child's head (5,5) touches the parent's head (6,5); past the parent is open water.
+    m = blank(12, 12)
+    carve(m, [(5, 5), (5, 6), (6, 6), (6, 5)] + [(x, y) for x in range(7, 12) for y in range(12)])
+    assert safety.escape_check(m, tiles(m, [(5, 5), (5, 6), (6, 6), (6, 5)]), 1) is False
+
+
+def test_escape_models_first_turn_step_order():
+    m = _open_board()
+    F = tiles(m, _line())
+    assert safety.escape_check(m, F, 1) is True
+    safety.clear_cache()
+    for d in (EE, ES, EW):
+        m.set_edge(m.idx(5, 6), d, 2, -1)      # (5,6), straight ahead of the child, is a 1-tile nook
+    assert safety.escape_check(m, F, 1) is False   # first_turn_dir would step into it
+
+
+def test_escape_fails_when_every_step_is_in_reach_of_an_enemy(monkeypatch):
+    m = _open_board()
+    monkeypatch.setattr(safety, "enemy_check", lambda *a: True)
+    assert safety.escape_check(m, tiles(m, _line()), 1) is False
