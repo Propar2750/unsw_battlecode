@@ -175,3 +175,12 @@ def test_plan_room_route_beats_a_poorer_pocket():
     # room 2/3 per step beats the pocket's (3-2)/(3+1); the pocket's orderings don't use up the checks
     assert (r.kind, r.pearls, r.first_dir) == (routes.ROOM, 2, E)
     assert routes.checks <= hyperparameters.ROUTE_CHECKS
+
+
+def test_plan_pocket_orderings_do_not_crowd_out_a_farther_room_route():
+    # final review #1: the room pair one tile further out ranks below many orderings of the pocket's pearls
+    m, body = pocket()
+    put_pearl(m, 8, 5)
+    put_pearl(m, 9, 5)
+    r = routes.plan(m, m.idx(5, 5), 1, body, False, True)
+    assert (r.kind, r.pearls, r.first_dir) == (routes.ROOM, 2, E)     # 2 in 4 steps: 0.5 beats the pocket's 0.25

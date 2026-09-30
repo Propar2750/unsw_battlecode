@@ -183,7 +183,9 @@ def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: b
 
     Edge cases: head < 0, no body or no pearl tiles -> None. A duplicate
     end state (another ordering that ends in the same body) re-uses the
-    turn's cached checks and doesn't count towards ROUTE_CHECKS. The early
+    turn's cached checks and doesn't count towards ROUTE_CHECKS. An ordering
+    whose head path to its first pearl passes over a later pearl of the same
+    ordering is skipped without a walk (walk would say None). The early
     stop is a heuristic: a portal can make a real route shorter than its
     estimate.
     """
@@ -197,11 +199,14 @@ def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: b
     need = 1 if in_pocket else hyperparameters.POCKET_MIN_PEARLS
     max_checks, max_walks = hyperparameters.ROUTE_CHECKS, hyperparameters.ROUTE_WALKS
     legs, seen = {}, set()
+    on_way = {c: set(s.path_tiles(c)[:-1]) for c in cands}   # tiles passed on the way to each candidate
     walks = 0
     best = None
     for est, _, _, seq in ranked(m, s, cands):
         if walks >= max_walks or checks >= max_checks or (best is not None and est < best.score):
             break
+        if len(seq) > 1 and not on_way[seq[0]].isdisjoint(seq[1:]):
+            continue                                # a later pearl is eaten on the way to the first: walk() says None
         walks += 1
         w = walk(m, s, seq, body_tiles, now, legs)
         if w is None:
