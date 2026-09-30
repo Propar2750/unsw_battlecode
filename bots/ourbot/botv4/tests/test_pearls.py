@@ -1,3 +1,4 @@
+import enemy_length
 import hyperparameters
 import pathfinding
 from mapping import Map, pack_occ
@@ -203,12 +204,16 @@ def test_dilemma_style_corridor_end_just_out_of_view():
     assert find_nearest_pearl(m, m.idx(6, 7), 1, body) is None
 
 
-# --- enemy heads: the first step never goes next to one ---
+# --- enemy heads: the first step never goes where one would sprint into us ---
 
-def enemy_head(m, x, y, now=1):
+def enemy_head(m, x, y, now=1, length=2):
+    """An enemy head (team 1, id 9) on (x, y) seen in round `now`, listed in m.enemy_view as
+    Map.update would, with its known minimum length (enemy_length.enemies) set to `length`."""
     i = m.idx(x, y)
     m.occ[i] = pack_occ(1, 1, 0, 9)      # team 1 head
     m.last_seen[i] = now
+    m.enemy_view.append(i)
+    enemy_length.enemies.table[9] = (now, False, length)
     return i
 
 
@@ -226,7 +231,7 @@ def test_first_step_next_to_enemy_head_goes_round():
     m = make()
     body = long_body(m)
     put_pearl(m, 4, 2)                   # W then N, or N then W
-    enemy_head(m, 5, 1)                  # next to (5, 2), our N step
+    enemy_head(m, 5, 1)                  # next to (5, 2), our N step; sees 3 of us, is 2 long
     assert find_nearest_pearl(m, m.idx(5, 3), 1, body) == (m.idx(4, 2), 2, W)
 
 
@@ -245,13 +250,23 @@ def test_pearl_on_the_dangerous_tile_is_not_a_first_step():
     assert find_nearest_pearl(m, m.idx(5, 3), 1, body) == (m.idx(5, 2), 3, E)   # round by E, N, W
 
 
-def test_short_dragon_ignores_enemy_heads():
+def test_enemy_head_not_shorter_than_what_it_sees_is_ignored():
     m = make()
-    body = body_at(m, SOUTH_TAIL)        # length 3 < HEAD_SPLIT_MIN_LENGTH
+    body = body_at(m, SOUTH_TAIL)        # length 3: all of it in the head's view after N
     m.my_team = 0
     put_pearl(m, 5, 3)                   # 2 north, via (5, 4) next to the enemy head
-    enemy_head(m, 6, 4)
+    enemy_head(m, 6, 4, length=3)
     assert find_nearest_pearl(m, m.idx(5, 5), 1, body) == (m.idx(5, 3), 2, N)
+
+
+def test_short_dragon_is_checked_too():
+    m = make()
+    body = body_at(m, SOUTH_TAIL)        # length 3: no length gate
+    m.my_team = 0
+    put_pearl(m, 5, 3)
+    enemy_head(m, 6, 4, length=2)
+    got = find_nearest_pearl(m, m.idx(5, 5), 1, body)
+    assert got is not None and got[0] == m.idx(5, 3) and got[2] != N
 
 
 # --- remembered pearls (find_remembered_pearl) ---
@@ -302,12 +317,9 @@ def test_remembered_pearl_skips_near_pearls_and_spawn_guesses():
 def test_remembered_pearl_first_step_not_next_to_enemy_head():
     m, body = big()
     m.my_team = 0
-    m.my_length = 8                      # enemy_check applies from HEAD_SPLIT_MIN_LENGTH
     put_pearl(m, 5, 0)                   # 5 north: pearl search's job, so use 8 north
     m.pearl[m.idx(5, 0)] = 0
     put_pearl(m, 5, 27)                  # 8 north (wraps)
-    i = m.idx(5, 3)
-    m.occ[i] = pack_occ(1, 1, 0, 9)      # enemy head 2 north: next to our N step (5, 4)
-    m.last_seen[i] = 10
+    enemy_head(m, 5, 3, now=10)          # 2 north: next to our N step (5, 4); sees all 3 of us
     got = find_remembered_pearl(m, m.idx(5, 5), 10, body)
     assert got is not None and got[0] == m.idx(5, 27) and got[2] != N
