@@ -7,7 +7,7 @@ import hyperparameters
 import main
 import pathfinding
 from conftest import OFF, FakeCt
-from helper import Direction, Game
+from helper import Direction, Game, Team
 from mapping import Map
 from selfbody import SelfBody
 
@@ -657,3 +657,14 @@ def test_routes_take_the_pair_over_the_nearest_single_pearl(monkeypatch, on, mov
     run_turn(ct, 1)
     assert ct.sent == [move]
 
+
+def test_escape_fail_plan_log_says_what_the_turn_took(monkeypatch):
+    # final review #6: a rejected pocket is only a failure when nothing else was taken
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)
+    ct = _pocket_ct()
+    for xy in [(5, 7), (4, 6), (6, 6)]:           # teammates round our tail: the child would have no first step
+        ct.parts[xy] = (9, Team.A, Direction.NORTH, False)
+    run_turn(ct, 1)
+    assert "ESCAPE fail plan 1 1 taken=none" in ct.logs

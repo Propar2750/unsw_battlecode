@@ -192,7 +192,8 @@ def plan_route(now: int, head: int, length: int, in_pocket: bool):
     r = routes.plan(m, head, now, body.tiles, in_pocket,
                     ct.get_unit_count() < game.get_unit_limit())
     if config.DEBUG and routes.escape_fails and not in_pocket:
-        ct.output_log("ESCAPE fail plan", now, routes.escape_fails)
+        taken = "none" if r is None else ("pocket" if r.kind == routes.POCKET else "room")
+        ct.output_log("ESCAPE fail plan", now, routes.escape_fails, f"taken={taken}")
     if r is None:
         return None
     if r.kind == routes.POCKET:
