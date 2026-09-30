@@ -1,3 +1,4 @@
+import enemy_length
 import hyperparameters
 import safety
 from fallback import SPLIT, fallback_dir
@@ -130,14 +131,19 @@ def long_open(body=LONG):
     return m, body_at(m, body), m.idx(*body[-1])
 
 
-def enemy_head(m, x, y, is_head=1, now=1):
-    m.occ[m.idx(x, y)] = pack_occ(1, is_head, 0, 9)
-    m.last_seen[m.idx(x, y)] = now
+def enemy_head(m, x, y, is_head=1, now=1, length=3, did=9):
+    """An enemy segment on (x, y) seen in round `now`, listed in m.enemy_view as Map.update
+    would, and its dragon's known minimum length (enemy_length.enemies) set to `length`."""
+    i = m.idx(x, y)
+    m.occ[i] = pack_occ(1, is_head, 0, did)
+    m.last_seen[i] = now
+    m.enemy_view.append(i)
+    enemy_length.enemies.table[did] = (now, False, length)
 
 
 def test_clear_direction_beats_one_next_to_an_enemy_head():
     m, body, h = long_open()
-    enemy_head(m, 5, 4)                               # next to N's (6, 4) and W's (5, 5)
+    enemy_head(m, 5, 4)                               # next to N's (6, 4) and W's (5, 5); sees 4 of us
     assert fallback_dir(m, body, h, 1, N) == E
     assert fallback_dir(m, body, h, 1, N, avoid_heads=False) == N
 
@@ -145,22 +151,29 @@ def test_clear_direction_beats_one_next_to_an_enemy_head():
 def test_every_legal_direction_next_to_an_enemy_head_splits():
     m, body, h = long_open()
     enemy_head(m, 5, 4)
-    enemy_head(m, 7, 4)                               # N, E and W all next to a head; S is the neck
+    enemy_head(m, 7, 4, did=8)                        # N, E and W all next to a head; S is the neck
     assert fallback_dir(m, body, h, 1, N) == SPLIT
     assert fallback_dir(m, body, h, 1, N, avoid_heads=False) == N
 
 
-def test_short_snake_ignores_enemy_heads():
-    m, body, h = long_open(LONG[1:])                  # 6 long
-    enemy_head(m, 5, 4)
-    enemy_head(m, 7, 4)
+def test_enemy_heads_not_shorter_than_what_they_see_are_ignored():
+    m, body, h = long_open()
+    enemy_head(m, 5, 4, length=4)                     # each sees 4 of us after any step
+    enemy_head(m, 7, 4, length=4, did=8)
     assert fallback_dir(m, body, h, 1, N) == N
+
+
+def test_short_snake_is_checked_too():
+    m, body, h = long_open(LONG[4:])                  # 3 long: no length gate
+    enemy_head(m, 5, 4, length=2)
+    enemy_head(m, 7, 4, length=2, did=8)
+    assert fallback_dir(m, body, h, 1, N) == SPLIT
 
 
 def test_enemy_body_or_old_sighting_is_not_a_head_threat():
     m, body, h = long_open()
     enemy_head(m, 5, 4, is_head=0)
-    enemy_head(m, 7, 4, now=0)
+    enemy_head(m, 7, 4, now=0, did=8)
     assert fallback_dir(m, body, h, 1, N) == N
 
 
@@ -239,8 +252,8 @@ def test_first_turn_dir_edge_cases():
     from mapping import Map
     m = Map(8, 8)
     m.last_seen = [1] * m.n
-    assert first_turn_dir(m, -1, 1, 0) == -1
+    assert first_turn_dir(m, [], -1, 1, 0) == -1
     h = m.idx(3, 3)
     for d in range(4):
         m.set_edge(h, d, 2, -1)                  # boxed in by kelp
-    assert first_turn_dir(m, h, 1, 0) == -1     # no legal step
+    assert first_turn_dir(m, [h], h, 1, 0) == -1     # no legal step

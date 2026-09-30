@@ -28,12 +28,11 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
     A candidate's first step d is taken if movement.can_move allows it,
     safe_check (no eating) after it is not NO_WAY_BACK (UNKNOWN_NO_PATH is
     fine, since exploring means stepping towards edges we haven't seen), and
-    safety.enemy_check says the tile isn't in reach of an enemy head (next
-    to one, or 2 steps from one long enough to sprint; only from
-    HEAD_SPLIT_MIN_LENGTH on; fallback_dir decides between such a step and a
-    split). Crossing an unlinked portal from the head tile only needs
-    can_move: where we land can't be simulated, so it is never flagged as
-    in reach of an enemy head either. A rejected d is not checked again.
+    safety.enemy_check doesn't flag the tile (an enemy head that sees us as
+    longer than itself and can sprint onto it this turn; fallback_dir decides
+    between such a step and a split). Crossing an unlinked portal from the
+    head tile only needs can_move: where we land can't be simulated, so it is
+    never flagged as in reach of an enemy head either. A rejected d is not checked again.
 
     body_tiles: our body, tail first, head last (SelfBody.tiles).
 
@@ -82,7 +81,7 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
             continue
         nxt = nbr[base + d]
         if movement.can_move(m, head, d, now) and (
-                nxt == -2 or (not safety.enemy_check(m, nxt, now)     # cheap, so first
+                nxt == -2 or (not safety.enemy_check(m, nxt, now, body_tiles)     # cheaper than safe_check, so first
                               and safety.safe_check(m, body_tiles, [nxt], now, eat=False) != safety.NO_WAY_BACK)):
             return d
         rejected.add(d)

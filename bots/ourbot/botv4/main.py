@@ -31,8 +31,9 @@ def execute_turn() -> None:
     With no pearl target the explorer heads for unseen
     territory if EXPLORE is on, and fallback_dir picks a step when it can't.
     If fallback_dir answers SPLIT (every step worth taking is in reach of an enemy
-    head), split off all but 2 segments; if that isn't legal, take fallback's
-    plain answer (avoid_heads=False).
+    head: safety.enemy_check, an enemy head that sees us as longer than itself
+    and can sprint there), split off all but 2 segments; if that isn't legal,
+    take fallback's plain answer (avoid_heads=False).
 
     A split child's first turn (first turn of the process, round > 0) has already
     paid for the imports, so it skips the searches and takes the first legal step
@@ -70,7 +71,7 @@ def execute_turn() -> None:
         attacking.attack(ct, dirs)
         return
     if fresh:
-        d = fallback.first_turn_dir(m, head, now, heading)
+        d = fallback.first_turn_dir(m, body.tiles, head, now, heading)
         if d == fallback.SPLIT:
             child_size = ct.get_length() - 2
             if ct.can_split(child_size):

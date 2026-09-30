@@ -47,8 +47,8 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
     movement.last_resort: an adjacent enemy head, else no action; never a teammate's head).
 
     avoid_heads: legal steps onto a tile in reach of an enemy head
-    (safety.enemy_check: next to one, or 2 steps from one long enough to
-    sprint; only from HEAD_SPLIT_MIN_LENGTH on) are left out, and
+    (safety.enemy_check: one that sees us as longer than itself and can
+    sprint onto the tile this turn) are left out, and
     the rest are chosen from as above, but only a ROOM or UNKNOWN_NO_PATH step
     is returned. If none qualifies, returns SPLIT: main splits instead, since
     a split beats both a head in reach of an enemy head and a certain trap. With
@@ -71,7 +71,7 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
         return -1
     if avoid_heads:
         base = head * 4
-        clear = [d for d in dirs if not safety.enemy_check(m, m.nbr[base + d], now)]
+        clear = [d for d in dirs if not safety.enemy_check(m, m.nbr[base + d], now, body_tiles)]
         if len(clear) < len(dirs):
             if not clear:
                 return SPLIT
@@ -83,15 +83,17 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
     return _pick(m, body_tiles, head, now, dirs)[0]
 
 
-def first_turn_dir(m, head: int, now: int, heading: int = 0) -> int:
+def first_turn_dir(m, body_tiles, head: int, now: int, heading: int = 0) -> int:
     """A split child's first turn: the first legal step not in reach of an enemy head.
 
     No searches (the first turn pays for the imports): tries the directions
     movement.can_move accepts, from heading then right, left, back, and takes
-    the first that safety.enemy_check doesn't flag (next to an enemy head, or
-    2 steps from one long enough to sprint; only from HEAD_SPLIT_MIN_LENGTH on).
+    the first that safety.enemy_check doesn't flag (an enemy head that sees
+    us as longer than itself and can sprint onto the tile this turn).
     Split children often spawn next to enemies: the parent split because heads
     were close, and the child starts at the old tail, often beside the head.
+
+    body_tiles: our body, tail first, head last (SelfBody.tiles).
 
     Returns the direction, SPLIT if every legal step is in reach of an enemy
     head (main splits, or takes movement.first_safe if it can't), or -1 if no
@@ -104,6 +106,6 @@ def first_turn_dir(m, head: int, now: int, heading: int = 0) -> int:
     for d in (heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3):
         if movement.can_move(m, head, d, now):
             legal = True
-            if not safety.enemy_check(m, m.nbr[base + d], now):
+            if not safety.enemy_check(m, m.nbr[base + d], now, body_tiles):
                 return d
     return SPLIT if legal else -1

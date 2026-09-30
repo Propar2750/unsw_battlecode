@@ -1,3 +1,4 @@
+import enemy_length
 import explorer
 import hyperparameters
 import pathfinding
@@ -140,11 +141,15 @@ def test_search_stops_once_tries_candidates_are_found(monkeypatch):
 LONG_BODY = [(8, 16 - i) for i in range(7)]      # 7 long, head (8, 10) facing north
 
 
-def enemy_head(m, x, y, now=1, is_head=1):
+def enemy_head(m, x, y, now=1, is_head=1, length=3):
+    """An enemy segment on (x, y) seen in round `now`, listed in m.enemy_view as Map.update
+    would, and its dragon's known minimum length (enemy_length.enemies) set to `length`."""
     m.my_team = 0
     i = m.idx(x, y)
     m.occ[i] = pack_occ(1, is_head, 0, 9)
     m.last_seen[i] = now
+    m.enemy_view.append(i)
+    enemy_length.enemies.table[9] = (now, False, length)
 
 
 def test_step_next_to_an_enemy_head_is_rejected_for_the_next_candidate():
@@ -170,10 +175,16 @@ def test_enemy_body_segment_or_old_sighting_is_not_a_head_threat():
     assert explorer.explore_dir(m, body, head, 1, N) == N
 
 
-def test_short_snake_ignores_enemy_heads():
-    m, body, head = start([(8, 7), (12, 10)], body=[(8, 16 - i) for i in range(6)])
-    enemy_head(m, 9, 9)
+def test_enemy_head_not_shorter_than_what_it_sees_is_ignored():
+    m, body, head = start([(8, 7), (12, 10)], body=LONG_BODY)
+    enemy_head(m, 9, 9, length=4)                # sees 4 of us after either step
     assert explorer.explore_dir(m, body, head, 1, N) == N
+
+
+def test_short_snake_is_checked_too():
+    m, body, head = start([(8, 7), (12, 10)], body=LONG_BODY[4:])   # 3 long: no length gate
+    enemy_head(m, 9, 9, length=2)
+    assert explorer.explore_dir(m, body, head, 1, N) == -1
 
 
 # --- unlinked portal under the head ---
