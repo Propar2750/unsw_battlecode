@@ -14,16 +14,22 @@ def _pick(m, body_tiles, head: int, now: int, dirs) -> tuple:
 
     code is the chosen step's safe_check code, or -1 if nothing was checked
     (no body_tiles, the turn past hyperparameters.CPU_HARD, or every direction a portal
-    step with an unknown exit).
+    step with an unknown exit). The budget is checked before every safety search (one
+    costs ~4M points for a long dragon); once it runs out, a step not checked yet beats
+    one found NO_WAY_BACK, and is returned with code -1.
     """
     if not body_tiles or not budget.hard_ok():
         return dirs[0], -1                      # nothing to check with, or no CPU left for it
     unknown = -1
+    unchecked = -1
     best, best_room = dirs[0], -1
     for d in dirs:
         nxt = m.nbr[head * 4 + d]
         if nxt < 0:
             continue
+        if not budget.hard_ok():
+            unchecked = d                       # out of CPU mid-way: stop checking
+            break
         code, room = safety._safety(m, body_tiles, [nxt], now, eat=False)
         if code == safety.ROOM:
             return d, code
@@ -34,6 +40,8 @@ def _pick(m, body_tiles, head: int, now: int, dirs) -> tuple:
             best, best_room = d, room
     if unknown >= 0:
         return unknown, safety.UNKNOWN_NO_PATH
+    if unchecked >= 0:
+        return unchecked, -1                    # an unchecked step beats a certain trap
     return best, (safety.NO_WAY_BACK if best_room >= 0 else -1)
 
 

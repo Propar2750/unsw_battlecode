@@ -269,6 +269,24 @@ def test_out_of_hard_cpu_fallback_takes_a_legal_step_unchecked(monkeypatch):
     assert calls == []
 
 
+def test_fallback_stops_checking_when_cpu_runs_out_mid_way(monkeypatch):
+    """The first step checked is a certain trap; the budget then runs out: the next,
+    unchecked, step is taken rather than the known trap."""
+    import budget
+    import fallback
+    import safety
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    setup(ct)
+    run_turn(ct, 30)
+    calls = []
+    monkeypatch.setattr(safety, "_safety", lambda *a, **k: calls.append(a) or (safety.NO_WAY_BACK, 3))
+    monkeypatch.setattr(budget, "hard_ok", lambda: not calls)
+    head = main.m.idx(5, 5)
+    assert fallback.fallback_dir(main.m, main.body.tiles, head, 31, 0) == 1   # N checked (trap), E unchecked
+    assert len(calls) == 1
+
+
 # --- exploring ---
 
 def _open_no_pearl():
