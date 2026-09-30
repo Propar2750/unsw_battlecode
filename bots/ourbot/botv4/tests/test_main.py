@@ -623,14 +623,28 @@ def test_pocket_split_blocked_falls_through_to_the_usual_flow(monkeypatch):
     import config
     monkeypatch.setattr(config, "DEBUG", True)
     monkeypatch.setattr(hyperparameters, "EXPLORE", False)
-    ct = FakeCt(12, 12, head=(5, 5), pearl_time=-1)
-    ct.set_body([(5, 5 + i) for i in range(4)])
+    ct = _pocket_ct()
+    ct.pearls.clear()
+    ct.set_body([(5, 3), (5, 4), (5, 5), (5, 6)])   # inside the dead end, nothing left to eat
     ct.unit_count = ct.unit_limit                 # the team is full: no split is legal
-    setup(ct)
     main.pocket_left = 2
     run_turn(ct, 1)                               # length 4 in round 1, but in a pocket: no idle split either
     assert ct.sent == ["MOVE N"]
     assert "POCKET split blocked 1 2" in ct.logs
+
+
+def test_no_planned_split_while_not_trapped(monkeypatch):
+    # final review #2: the pocket's pearls went (eaten by another dragon) before we got in
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)
+    ct = FakeCt(12, 12, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5 + i) for i in range(5)])
+    setup(ct)
+    main.pocket_left = 3
+    run_turn(ct, 400)                             # open water, no pearls: keep moving, don't split
+    assert ct.sent == ["MOVE N"] and main.pocket_left == 0
+    assert not any(line.startswith("POCKET split") for line in ct.logs)
 
 
 @pytest.mark.parametrize("on, move", [(True, "MOVE E"), (False, "MOVE N")])
@@ -642,3 +656,4 @@ def test_routes_take_the_pair_over_the_nearest_single_pearl(monkeypatch, on, mov
     setup(ct)
     run_turn(ct, 1)
     assert ct.sent == [move]
+

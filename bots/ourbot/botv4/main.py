@@ -57,9 +57,12 @@ def execute_turn() -> None:
     With no route, find_nearest_pearl then find_remembered_pearl, as before.
     A pocket route (its end is a trap, >= POCKET_MIN_PEARLS pearls, the tail
     half can walk out: safety.escape_check) sets pocket_left to its steps + 1.
-    Every turn starts by counting it down; while it was set, the merge walk and
-    the idle split wait, we re-plan with 1 pearl enough, and once no route is
-    left we split off all but 2 segments (the planned split). If that split
+    Every turn starts by counting it down; while it was set and we are trapped
+    (safe_check of where we stand now is not ROOM), the merge walk and the idle
+    split wait, we re-plan with 1 pearl enough, and once no route is left we
+    split off all but 2 segments (the planned split). Tagged but not trapped
+    (still on the way in, or the pocket's pearls went) clears the tag and the
+    turn runs as usual. If that split
     isn't legal, the turn goes on as below with no route. A room route clears
     the tag.
 
@@ -108,6 +111,10 @@ def execute_turn() -> None:
     else:
         length = ct.get_length()
         d = -1
+        if in_pocket and safety.safe_check(m, body.tiles, [], now, eat=False) == safety.ROOM:
+            # Tagged but not trapped (still on the way in, or the pocket's pearls went): plan as usual.
+            in_pocket = False
+            pocket_left = 0
         if in_pocket:
             # In a pocket: keep eating while the tail half can still walk out; then split it off.
             route = plan_route(now, head, length, True)
