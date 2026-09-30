@@ -13,7 +13,100 @@ below; everything after it is claudeswarm4's own VERSION.md, kept as the startin
 
 ## claudeswarm5
 
-(in progress)
+Development was stopped early at the user's request. The bot is claudeswarm4 plus one
+change, the portal warning; everything else below was measured and left out.
+
+### How it was measured
+
+- `arena/ladder` (the 10 real ladder maps), both colours, 2 repeats: 40 games per opponent,
+  vs claudebot14 and vs botv4, plain runs (no sandbox), 4 jobs. A line moves by about +-4 wins
+  in 20 between runs of the same code, so decisions lean on a mechanism metric from the replays.
+- Variants were config overrides (`arena/variant.py`) of a snapshot, or code behind Config keys.
+
+### Baseline (claudeswarm4 copy, b987ecd)
+
+| opponent | W-L | our / their final longest (r500 games) | our / their total length (r500 games) |
+|---|---|---|---|
+| claudebot14 | 13-27 | 25.8 / 34.3 | 122 / 77 |
+| botv4 | 18-22 | 26.3 / 35.5 | 117 / 63 |
+
+Diagnosis (replays, `tools.replayview`, debug-log runs):
+
+- **The round-500 longest, not the economy, loses most games that go the distance.** Our total
+  length at r500 is about twice theirs, but our longest is ~75% of theirs. Over 560 games of the
+  variants below (all close to the baseline): Portals **0-56**, always at r500, longest 16 vs 46
+  with total 68 vs 56; Autarky longest 25 vs 40, Default 27 vs 40, Queen of Spades 18 vs 34,
+  Prisoners Dilemma 13 vs 26; Schooltime (42 vs 45) and Slithery Fight (38 vs 40) are close.
+- **Why the longest stays short.** Our longest dragons keep being cut down: "all-trapped" /
+  "all-blocked" turns in crowds of our own 2-4-long dragons, then trapped-, threat- and
+  emergency-splits (Portals: 18 -> 16 -> 15 -> 12 -> 10 -> 9 in 60 rounds), deaths of 12-21-long
+  dragons on all-blocked turns at the 64-unit limit (no split is legal there), head-ons with
+  enemy split children that appear at an enemy tail, and a flurry of 2-off voluntary splits of
+  11-24-long dragons in rounds 450-499 (schooltime: 68 splits in the last 50 rounds). Long
+  dragons spend 28-66% of their turns in all-trapped / targets-trap (young processes, which
+  have seen only their window, the most), so they rarely eat.
+- **Eliminations** (Trophy 8-48 with 42 eliminations, Devil, Queen of Spades): the enemy farms
+  the food areas (Trophy's cup, Devil's tubes, Queen's two pearl rooms) while our small dragons
+  back off from their heads (the ladder-tuned head safety) or wander on explore targets; our
+  pearl intake there is 5-15x lower. On Devil our 2-long dragons also die in the 1-wide tubes
+  when the dragon ahead stops (all-blocked: 293 of 344 deaths in one game).
+- **Friendly head-ons through portals**: 5.5 deaths a game vs claudebot14, 20-34 a game on Portals.
+
+### Change 1: portal warning (cea2ee9) - kept
+
+claudebot14's fix, ported to the swarm's gossip: a head that ends its turn on a tile with a
+portal edge sends a T_DEAD | F_WARN word naming that tile through each such edge (not the one
+behind it), in place of that ray's gossip word (`comms.portal_warning`, `Brain._warn`). A
+teammate that hears it (this round's or last round's word) treats the tile as a teammate's
+head (`Gossip.warned`, `Brain._warned_heads`): a step onto it is BLOCKED, a higher-id sender
+makes the tiles next to it RISKY, and while a named head is out of view no idle blind step goes
+through an unlinked portal and the all-blocked fallback does not rank one first. Tests:
+`tests/test_swarm5_portal_warning.py`.
+
+| | vs claudebot14 | vs botv4 |
+|---|---|---|
+| friendly head-on deaths (40 games) | 220 -> **6** | 272 -> **14** |
+| W-L | 12-28 (base 13-27) | 21-19 (base 18-22) |
+
+### Measured and left out (all on top of change 1; 40 games per opponent)
+
+| variant | vs claudebot14 | vs botv4 | final longest us/them (cb14; v4) | mechanism |
+|---|---|---|---|---|
+| change 1 alone (reference) | 12-28 | 21-19 | 26.7/35.1; 26.9/32.7 | |
+| late splits: from r300 only dragons <= 5 split, none from r420 | 12-28 | 21-19 | 26.4/36.6; 28.2/39.2 | no longer longest |
+| no voluntary split from r200 (botv4's cut-off) | 10-30 | 15-25 | 26.4/41.0; 29.3/40.4 | no longer longest; worse |
+| unit reserve 4 slots for dragons >= 8 (emergency_reserve 4/8) | 14-26 | 19-21 | 25.5/37.2; 27.7/35.4 | self-deaths of 10+-long dragons at the unit limit 55 -> 16 per 40 games; longest unchanged |
+| ladder cascade merge in the last 60 rounds (cascade from r440) | 14-26 | 16-24 | 22.8/36.7; 27.1/36.5 | no longer longest |
+| big-dragon trap margin from length 8 (big_length 8, ratio 0.25) | 11-29 | 19-21 | 24.3/35.4; 27.1/39.9 | none |
+| ... from length 12, ratio 0.34 | 11-29 | 20-20 | 24.5/37.2; 29.0/35.2 | none |
+| trapped split only when the pocket's edge is seen (unknown tiles and unlinked portals open) | 14-26 | 20-20 | 27.7/33.9; 30.3/35.8 | keep-2 splits of 8+-long dragons 5.1-5.9 -> 5.7-6.0 a game: unchanged |
+| + portal escape (step through an unlinked portal before any split when trapped) | 17-23 | 18-22 | 29.3/34.8; 28.0/38.9 | Portals still 1-7 (longest 16 vs 48) |
+| portal escape alone | 14-26 | 21-19 | 24.8/35.7; 29.1/33.8 | Portals 0-8 |
+
+None moved the longest dragon beyond noise, so none is in the bot. The code was reverted.
+Built but not measured (reverted): an endgame horizon (in the last 40-80 rounds a pocket only
+has to hold the moves left in the game), and no voluntary split with 3+ teammate heads in view.
+
+### CPU
+
+Not re-measured (development stopped before the sandboxed check). The only new per-turn work
+is the warning: at most 4 edge lookups to build it and one pass over the named tiles (usually
+none) on receipt; claudeswarm4's check was max 57.5M, 0 hidden restarts.
+
+### Gaps and next steps
+
+- The round-500 longest is the main gap (Portals 0-56). Every cheap lever above (split
+  cut-offs, late cascade, trap margins, reserve) left it at ~75% of the opponent's. The
+  next things to try are the two built above that were not measured: the endgame horizon (so
+  long dragons stop splitting and can eat into pockets in the last rounds) and the crowd rule
+  for voluntary splits (Portals: our 30 dragons of <= 9 box each other in; body_team deaths
+  100-160 a game there).
+- Long split children forget the map (a new process), and our survival flood treats unseen
+  tiles and unlinked portals as walls, so a long child is "trapped" 44-66% of its turns.
+- Food on sparse maps (Trophy, Queen of Spades, Autarky): the enemy farms the pearl areas while
+  our dragons back off from their heads; the swarm's exploration finds 5-15x fewer pearls there.
+- The friendly head-ons left (6-14 per 40 games) are split children whose heads appear on the
+  far side of a portal before they can warn anybody.
 
 ---
 
