@@ -30,7 +30,21 @@ Word layout, most significant bit first:
     bit     12  threat   (claudeswarm2, T_CHAMP only) the champion saw a shorter enemy head
                          within cfg.merge_threat_hold rounds of `round` (F_THREAT)
     bits  0-11  spare    0, except bits 0-1 of a T_HOT word: F_INSIDE, F_LEAN, and bit 1 of
-                         a T_CHAMP word: F_LEAN (claudeswarm3)
+                         a T_CHAMP word: F_LEAN (claudeswarm3), and bit 2 of a T_DEAD word:
+                         F_WARN (claudeswarm5, the portal warning below)
+
+Portal warning (claudeswarm5, claudebot14's fix for friendly head-ons through portals): a
+dragon whose head ends its turn on a tile with a portal edge sends a T_DEAD word with
+F_WARN through each such edge (not the one behind its head): id, length, x, y = its head
+after the move, round = now (portal_warning). An ally about to cross the partner portal
+stands on the first tile that ray reaches, so it reads the warning at the start of its
+turn whichever of the two moves first (a lower id sends before the other moves; a higher
+id sent last round and has not moved yet). hear() collects the named tiles in
+Gossip.warned (only words of this round or the last; reset every turn by the Brain), and
+the Brain treats them as a teammate's head (strategy.Brain._warned_heads). Vision never
+shows the far side of a portal, so without it our dragons stepped onto each other's heads
+there (5.5 deaths a game vs claudebot14, 20-34 a game on Portals). A warning word never
+marks anybody dead.
 
 Gossip state (class Gossip, one per process):
   champ    (id, length, head, round, facing) of the best champion claim heard or made:
@@ -62,10 +76,13 @@ length is below 2 is ignored; ids are compared as sent (a 14-bit wrap could only
 two dragons 16384 ids apart, which a 500-round game never makes).
 """
 
+from .world import EDGE_PORTAL
+
 T_CHAMP, T_ENEMY, T_DEAD, T_HOT = 0, 1, 2, 3
 F_THREAT = 1 << 12
 F_INSIDE = 1
 F_LEAN = 2
+F_WARN = 4
 HOT_KEEP = 24
 _NOBODY = (1 << 14) - 1
 _ID_MASK = (1 << 14) - 1
@@ -95,7 +112,7 @@ class Gossip:
     See the module docstring for the rules."""
     __slots__ = ("w", "h", "champ", "enemies", "dead", "champ_stale", "enemy_stale", "enemy_min", "enemy_keep",
                  "threat", "threat_hold", "champ_margin", "enemy_best", "enemy_best_stale",
-                 "hot", "world", "farm_busy", "farm_claim", "farm_radius", "own_claim", "lean")
+                 "hot", "world", "farm_busy", "farm_claim", "farm_radius", "own_claim", "lean", "warned")
 
     def __init__(self, w: int, h: int, cfg):
         self.w, self.h = w, h
@@ -118,6 +135,7 @@ class Gossip:
         self.farm_radius = getattr(cfg, "farm_cluster_radius", 8)
         self.own_claim = -1               # the tile of our own latest claim (sent first)
         self.lean = False                 # a lean farm map (farm.lean_map), heard or decided; sticky
+        self.warned: dict[int, tuple] = {}  # claudeswarm5: ally head tile -> (id, length), this turn's portal warnings
 
     # ----------------------------------------------------------------- receiving
 
@@ -145,6 +163,12 @@ class Gossip:
             elif kind == T_ENEMY:
                 self.see_enemy(did, length, y * w + x, rnd, facing, now)
             elif kind == T_DEAD:
+                if word & F_WARN:
+                    # claudeswarm5: an ally head across a portal (fresh: this round or the last)
+                    if now - rnd <= 1:
+                        self.warned[y * w + x] = (did, length)
+                    used += 1
+                    continue
                 self.mark_dead(did, rnd)
             elif kind == T_HOT:
                 idx = y * w + x
@@ -371,3 +395,24 @@ class Gossip:
         if c[0] < 0:
             return encode(T_HOT, _NOBODY, 2, idx % w, idx // w, min(now, c[2]), 0, lean)
         return encode(T_HOT, c[0], c[1], idx % w, idx // w, c[2], 0, (F_INSIDE if c[3] else 0) | lean)
+
+
+def portal_warning(world, head: int, facing: int, dragon_id: int, length: int, rnd: int) -> dict:
+    """claudeswarm5: {direction: word} of the portal warning for a head ending its turn on
+    tile `head` facing `facing` (see the module docstring): one T_DEAD | F_WARN word naming
+    that tile through each portal edge of it, except the edge behind the head (that ray
+    leaves towards our own neck). Unlinked portals count too: the edge is known, only its
+    exit is not. Edge cases: head < 0 (unknown) gives {}; no portal edge gives {}."""
+    if head < 0:
+        return {}
+    edge = world.edge
+    base = head * 4
+    back = (facing + 2) & 3
+    out = {}
+    for d in range(4):
+        if d != back and edge[base + d] == EDGE_PORTAL:
+            if not out:
+                w = world.w
+                word = encode(T_DEAD, dragon_id, length, head % w, head // w, rnd, facing, F_WARN)
+            out[d] = word
+    return out

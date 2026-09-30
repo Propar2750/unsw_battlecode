@@ -485,6 +485,10 @@ class Config:
     # A dragon at least this long that holds the champion claim (the longest it knows of)
     # makes no voluntary split (0 = off)
     champion_keep_length: int = 0
+    # claudeswarm5 portal warning (comms.portal_warning, strategy.Brain._warn/_warned_heads;
+    # claudebot14's fix): a head that ends its turn on a portal tile sonars its tile through
+    # the portal edges; a teammate that hears it treats that tile as a teammate's head
+    portal_warning: bool = False
     # the swarm profile's values (twins of the fields in _SWARM_KEYS)
     # claudebot10's champion reserve (12 units, exempt from 48): with 6 / 16 a 226-long
     # dragon died of a self-hit on help at 63-64 units (no split was legal any more).
@@ -558,6 +562,7 @@ class Config:
     swarm_portal_explore_value: float = 0.35
     swarm_farm_lean_units: int = 0      # off: vs claudeswarm2 39-17 without, 30-26 with; vs botv3 on the lean maps 10-10 without, 11-9 with
     swarm_farm_fresh_rounds: int = 0    # off with the lean rule (it is part of it)
+    swarm_portal_warning: bool = True
 
     _SWARM_KEYS = ("emergency_reserve_units", "emergency_reserve_min_length", "value_explore",
                    "explore_stale_rounds", "sprint_min_gain", "sprint_min_units", "sprint_max_enemy_heads",
@@ -569,7 +574,8 @@ class Config:
                    "farm_lean_units", "farm_fresh_rounds", "split_stop_round", "scarce_units", "pearl_room_max_length",
                    "trap_fill_margin", "safety_enabled", "safety_trade_first", "safety_crowd",
                    "deadend_max_length", "farm_min_length", "split_parent_check", "late_caution_round", "cascade_enabled", "merge_start",
-                   "merge_travel_earliest", "merge_champion_round", "cascade_lead_hold", "champion_avoid_all")
+                   "merge_travel_earliest", "merge_champion_round", "cascade_lead_hold", "champion_avoid_all",
+                   "portal_warning")
 
     _SMALL_KEYS = ("trap_fill_margin", "split_child_margin", "sprint_min_enemy", "sprint_min_gain",
                    "sprint_min_units", "sprint_max_enemy_heads", "emergency_reserve_units",

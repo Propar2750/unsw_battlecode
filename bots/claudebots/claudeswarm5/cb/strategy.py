@@ -76,7 +76,7 @@ is checked between phases so an expensive search degrades to a safe local move.
 """
 from .actions import Move, Split
 from .budget import Budget
-from .comms import Gossip
+from .comms import Gossip, portal_warning
 from . import farm
 from .config import Config, split_cooldown_now
 from .dragons import OwnBody, reconstruct
@@ -140,6 +140,7 @@ class Brain:
             self._cascade(snap, dragons)
             return self._decide(snap, budget, dragons, vacate)
         now = snap.round
+        gossip.warned.clear()           # claudeswarm5: portal warnings count for this turn only
         if snap.sonar:
             gossip.hear(snap.sonar, now)
         hot_tiles = self.world.hot_tiles
@@ -185,7 +186,66 @@ class Brain:
                     break
         decision = self._decide(snap, budget, dragons, vacate)
         decision.sonar = gossip.outgoing(now, snap.my_id + now)
+        if self.cfg.portal_warning:
+            self._warn(decision, snap)
         return decision
+
+    def _warn(self, decision, snap) -> None:
+        """claudeswarm5 portal warning (comms.portal_warning): when this turn's action leaves
+        our head on a tile with a portal edge, the word naming it replaces the gossip word of
+        each such direction. The head after a Move follows world.nbr step by step (an
+        unlinked portal on the way: unknown, nothing is sent); a Split leaves it in place."""
+        action = decision.action
+        head, facing = snap.head, snap.facing
+        nbr = self.world.nbr
+        if isinstance(action, Move):
+            for d in action.dirs:
+                head = nbr[head * 4 + d] if head >= 0 else -1
+                facing = d
+            length = snap.length - (len(action.dirs) - 1)
+        elif isinstance(action, Split):
+            length = snap.length - action.count
+        else:
+            return
+        words = portal_warning(self.world, head, facing, snap.my_id, length, snap.round)
+        if not words:
+            return
+        sonar = list(decision.sonar) if decision.sonar else [None, None, None, None]
+        for d, word in words.items():
+            sonar[d] = word
+        decision.sonar = sonar
+
+    def _warned_heads(self, snap, occ) -> bool:
+        """claudeswarm5: puts this turn's portal warnings (gossip.warned: ally heads, mostly
+        across a portal where vision cannot see them) into `occ` as teammate heads: a step
+        onto one is BLOCKED (classify_step), and a sender with a higher id, which moves after
+        us this round, makes the tiles next to its head RISKY. Returns whether any named head
+        is out of view (then an unlinked portal may lead onto it: no idle blind step through
+        one, and the all-blocked fallback does not rank one first). Our own head, or our own
+        id, is skipped. No gossip or no warning: False, occ untouched."""
+        gossip = self.gossip
+        if gossip is None or not gossip.warned:
+            return False
+        nbr = self.world.nbr
+        unseen = False
+        for t, (did, length) in gossip.warned.items():
+            if t == snap.head or did == snap.my_id:
+                continue
+            occ.head_tiles.add(t)
+            occ.team_heads.add(t)
+            if occ.team_len.get(t, 0) < length:
+                occ.team_len[t] = length
+            if occ.vacate.get(t, 0) < 1:
+                occ.vacate[t] = 1
+            if did > snap.my_id:
+                base = t * 4
+                for d in DIRS:
+                    n = nbr[base + d]
+                    if n >= 0 and n != snap.head:
+                        occ.risky_tiles.add(n)
+            if t not in occ.visible:
+                unseen = True
+        return unseen
 
     def _cascade(self, snap, dragons) -> None:
         """claudeswarm4: turns this turn's plan into a feed ("cascade") when a normal dragon
@@ -206,6 +266,7 @@ class Brain:
         # (they may eat or split), and on small maps only the tiles next to a head with
         # few free steps count as taken (movement.pressing_risky).
         occ.slack = cfg.crowd_body_slack
+        warned_unseen = self._warned_heads(snap, occ)   # claudeswarm5: heads across portals
         if 0 < snap.length <= cfg.pearl_room_max_length and snap.unit_count < snap.unit_limit:
             # claudeswarm4: a short dragon that can still split counts pearls as room (it sheds
             # the length it eats as 2-long children), so it walks into the kelp classrooms
@@ -286,7 +347,7 @@ class Brain:
                 self.split_round = snap.round
                 return Decision(Split(k), "emergency-split", steps=steps)
             portals = None
-            if cfg.crowd_blind_portal_fallback:
+            if cfg.crowd_blind_portal_fallback and not warned_unseen:
                 portals = [d for _, d, dest in steps if dest < 0 and world.edge[snap.head * 4 + d] == EDGE_PORTAL]
             necks = None
             if cfg.fallback_avoid_neck:
@@ -521,7 +582,7 @@ class Brain:
                 # leading out of the window, else one whose other end we have never seen
                 # (claudeswarm3: at once when it came to the portal frontier for that)
                 base = snap.head * 4
-                unlinked = [d for d in range(4) if world.nbr[base + d] == NBR_UNLINKED]
+                unlinked = [d for d in range(4) if world.nbr[base + d] == NBR_UNLINKED] if not warned_unseen else []
                 pick = blind_open[0][1] if blind_open else (unlinked[0] if unlinked else None)
                 if pick is not None:
                     self.idle_turns = 0
