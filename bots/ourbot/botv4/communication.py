@@ -27,6 +27,7 @@ Edge cases handled here:
     - length > 1023: capped, so it never spills into the y bits;
     - x, y outside 0..63: masked to 6 bits (cannot happen on a legal map).
 """
+import hyperparameters
 from helper import Constants, Direction
 
 TEAM_TAG = 0xB07A
@@ -91,3 +92,47 @@ def should_suicide(msgs, x: int, y: int, length: int, w: int, h: int) -> bool:
         if min(dx, w - dx) <= r and min(dy, h - dy) <= r:
             return True
     return False
+
+
+class MergeTarget:
+    """The ally we last heard that is longer than us: where a shorter dragon walks to merge into it.
+
+    best is (x, y, length, round heard), or None.
+
+    Edge cases:
+      - new signals override old ones: any message this turn from an ally
+        longer than us replaces the remembered one, even a longer one;
+      - among this turn's such messages the longest wins, ties the last read;
+      - messages from allies not longer than us are ignored, so they never
+        cancel a valid target;
+      - no such message: the remembered ally is kept until it is older than
+        MERGE_TARGET_MAX_AGE rounds, then dropped;
+      - lengths are capped at 1023 in the message, like should_suicide.
+    """
+
+    def __init__(self) -> None:
+        self.best = None
+
+    def hear(self, msgs, now: int, length: int) -> None:
+        """Remember the longest ally in msgs ((x, y, length) from read()) longer than
+        length (ours), heard at round now; keep the old one if there is none."""
+        new = None
+        for x, y, n in msgs:
+            if n > length and (new is None or n >= new[2]):
+                new = (x, y, n, now)
+        if new is not None:
+            self.best = new
+        elif self.best is not None and now - self.best[3] > hyperparameters.MERGE_TARGET_MAX_AGE:
+            self.best = None
+
+    def get(self, now: int, length: int):
+        """(x, y) of the remembered ally's head if it was heard within MERGE_TARGET_MAX_AGE
+        rounds and is longer than length (ours), else None."""
+        b = self.best
+        if b is None or now - b[3] > hyperparameters.MERGE_TARGET_MAX_AGE or b[2] <= length:
+            return None
+        return b[0], b[1]
+
+
+# The one memory for this process: main feeds it every merging turn.
+merge_target = MergeTarget()

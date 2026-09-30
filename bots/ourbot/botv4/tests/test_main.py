@@ -1,3 +1,4 @@
+import communication
 import enemy_length
 import explorer
 import hyperparameters
@@ -25,6 +26,7 @@ def setup(ct):
     main.body = SelfBody()
     enemy_length.enemies.table.clear()
     main.enemies = enemy_length.enemies
+    communication.merge_target = communication.MergeTarget()
     main.first_turn = False                       # a process that has already played a turn
 
 
@@ -478,3 +480,76 @@ def test_no_attack_on_an_enemy_not_longer():
     ct = _enemy_north(3)
     run_turn(ct, 1)
     assert ct.sent and ct.sent[0] != "MOVE NN"
+
+
+# --- endgame merge walk ---
+
+MERGE_START = 500 - hyperparameters.MERGE_ROUNDS
+
+
+def _walk_board():
+    """Us: 3 long, head (5, 5) facing north on a 20 x 20 board, a pearl two north.
+    An ally at (13, 5) is 8 east (12 west): out of vision, reached quicker going east."""
+    ct = FakeCt(20, 20, head=(5, 5), pearl_time=50)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls.add((5, 3))
+    setup(ct)
+    return ct
+
+
+def test_merge_walk_towards_heard_longer_ally_before_pearl(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct = _walk_board()
+    ct.sonar_in = [communication.encode(13, 5, 10)]
+    run_turn(ct, MERGE_START)
+    assert ct.sent == ["MOVE E"]
+    assert f"MERGE walk {MERGE_START} 13 5 1" in ct.logs
+
+
+def test_merge_walk_remembers_ally_for_max_age_rounds():
+    ct = _walk_board()
+    now = MERGE_START + 10
+    communication.merge_target.hear([(13, 5, 10)], now - hyperparameters.MERGE_TARGET_MAX_AGE, 3)
+    run_turn(ct, now)                             # nothing heard this turn
+    assert ct.sent == ["MOVE E"]
+
+
+def test_no_merge_walk_once_ally_too_old():
+    ct = _walk_board()
+    now = MERGE_START + 10
+    communication.merge_target.hear([(13, 5, 10)], now - hyperparameters.MERGE_TARGET_MAX_AGE - 1, 3)
+    run_turn(ct, now)
+    assert ct.sent == ["MOVE N"]                  # the pearl
+
+
+def test_no_merge_walk_to_ally_not_longer():
+    ct = _walk_board()
+    ct.sonar_in = [communication.encode(13, 5, 3)]
+    run_turn(ct, MERGE_START)
+    assert ct.sent == ["MOVE N"]
+
+
+def test_no_merge_walk_before_merge_rounds():
+    ct = _walk_board()
+    ct.sonar_in = [communication.encode(13, 5, 10)]
+    run_turn(ct, MERGE_START - 1)
+    assert ct.sent == ["MOVE N"]
+    assert communication.merge_target.best is None   # not even heard
+
+
+def test_merge_walk_dir_in_vision_walks_to_last_heard_tile():
+    ct = _walk_board()
+    run_turn(ct, 1)
+    head = main.m.idx(5, 5)
+    assert main.merge_walk_dir(main.m, main.body.tiles, head, 1, 8, 5) == 1   # dx = 3: in range, walk east
+    assert main.merge_walk_dir(main.m, main.body.tiles, head, 1, 6, 4) == -1  # within 1: done
+    assert main.merge_walk_dir(main.m, main.body.tiles, -1, 1, 13, 5) == -1   # head unknown
+    assert main.merge_walk_dir(main.m, [], head, 1, 13, 5) == -1              # no body
+
+
+def test_merge_walk_dir_wraps_round_the_map():
+    ct = _walk_board()
+    run_turn(ct, 1)
+    head = main.m.idx(5, 5)
+    assert main.merge_walk_dir(main.m, main.body.tiles, head, 1, 17, 5) == 3  # 8 west across the edge

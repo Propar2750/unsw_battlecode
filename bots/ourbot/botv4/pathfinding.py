@@ -33,6 +33,9 @@ astar() is for one far target (unused since the explorer went frontier-based;
 kept for later planners). It returns (code, path)
 with code FOUND, UNREACHABLE or TOO_COSTLY, the last once it has expanded more
 than max_nodes nodes, so a caller can cap its CPU per search.
+astar_toward() is the capped variant for walking towards a region round a
+far target (main.merge_walk_dir): it only answers a first direction, and when
+the cap is hit it answers the best partial step instead of giving up.
 """
 from collections import deque
 from heapq import heappop, heappush
@@ -410,3 +413,77 @@ def astar(m, start: int, target: int, now: int, max_age: int = 0, max_nodes: int
             parent[nxt] = (cur, d)
             heappush(heap, (t + torus_dist(m, nxt, target), -t, nxt))
     return UNREACHABLE, None
+
+
+def astar_toward(m, start: int, target: int, now: int, goal, max_nodes: int, avoid_first=None) -> int:
+    """First direction of an A* walk from start towards target, stopping at the first
+    popped tile where goal(idx) is True. Returns a direction, or -1.
+
+    Like astar(): heap of (f, -g, idx), deeper first on equal f, torus_dist
+    heuristic to target, can_enter rules with max_age 0 (a dragon seen this
+    round blocks). Tiles in avoid_first may not be the first step.
+    can_enter and torus_dist are inlined in the loop (as in Search.run), which
+    roughly halves its bytecodes; any change to them must be made here too.
+    A node is expanded when it is popped and not already closed, start included.
+
+    If goal is met: that tile's first direction. If more than max_nodes nodes
+    would be expanded, or the open set empties first: the first direction of
+    the expanded tile with the smallest torus_dist to target (ties: deeper,
+    then expanded earlier). That is the best partial step; the caller re-plans
+    every turn, so a capped search still makes progress.
+
+    Edge cases:
+      - start or target < 0: -1;
+      - nothing but start expanded (boxed in, or max_nodes <= 1): -1;
+      - goal is never checked on start;
+      - the heuristic ignores portals and aims at target, not at the goal
+        region, so the path found may not be the shortest;
+      - a capped partial step can lead into a dead end behind kelp:
+        re-planning each turn usually gets out, but it can dither.
+    """
+    if start < 0 or target < 0:
+        return -1
+    nbr, occ, last_seen = m.nbr, m.occ, m.last_seen
+    self_seq, head_seq, my_len = m.self_seq, m.head_seq, m.my_length
+    w, h = m.w, m.h
+    tx, ty = target % w, target // w
+    g = {start: 0}
+    first = {start: -1}
+    closed = set()
+    heap = [(torus_dist(m, start, target), 0, start)]    # (f, -g, idx): equal f pops the deeper node first
+    best, best_key = -1, None                            # partial answer: first dir, (h, -g)
+    expanded = 0
+    while heap:
+        f, ng, cur = heappop(heap)
+        if cur in closed:
+            continue
+        expanded += 1
+        if expanded > max_nodes:
+            break
+        if cur != start:
+            if goal(cur):
+                return first[cur]
+            key = (f + ng, ng)                           # h = f - g
+            if best_key is None or key < best_key:
+                best, best_key = first[cur], key
+        closed.add(cur)
+        t = 1 - ng
+        fc = first[cur]
+        base = cur * 4
+        for d in range(4):
+            nxt = nbr[base + d]
+            if nxt < 0 or nxt in closed or t >= g.get(nxt, t + 1):
+                continue
+            if t == 1 and avoid_first and nxt in avoid_first:
+                continue
+            sq = self_seq[nxt]                           # can_enter, inlined
+            if sq >= 0 and my_len - (head_seq - sq) >= t:
+                continue
+            if occ[nxt] and now - last_seen[nxt] <= 0:
+                continue
+            g[nxt] = t
+            first[nxt] = d if t == 1 else fc
+            dx = abs(nxt % w - tx)                       # torus_dist, inlined
+            dy = abs(nxt // w - ty)
+            heappush(heap, (t + min(dx, w - dx) + min(dy, h - dy), -t, nxt))
+    return best
