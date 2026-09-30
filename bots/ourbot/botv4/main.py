@@ -144,22 +144,23 @@ def execute_turn() -> None:
 
 
 def merge_walk_dir(m, body_tiles, head: int, now: int, tx: int, ty: int) -> int:
-    """First direction of a BFS walk from head towards an ally's head at (tx, ty), or -1.
+    """First direction of a capped A* walk from head towards an ally's head at (tx, ty), or -1.
 
     Out of vision range (wrapped Chebyshev distance > VISION_RADIUS), the goal
     is the nearest tile within VISION_RADIUS of (tx, ty): there we hear its
     sonar and suicide. Already in range (so we didn't hear it this turn), the
     goal is the nearest tile within 1 of (tx, ty), the last tile we heard.
 
-    Only the first step is checked, like pearls.find_remembered_pearl: not
-    flagged by safety.enemy_check (left out of the BFS), and safe_check after
-    it is not NO_WAY_BACK. We re-plan every turn. The BFS has no distance cap:
-    it stops at the first goal tile.
+    The search is pathfinding.astar_toward, capped at MERGE_WALK_MAX_NODES
+    nodes: if the cap is hit it answers the step that got closest to the
+    target, and we re-plan every turn. The first step is not flagged by
+    safety.enemy_check (avoid_first), and safe_check after it must not be
+    NO_WAY_BACK, like pearls.find_remembered_pearl.
 
     Edge cases:
       - head < 0 or no body_tiles: -1;
       - already within 1 of (tx, ty): -1 (nothing left to walk to);
-      - no goal tile reachable, or the first step fails safe_check: -1.
+      - boxed in (astar_toward -1), or the first step fails safe_check: -1.
     """
     if head < 0 or not body_tiles:
         return -1
@@ -177,11 +178,10 @@ def merge_walk_dir(m, body_tiles, head: int, now: int, tx: int, ty: int) -> int:
     reach = r if near > r else 1
     hb = head * 4
     avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles)}
-    s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
-    s.run(goal=lambda idx, t: cheb(idx) <= reach)
-    if s.found < 0:
+    d = pathfinding.astar_toward(m, head, m.idx(tx, ty), now, lambda idx: cheb(idx) <= reach,
+                                 hyperparameters.MERGE_WALK_MAX_NODES, avoid)
+    if d < 0:
         return -1
-    d = s.first[s.found]
     step = m.nbr[hb + d]
     if safety.safe_check(m, body_tiles, [step], now, eat=bool(m.pearl[step])) == safety.NO_WAY_BACK:
         return -1

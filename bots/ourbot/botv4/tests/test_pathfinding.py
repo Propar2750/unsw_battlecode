@@ -1,5 +1,5 @@
 from mapping import Map, pack_occ
-from pathfinding import FOUND, TOO_COSTLY, UNREACHABLE, astar, bfs, can_enter, torus_dist
+from pathfinding import FOUND, TOO_COSTLY, UNREACHABLE, astar, astar_toward, bfs, can_enter, torus_dist
 
 N, E, S, W = 0, 1, 2, 3
 
@@ -595,3 +595,48 @@ def test_avoid_first_only_blocks_the_first_step():
     assert s.dist[north] == 3            # round by E, N, W
     assert s.first[m.idx(5, 2)] != 0
     assert pathfinding.bfs(m, start, 1, avoid_first={north}) is not s   # uncached
+
+
+# --- astar_toward ---
+
+def test_astar_toward_reaches_goal_on_open_board():
+    m = make(20, 20)
+    s, t = m.idx(2, 5), m.idx(10, 5)           # 8 east, 12 west
+    assert astar_toward(m, s, t, 1, lambda i: i == t, 1000) == E
+    assert astar_toward(m, -1, t, 1, lambda i: i == t, 1000) == -1
+    assert astar_toward(m, s, -1, 1, lambda i: False, 1000) == -1
+
+
+def test_astar_toward_tiny_cap_still_steps_closer():
+    m = make(20, 20)
+    s, t = m.idx(2, 2), m.idx(12, 9)
+    for cap in (2, 3, 5):
+        d = astar_toward(m, s, t, 1, lambda i: i == t, cap)
+        assert d >= 0 and torus_dist(m, m.nbr[s * 4 + d], t) < torus_dist(m, s, t)
+    assert astar_toward(m, s, t, 1, lambda i: i == t, 1) == -1      # only the start expanded
+
+
+def test_astar_toward_respects_avoid_first():
+    m = make(20, 20)
+    s, t = m.idx(2, 5), m.idx(10, 5)           # 8 east, 12 west
+    east = m.nbr[s * 4 + E]
+    d = astar_toward(m, s, t, 1, lambda i: i == t, 1000, avoid_first={east})
+    assert d in (N, S)
+
+
+def test_astar_toward_walled_off_target_gives_partial_step():
+    m = make(20, 20)
+    t = m.idx(10, 5)
+    for d in range(4):
+        m.set_edge(t, d, 2, -1)
+    s = m.idx(2, 5)
+    assert astar_toward(m, s, t, 1, lambda i: i == t, 50) == E      # cap hit: closest so far
+    assert astar_toward(m, s, t, 1, lambda i: i == t, 10 ** 6) == E  # open set empties: same
+
+
+def test_astar_toward_boxed_in_start_is_minus_one():
+    m = make()
+    s, t = m.idx(0, 0), m.idx(5, 5)
+    for d in range(4):
+        m.set_edge(s, d, 2, -1)
+    assert astar_toward(m, s, t, 1, lambda i: i == t, 100) == -1
