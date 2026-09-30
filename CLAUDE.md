@@ -1,5 +1,5 @@
 - Ignore all claudebot's 
-- My urrent version of the bot where all changes are scoped is botv4
+- My urrent version of the bot where all changes are scoped is botv5
 - Always do atomic commits
 - For a feature implementation branch off and do atomic commits and then merge in 
 - Do not change any comments written with "Human: " 
