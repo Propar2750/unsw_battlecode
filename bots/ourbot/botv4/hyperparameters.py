@@ -23,3 +23,4 @@ EXPLORE_TRIES = 7      # candidates (nearest first) whose first step is tried be
 
 # Endgame merge (communication.py, main.py): the longest dragon wins the round-500 tiebreak
 MERGE_ROUNDS = 75      # in the last this-many rounds, broadcast (head, length) by sonar and suicide next to a longer ally
+MERGE_TARGET_MAX_AGE = 7  # rounds a heard longer ally's sonar stays worth walking towards (communication.MergeTarget)

@@ -27,6 +27,7 @@ Edge cases handled here:
     - length > 1023: capped, so it never spills into the y bits;
     - x, y outside 0..63: masked to 6 bits (cannot happen on a legal map).
 """
+import hyperparameters
 from helper import Constants, Direction
 
 TEAM_TAG = 0xB07A
@@ -91,3 +92,42 @@ def should_suicide(msgs, x: int, y: int, length: int, w: int, h: int) -> bool:
         if min(dx, w - dx) <= r and min(dy, h - dy) <= r:
             return True
     return False
+
+
+class MergeTarget:
+    """The longest ally we heard lately: where a shorter dragon walks to merge into it.
+
+    best is (x, y, length, round heard), or None.
+
+    Edge cases:
+      - the longest message wins; on equal lengths the newest (last read) wins;
+      - a remembered ally older than MERGE_TARGET_MAX_AGE rounds is dropped,
+        so any fresh message replaces it, even a shorter one;
+      - no messages: the remembered ally is kept (until it ages out);
+      - lengths are capped at 1023 in the message, like should_suicide.
+    """
+
+    def __init__(self) -> None:
+        self.best = None
+
+    def hear(self, msgs, now: int) -> None:
+        """Remember the longest ally in msgs ((x, y, length) from read()), heard at round now."""
+        best = self.best
+        if best is not None and now - best[3] > hyperparameters.MERGE_TARGET_MAX_AGE:
+            best = None
+        for x, y, n in msgs:
+            if best is None or n >= best[2]:
+                best = (x, y, n, now)
+        self.best = best
+
+    def get(self, now: int, length: int):
+        """(x, y) of the remembered ally's head if it was heard within MERGE_TARGET_MAX_AGE
+        rounds and is longer than length (ours), else None."""
+        b = self.best
+        if b is None or now - b[3] > hyperparameters.MERGE_TARGET_MAX_AGE or b[2] <= length:
+            return None
+        return b[0], b[1]
+
+
+# The one memory for this process: main feeds it every merging turn.
+merge_target = MergeTarget()

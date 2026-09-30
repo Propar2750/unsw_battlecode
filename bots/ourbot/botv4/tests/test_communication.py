@@ -84,3 +84,53 @@ def test_any_qualifying_message_is_enough():
     msgs = [(5, 5, 2), (15, 15, 50), (4, 6, 7)]
     assert comm.should_suicide(msgs, 5, 5, 6, 20, 20)
     assert not comm.should_suicide([], 5, 5, 6, 20, 20)
+
+
+def _heard(msgs, now):
+    t = comm.MergeTarget()
+    t.hear(msgs, now)
+    return t
+
+
+def test_merge_target_ages_out_after_max_age():
+    import hyperparameters
+    age = hyperparameters.MERGE_TARGET_MAX_AGE
+    t = _heard([(3, 4, 10)], 100)
+    assert t.get(100 + age, 5) == (3, 4)
+    assert t.get(100 + age + 1, 5) is None
+
+
+def test_merge_target_longer_replaces_shorter_not_the_other_way():
+    t = _heard([(1, 1, 8)], 100)
+    t.hear([(2, 2, 12)], 101)
+    assert t.get(101, 5) == (2, 2)
+    t.hear([(3, 3, 9)], 102)
+    assert t.get(102, 5) == (2, 2)
+
+
+def test_merge_target_equal_length_keeps_newest():
+    t = _heard([(1, 1, 8), (2, 2, 8)], 100)
+    assert t.get(100, 5) == (2, 2)
+    t.hear([(3, 3, 8)], 101)
+    assert t.get(101, 5) == (3, 3)
+
+
+def test_merge_target_not_longer_than_us_is_none():
+    t = _heard([(1, 1, 5)], 100)
+    assert t.get(100, 5) is None
+    assert t.get(100, 6) is None
+    assert t.get(100, 4) == (1, 1)
+
+
+def test_merge_target_empty_msgs_keep_old():
+    t = _heard([(1, 1, 8)], 100)
+    t.hear([], 103)
+    assert t.get(103, 5) == (1, 1)
+    assert comm.MergeTarget().get(0, 0) is None
+
+
+def test_merge_target_aged_out_is_replaced_by_shorter():
+    import hyperparameters
+    t = _heard([(1, 1, 20)], 100)
+    t.hear([(2, 2, 8)], 101 + hyperparameters.MERGE_TARGET_MAX_AGE)
+    assert t.get(101 + hyperparameters.MERGE_TARGET_MAX_AGE, 5) == (2, 2)
