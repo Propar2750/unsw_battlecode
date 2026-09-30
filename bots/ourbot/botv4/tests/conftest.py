@@ -72,6 +72,9 @@ class FakeCt:
     def get_length(self):
         return self.length
 
+    def get_unit_count(self):
+        return self.unit_count
+
     def get_dir(self):
         return self.heading
 

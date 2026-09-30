@@ -1,10 +1,12 @@
+import pytest
+
 import communication
 import enemy_length
 import explorer
 import hyperparameters
 import main
 import pathfinding
-from conftest import FakeCt
+from conftest import OFF, FakeCt
 from helper import Direction, Game
 from mapping import Map
 from selfbody import SelfBody
@@ -28,6 +30,7 @@ def setup(ct):
     main.enemies = enemy_length.enemies
     communication.merge_target = communication.MergeTarget()
     main.first_turn = False                       # a process that has already played a turn
+    main.pocket_left = 0
 
 
 def fake_explore(monkeypatch, d):
@@ -553,3 +556,89 @@ def test_merge_walk_dir_wraps_round_the_map():
     run_turn(ct, 1)
     head = main.m.idx(5, 5)
     assert main.merge_walk_dir(main.m, main.body.tiles, head, 1, 17, 5) == 3  # 8 west across the edge
+
+
+# --- multi-pearl routes and pockets (spec 2026-09-30) ---
+
+def _apply(ct, xys):
+    """The engine's side of our last command: one step (growing onto a pearl), or a split."""
+    cmd = ct.sent[-1]
+    if cmd.startswith("SPLIT "):
+        xys = xys[:len(xys) - int(cmd[6:])]
+    else:
+        dx, dy = OFF["NESW".index(cmd[5])]
+        head = ((xys[0][0] + dx) % ct.w, (xys[0][1] + dy) % ct.h)
+        xys = [head] + (xys if head in ct.pearls else xys[:-1])
+        ct.pearls.discard(head)
+    ct.set_body(xys)
+    ct.sent.clear()
+    return xys
+
+
+def _pocket_ct():
+    """A 1-wide dead end north of (5,5) holding pearls (5,4) (5,3) (5,2); head (5,5) facing N, length 2."""
+    ct = FakeCt(12, 12, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6)])
+    for y in (2, 3, 4):
+        ct.kelp.add((5, y, 1))
+        ct.kelp.add((5, y, 3))
+        ct.pearls.add((5, y))
+    ct.kelp.add((5, 2, 0))
+    setup(ct)
+    return ct
+
+
+def test_pocket_eats_every_pearl_then_splits_the_tail_half_out(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    monkeypatch.setattr(hyperparameters, "IDLE_SPLIT", True)
+    ct = _pocket_ct()
+    xys = [(5, 5), (5, 6)]
+    run_turn(ct, 1)                               # 3 pearls, 3 steps: the tag covers them plus the split turn
+    assert ct.sent == ["MOVE N"] and main.pocket_left == 4
+    assert any(line.startswith("ROUTE 1 pocket 3 3 0.250") for line in ct.logs)
+    xys = _apply(ct, xys)
+    run_turn(ct, 2)                               # re-plan in the pocket: 2 left
+    assert ct.sent == ["MOVE N"] and main.pocket_left == 3
+    xys = _apply(ct, xys)
+    run_turn(ct, 3)                               # length 4 before round 350: no idle split in a pocket
+    assert ct.sent == ["MOVE N"] and main.pocket_left == 2
+    xys = _apply(ct, xys)
+    run_turn(ct, 4)                               # nothing left to eat: the planned split
+    assert ct.sent == ["SPLIT 3"] and main.pocket_left == 0
+    assert "POCKET split 4 eaten=3 3" in ct.logs
+
+
+def test_room_route_in_a_pocket_clears_the_tag():
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls.add((7, 5))
+    setup(ct)
+    main.pocket_left = 3
+    run_turn(ct, 1)
+    assert ct.sent == ["MOVE E"] and main.pocket_left == 0
+
+
+def test_pocket_split_blocked_falls_through_to_the_usual_flow(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)
+    ct = FakeCt(12, 12, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5 + i) for i in range(4)])
+    ct.unit_count = ct.unit_limit                 # the team is full: no split is legal
+    setup(ct)
+    main.pocket_left = 2
+    run_turn(ct, 1)                               # length 4 in round 1, but in a pocket: no idle split either
+    assert ct.sent == ["MOVE N"]
+    assert "POCKET split blocked 1 2" in ct.logs
+
+
+@pytest.mark.parametrize("on, move", [(True, "MOVE E"), (False, "MOVE N")])
+def test_routes_take_the_pair_over_the_nearest_single_pearl(monkeypatch, on, move):
+    monkeypatch.setattr(hyperparameters, "ROUTES", on)
+    ct = FakeCt(12, 12, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.pearls |= {(5, 3), (7, 5), (8, 5)}         # N: 1 pearl in 2 steps; E: 2 pearls in 3
+    setup(ct)
+    run_turn(ct, 1)
+    assert ct.sent == [move]
