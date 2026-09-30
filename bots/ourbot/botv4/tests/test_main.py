@@ -510,7 +510,7 @@ def test_merge_walk_towards_heard_longer_ally_before_pearl(monkeypatch):
 def test_merge_walk_remembers_ally_for_max_age_rounds():
     ct = _walk_board()
     now = MERGE_START + 10
-    communication.merge_target.hear([(13, 5, 10)], now - hyperparameters.MERGE_TARGET_MAX_AGE)
+    communication.merge_target.hear([(13, 5, 10)], now - hyperparameters.MERGE_TARGET_MAX_AGE, 3)
     run_turn(ct, now)                             # nothing heard this turn
     assert ct.sent == ["MOVE E"]
 
@@ -518,7 +518,7 @@ def test_merge_walk_remembers_ally_for_max_age_rounds():
 def test_no_merge_walk_once_ally_too_old():
     ct = _walk_board()
     now = MERGE_START + 10
-    communication.merge_target.hear([(13, 5, 10)], now - hyperparameters.MERGE_TARGET_MAX_AGE - 1)
+    communication.merge_target.hear([(13, 5, 10)], now - hyperparameters.MERGE_TARGET_MAX_AGE - 1, 3)
     run_turn(ct, now)
     assert ct.sent == ["MOVE N"]                  # the pearl
 

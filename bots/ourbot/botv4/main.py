@@ -61,7 +61,7 @@ def execute_turn() -> None:
     pos = ct.get_position()
     if merging(now):
         msgs = communication.read(ct)
-        communication.merge_target.hear(msgs, now)
+        communication.merge_target.hear(msgs, now, ct.get_length())
         if communication.should_suicide(msgs, pos.x, pos.y, ct.get_length(), *game.get_map_size()):
             # No action this turn: the engine kills us, and the longer ally in view eats our pearls.
             if config.DEBUG:

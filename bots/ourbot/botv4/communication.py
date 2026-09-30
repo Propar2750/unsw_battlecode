@@ -95,30 +95,35 @@ def should_suicide(msgs, x: int, y: int, length: int, w: int, h: int) -> bool:
 
 
 class MergeTarget:
-    """The longest ally we heard lately: where a shorter dragon walks to merge into it.
+    """The ally we last heard that is longer than us: where a shorter dragon walks to merge into it.
 
     best is (x, y, length, round heard), or None.
 
     Edge cases:
-      - the longest message wins; on equal lengths the newest (last read) wins;
-      - a remembered ally older than MERGE_TARGET_MAX_AGE rounds is dropped,
-        so any fresh message replaces it, even a shorter one;
-      - no messages: the remembered ally is kept (until it ages out);
+      - new signals override old ones: any message this turn from an ally
+        longer than us replaces the remembered one, even a longer one;
+      - among this turn's such messages the longest wins, ties the last read;
+      - messages from allies not longer than us are ignored, so they never
+        cancel a valid target;
+      - no such message: the remembered ally is kept until it is older than
+        MERGE_TARGET_MAX_AGE rounds, then dropped;
       - lengths are capped at 1023 in the message, like should_suicide.
     """
 
     def __init__(self) -> None:
         self.best = None
 
-    def hear(self, msgs, now: int) -> None:
-        """Remember the longest ally in msgs ((x, y, length) from read()), heard at round now."""
-        best = self.best
-        if best is not None and now - best[3] > hyperparameters.MERGE_TARGET_MAX_AGE:
-            best = None
+    def hear(self, msgs, now: int, length: int) -> None:
+        """Remember the longest ally in msgs ((x, y, length) from read()) longer than
+        length (ours), heard at round now; keep the old one if there is none."""
+        new = None
         for x, y, n in msgs:
-            if best is None or n >= best[2]:
-                best = (x, y, n, now)
-        self.best = best
+            if n > length and (new is None or n >= new[2]):
+                new = (x, y, n, now)
+        if new is not None:
+            self.best = new
+        elif self.best is not None and now - self.best[3] > hyperparameters.MERGE_TARGET_MAX_AGE:
+            self.best = None
 
     def get(self, now: int, length: int):
         """(x, y) of the remembered ally's head if it was heard within MERGE_TARGET_MAX_AGE

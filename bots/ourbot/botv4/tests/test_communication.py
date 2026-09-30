@@ -86,9 +86,9 @@ def test_any_qualifying_message_is_enough():
     assert not comm.should_suicide([], 5, 5, 6, 20, 20)
 
 
-def _heard(msgs, now):
+def _heard(msgs, now, length=5):
     t = comm.MergeTarget()
-    t.hear(msgs, now)
+    t.hear(msgs, now, length)
     return t
 
 
@@ -98,39 +98,37 @@ def test_merge_target_ages_out_after_max_age():
     t = _heard([(3, 4, 10)], 100)
     assert t.get(100 + age, 5) == (3, 4)
     assert t.get(100 + age + 1, 5) is None
+    t.hear([], 100 + age + 1, 5)
+    assert t.best is None
 
 
-def test_merge_target_longer_replaces_shorter_not_the_other_way():
-    t = _heard([(1, 1, 8)], 100)
-    t.hear([(2, 2, 12)], 101)
+def test_merge_target_longest_of_this_turn_ties_last_read():
+    assert _heard([(1, 1, 8), (2, 2, 12), (3, 3, 9)], 100).get(100, 5) == (2, 2)
+    assert _heard([(1, 1, 8), (2, 2, 8)], 100).get(100, 5) == (2, 2)
+
+
+def test_merge_target_newer_shorter_but_longer_than_us_overrides():
+    t = _heard([(1, 1, 20)], 100)
+    t.hear([(2, 2, 8)], 101, 5)
     assert t.get(101, 5) == (2, 2)
-    t.hear([(3, 3, 9)], 102)
-    assert t.get(102, 5) == (2, 2)
 
 
-def test_merge_target_equal_length_keeps_newest():
-    t = _heard([(1, 1, 8), (2, 2, 8)], 100)
-    assert t.get(100, 5) == (2, 2)
-    t.hear([(3, 3, 8)], 101)
-    assert t.get(101, 5) == (3, 3)
+def test_merge_target_newer_ally_not_longer_than_us_does_not_override():
+    t = _heard([(1, 1, 20)], 100)
+    t.hear([(2, 2, 5), (3, 3, 4)], 101, 5)
+    assert t.get(101, 5) == (1, 1)
 
 
 def test_merge_target_not_longer_than_us_is_none():
-    t = _heard([(1, 1, 5)], 100)
+    t = _heard([(1, 1, 5)], 100, length=4)
     assert t.get(100, 5) is None
     assert t.get(100, 6) is None
     assert t.get(100, 4) == (1, 1)
+    assert _heard([(1, 1, 5)], 100, length=5).best is None
 
 
 def test_merge_target_empty_msgs_keep_old():
     t = _heard([(1, 1, 8)], 100)
-    t.hear([], 103)
+    t.hear([], 103, 5)
     assert t.get(103, 5) == (1, 1)
     assert comm.MergeTarget().get(0, 0) is None
-
-
-def test_merge_target_aged_out_is_replaced_by_shorter():
-    import hyperparameters
-    t = _heard([(1, 1, 20)], 100)
-    t.hear([(2, 2, 8)], 101 + hyperparameters.MERGE_TARGET_MAX_AGE)
-    assert t.get(101 + hyperparameters.MERGE_TARGET_MAX_AGE, 5) == (2, 2)
