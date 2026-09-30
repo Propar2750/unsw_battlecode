@@ -34,9 +34,10 @@ def test_big_map_takes_every_swarm_twin_and_the_cap():
 
 
 def test_cap_follows_the_area():
-    cfg = swarm(32, 16)                                          # 512 / 12 -> 43
+    # claudeswarm4's default is swarm_cells_per_dragon 0 (the unit limit); the area rule is pinned here
+    cfg = swarm(32, 16, swarm_cells_per_dragon=12)               # 512 / 12 -> 43
     assert cfg.swarm_unit_cap == 43 and cfg.split_max_units == 43
-    cfg = swarm(11, 11)                                          # 121 / 12 -> 11 (never lowers split_max_units)
+    cfg = swarm(11, 11, swarm_cells_per_dragon=12)               # 121 / 12 -> 11 (never lowers split_max_units)
     assert cfg.swarm_unit_cap == 11 and cfg.split_max_units == Config.split_max_units
 
 
