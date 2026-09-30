@@ -41,6 +41,8 @@ def execute_turn() -> None:
     ~60M points for the imports and a Map, so it skips the searches and takes the first legal step
     not in reach of an enemy head (fallback.first_turn_dir); if every legal step
     is, it splits off all but 2 segments, or if it can't, takes any legal step.
+    Except at round 0: a starter at least SPLIT_MIN_LENGTH long does the idle
+    split first (no search either).
     Trapped (no safe step, or head unknown): split off all but 2 segments so the
     tail lives on as a new dragon; if the split isn't legal, movement.last_resort:
     into an adjacent enemy head, else send no action (never into a teammate's head).
@@ -74,6 +76,12 @@ def execute_turn() -> None:
         if config.DEBUG:
             ct.output_log("ATTACK", now, dirs)
         attacking.attack(ct, dirs)
+        return
+    if fresh and now == 0 and ct.get_length() >= hyperparameters.SPLIT_MIN_LENGTH \
+            and hyperparameters.IDLE_SPLIT and ct.can_split(ct.get_length() // 2):
+        # Round 0: the idle split right away (no search, so no CPU cost), as botv4 did.
+        # claudebot14 took a first-turn step here and split a round later (claudebot15 change 2).
+        actions.split(ct, ct.get_length() // 2)
         return
     if fresh:
         d = fallback.first_turn_dir(m, head, now, heading)

@@ -243,6 +243,23 @@ def test_round_zero_first_turn_skips_the_searches():
     assert ct.sent == ["MOVE N"]
 
 
+def test_round_zero_splits_a_long_enough_starter_without_searching():
+    """claudebot15 change 2: at round 0 a starter of SPLIT_MIN_LENGTH splits in half at once."""
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7), (5, 8)])
+    ct.pearls.add((7, 5))
+    setup(ct)
+    main.first_turn = True
+    run_turn(ct, 0)
+    assert ct.sent == ["SPLIT 2"]
+    ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
+    ct.set_body([(5, 5), (5, 6), (5, 7), (5, 8)])
+    setup(ct)
+    main.first_turn = True
+    run_turn(ct, 5)                               # a split child's first turn: no split
+    assert ct.sent == ["MOVE N"]
+
+
 def test_out_of_cpu_skips_the_pearl_checks(monkeypatch):
     ct = FakeCt(10, 10, head=(5, 5), pearl_time=-1)
     ct.set_body([(5, 5), (5, 6), (5, 7)])

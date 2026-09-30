@@ -79,7 +79,11 @@ Where the length goes, per game (base, 80 games):
 
 | # | change | commit | vs claudeswarm4 | vs botv4 | mechanism | kept |
 |---|---|---|---|---|---|---|
-| 1 | Portal probe | (this commit) | 26-14 | 20-20 | blind portal body deaths 10.4 -> 5.1 per game, 48.7 -> 20.1 segments; 10+ long 90 -> 32 per 80 games | yes |
+| 1 | Portal probe | 0d6067b | 26-14 | 20-20 | blind portal body deaths 10.4 -> 5.1 per game, 48.7 -> 20.1 segments; 10+ long 90 -> 32 per 80 games | yes |
+| 2 | Idle split at round 0 | (this commit) | 17-7 (DST) | 18-6 (DST) | Devil/Schooltime/Trophy: units r100 27.3 -> 31.9, pearls <r100 132 -> 163, longest r300 16.9 -> 21.2 | yes |
+
+DST = Devil, Schooltime and Trophy only, repeats 4 (24 games per opponent). Change 2 was not run
+on the full 10-map pool before the stop.
 
 ### 1. Portal probe (last turn's portal warning echoes)
 
@@ -103,6 +107,30 @@ how far the ray went, so the planners only prefer other steps:
 - W-L 46-34 (26-14, 20-20) against base2's 47-33: flat. Longest at r300 14.8 vs 16.0,
   final 22.6 vs 23.3, within the run-to-run spread above.
 
+### 2. Opening economy: the idle split at round 0
+
+**Problem.** claudebot14 made round 0 a "first turn" (take a step, no searches) to save CPU, so
+its 4-long starters split at round 1 instead of round 0 as botv4's did. On the maps with the
+worst ladder openings (Devil, Schooltime, Trophy) that one round mattered.
+
+**Fix.** At round 0, a starter at least `SPLIT_MIN_LENGTH` long does the idle split at once
+(halves), before anything else. The split sends no search, so round 0 costs no more than the
+first-turn step did; shorter starters still take the first-turn step.
+
+**Result.** Devil, Schooltime and Trophy, repeats 4, both opponents (48 games), at the same time
+as the change-1 build:
+
+| build | vs claudeswarm4 | vs botv4 | all | units r100 us/them | pearls <r100 us/them | longest r300 us/them | final longest us/them |
+|---|---|---|---|---|---|---|---|
+| change 1 (0d6067b) | 16-8 | 10-14 | 26-22 | 27.3 / 25.1 | 132 / 128 | 16.9 / 15.7 | 24.4 / 24.6 |
+| + round-0 split | 17-7 | 18-6 | **35-13** | 31.9 / 22.1 | 163 / 111 | **21.2** / 12.5 | 26.4 / 20.0 |
+| + pearl radius 7 (not kept) | 13-11 | 11-13 | 24-24 | 26.0 / 24.3 | 126 / 116 | 18.7 / 16.9 | 21.8 / 26.1 |
+
+Per map with the round-0 split: Devil 11-5 (was 10-6), Schooltime 11-5 (was 5-11), Trophy 13-3
+(was 11-5). Longest at r300 went up with the economy (the concern from claudebot14's
+split-window test did not show here: the split is earlier, not longer). Stub length rose
+(177 -> 231 per game), in line with more splitting.
+
 ## Tried and not kept (each against the base run)
 
 | change | vs claudeswarm4 | vs botv4 | mechanism | why not |
@@ -111,3 +139,39 @@ how far the ray went, so the planners only prefer other steps:
 | Fountain farming (take a certain trap whose path eats 4+ pearls, split out) | 30-10 | 18-22 | fountain pearls 63 -> 62 per game; longest r300 16.9 -> 14.8 | the rule hardly fired; fountains were already eaten |
 | Idle split only if the child is not in a certain trap | 28-11-1 | 25-15 | idle children dead within 3 rounds unchanged (~20% of idle splits) | a second 48-game run on Devil/Schooltime/Trophy: 19-29 vs base's 25-23 |
 | No blanket block of unlinked portals when a named ally head is out of view | 29-11 | 23-17 | friendly head-ons 0.9 -> 8.3 per game | W-L within noise, 9x the head-ons |
+| Pearl radius 5 -> 7 (on top of change 1, DST only) | 13-11 | 11-13 | pearls <r100 132 -> 126, units r100 27.3 -> 26.0 | no economy gain, W-L 24-24 vs 26-22 |
+
+## Stopped before measuring (not in the bot)
+
+The user asked to stop mid-run. These are not in the bot:
+- Long-sprint reach on top of change 1 (its side effect, 10+ long dragons into bodies, may have
+  been the blind portal steps change 1 removes): the 80-game run was killed.
+- An idle-split reserve (no idle split with fewer than 4 free unit slots) against the
+  jams at the 64-unit cap on Slithery Fight, where 4-7 long dragons trapped in fountain pockets
+  could not split out and died whole: never run.
+
+## Final checks
+
+- Tests: `run_tests.sh`, 363 passed.
+- **Full pool (botv4, botv3, gptbot, claudeswarm4, claudeswarm3, claudebot14, claudehive1): not
+  run** (stopped first).
+- **CPU check: not re-run.** Neither change adds a search: the probe is a set lookup per step,
+  and the round-0 split returns before any search. claudebot14's check (max 67.4M, 0 hidden
+  restarts) is the last one; round 0 was 58-66M there for the imports, and a split turn does less
+  work than the first-turn step it replaces. It should be confirmed with
+  `lab/cpucheck/run.py` before any ladder upload.
+
+## Known gaps and next steps
+
+- Run the full pool and the sandboxed CPU check on this head.
+- Change 2 is measured on 3 maps only; confirm it on all 10 (80 games) against the change-1
+  build.
+- Jams: ~130 segments a game die boxed in (Slithery Fight, Portals, Devil), plus ~220 in trapped-
+  split stubs. At the 64-unit cap on Slithery Fight, 4-7 long dragons die whole in fountain
+  pockets. The reserve idea above is the next thing to measure.
+- Schooltime: 3-5 step sprints from 3-7 long swarm dragons still trade our 10+ long dragons;
+  re-measure the long-sprint reach on top of change 1.
+- Blind portal steps still kill ~5 a game: the probe only covers edges probed the turn before,
+  and the echo does not say how far the hit was.
+- Local W-L noise is large (8-game map samples swing 6-2 to 3-5 with identical play): use 48+
+  games per map group and the mechanism metrics.
