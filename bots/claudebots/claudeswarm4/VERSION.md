@@ -13,7 +13,140 @@ starting point.
 
 ## claudeswarm4
 
-(in progress)
+### What is on (swarm profile; `Config()` itself is still claudebot10's bot)
+
+1. **Economy** (66271e0, fcfe8d1). Every dragon of 4+ splits (2 off the rear) all game while
+   the team is below the unit limit: no area cap (`swarm_cells_per_dragon` 0), no round
+   cut-off (`swarm_rush_rounds` 500, `split_stop_round` 500), no 12-unit reserve
+   (`emergency_reserve_units` 0, so escape splits are legal up to the limit), no food-poor
+   rule (`scarce_units` 0). Second part, found in replays: the survival flood counted a pearl
+   tile as no room and wanted length + 4 free tiles, so 2-4-long dragons never entered the
+   kelp classrooms where Schooltime's food is (5-60 pearls by round 100, botv4 230-350). Now
+   a dragon of <= 5 that can still split counts pearls as room (`Occupancy.pearl_room`,
+   `pearl_room_max_length` 5) and the survival margin is 1 (`trap_fill_margin`; small maps
+   keep 3).
+2. **Head safety tuned to the ladder teams** (1a249d4; `safety_*`, `threat.near_threats`,
+   `hunt.even_trade`, `Brain._least_exposed`, `Brain._back_off`). Every dragon: a step onto a
+   tile an enemy head not longer than us (unknown length counts) reaches by a step or a
+   2-step sprint is RISKY, and no voluntary split while our head is in that reach; with no
+   SAFE survivable step, a sprint-reach tile beats one next to an enemy head; an adjacent
+   enemy head at least as long as us is traded first ("even-trade", team of 2+); with 2+
+   enemy heads in view and no more of ours, the first step keeps as far from them as it can.
+3. **Portals** (2796a36): idle blind-portal crossing at any team size
+   (`blind_portal_min_units` 1, was 4).
+4. **Merge**: claudeswarm3's adaptive merge is kept (the cascade lost, below), plus a
+   **protected grower** (1fe5a70, 8b6bdfb): the gossip's champion plays as the champion (no
+   split, no trade, bodyguards) from round 150 instead of 400, and keeps out of a step or
+   2-step sprint of every enemy head, longer ones too (`champion_avoid_all`).
+
+### Built, measured, left off (code kept behind Config keys)
+
+- **Dead-end rule** (f0a5b71; `movement.dead_end`, `deadend_max_length`): a 2-3-long dragon
+  never steps into a closed, cycle-free region (it can neither turn round nor split out).
+  Off since 8869cbb: it lost three times (below). Short dragons eat the pockets' pearls and
+  split out at 4.
+- **Split-parent check** (2ba3ef8; `movement.split_parent_viable`): a voluntary split also
+  needs a way out for the 2-long front (2 of 3 split-parent deaths in the fed games were
+  such fronts). Off since 8c7e446.
+- **Late caution** (0057811; `late_caution_*`): from round 400 dragons of 8+ use margin 4,
+  no pearls as room, no farming. Off since 8c7e446.
+- **Merge cascade** (131a5b6, 1fe5a70, 0e954a5; `swarm.cascade_feed`, `cascade_*`): the
+  ladder teams' merge (from round 300, or at the unit limit, die next to a strictly longer
+  teammate within 3), with a lead hold (no cascade while our champion leads the longest
+  enemy seen) and early recycling only for 2-long dragons. Off since 1739fed.
+
+### How it was measured
+
+- `arena/ladder` as first handed over had every tile at spawn window 0-0 (the replay's map
+  text zeroes spawns), so no pearl ever spawned: those runs measure fights only (mostly
+  draws; swarm4 vs botv4 10-4-6 at change 1). I first rebuilt the windows from the 20 ladder
+  replays' spawn events ("ladderfed": local `maps/` windows where the replays matched them,
+  estimates for Portals, Slithery Fight, Dilemma, Queen); then claudebot14 got the real maps
+  from the API (6147ae1), used for everything below as `lab/ladderreal` (the merge of
+  claudebot14 into this branch was not allowed in this session, so the maps were read from
+  claudebot14 with `git archive`). 10 maps x 2 colours, local engine, 5 jobs, plain runs.
+- 20 games per line; a null test of three identical copies went 21 / 20 / 19 of 40, so
+  about +-4 wins in 20 is noise.
+
+### Per-change results (real ladder maps, 20 games per opponent)
+
+| build (commit) | vs claudeswarm3 | vs botv4 | our units at r100 (vs botv4) | our pearls / game (vs botv4) |
+|---|---|---|---|---|
+| copy = claudeswarm3 (7472b4d) | 6-14 (mirror) | 7-13 | 13.8 | 418 |
+| 1a economy: splits (66271e0) | 12-8 | 4-16 | 14.6 | 450 |
+| 1b pearls as room, margin 1 (fcfe8d1) | 14-6 | 6-14 | 17.6 | 670 |
+| 2 head safety (1a249d4) | 14-6 | **12-8** | 18.0 | 654 |
+| 3 dead-end rule (f0a5b71) | 10-10 | 5-15 | 18.9 | 599 |
+| 4 cascade merge (131a5b6) | 4-16 | 4-16 | 19.4 | 701 |
+| 5 portals (2796a36) | 5-15 | 5-15 | 18.6 | 665 |
+| 3b split-parent check (2ba3ef8) | 6-14 | - | - | - |
+
+Reconstructed-spawn maps ("ladderfed", 40 games per opponent): change 1a alone 15-24 vs
+claudeswarm3 and 8-32 vs botv4; with 1b 35-5 and 18-22. Margin sweep there (5 maps, 10 games
+vs botv4): margin 4 2-8, 2 6-4, **1 8-2**, 0 7-3; margin 1 beat 0 and 2 head to head 6-4.
+Pearls-as-room for <= 5 beat off 8-2 head to head.
+
+### A/Bs that decided what stays on (real ladder maps)
+
+| A/B (games per pair) | result |
+|---|---|
+| adaptive merge vs cascade (40) | adaptive 32-8; vs botv4 adaptive 16-24, cascade 6-34 |
+| grower from 150 vs from 400 (20) | 150 won 12-8; vs botv4 9-11 against 6-14 |
+| dead-end rule off vs on (20, at 1739fed) | off won 11-9; vs botv4 11-9 against 6-14 |
+| dead-end off vs on, and farming from 4 vs 2 (20, at 8b6bdfb) | off won 11-9 and 13-7; farming length made no difference (11-9) |
+| split-parent check off vs on (20, at 8869cbb) | off won 14-6 |
+| late caution off vs on (20, at 8869cbb) | off won 14-6 (and 13-7 over "parent check off") |
+
+Why the cascade lost: it fired ~55 times a game in rounds 100-299 (recycling at the unit
+limit) and ~60 more in 300-399; our total length fell from 82 to 46 between r300 and r400
+while botv4's grew, and our longest at r500 was 23 against 39.
+
+### Final build (8c7e446): the pool
+
+Real ladder maps (`lab/ladderreal` = claudebot14's arena/ladder), 10 maps x 2 colours x 1
+repeat, one tournament per opponent:
+
+| opponent | W-L | our units at r100 | our pearls / game |
+|---|---|---|---|
+| bots/ourbot/botv4 | 11-9 | 18.0 | 582 |
+| bots/ourbot/botv3 | 15-5 | 18.9 | 661 |
+| bots/gptbot | 18-2 | 26.6 | 812 |
+| bots/claudebots/claudeswarm3 | 12-8 | 26.2 | 760 |
+| bots/claudebots/claudebot13 | 16-4 | 25.2 | 860 |
+| claudehive1 (claudebot14, the ladder-meta clone) | 19-1 | 19.9 | 662 |
+| all | **91-29 (76%)** | | |
+
+**Against the ladder teams ("B", docs/ladder-analysis-2026-09-29.md).** Schooltime, our 12
+pool games: units at r100 38.7 (6-64), 64 at the peak in every game; pearls 117 by r100 and
+1,452 per game. B on the ladder: 64 and 32 units at r100, 358 and 94 pearls by r100 (656 and
+817 per game, both games cut short by our elimination); claudeswarm2 there: 3 and 9 units.
+Slithery Fight, 12 games: 63.7 units at r100, 484 pearls by r100, 2,015 per game; B: 46-64
+units (mean 58.5), 239-618 by r100, 1,599-2,827 per game (mean 2,238). So the economy is at
+B's level on these maps (different opponents, so a rough match only).
+
+Portals: 733-1,084 pearls eaten per game (claudeswarm2 ate 0 there on the ladder), but only
+6 of 12 won: we lose it on the final longest (e.g. 22-28 vs botv4's 52-59).
+
+### CPU (sandboxed, hidden restarts counted)
+
+`lab/cpucheck/run.py` from the main repo, final build vs botv4 on the real slithery_fight and
+schooltime, seed 1, both colours (tag sw4-cpu-final; the cpucheck does not log unit counts, but in the
+plain pool games of the same pairing our team peaked at 64 dragons on both maps):
+4 games, 92,527 of our turns, max **57.5M** points (a fresh split child's first turn,
+slithery_fight r369), warm max 39.5M, 0 turns over 80M, 0 over 100M, **0 hidden restarts**:
+pass. (botv4 in the same games: max 84.9M, 10 turns over 80M.)
+
+### Known weaknesses
+
+- The final longest: most losses to botv4 are at round 500 on length (Portals, Devil,
+  Slithery Fight: our longest ~20-30 against 40-60). The grower from 150 helped (12-8) but
+  the merge still converts little of a 64-dragon economy into one dragon.
+- Devil vs botv4: 0-2 (one elimination at r379); the orchestrator's second analysis has
+  Devil as our worst ladder map (0-21).
+- Self-kills stay high (split parents boxed in pockets, 2-3-long dragons crowding teammates);
+  the three rules built against them all lost locally and are off.
+- 20-game lines move by +-4; several decisions rest on one or two such runs.
+- Not handled: friendly head-ons through portal exits (docs/ladder-analysis-2, item 4).
 
 ---
 
