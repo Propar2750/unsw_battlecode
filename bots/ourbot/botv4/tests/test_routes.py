@@ -1,0 +1,177 @@
+import pytest
+
+import hyperparameters
+import pathfinding
+import routes
+import safety
+from mapping import pack_occ
+from trapboard import blank, carve, put_pearl, put_spawn, see_all, stamp_self, tiles
+
+N, E, S, W = 0, 1, 2, 3
+NORTH3 = [(5, 7), (5, 6), (5, 5)]          # length 3, head (5,5) facing N (tail first)
+
+
+@pytest.fixture(autouse=True)
+def fresh_caches():
+    pathfinding.clear_cache()
+    safety.clear_cache()
+    yield
+    pathfinding.clear_cache()
+    safety.clear_cache()
+
+
+def make():
+    return see_all(blank(12, 12))
+
+
+def body_at(m, xys_tail_first):
+    b = tiles(m, xys_tail_first)
+    stamp_self(m, b)
+    return b
+
+
+def pocket(pearls=((5, 4), (5, 3), (5, 2)), body=((5, 6), (5, 5))):
+    """Open rows 5-11 plus a 1-wide dead end north of (5,5): (5,4), (5,3), (5,2)."""
+    m = blank(12, 12)
+    carve(m, [(x, y) for x in range(12) for y in range(5, 12)] + [(5, 4), (5, 3), (5, 2)])
+    b = body_at(m, list(body))
+    for xy in pearls:
+        put_pearl(m, *xy)
+    return m, b
+
+
+# --- candidates and ranking ---
+
+def test_candidates_in_bfs_order_up_to_the_cap(monkeypatch):
+    m = make()
+    body = body_at(m, NORTH3)
+    for xy in [(5, 3), (7, 5), (8, 5)]:
+        put_pearl(m, *xy)
+    assert routes.candidates(m, m.idx(5, 5), 1, body)[1] == tiles(m, [(5, 3), (7, 5), (8, 5)])
+    monkeypatch.setattr(hyperparameters, "ROUTE_CANDIDATES", 2)
+    pathfinding.clear_cache()
+    assert routes.candidates(m, m.idx(5, 5), 1, body)[1] == tiles(m, [(5, 3), (7, 5)])
+
+
+def test_ranked_scores_pearls_per_estimated_step():
+    m = make()
+    body = body_at(m, NORTH3)
+    for xy in [(5, 3), (7, 5), (8, 5)]:
+        put_pearl(m, *xy)
+    s, cands = routes.candidates(m, m.idx(5, 5), 1, body)
+    ranked = routes.ranked(m, s, cands)
+    est, k, _, seq = ranked[0]
+    assert seq == tuple(tiles(m, [(7, 5), (8, 5)])) and k == 2 and est == pytest.approx(2 / 3)
+    assert len(ranked) == 3 + 6 + 6              # every ordering of 1, 2 and 3 of the 3
+
+
+# --- the body walk ---
+
+def test_walk_tail_stays_on_each_eat():
+    m = make()
+    body = body_at(m, NORTH3)
+    put_pearl(m, 7, 5)
+    put_pearl(m, 8, 5)
+    s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
+    k, steps, final = routes.walk(m, s, tuple(tiles(m, [(7, 5), (8, 5)])), body, 1, {})
+    assert (k, steps) == (2, 3)
+    assert final == tiles(m, [(5, 6), (5, 5), (6, 5), (7, 5), (8, 5)])
+
+
+def test_walk_counts_a_pearl_passed_over():
+    m = make()
+    body = body_at(m, NORTH3)
+    put_pearl(m, 6, 5)
+    put_pearl(m, 7, 5)
+    s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
+    k, steps, final = routes.walk(m, s, (m.idx(7, 5),), body, 1, {})
+    assert (k, steps) == (2, 2)
+    assert final == tiles(m, NORTH3 + [(6, 5), (7, 5)])
+
+
+@pytest.mark.parametrize("due, eaten", [(5, 2), (6, 1)])
+def test_walk_eats_a_spawn_only_if_due_by_then(due, eaten):
+    m = make()                                   # every tile last seen in round 1
+    body = body_at(m, NORTH3)
+    put_spawn(m, 6, 5, due)                      # passed over on step 1, in round 5
+    put_pearl(m, 7, 5)
+    s, _ = routes.candidates(m, m.idx(5, 5), 5, body)
+    assert routes.walk(m, s, (m.idx(7, 5),), body, 5, {})[0] == eaten
+
+
+def test_walk_rejects_hitting_our_grown_body():
+    m = make()
+    body = body_at(m, [(5, 6), (5, 5)])          # length 2: the tail is right behind the head
+    for xy in [(6, 5), (6, 6), (5, 6)]:
+        put_pearl(m, *xy)
+    s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
+    # E, S, W round onto the old tail: two pearls on the way grow us, so the tail hasn't left
+    assert s.path_tiles(m.idx(5, 6)) == tiles(m, [(6, 5), (6, 6), (5, 6)])
+    assert routes.walk(m, s, (m.idx(5, 6),), body, 1, {}) is None
+
+
+def test_walk_goes_round_our_body_when_the_direct_leg_hits_it():
+    m = make()
+    body = body_at(m, NORTH3)
+    put_pearl(m, 6, 6)
+    put_pearl(m, 4, 6)
+    s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
+    k, steps, final = routes.walk(m, s, tuple(tiles(m, [(6, 6), (4, 6)])), body, 1, {})
+    # the straight leg (6,6)->(5,6)->(4,6) crosses our old neck; round the south side is 4 steps
+    assert (k, steps) == (2, 6) and final[-1] == m.idx(4, 6) and len(final) == 5
+
+
+# --- plan: kinds and scores ---
+
+def test_plan_bad_head_or_no_body_or_no_pearls():
+    m, body = pocket()
+    assert routes.plan(m, -1, 1, body, False, True) is None
+    assert routes.plan(m, m.idx(5, 5), 1, [], False, True) is None
+    m2, body2 = pocket(())
+    assert routes.plan(m2, m2.idx(5, 5), 1, body2, False, True) is None
+
+
+def test_plan_takes_a_pocket_worth_three_pearls():
+    m, body = pocket()
+    r = routes.plan(m, m.idx(5, 5), 1, body, False, True)
+    assert (r.kind, r.pearls, r.steps, r.first_dir) == (routes.POCKET, 3, 3, N)
+    assert r.score == pytest.approx(1 / 4)       # (3 - 2) / (3 + 1)
+    assert r.final == tiles(m, [(5, 6), (5, 5), (5, 4), (5, 3), (5, 2)])
+
+
+def test_plan_skips_a_pocket_of_two_unless_already_in_one():
+    m, body = pocket(((5, 4), (5, 3)))
+    assert routes.plan(m, m.idx(5, 5), 1, body, False, True) is None
+    r = routes.plan(m, m.idx(5, 5), 1, body, True, True)
+    assert (r.kind, r.pearls) == (routes.POCKET, 2)
+
+
+def test_plan_in_a_pocket_takes_the_last_pearl():
+    m, body = pocket(((5, 2),), ((5, 6), (5, 5), (5, 4), (5, 3)))
+    r = routes.plan(m, m.idx(5, 3), 1, body, True, True)
+    assert (r.kind, r.pearls, r.steps) == (routes.POCKET, 1, 1)
+    assert r.score == pytest.approx(-0.5)        # still beats splitting now
+
+
+def test_plan_no_pocket_at_the_unit_limit():
+    m, body = pocket()
+    assert routes.plan(m, m.idx(5, 5), 1, body, False, False) is None
+    assert routes.escape_fails == 0
+
+
+def test_plan_counts_a_pocket_lost_only_to_the_escape_check():
+    m, body = pocket()
+    for xy in [(5, 7), (4, 6), (6, 6)]:          # dragons round our old tail: the child has no first step
+        m.occ[m.idx(*xy)] = pack_occ(1, 0, 0, 9)
+    assert routes.plan(m, m.idx(5, 5), 1, body, False, True) is None
+    assert routes.escape_fails == 1
+
+
+def test_plan_room_route_beats_a_poorer_pocket():
+    m, body = pocket()
+    put_pearl(m, 7, 5)
+    put_pearl(m, 8, 5)
+    r = routes.plan(m, m.idx(5, 5), 1, body, False, True)
+    # room 2/3 per step beats the pocket's (3-2)/(3+1); the pocket's orderings don't use up the checks
+    assert (r.kind, r.pearls, r.first_dir) == (routes.ROOM, 2, E)
+    assert routes.checks <= hyperparameters.ROUTE_CHECKS

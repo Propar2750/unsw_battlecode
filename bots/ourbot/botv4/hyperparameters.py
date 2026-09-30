@@ -25,3 +25,12 @@ EXPLORE_TRIES = 7      # candidates (nearest first) whose first step is tried be
 MERGE_ROUNDS = 75      # in the last this-many rounds, broadcast (head, length) by sonar and suicide next to a longer ally
 MERGE_TARGET_MAX_AGE = 7  # rounds a heard longer ally's sonar stays worth walking towards (communication.MergeTarget)
 MERGE_WALK_MAX_NODES = 200  # nodes the merge-walk A* (pathfinding.astar_toward) expands per turn; ~400 points per bytecode, ~300 bytecodes per node: at most ~25M points (aim ~10M)
+
+# Multi-pearl routes (routes.py; spec docs/specs/2026-09-30-multi-pearl-route-design.md)
+ROUTES = True             # plan an order of pearls (routes.plan); False = only the greedy find_nearest_pearl
+ROUTE_MAX_PEARLS = 4      # pearls in one route at most
+ROUTE_CANDIDATES = 5      # nearest pearls (within PEARL_RADIUS) routes are built from
+ROUTE_CHECKS = 4          # distinct end states room-checked per turn (a room check is ~1-5M points)
+ROUTE_WALKS = 12          # routes walked with the simulated body per turn
+ROUTE_LEG_SLACK = 4       # a leg may be this many steps longer than the Manhattan distance between its pearls
+POCKET_MIN_PEARLS = 3     # pearls a route ending in a trap needs outside a pocket (the tail half splits out after)

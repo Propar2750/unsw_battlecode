@@ -73,13 +73,15 @@ Once in a pocket:
 
 ### 3. Checking a route (the real body, step by step)
 
-Checks run in sorted order, at most `ROUTE_CHECKS` per turn. A check walks a simulated body along
-the route.
+Routes are walked in sorted order, at most `ROUTE_WALKS` per turn. At most `ROUTE_CHECKS` *distinct*
+end states are room-checked; another ordering that ends in the same body re-uses the cached check for
+free. A walk moves a simulated body along the route.
 
 **Legs.**
 - Leg 1 is the head BFS path to pearl 1.
-- Leg i+1 is a BFS from pearl i to pearl i+1 with a `VirtualBody` of the simulated body at that
-  moment. It is capped at the estimated leg length + `ROUTE_LEG_SLACK` steps.
+- Leg i+1 is a BFS from pearl i to pearl i+1 that ignores our body, cached for the turn and capped
+  at torus distance + `ROUTE_LEG_SLACK` steps. If walking it hits our body, the leg is searched again
+  round the body we'd have then (`VirtualBody`).
 - A leg that can't be found rejects the route.
 
 **Walking each step in round r** (step 1 is round `now`):
@@ -211,7 +213,8 @@ In the planning branch:
 | `ROUTES` | True | the route planner on; False = today's greedy search |
 | `ROUTE_MAX_PEARLS` | 4 | pearls per route at most |
 | `ROUTE_CANDIDATES` | 5 | nearest pearls a route is built from |
-| `ROUTE_CHECKS` | 3 | routes checked with the real body per turn |
+| `ROUTE_CHECKS` | 4 | distinct end states room-checked per turn |
+| `ROUTE_WALKS` | 12 | routes walked with the simulated body per turn |
 | `ROUTE_LEG_SLACK` | 4 | extra steps a leg BFS may take over its estimate |
 | `POCKET_MIN_PEARLS` | 3 | pearls a pocket route needs, outside a pocket |
 
@@ -231,12 +234,12 @@ In the planning branch:
 
 - **Enumeration.** 5 candidates, up to 4 pearls gives 205 routes of arithmetic, about 1–2M.
 - **Checks.** A check costs up to two short leg BFSs plus one room search, and one escape search for
-  pocket routes: roughly 5–12M. `ROUTE_CHECKS` = 3 caps the added cost at about 35M on the worst turn.
+  pocket routes: roughly 5–12M. `ROUTE_CHECKS` = 4 and `ROUTE_WALKS` = 12 cap the added cost at about 30M on the worst turn.
 - **Target** (cpucheck, sandboxed, DEBUG off, ladder maps):
   - warm-turn p99 no more than 10M above main's;
   - no turn over 90M;
   - 0 hidden restarts.
-- If the target isn't met, lower `ROUTE_CHECKS` or `ROUTE_CANDIDATES`, and say so.
+- If the target isn't met, lower `ROUTE_WALKS`, `ROUTE_CHECKS` or `ROUTE_CANDIDATES`, and say so.
 
 ## Debug outcomes (DEBUG on, all counted and reported)
 
