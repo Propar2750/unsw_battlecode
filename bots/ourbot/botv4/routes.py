@@ -133,7 +133,9 @@ def walk(m, s, seq, body_tiles, now: int, legs):
 
     Leg 1 is the head search's path (s). Each later leg is the cached path that
     ignores our body (_leg); if walking it hits our body, the leg is searched
-    again round the body we'd have then. Every step goes through _advance.
+    again round the body we'd have then. If the path that ignores our body
+    doesn't exist, there is no retry: our body only blocks more. Every step
+    goes through _advance.
 
     None if: a leg can't be found (within its step cap) or still hits our
     body, or a planned pearl was already eaten earlier on the way (that route
@@ -149,11 +151,11 @@ def walk(m, s, seq, body_tiles, now: int, legs):
         if i == 0:
             t = _advance(m, body, eaten, s.path_tiles(p), t, now)
         else:
-            nt = -1
             path = _leg(m, cur, p, now, legs)
-            if path is not None:
-                b2, e2 = body[:], set(eaten)
-                nt = _advance(m, b2, e2, path, t, now)
+            if path is None:
+                return None                         # ignoring our body can only help: round it can't reach p either
+            b2, e2 = body[:], set(eaten)
+            nt = _advance(m, b2, e2, path, t, now)
             if nt < 0:
                 path = _leg(m, cur, p, now, legs, body)
                 if path is None:
