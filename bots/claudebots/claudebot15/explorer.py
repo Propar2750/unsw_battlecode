@@ -32,7 +32,8 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
     safety.enemy_check says the tile isn't in reach of an enemy head (next
     to one, or 2 steps from one long enough to sprint; only from
     HEAD_SPLIT_MIN_LENGTH on; fallback_dir decides between such a step and a
-    split). Crossing an unlinked portal from the head tile only needs
+    split), and it doesn't cross a portal whose probe hit a dragon
+    (m.portal_hit, main.read_probe). Crossing an unlinked portal from the head tile only needs
     can_move: where we land can't be simulated, so it is never flagged as
     in reach of an enemy head either. A rejected d is not checked again.
 
@@ -84,7 +85,7 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
         if not budget.ok():
             return -1                                # out of CPU: fallback_dir decides
         nxt = nbr[base + d]
-        if movement.can_move(m, head, d, now) and (
+        if base + d not in m.portal_hit and movement.can_move(m, head, d, now) and (
                 nxt == -2 or (not safety.enemy_check(m, nxt, now)     # cheap, so first
                               and safety.safe_check(m, body_tiles, [nxt], now, eat=False) != safety.NO_WAY_BACK)):
             return d

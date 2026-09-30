@@ -29,8 +29,10 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
 
     The first step never enters a tile next to an enemy head (safety.enemy_check,
     which only applies from HEAD_SPLIT_MIN_LENGTH), nor an ally head a sonar
-    named (m.ally_heads: across a portal, out of view): the BFS leaves those
-    first steps out, so a pearl is reached another way round, or skipped.
+    named (m.ally_heads: across a portal, out of view), nor through a portal
+    edge whose probe hit a dragon (m.portal_hit, main.read_probe): the BFS
+    leaves those first steps out, so a pearl is reached another way round, or
+    skipped.
 
     body_tiles: our body, tail first, head last (SelfBody.tiles).
 
@@ -55,8 +57,9 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
     if not pearl_tiles:
         return None
     hb = head * 4
-    ally_heads = m.ally_heads
-    avoid = {n for n in m.nbr[hb:hb + 4] if n in ally_heads or safety.enemy_check(m, n, now)}
+    ally_heads, hit = m.ally_heads, m.portal_hit
+    avoid = {n for d, n in enumerate(m.nbr[hb:hb + 4])
+             if n in ally_heads or hb + d in hit or safety.enemy_check(m, n, now)}
     # no danger: this turn's shared search (no new work yet); else a fresh one without those first steps
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
     cands = []
@@ -100,7 +103,8 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
     saw its tile <= MEMORY_PEARL_BUDGET (older sightings have likely been eaten).
 
     Only the first step is checked, like the explorer: not next to an enemy
-    head (left out of the BFS, as in find_nearest_pearl), and safe_check after
+    head nor through a portal whose probe hit a dragon (left out of the BFS, as
+    in find_nearest_pearl), and safe_check after
     it is not NO_WAY_BACK. We re-plan every turn, and once the pearl is within
     PEARL_RADIUS find_nearest_pearl takes over with its full-path check.
     Each first direction is checked at most once, so at most 4 safe_checks.
@@ -122,8 +126,9 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
     near = hyperparameters.PEARL_RADIUS
     mem_budget = hyperparameters.MEMORY_PEARL_BUDGET - now
     hb = head * 4
-    ally_heads = m.ally_heads
-    avoid = {n for n in m.nbr[hb:hb + 4] if n in ally_heads or safety.enemy_check(m, n, now)}
+    ally_heads, hit = m.ally_heads, m.portal_hit
+    avoid = {n for d, n in enumerate(m.nbr[hb:hb + 4])
+             if n in ally_heads or hb + d in hit or safety.enemy_check(m, n, now)}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
     cands = []
 

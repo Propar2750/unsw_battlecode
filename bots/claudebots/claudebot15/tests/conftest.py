@@ -15,7 +15,7 @@ if BOT_DIR not in sys.path:
 import pytest  # noqa: E402
 
 import enemy_length  # noqa: E402
-from helper import Direction, DragonPart, Edge, EdgeType, Position, Team, Tile  # noqa: E402
+from helper import Direction, DragonPart, Edge, EdgeType, Position, SonarEchoes, Team, Tile  # noqa: E402
 
 DIRS = [Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST]   # by int N=0 E=1 S=2 W=3
 OFF = [(0, -1), (1, 0), (0, 1), (-1, 0)]
@@ -79,6 +79,7 @@ class FakeCt:
         self.unit_count = 1   # our team's dragons; can_split needs unit_count < unit_limit
         self.unit_limit = 10
         self.sonar_in = []    # u64 words get_sonar_messages returns
+        self.echoes = SonarEchoes()   # what get_sonar_echoes returns (last turn's sonars)
 
     # --- helper.Controller API used by claudebot15 ---
     def get_id(self):
@@ -113,6 +114,9 @@ class FakeCt:
 
     def get_sonar_messages(self):
         return list(self.sonar_in)
+
+    def get_sonar_echoes(self):
+        return self.echoes
 
     def send_sonar(self, d, word):
         self.sent.append(f"SONAR {d.value} {word}")

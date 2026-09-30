@@ -53,6 +53,8 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
     Takes the first ROOM; failing that the first UNKNOWN_NO_PATH (the fog may
     open up); failing that (all NO_WAY_BACK) the one whose search reached the
     most tiles, so a trapped snake still heads for the roomiest side.
+    A step through a portal whose probe hit a dragon (m.portal_hit, main.read_probe)
+    is left out while any other step is legal.
     Returns -1 only if no direction is legal (main then splits, or if it can't,
     movement.last_resort: an adjacent enemy head, else no action; never a teammate's head).
 
@@ -82,6 +84,12 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
             if movement.can_move(m, head, d, now)]
     if not dirs:
         return -1
+    hit = m.portal_hit
+    if hit:
+        # a portal whose probe hit a dragon (main.read_probe): only if nothing else is legal
+        ok = [d for d in dirs if head * 4 + d not in hit]
+        if ok:
+            dirs = ok
     if avoid_heads:
         base = head * 4
         # grower mode first (safety.STRICT), then the plain check: strictness is a preference

@@ -20,6 +20,7 @@ m: Map
 body: SelfBody
 enemies: enemy_length.EnemyLengths   # the shared enemy_length.enemies (safety reads it too)
 first_turn = True   # this process hasn't played yet: round 0, or a split child
+probe = None        # (head tile, portal dirs) of last turn's portal warning: its echoes are this turn's probe
 
 
 def execute_turn() -> None:
@@ -162,6 +163,35 @@ def send_status(now: int) -> None:
     dirs = communication.portal_dirs(m, head, facing)
     if dirs:
         communication.send_dirs(ct, dirs, x, y, len(tiles))
+        global probe
+        probe = (head, dirs)
+
+
+def read_probe() -> None:
+    """Last turn's portal warning doubles as a probe: its echoes -> m.portal_hit.
+
+    A sonar passes through a portal and stops at the first dragon part or kelp; the
+    echo counts arrive at the start of our next turn, before we step through
+    (arriving on a portal tile and crossing are always two turns). If any warning
+    ray stopped on a dragon, every portal edge it went through is marked: the far
+    tile may hold a body. Blind portal steps killed ~12 of our dragons a game (10
+    into a body, 46 segments; 5% of a long dragon's blind steps), since vision
+    never shows the far side (claudebot15).
+
+    The echoes don't say how far the ray went, so a hit may be further down the
+    line; the planners only prefer other steps (pearls: first step avoided;
+    explorer: skipped; fallback_dir: last choice). Kelp or nothing: no mark.
+    Only while the head is still on the tile the probe left from (it always is,
+    unless something reset our body). Call after body.update, before planning."""
+    global probe
+    m.portal_hit = set()
+    p, probe = probe, None
+    pos = ct.get_position()
+    if p is None or m.idx(pos.x, pos.y) != p[0]:
+        return
+    e = ct.get_sonar_echoes()
+    if e.ally + e.ally_head + e.enemy + e.enemy_head:
+        m.portal_hit = {p[0] * 4 + d for d in p[1]}
 
 
 def read_inbox() -> None:
@@ -187,6 +217,7 @@ def main() -> None:
         body.update(ct, m)                   # last turn's prediction, checked -> self layer
         enemies.update(ct, m)                # enemy segments in view -> length estimates
         read_inbox()                         # ally heads from sonar (portal warnings, merge status)
+        read_probe()                         # our own portal warnings' echoes -> m.portal_hit
         if config.DEBUG and enemies.table:
             ct.output_log("ENEMY LEN", game.get_round_num(),
                           " ".join(f"{i}:{'=' if s else '>='}{n}@{r}"

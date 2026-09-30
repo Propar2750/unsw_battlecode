@@ -111,6 +111,8 @@ class Map:
         "last_seen", "pearl", "next_spawn", "occ", "pearl_tiles", "enemy_view",
         # ally heads named by this turn's sonar messages (main.read_inbox)
         "ally_heads",
+        # portal edge slots (idx * 4 + d) whose sonar last turn hit a dragon (main.read_probe)
+        "portal_hit",
         # pearl tile -> round until which find_remembered_pearl skips it (pearls.py)
         "pearl_reject",
         # identity
@@ -144,6 +146,9 @@ class Map:
         # ally head tiles our sonar inbox named this turn (main.read_inbox sets it; not Map.update):
         # mostly heads on the far side of a portal, which vision can't show
         self.ally_heads: set[int] = set()
+        # portal edge slots (head * 4 + d) of our head tile whose sonar, sent after last
+        # turn's move, stopped on a dragon part (main.read_probe): stepping through may land on it
+        self.portal_hit: set[int] = set()
         # pearl tile -> last round find_remembered_pearl skips it: find_nearest_pearl
         # found it a certain trap (NO_WAY_BACK) within PEARL_RADIUS
         self.pearl_reject: dict[int, int] = {}
