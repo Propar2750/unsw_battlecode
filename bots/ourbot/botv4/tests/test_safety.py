@@ -876,3 +876,98 @@ def test_enemy_check_cached_matches_uncached_on_random_states():
         safety.clear_cache()
         cached = [safety.enemy_check(m, q, 5, body) for q in queries]
         assert cached == [check(m, q, body) for q in queries]
+
+
+# --- escape_check (spec 2026-09-30 §4): the tail half, split off after the last bite, walks out ---
+
+EN, EE, ES, EW = 0, 1, 2, 3
+
+
+def _open_board():
+    return see_all(blank(12, 12))
+
+
+def _line():
+    """Final body (tail first) straight up from (5,5): the child's head is (5,5), facing S."""
+    return [(5, 5), (5, 4), (5, 3), (5, 2)]
+
+
+def test_escape_open_board_passes():
+    m = _open_board()
+    assert safety.escape_check(m, tiles(m, _line()), 1) is True
+
+
+def test_escape_needs_both_halves_at_least_two():
+    m = _open_board()
+    assert safety.escape_check(m, tiles(m, [(5, 5), (5, 4), (5, 3)]), 1) is False
+
+
+def test_escape_unknown_child_head_fails():
+    m = _open_board()
+    assert safety.escape_check(m, tiles(m, [None, (5, 4), (5, 3), (5, 2)]), 1) is False
+
+
+def test_escape_parent_tiles_block():
+    # U shape: the child's head (5,5) touches the parent's head (6,5); past the parent is open water.
+    m = blank(12, 12)
+    carve(m, [(5, 5), (5, 6), (6, 6), (6, 5)] + [(x, y) for x in range(7, 12) for y in range(12)])
+    assert safety.escape_check(m, tiles(m, [(5, 5), (5, 6), (6, 6), (6, 5)]), 1) is False
+
+
+def test_escape_models_first_turn_step_order():
+    m = _open_board()
+    F = tiles(m, _line())
+    assert safety.escape_check(m, F, 1) is True
+    safety.clear_cache()
+    for d in (EE, ES, EW):
+        m.set_edge(m.idx(5, 6), d, 2, -1)      # (5,6), straight ahead of the child, is a 1-tile nook
+    assert safety.escape_check(m, F, 1) is False   # first_turn_dir would step into it
+
+
+def test_escape_ignores_enemy_heads_that_could_reach_the_step(monkeypatch):
+    # user 2026-09-30: other dragons will have moved by the split; they must not count
+    m = _open_board()
+    monkeypatch.setattr(safety, "enemy_check", lambda *a: True)
+    assert safety.escape_check(m, tiles(m, _line()), 1) is True
+
+
+def _only_step_south():
+    """_line() on an open board, with kelp E and W of the child's head (5,5): its only first step is S to (5,6)."""
+    m = _open_board()
+    for d in (EE, EW):
+        m.set_edge(m.idx(5, 5), d, 2, -1)
+    return m
+
+
+def test_escape_ignores_a_dragon_on_the_first_step():
+    m = _only_step_south()
+    m.occ[m.idx(5, 6)] = pack_occ(1, 0, 0, 9)      # seen this round; it will have moved by the split
+    assert safety.escape_check(m, tiles(m, _line()), 1) is True
+
+
+def test_escape_ignores_dragons_round_the_first_step():
+    # the #146 case: dragons next to the child's first step walled its whole room search in
+    m = _only_step_south()
+    for xy in [(4, 6), (6, 6), (5, 7)]:
+        m.occ[m.idx(*xy)] = pack_occ(1, 0, 0, 9)
+    assert safety.escape_check(m, tiles(m, _line()), 1) is True
+
+
+def _fog_strip(n):
+    """Dead end x=3, y 4..7 (the final body), then a 1-wide strip east along y=7 from x=4 to x=3+n
+    whose far end leads somewhere unseen. The child's head (3,7) faces S (kelp), then W (kelp),
+    then steps E into the strip: its room search reaches n-1 tiles and meets fog."""
+    m = blank(16, 12)
+    open_xy = [(3, 4), (3, 5), (3, 6), (3, 7)] + [(x, 7) for x in range(4, 4 + n)]
+    carve(m, open_xy, unseen=[(3 + n, 7, EE)])
+    return m, tiles(m, [(3, 7), (3, 6), (3, 5), (3, 4)])
+
+
+def test_escape_fog_counts_as_room_after_enough_tiles():
+    m, F = _fog_strip(hyperparameters.ESCAPE_FOG_TILES + 1)      # reaches ESCAPE_FOG_TILES tiles
+    assert safety.escape_check(m, F, 1) is True
+
+
+def test_escape_fog_before_enough_tiles_fails():
+    m, F = _fog_strip(hyperparameters.ESCAPE_FOG_TILES)          # one tile short
+    assert safety.escape_check(m, F, 1) is False

@@ -10,6 +10,7 @@ import hyperparameters
 import movement
 import pathfinding
 import pearls
+import routes
 import safety
 from mapping import Map
 from selfbody import SelfBody
@@ -20,6 +21,8 @@ m: Map
 body: SelfBody
 enemies: enemy_length.EnemyLengths   # the shared enemy_length.enemies (safety reads it too)
 first_turn = True   # this process hasn't played yet; after round 0 that means a split child
+pocket_left = 0       # pocket tag (spec 2026-09-30 §5): turns left on a pocket route, the split turn included
+pocket_start_len = 0  # our length when we walked into the pocket (for the POCKET split log)
 
 
 def execute_turn() -> None:
@@ -49,6 +52,20 @@ def execute_turn() -> None:
     length) and a sprint can reach its head this turn, sprint into it (a trade:
     both die). Otherwise the rest below runs as before.
 
+    Pearl target: routes.plan (spec docs/specs/2026-09-30-multi-pearl-route-design.md)
+    picks an order of up to ROUTE_MAX_PEARLS pearls and we take its first step.
+    With no route, find_nearest_pearl then find_remembered_pearl, as before.
+    A pocket route (its end is a trap, >= POCKET_MIN_PEARLS pearls, the tail
+    half can walk out: safety.escape_check) sets pocket_left to its steps + 1.
+    Every turn starts by counting it down; while it was set and we are trapped
+    (safe_check of where we stand now is not ROOM), the merge walk and the idle
+    split wait, we re-plan with 1 pearl enough, and once no route is left we
+    split off all but 2 segments (the planned split). Tagged but not trapped
+    (still on the way in, or the pocket's pearls went) clears the tag and the
+    turn runs as usual. If that split
+    isn't legal, the turn goes on as below with no route. A room route clears
+    the tag.
+
     Endgame merge (last MERGE_ROUNDS rounds): if a longer ally's sonar says its
     head is within vision range of ours, send no action, so we die and it eats us.
     If a longer ally was heard lately (communication.merge_target, within
@@ -56,7 +73,7 @@ def execute_turn() -> None:
     (merge_walk_dir) before the idle split and pearl search; if there's no such
     step, the rest runs as usual.
     """
-    global first_turn
+    global first_turn, pocket_left
     now = game.get_round_num()
     pos = ct.get_position()
     if merging(now):
@@ -71,6 +88,9 @@ def execute_turn() -> None:
     heading = movement.DIR_INT[ct.get_dir()]
     fresh = first_turn and now != 0
     first_turn = False
+    in_pocket = pocket_left > 0
+    if in_pocket:
+        pocket_left -= 1
     # An enemy in view definitely longer than us that we can sprint into: trade heads.
     dirs = attacking.find_attack(m, body.tiles, head, now, ct.get_length())
     if dirs:
@@ -89,43 +109,60 @@ def execute_turn() -> None:
                 return
             d = movement.first_safe(m, head, heading, now)
     else:
-        # Endgame: walk towards a longer ally we heard, so we die where it can eat us.
         length = ct.get_length()
-        if merging(now):
-            t = communication.merge_target.get(now, length)
-            if t:
-                d = merge_walk_dir(m, body.tiles, head, now, t[0], t[1])
-                if d >= 0:
-                    if config.DEBUG:
-                        ct.output_log("MERGE walk", now, t[0], t[1], d)
-                    movement.step(ct, m, head, d, now)
-                    return
-        # Early on, a long enough dragon splits first; the pearl search waits until next turn.
-        if (hyperparameters.IDLE_SPLIT and now < hyperparameters.SPLIT_BEFORE_ROUND
-                and length >= hyperparameters.SPLIT_MIN_LENGTH and ct.can_split(length // 2)):
-            if config.DEBUG:
-                ct.output_log("IDLE split", now, length // 2)
-            actions.split(ct, length // 2)
-            return
-        target = (pearls.find_nearest_pearl(m, head, now, body.tiles)
-                  or pearls.find_remembered_pearl(m, head, now, body.tiles))
-        if target:
-            d = target[2]
+        d = -1
+        if in_pocket and safety.safe_check(m, body.tiles, [], now, eat=False) == safety.ROOM:
+            # Tagged but not trapped (still on the way in, or the pocket's pearls went): plan as usual.
+            in_pocket = False
+            pocket_left = 0
+        if in_pocket:
+            # In a pocket: keep eating while the tail half can still walk out; then split it off.
+            route = plan_route(now, head, length, True)
+            if route:
+                d = route.first_dir
+            elif pocket_split(now, length):
+                return
         else:
-            d = -1
-            if hyperparameters.EXPLORE:
-                d = explorer.explore_dir(m, body.tiles, head, now, heading)
-            if d < 0:
-                # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
-                d = fallback.fallback_dir(m, body.tiles, head, now, heading)
-                if d == fallback.SPLIT:
-                    child_size = ct.get_length() - 2
-                    if ct.can_split(child_size):
+            # Endgame: walk towards a longer ally we heard, so we die where it can eat us.
+            if merging(now):
+                t = communication.merge_target.get(now, length)
+                if t:
+                    d = merge_walk_dir(m, body.tiles, head, now, t[0], t[1])
+                    if d >= 0:
                         if config.DEBUG:
-                            ct.output_log("HEAD split", now, child_size)
-                        actions.split(ct, child_size)
+                            ct.output_log("MERGE walk", now, t[0], t[1], d)
+                        movement.step(ct, m, head, d, now)
                         return
-                    d = fallback.fallback_dir(m, body.tiles, head, now, heading, avoid_heads=False)
+                    d = -1
+            # Early on, a long enough dragon splits first; the pearl search waits until next turn.
+            if (hyperparameters.IDLE_SPLIT and now < hyperparameters.SPLIT_BEFORE_ROUND
+                    and length >= hyperparameters.SPLIT_MIN_LENGTH and ct.can_split(length // 2)):
+                if config.DEBUG:
+                    ct.output_log("IDLE split", now, length // 2)
+                actions.split(ct, length // 2)
+                return
+            route = plan_route(now, head, length, False)
+            if route:
+                d = route.first_dir
+        if d < 0:
+            target = (pearls.find_nearest_pearl(m, head, now, body.tiles)
+                      or pearls.find_remembered_pearl(m, head, now, body.tiles))
+            if target:
+                d = target[2]
+            else:
+                if hyperparameters.EXPLORE:
+                    d = explorer.explore_dir(m, body.tiles, head, now, heading)
+                if d < 0:
+                    # No pearl worth taking, so no planner bug to report: quietly pick a way to keep moving.
+                    d = fallback.fallback_dir(m, body.tiles, head, now, heading)
+                    if d == fallback.SPLIT:
+                        child_size = ct.get_length() - 2
+                        if ct.can_split(child_size):
+                            if config.DEBUG:
+                                ct.output_log("HEAD split", now, child_size)
+                            actions.split(ct, child_size)
+                            return
+                        d = fallback.fallback_dir(m, body.tiles, head, now, heading, avoid_heads=False)
     if d < 0:
         child_size = ct.get_length() - 2
         if ct.can_split(child_size):
@@ -141,6 +178,56 @@ def execute_turn() -> None:
             actions.move(ct, movement.DIRS[d])
         return
     movement.step(ct, m, head, d, now)
+
+
+def plan_route(now: int, head: int, length: int, in_pocket: bool):
+    """This turn's routes.plan (None if ROUTES is off or nothing passes); sets the pocket tag and logs.
+
+    A pocket route sets pocket_left to its steps + 1 (and, on the way in,
+    remembers our length for the log); a room route clears it.
+    """
+    global pocket_left, pocket_start_len
+    if not hyperparameters.ROUTES:
+        return None
+    r = routes.plan(m, head, now, body.tiles, in_pocket,
+                    ct.get_unit_count() < game.get_unit_limit())
+    if config.DEBUG and routes.escape_fails and not in_pocket:
+        taken = "none" if r is None else ("pocket" if r.kind == routes.POCKET else "room")
+        ct.output_log("ESCAPE fail plan", now, routes.escape_fails, f"taken={taken}")
+    if r is None:
+        return None
+    if r.kind == routes.POCKET:
+        if not in_pocket:
+            pocket_start_len = length
+        pocket_left = r.steps + 1
+    else:
+        pocket_left = 0
+    if config.DEBUG and (r.pearls >= 2 or r.kind == routes.POCKET):
+        ct.output_log("ROUTE", now, "pocket" if r.kind == routes.POCKET else "room",
+                      r.pearls, r.steps, f"{r.score:.3f}", routes.checks)
+    return r
+
+
+def pocket_split(now: int, length: int) -> bool:
+    """The planned split (spec §5): split off all but 2 segments. Clears the tag.
+
+    Returns False (and logs POCKET split blocked) if the split isn't legal.
+    Logs ESCAPE fail pocket first if pearls were in reach but every route
+    to them failed the escape check (so we split early).
+    """
+    global pocket_left
+    pocket_left = 0
+    child = length - 2
+    if config.DEBUG and routes.escape_fails:
+        ct.output_log("ESCAPE fail pocket", now, routes.escape_fails)
+    if ct.can_split(child):
+        if config.DEBUG:
+            ct.output_log("POCKET split", now, f"eaten={length - pocket_start_len}", child)
+        actions.split(ct, child)
+        return True
+    if config.DEBUG:
+        ct.output_log("POCKET split blocked", now, child)
+    return False
 
 
 def merge_walk_dir(m, body_tiles, head: int, now: int, tx: int, ty: int) -> int:
