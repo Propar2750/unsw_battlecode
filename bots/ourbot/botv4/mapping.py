@@ -23,7 +23,6 @@ Conventions (from the design spec):
 """
 
 from __future__ import annotations
-from symmetry import SymmetryTracker
 
 # ---------------------------------------------------------------------------
 # Direction / Team int constants  (matching spec: N=0 E=1 S=2 W=3)
@@ -116,8 +115,6 @@ class Map:
         "self_seq", "head_seq", "my_length", "self_view",
         # internal
         "_geo_nbr", "_portals",
-        # symmetry tracking
-        "sym", "seen_history"
     )
 
     def __init__(self, w: int, h: int) -> None:
@@ -155,10 +152,6 @@ class Map:
         # own-id parts seen this turn: idx -> facing int (head: heading; body: towards head)
         self.self_view: dict[int, int] = {}
 
-        # --- symmetry ---
-        self.sym = SymmetryTracker(w, h)
-        self.seen_history: list[int] = []
-
         # --- precompute geometric neighbours ---
         # _geo_nbr[slot] = tile idx you reach stepping in direction d from tile idx
         # Built with slices rather than a per-tile loop: the loop cost ~29M judge
@@ -167,6 +160,7 @@ class Map:
         # north/south: the whole board shifted by one row, wrapping top <-> bottom
         geo[N::4] = list(range(n - w, n)) + list(range(n - w))
         geo[S::4] = list(range(w, n)) + list(range(w))
+        # east/west: each row shifted by one tile, wrapping within the row
         east: list[int] = []
         west: list[int] = []
         for y in range(0, n, w):                         # one iteration per row
@@ -205,7 +199,7 @@ class Map:
         """Write one edge observation into the static layer.
 
         edge_type:  1=open  2=kelp  3=portal
-        pid:        portal id, or -1 or -2 
+        pid:        portal id, or -1
         """
         # Both slots for this physical edge
         slot1 = idx * 4 + d
@@ -230,24 +224,15 @@ class Map:
             # open — ensure nbr points to geometric neighbour
             nbr[slot1] = geo[slot1]
             nbr[slot2] = geo[slot2]
+
         elif edge_type == 2:
             # kelp — blocked
             nbr[slot1] = -1
             nbr[slot2] = -1
-        elif edge_type == 3:
-            # -2 sentinel means portal exists but ID unknown; do not link yet.
-            if pid >= 0:
-                self._register_portal(pid, slot1, slot2, d)
 
-        # Symmetry hooks
-        cands = self.sym.sym_candidates
-        if cands != 0:
-            if (cands & (cands - 1)) != 0:
-                # Still trying to eliminate
-                self.sym.on_new_edge(self, idx, d, edge_type)
-            elif not self.sym.just_resolved:
-                # Already resolved, instantly mirror fill this new edge
-                self.sym.mirror_fill_edge(self, idx, d, edge_type)
+        elif edge_type == 3:
+            # portal — link or mark as unknown-exit
+            self._register_portal(pid, slot1, slot2, d)
 
     def _register_portal(self, pid: int, slot1: int, slot2: int, d: int) -> None:
         """Register a portal endpoint and link when both ends are known.
@@ -307,6 +292,7 @@ class Map:
         slot_b_opp = idx_b_other * 4 + d_opp
 
         nbr = self.nbr
+
         if d_a == N:
             # Horizontal edge: canonical d=N (north side), partner d=S (south side)
             # Edge A: between idx_a_other (tile above, via N) and idx_a_canon (tile below)
@@ -433,9 +419,7 @@ class Map:
             pos = tile.get_position()
             idx = pos.y * w + pos.x
 
-            if last_seen[idx] == -1:
-                self.seen_history.append(idx)
-
+            # --- dynamic layer ---
             last_seen[idx] = round_num
 
             has_pearl = tile.has_pearl()
@@ -446,11 +430,7 @@ class Map:
             pt = tile.get_pearl_time()
             if pt == -1:
                 next_spawn[idx] = -1
-                if spawns_arr[idx] != 2:
-                    spawns_arr[idx] = 2
-                    self.sym.on_new_spawn(self, idx, 2)
-                    if self.sym.sym_candidates != 0 and (self.sym.sym_candidates & (self.sym.sym_candidates - 1)) == 0 and not self.sym.just_resolved:
-                        self.sym.mirror_fill_spawn(self, idx)
+                spawns_arr[idx] = 2
                 if has_pearl:
                     pearl_tiles.add(idx)
                 else:
@@ -459,9 +439,6 @@ class Map:
                 next_spawn[idx] = round_num + pt
                 if spawns_arr[idx] == 0:
                     spawns_arr[idx] = 1
-                    self.sym.on_new_spawn(self, idx, 1)
-                    if self.sym.sym_candidates != 0 and (self.sym.sym_candidates & (self.sym.sym_candidates - 1)) == 0 and not self.sym.just_resolved:
-                        self.sym.mirror_fill_spawn(self, idx)
                 pearl_tiles.add(idx)
 
             dragon = tile.get_dragon()
@@ -497,7 +474,3 @@ class Map:
                 etype = edge_map[edge_obj.get_edge_type()]
                 pid = edge_obj.get_portal_id()
                 self.set_edge(idx, d, etype, pid)
-
-        # Trigger backfill exactly once when symmetry resolves
-        if self.sym.just_resolved:
-            self.sym.backfill_all_seen(self, round_num)
