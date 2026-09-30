@@ -8,7 +8,9 @@ import fallback
 import helper as unswbc
 import hyperparameters
 import movement
+import pathfinding
 import pearls
+import safety
 from mapping import Map
 from selfbody import SelfBody
 
@@ -49,16 +51,22 @@ def execute_turn() -> None:
 
     Endgame merge (last MERGE_ROUNDS rounds): if a longer ally's sonar says its
     head is within vision range of ours, send no action, so we die and it eats us.
+    If a longer ally was heard lately (communication.merge_target, within
+    MERGE_TARGET_MAX_AGE rounds) and we didn't suicide, walk towards its head
+    (merge_walk_dir) before the idle split and pearl search; if there's no such
+    step, the rest runs as usual.
     """
     global first_turn
     now = game.get_round_num()
     pos = ct.get_position()
-    if merging(now) and communication.should_suicide(
-            communication.read(ct), pos.x, pos.y, ct.get_length(), *game.get_map_size()):
-        # No action this turn: the engine kills us, and the longer ally in view eats our pearls.
-        if config.DEBUG:
-            ct.output_log("MERGE suicide", now, ct.get_length())
-        return
+    if merging(now):
+        msgs = communication.read(ct)
+        communication.merge_target.hear(msgs, now)
+        if communication.should_suicide(msgs, pos.x, pos.y, ct.get_length(), *game.get_map_size()):
+            # No action this turn: the engine kills us, and the longer ally in view eats our pearls.
+            if config.DEBUG:
+                ct.output_log("MERGE suicide", now, ct.get_length())
+            return
     head = m.idx(pos.x, pos.y)
     heading = movement.DIR_INT[ct.get_dir()]
     fresh = first_turn and now != 0
@@ -81,8 +89,18 @@ def execute_turn() -> None:
                 return
             d = movement.first_safe(m, head, heading, now)
     else:
-        # Early on, a long enough dragon splits first; the pearl search waits until next turn.
+        # Endgame: walk towards a longer ally we heard, so we die where it can eat us.
         length = ct.get_length()
+        if merging(now):
+            t = communication.merge_target.get(now, length)
+            if t:
+                d = merge_walk_dir(m, body.tiles, head, now, t[0], t[1])
+                if d >= 0:
+                    if config.DEBUG:
+                        ct.output_log("MERGE walk", now, t[0], t[1], d)
+                    movement.step(ct, m, head, d, now)
+                    return
+        # Early on, a long enough dragon splits first; the pearl search waits until next turn.
         if (hyperparameters.IDLE_SPLIT and now < hyperparameters.SPLIT_BEFORE_ROUND
                 and length >= hyperparameters.SPLIT_MIN_LENGTH and ct.can_split(length // 2)):
             if config.DEBUG:
@@ -123,6 +141,51 @@ def execute_turn() -> None:
             actions.move(ct, movement.DIRS[d])
         return
     movement.step(ct, m, head, d, now)
+
+
+def merge_walk_dir(m, body_tiles, head: int, now: int, tx: int, ty: int) -> int:
+    """First direction of a BFS walk from head towards an ally's head at (tx, ty), or -1.
+
+    Out of vision range (wrapped Chebyshev distance > VISION_RADIUS), the goal
+    is the nearest tile within VISION_RADIUS of (tx, ty): there we hear its
+    sonar and suicide. Already in range (so we didn't hear it this turn), the
+    goal is the nearest tile within 1 of (tx, ty), the last tile we heard.
+
+    Only the first step is checked, like pearls.find_remembered_pearl: not
+    flagged by safety.enemy_check (left out of the BFS), and safe_check after
+    it is not NO_WAY_BACK. We re-plan every turn. The BFS has no distance cap:
+    it stops at the first goal tile.
+
+    Edge cases:
+      - head < 0 or no body_tiles: -1;
+      - already within 1 of (tx, ty): -1 (nothing left to walk to);
+      - no goal tile reachable, or the first step fails safe_check: -1.
+    """
+    if head < 0 or not body_tiles:
+        return -1
+    w, h = m.w, m.h
+
+    def cheb(idx):
+        dx = abs(idx % w - tx)
+        dy = abs(idx // w - ty)
+        return max(min(dx, w - dx), min(dy, h - dy))
+
+    near = cheb(head)
+    r = unswbc.Constants.VISION_RADIUS
+    if near <= 1:
+        return -1
+    reach = r if near > r else 1
+    hb = head * 4
+    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles)}
+    s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
+    s.run(goal=lambda idx, t: cheb(idx) <= reach)
+    if s.found < 0:
+        return -1
+    d = s.first[s.found]
+    step = m.nbr[hb + d]
+    if safety.safe_check(m, body_tiles, [step], now, eat=bool(m.pearl[step])) == safety.NO_WAY_BACK:
+        return -1
+    return d
 
 
 def merging(now: int) -> bool:
