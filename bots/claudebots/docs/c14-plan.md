@@ -56,3 +56,35 @@ Full evidence: `ladder-analysis-2026-09-29.md`. In short:
 - Head to head against the previous best of the same line.
 - Ladder replays (`replays/ladder/api/`, read-only API) are re-analysed for new failure modes as they
   arrive.
+
+## Status when development stopped (2026-09-30)
+
+User, verbatim: "hi , stop development after completing whatever you are doing . close the unneccessary shells and agents and give me a final report"
+
+Everything below is on the `claudebot14` integration branch; `main` is untouched.
+
+**Bots.**
+- **claudebot15**, the best candidate: botv4 + claudebot14's fixes + a portal probe + an idle split at round 0.
+  - Devil/Schooltime/Trophy: 35-13, against 26-22 for its first change alone.
+  - The full pool and the CPU check were not run (stopped).
+- **claudebot14**: botv4 plus four fixes:
+  - portal head-on warning (friendly head-ons 324 → 26);
+  - CPU budget (max 67.4M, against botv4's 84.9M);
+  - grower mode;
+  - trapped-pearl memory.
+  - Results: 20-20 vs botv4 (repeats 2), 27-13 vs claudeswarm4, 33-7 vs claudehive1.
+- **claudeswarm4**: claudeswarm3 with the ladder meta's economy and head safety.
+  - 20-20 vs botv4.
+  - Meta-level units and pearls on Slithery Fight.
+  - CPU max 57.5M.
+- **claudeswarm5**: claudeswarm4 plus the portal warning. Everything else tried for the r500 longest lost. CPU not re-checked.
+- **claudehive1 / claudehive2**: small copies of the meta. hive2 closes much of the economy gap but only goes 6-14 vs botv4. Useful as sparring partners.
+
+**Next steps.**
+1. Before any ladder upload: the full pool and `lab/cpucheck/run.py` on claudebot15 and claudeswarm5.
+2. Test claudebot15 (and claudeswarm4/5) on the real ladder: local results can't separate our bots from the ladder meta.
+3. Open problems:
+   - length lost to trapped-split stubs (~220 segments per game);
+   - jams at the 64-unit cap;
+   - long dragons traded by 3-5 step sprints on Schooltime;
+   - the r500 longest in the swarm line.
