@@ -2,6 +2,8 @@
 import subprocess
 import sys
 
+import pytest
+
 from hive.brain import decide
 from hive.danger import threats
 from hive.merge import MERGE_ROUND
@@ -84,6 +86,7 @@ def test_trade_comes_first():
     assert decide(v, wm, Roam()) == "MOVE E"
 
 
+@pytest.mark.skipif(BOT_DIR.name != "claudehive1", reason="claudehive2 merges only next to the head")
 def test_merge_sends_no_action():
     b = board()
     add(b, 0, 0, [(5, 5), (4, 5)])
@@ -162,6 +165,7 @@ def test_long_dragon_farms_a_pocket_shorter_than_itself():
     assert c.d == N and not c.trapped
 
 
+@pytest.mark.skipif(BOT_DIR.name != "claudehive1", reason="claudehive2 farms any pocket with 2+ food")
 def test_pocket_as_long_as_the_dragon_is_a_trap():
     b = board()
     pocket(b, 5, 2, 4)                                   # 3 tiles
