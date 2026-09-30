@@ -129,3 +129,21 @@ As well as the ability to command what the new snake should do, we can think abo
 The point here to highlight is, any snake can make a new child, and command it what to do, thinking about more uses like this can make us unique
 
 We should think of more cases where commanding the child what to do might be useful, as now both snakes which are genreated are at same memory level, hence any snake can be asked to do any task
+
+
+## Architecture 
+We have 64 bits, first decide encoding decoding logic
+- I was thinking, lets say you need 4 bits for a corresponding info, then simply do this, set any 4 random bits out of 64, and hardcore them for each bot, every snake knows which 4 bits to access in order to get that particular info, but the enemy wont know which bits to take
+
+Now we will have a sonar.py, for which we will write funcitons for each usecase with proper input defined, which can be directly used by our bot to use  
+Function defination of each usecase and subcase:    
+- Use 0: Sharing static map, in this the bot sends the static map to all 4 direction, now it does not need input, for the current snake, encode all the information to be shared (prioritize according to the USE 0 defination), then use sonar function from original document to send the information in all 4 directions
+- Use 1: Passing Memory to child, after any split the parent snake can simply run this, in order to pass the info to child. This takes input for which subcase we want to use it, 0 - for a normal child (no special duty assigned), 1 - portal child, and so on for each use case, then for every subcase we decide what info of the map we want to share, according to whatever is defined for Subcase for each special child, (note we would need to tell the ally snake as well whcih type of child it is, so we need to encode it in 64 bits also for USE 1)
+- Use 2: Lets say we have one snake which can see the other snake, and decides to communicate with it, then we run this function, Communicate With Ally, and now again we can do similar thing like Use 1, pass which functionality we want to use, for each functionality, write the code accordingly and encode the information to be sent properly
+
+Design Choice: Every case/subcase is handled directly inside sonar.md, main.py snake simply calls these functions accordingly when in need, whatever information we are gonna send depends on the usecase hence will be decided by sonar.py
+
+## Necesaryy bits to be wasted 
+- common team code, if we recieve a sonar of enemy, how do we distinct it from a friends sonar, use 4 bits to verify it(using minimum bits to maximise utility)
+- also we can use another 6 bits (or 8 bits), to store the sonar sending snake id, so that if a signal comes back and hit us we can distinguish it, (i was thinking for seprate usecases we have, we only need this mostly for USE 2 Eating Each other subcase)
+- now all the remaining bits can be used for conveying data, and for each differnent subcase (use another set of bits to store which case/subcase inforamtion is regarding, as for every different subcase, decoding and encoding will be different)
