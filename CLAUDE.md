@@ -6,3 +6,4 @@
 - No autonomous implementing without explicit confirmation from the user 
 - Periodically kill shells and finished agents
 - In whatever documents u create include what i said verbatim as well in the start at the top 
+- Highlight the behavior of whatever code you are implementig including the edge case behavior 
