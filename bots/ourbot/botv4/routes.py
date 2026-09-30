@@ -88,6 +88,10 @@ def ranked(m, s, cands):
 def _leg(m, a: int, b: int, now: int, legs, body_tiles=None):
     """Tiles of a shortest walk from a to b (a left out), at most torus_dist + ROUTE_LEG_SLACK steps, or None.
 
+    The search also gives up (None) once it has reached ROUTE_LEG_MAX_TILES
+    tiles: an out-of-reach pearl would otherwise cost every tile within the
+    step cap, and a leg that long is a detour the per-step score won't take.
+
     body_tiles None: our body is ignored and the answer is cached in legs
     (a dict) by (a, b). With body_tiles, the walk goes round that body
     (a VirtualBody, which frees the tail as we move) and isn't cached.
@@ -98,7 +102,15 @@ def _leg(m, a: int, b: int, now: int, legs, body_tiles=None):
         vb = _NO_BODY
     else:
         vb = pathfinding.VirtualBody(body_tiles)
-    ls = pathfinding.bfs(m, a, now, goal=lambda idx, _t: idx == b,
+    cap = hyperparameters.ROUTE_LEG_MAX_TILES
+    reached = 0
+
+    def goal(idx, _t):
+        nonlocal reached
+        reached += 1
+        return idx == b or reached >= cap
+
+    ls = pathfinding.bfs(m, a, now, goal=goal,
                          max_dist=pathfinding.torus_dist(m, a, b) + hyperparameters.ROUTE_LEG_SLACK,
                          body=vb)
     path = ls.path_tiles(b) if ls.found == b else None

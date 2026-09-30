@@ -80,8 +80,14 @@ free. A walk moves a simulated body along the route.
 **Legs.**
 - Leg 1 is the head BFS path to pearl 1.
 - Leg i+1 is a BFS from pearl i to pearl i+1 that ignores our body, cached for the turn and capped
-  at torus distance + `ROUTE_LEG_SLACK` steps. If walking it hits our body, the leg is searched again
-  round the body we'd have then (`VirtualBody`).
+  at torus distance + `ROUTE_LEG_SLACK` steps and at `ROUTE_LEG_MAX_TILES` (40) tiles reached. If
+  walking it hits our body, the leg is searched again round the body we'd have then (`VirtualBody`).
+  If the leg that ignores our body doesn't exist, there is no retry: our body only blocks more.
+
+> go ahead with A and B only.
+
+  (CPU, 2026-09-30: on the heaviest turns, leg searches to pearls out of reach were ~80% of the
+  turn; each searched every tile within the step cap, and was then repeated round our body.)
 - A leg that can't be found rejects the route.
 
 **Walking each step in round r** (step 1 is round `now`):
@@ -227,6 +233,7 @@ In the planning branch:
 | `ROUTE_CHECKS` | 4 | distinct end states room-checked per turn |
 | `ROUTE_WALKS` | 12 | routes walked with the simulated body per turn |
 | `ROUTE_LEG_SLACK` | 4 | extra steps a leg BFS may take over its estimate |
+| `ROUTE_LEG_MAX_TILES` | 40 | tiles a leg search may reach before it gives up |
 | `POCKET_MIN_PEARLS` | 3 | pearls a pocket route needs, outside a pocket |
 | `ESCAPE_FOG_TILES` | 8 | tiles an escape room search must reach before fog counts as room |
 

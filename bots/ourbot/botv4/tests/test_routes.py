@@ -204,3 +204,11 @@ def test_walk_does_not_search_round_our_body_when_the_pearl_is_out_of_reach(monk
     monkeypatch.setattr(routes, "_leg", leg)
     assert routes.walk(m, s, tuple(tiles(m, [(7, 5), (9, 9)])), body, 1, {}) is None
     assert round_body == []
+
+
+@pytest.mark.parametrize("cap, reachable", [(5, False), (40, True)])
+def test_leg_search_stops_after_its_tile_cap(monkeypatch, cap, reachable):
+    # CPU fix B: (7,5) -> (9,5) is 2 steps; its BFS reaches 7 tiles before (9,5)
+    monkeypatch.setattr(hyperparameters, "ROUTE_LEG_MAX_TILES", cap)
+    m = make()
+    assert (routes._leg(m, m.idx(7, 5), m.idx(9, 5), 1, {}) is not None) == reachable
