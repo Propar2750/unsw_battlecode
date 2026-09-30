@@ -60,3 +60,16 @@ def test_short_id_collision_uses_visible_full_identity():
     fields['head']=s.tile12(5,5,20,20)
     ct.sonar_in=[s.encode(s.ALLY_STATUS,fields,10,20,20)]
     assert not son.receive(ct,m,b,10,False).peers
+
+
+def test_ack_counts_full_ids_and_rejects_digest_collision():
+    ct,m,b,son=world()
+    ct.place([(6,5),(6,6)],263,ct.team)
+    ct.place([(7,5),(7,6)],519,ct.team)
+    m.update(ct,10)
+    key=(0,2,42)
+    son.urgent[key]=dict(start=10,attempts=1,acks=set())
+    words=[son._encode(s.FACT_ACK,dict(sender_id8=7,round=10,head=s.tile12(x,5,20,20),fact_digest=s.pair_digest(*key))) for x in (6,7)]
+    ct.sonar_in=words+words
+    son.receive(ct,m,b,10,False)
+    assert son.urgent[key]['acks']=={263,519}

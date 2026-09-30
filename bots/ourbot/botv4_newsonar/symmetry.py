@@ -19,24 +19,30 @@ N, E, S, W = 0, 1, 2, 3
 
 PORTAL_ID_UNKNOWN = -2
 
+class MirrorIndex:
+    """Indexable permutation without allocating three board-sized integer tables."""
+    __slots__ = ('w', 'h', 'kind')
+    def __init__(self, w, h, kind):
+        self.w, self.h, self.kind = w, h, kind
+
+    def __getitem__(self, idx):
+        if self.kind == SYM_X:
+            return (idx // self.w) * self.w + self.w - 1 - idx % self.w
+        if self.kind == SYM_Y:
+            return (self.h - 1 - idx // self.w) * self.w + idx % self.w
+        return self.w * self.h - 1 - idx
+
+
 class SymmetryTracker:
-    __slots__ = ("sym_candidates", "_sym_resolved_round", "just_resolved", "_mirror_idx", "_mirror_dir")
+    __slots__ = ("sym_candidates", "_sym_resolved_round", "just_resolved", "_mirror_idx", "_mirror_dir", "_fill_cursor")
 
     def __init__(self, w: int, h: int) -> None:
         self.sym_candidates = 0b111
         self._sym_resolved_round = -1
         self.just_resolved = False
+        self._fill_cursor = 0
 
-        n = w * h
-        # Build row permutations with C-level ranges; this also bounds newborn
-        # initialization on 64x64 boards without a Python loop per tile.
-        mx, my = [], []
-        for y in range(h):
-            mx.extend(range((y+1)*w-1,y*w-1,-1))
-            my.extend(range((h-y-1)*w,(h-y)*w))
-        mxy = list(range(n-1,-1,-1))
-
-        self._mirror_idx = [mx, my, mxy]
+        self._mirror_idx = [MirrorIndex(w,h,kind) for kind in range(3)]
         self._mirror_dir = [
             [N, W, S, E],    # SYM_X
             [S, E, N, W],    # SYM_Y
@@ -92,19 +98,17 @@ class SymmetryTracker:
 
     def backfill_all_seen(self, m: Map, round_num: int) -> None:
         """Called exactly once, on the turn symmetry resolves."""
-        self._sym_resolved_round = round_num
-        self.just_resolved = False
-                
-        # Debug print so you can see it working in the console
-        sym_names = ["X (Vertical Mirror)", "Y (Horizontal Mirror)", "XY (180° Rotation)"]
-        resolved_sym = self.sym_candidates.bit_length() - 1
+        import hyperparameters
         import config
-        if config.DEBUG:
-            print(f"LOG -> [Dragon {m.my_id}] SYMMETRY RESOLVED: {sym_names[resolved_sym]} on round {round_num}! Mirror-filling {len(m.seen_history)} tiles.")
-
-        
-        for idx in m.seen_history:
-            self.mirror_fill_tile(m, idx)
+        if self._sym_resolved_round < 0:
+            self._sym_resolved_round = round_num
+            if config.DEBUG:
+                print(f"LOG SYMMETRY {self.sym_candidates} round {round_num}")
+        stop = min(len(m.seen_history),self._fill_cursor + hyperparameters.SONAR_SYMMETRY_TILE_BUDGET)
+        while self._fill_cursor < stop:
+            self.mirror_fill_tile(m,m.seen_history[self._fill_cursor])
+            self._fill_cursor += 1
+        self.just_resolved = self._fill_cursor < len(m.seen_history)
 
     def mirror_fill_tile(self, m: Map, idx: int) -> None:
         """Fills all static data for a single tile to its mirror."""

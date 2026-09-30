@@ -6,6 +6,7 @@ Static packets never carry identity/time and never update dynamic map evidence.
 """
 from collections import deque
 import hyperparameters as hp
+import budget
 
 PORTAL_ENDPOINT, STATIC_EDGES, CHILD_ASSIGN, ALLY_STATUS = range(4)
 MERGE_OFFER, MERGE_READY, FACT_ACK, EXT_FRAGMENT, PORTAL_PAIR = range(4, 9)
@@ -42,7 +43,7 @@ def uint(value, bits):
 
 def tile12(x, y, width, height):
     uint(x, 6); uint(y, 6)
-    if not 1 <= width <= 64 or not 1 <= height <= 64 or x >= width or y >= height:
+    if type(width) is not int or type(height) is not int or not 1 <= width <= 64 or not 1 <= height <= 64 or x >= width or y >= height:
         raise ValueError('coordinate outside board')
     return y << 6 | x
 
@@ -115,14 +116,27 @@ def _child_goal(role, data, w, h):
     return data
 
 
-def encode_child_normal(data, w, h): return _child_goal(NORMAL, data, w, h)
-def decode_child_normal(data, w, h): return _child_goal(NORMAL, data, w, h)
-def encode_child_portal_explorer(data, w, h): return _child_goal(PORTAL_EXPLORER, data, w, h)
-def decode_child_portal_explorer(data, w, h): return _child_goal(PORTAL_EXPLORER, data, w, h)
-def encode_child_portal_courier(data, w, h): return _child_goal(PORTAL_COURIER, data, w, h)
-def decode_child_portal_courier(data, w, h): return _child_goal(PORTAL_COURIER, data, w, h)
-def encode_child_attacker(data, w, h): return _child_goal(ATTACKER, data, w, h)
-def decode_child_attacker(data, w, h): return _child_goal(ATTACKER, data, w, h)
+def _encode_child_role(role, data, w, h):
+    if set(data) != {'goal', 'flags', 'context'}:
+        raise ValueError('wrong child subcase fields')
+    goal, flags, context = uint(data['goal'],13), uint(data['flags'],3), uint(data['context'],16)
+    _child_goal(role,data,w,h)
+    return goal << 19 | flags << 16 | context
+
+
+def _decode_child_role(role, bits, w, h):
+    uint(bits,32)
+    return _child_goal(role,dict(goal=bits>>19,flags=(bits>>16)&7,context=bits&65535),w,h)
+
+
+def encode_child_normal(data, w, h): return _encode_child_role(NORMAL, data, w, h)
+def decode_child_normal(bits, w, h): return _decode_child_role(NORMAL, bits, w, h)
+def encode_child_portal_explorer(data, w, h): return _encode_child_role(PORTAL_EXPLORER, data, w, h)
+def decode_child_portal_explorer(bits, w, h): return _decode_child_role(PORTAL_EXPLORER, bits, w, h)
+def encode_child_portal_courier(data, w, h): return _encode_child_role(PORTAL_COURIER, data, w, h)
+def decode_child_portal_courier(bits, w, h): return _decode_child_role(PORTAL_COURIER, bits, w, h)
+def encode_child_attacker(data, w, h): return _encode_child_role(ATTACKER, data, w, h)
+def decode_child_attacker(bits, w, h): return _decode_child_role(ATTACKER, bits, w, h)
 _CHILD_ENCODERS = (encode_child_normal, encode_child_portal_explorer, encode_child_portal_courier, encode_child_attacker)
 _CHILD_DECODERS = (decode_child_normal, decode_child_portal_explorer, decode_child_portal_courier, decode_child_attacker)
 
@@ -144,7 +158,7 @@ def _validate(kind, data, w, h, decoding=False):
         role = data['role']
         if role >= len(_CHILD_ENCODERS):
             raise ValueError('unsupported child role')
-        (_CHILD_DECODERS if decoding else _CHILD_ENCODERS)[role](data, w, h)
+        _child_goal(role, data, w, h)
     elif kind == ALLY_STATUS:
         if not 2 <= data['length'] <= w * h or (not data['flags'] & 1 and data['tail']):
             raise ValueError('invalid status')
@@ -182,8 +196,16 @@ def encode_portal_endpoint(data, w, h): return _encode_fields(PORTAL_ENDPOINT, d
 def decode_portal_endpoint(bits, w, h): return _decode_fields(PORTAL_ENDPOINT, bits, w, h)
 def encode_portal_pair(data, w, h): return _encode_fields(PORTAL_PAIR, data, w, h)
 def decode_portal_pair(bits, w, h): return _decode_fields(PORTAL_PAIR, bits, w, h)
-def encode_child_assignment(data, w, h): return _encode_fields(CHILD_ASSIGN, data, w, h)
-def decode_child_assignment(bits, w, h): return _decode_fields(CHILD_ASSIGN, bits, w, h)
+def encode_child_assignment(data, w, h):
+    payload = _encode_fields(CHILD_ASSIGN, data, w, h)
+    suffix = _CHILD_ENCODERS[data['role']]({name:data[name] for name in ('goal','flags','context')},w,h)
+    return (payload >> 32 << 32) | suffix
+
+
+def decode_child_assignment(bits, w, h):
+    data = _decode_fields(CHILD_ASSIGN, bits, w, h)
+    data.update(_CHILD_DECODERS[data['role']](bits & (2**32-1),w,h))
+    return data
 def encode_ally_status(data, w, h): return _encode_fields(ALLY_STATUS, data, w, h)
 def decode_ally_status(bits, w, h): return _decode_fields(ALLY_STATUS, bits, w, h)
 def encode_merge_offer(data, w, h): return _encode_fields(MERGE_OFFER, data, w, h)
@@ -395,10 +417,12 @@ class Sonar:
             del self.retired[next(iter(self.retired))]
         self.peers = {i:p for i,p in self.peers.items() if now - p['round'] <= 1}
         words = ct.get_sonar_messages()  # helper's own copy is outside the decode budget
-        budget = min(hp.SONAR_RECEIVE_LIMIT, hp.SONAR_STARTUP_RECEIVE_LIMIT) if self.start_round == now else hp.SONAR_RECEIVE_LIMIT
-        count = min(len(words), budget)
+        receive_budget = min(hp.SONAR_RECEIVE_LIMIT, hp.SONAR_STARTUP_RECEIVE_LIMIT) if self.start_round == now else hp.SONAR_RECEIVE_LIMIT
+        count = min(len(words), receive_budget)
         assignments, reports, changes = [], [], 0
         for step in range(count):
+            if budget.exhausted(hp.SONAR_RECEIVE_POINTS):
+                break
             word = words[(self.offset + step) % len(words)]
             self.decoded += 1
             p = decode(word, now, hp.SONAR_TEAM_CODE, self.w, self.h)
@@ -524,7 +548,7 @@ class Sonar:
     def share_static_map(self, m, now):
         # Leave import/initial map construction budget for the first decision.
         # Child assignments retain their reserved ray even on this turn.
-        if self.start_round == now or not hp.SONAR_STATIC:
+        if self.start_round == now or not hp.SONAR_STATIC or budget.exhausted(hp.SONAR_BACKGROUND_POINTS):
             return
         # Half new facts, half a persistent round-robin cursor: no full-board scan.
         slots = []
@@ -599,7 +623,7 @@ class Sonar:
         Known-route checks require direct terrain and current vision all the way.
         Opposite-heading TIR uses the retained tail/next link, matching engine bends.
         """
-        if not tiles or tiles[-1] < 0:
+        if not tiles or min(tiles) < 0 or any(t < 0 for t in child):
             return 'uncertain', None
         pos = tiles[-1]
         if direction == (heading+2)&3:
@@ -667,7 +691,7 @@ class Sonar:
         return True  # route and post-action positions are checked at flush
 
     def _background(self, m, body, now):
-        if not hp.SONAR_STATIC:
+        if not hp.SONAR_STATIC or budget.exhausted(hp.SONAR_BACKGROUND_POINTS):
             return None
         if self.stream:
             if now-self.stream['start'] >= hp.SONAR_ASSEMBLY_TTL or not self._valid_fact(m,*self.stream['record']):
@@ -675,6 +699,8 @@ class Sonar:
             else:
                 chunk = self.stream['chunks'].popleft()
                 if not self.stream['chunks']:
+                    # Retire from the last chunk, not the start of transmission.
+                    self.transfers[chunk['origin_head'],chunk['transfer']] = now
                     self.stream = None
                 return EXT_FRAGMENT, chunk, 'fragment'
         chosen = None
@@ -720,7 +746,7 @@ class Sonar:
         heading = self._heading(ct,body)
         scheduled = {}
         child = self.pending_child
-        child_tiles = ()
+        child_tiles = tuple(body.tiles[:body.last_action[1]]) if body.last_action[0] == 'split' else ()
         if child and body.last_action == ('split',child['size']):
             child_tiles = child['child']
             rear = (heading+2)&3
@@ -756,7 +782,14 @@ class Sonar:
             kind,data,key = background
             for d in range(4):
                 if d not in scheduled:
-                    scheduled[d] = kind,data,key,self._ray(m,tiles,heading,d,now,child_tiles)[0]
+                    route=self._ray(m,tiles,heading,d,now,child_tiles)[0]
+                    if route=='child' and child_tiles:
+                        edges=([e for e,state in data['entries']] if kind==STATIC_EDGES else
+                               [data['edge_a'],data['edge_b']] if kind==PORTAL_PAIR else
+                               [data['edge']] if kind==PORTAL_ENDPOINT else [])
+                        if edges and all(self._in_window(m,body.tiles[0],edge_slot(e,self.w,self.h)) for e in edges):
+                            continue
+                    scheduled[d] = kind,data,key,route
         from movement import DIRS
         encoded = {}
         for direction in sorted(scheduled):

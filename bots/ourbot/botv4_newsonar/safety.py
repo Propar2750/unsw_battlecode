@@ -92,7 +92,7 @@ def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True):
     search.run(goal=trail)
     if search.found >= 0:
         code = ROOM
-    elif search.unseen_skipped:
+    elif search.unseen_skipped or not search.complete():
         code = UNKNOWN_NO_PATH
     else:
         code = NO_WAY_BACK

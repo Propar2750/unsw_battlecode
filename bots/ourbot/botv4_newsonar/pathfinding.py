@@ -34,6 +34,7 @@ kept for later planners). It returns (code, path)
 with code FOUND, UNREACHABLE or TOO_COSTLY, the last once it has expanded more
 than max_nodes nodes, so a caller can cap its CPU per search.
 """
+import budget
 from collections import deque
 from heapq import heappop, heappush
 
@@ -211,10 +212,14 @@ class Search:
         edges met while expanding new tiles are offered.
         """
         self.found = -1
+        if budget.exhausted():
+            return self
         dist = self.dist
         if goal is not None:
             order = self.order
             for i in range(1, len(order)):           # skip the start tile
+                if i % 16 == 0 and budget.exhausted():
+                    return self
                 idx = order[i]
                 t = dist[idx]
                 if 0 <= max_dist < t:
@@ -239,7 +244,11 @@ class Search:
             self_seq, head_seq, my_len = m.self_seq, m.head_seq, m.my_length
         else:
             seg_get, blen = body.seg.get, body.length
+        expanded = 0
         while q:
+            if expanded % 16 == 0 and budget.exhausted():
+                return self
+            expanded += 1
             cur = q[0]
             t = dist[cur] + 1
             if 0 <= max_dist < t:

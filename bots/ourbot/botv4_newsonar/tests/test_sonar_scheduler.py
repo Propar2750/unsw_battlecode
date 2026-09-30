@@ -75,3 +75,14 @@ def test_pair_priority_and_lower_tier_fairness():
     son._remember_fact(('edge',0,2),2,(s.STATIC_EDGES,dict(entries=((0,1),))))
     results=[son._routine(m)[1][0] for _ in range(hp.SONAR_FAIR_INTERVAL)]
     assert s.STATIC_EDGES in results
+
+
+def test_split_geometry_blocks_targeted_rays_even_without_child_feature(monkeypatch):
+    monkeypatch.setattr(hp,'SONAR_CHILDREN',False)
+    ct,m,b,son=world()
+    ct.set_body([(5,5),(5,6),(5,7),(5,8)])
+    m.update(ct,10);b.update(ct,m)
+    actions.split(ct,2);b.predict(ct,m)
+    assert son._ray(m,b.predicted,0,2,10,tuple(b.tiles[:2]))[0]=='child'
+    b.predicted[0]=-1
+    assert son._ray(m,b.predicted,0,0,10)[0]=='uncertain'

@@ -49,3 +49,10 @@ SONAR_COURIER_TTL = 12
 SONAR_ATTACK_MIN_ENEMY = 7
 SONAR_MERGE_TTL = 2
 SONAR_COLLECTION_TTL = 6
+
+# Leave time for body prediction, a bounded sonar flush and ENDTURN. The judge's
+# monotonic virtual clock advances one nanosecond per metered CPU point.
+SONAR_SEARCH_POINTS = 60_000_000
+SONAR_BACKGROUND_POINTS = 72_000_000
+SONAR_RECEIVE_POINTS = 80_000_000
+SONAR_SYMMETRY_TILE_BUDGET = 4

@@ -24,6 +24,7 @@ Conventions (from the design spec):
 
 from __future__ import annotations
 from symmetry import SymmetryTracker
+import hyperparameters
 
 # ---------------------------------------------------------------------------
 # Direction / Team int constants  (matching spec: N=0 E=1 S=2 W=3)
@@ -117,7 +118,7 @@ class Map:
         # internal
         "_geo_nbr", "_portals", "provenance", "static_dirty", "portal_dirty", "static_slots", "_static_known", "quarantined",
         # symmetry tracking
-        "sym", "seen_history", "_updates"
+        "sym", "seen_history", "_updates", "_sym_cursor"
     )
 
     def __init__(self, w: int, h: int) -> None:
@@ -166,6 +167,7 @@ class Map:
         self.sym = SymmetryTracker(w, h)
         self.seen_history: list[int] = []
         self._updates = 0
+        self._sym_cursor = 0
 
         # --- precompute geometric neighbours ---
         # _geo_nbr[slot] = tile idx you reach stepping in direction d from tile idx
@@ -284,7 +286,7 @@ class Map:
                 self.static_dirty.add(canon)
         else:
             self._write_static(canon, edge_type, pid, source)
-        if source != 2:
+        if source != 2 or self._updates == 0:
             return
         cands = self.sym.sym_candidates
         if cands != 0:
@@ -508,7 +510,8 @@ class Map:
                 next_spawn[idx] = -1
                 if spawns_arr[idx] != 2:
                     spawns_arr[idx] = 2
-                    self.sym.on_new_spawn(self, idx, 2)
+                    if self._updates:
+                        self.sym.on_new_spawn(self, idx, 2)
                     if self.sym.sym_candidates != 0 and (self.sym.sym_candidates & (self.sym.sym_candidates - 1)) == 0 and not self.sym.just_resolved:
                         self.sym.mirror_fill_spawn(self, idx)
                 if has_pearl:
@@ -519,7 +522,8 @@ class Map:
                 next_spawn[idx] = round_num + pt
                 if spawns_arr[idx] == 0:
                     spawns_arr[idx] = 1
-                    self.sym.on_new_spawn(self, idx, 1)
+                    if self._updates:
+                        self.sym.on_new_spawn(self, idx, 1)
                     if self.sym.sym_candidates != 0 and (self.sym.sym_candidates & (self.sym.sym_candidates - 1)) == 0 and not self.sym.just_resolved:
                         self.sym.mirror_fill_spawn(self, idx)
                 pearl_tiles.add(idx)
@@ -561,5 +565,17 @@ class Map:
 
         # Direct observation is immediate; defer inferred bulk fill past startup.
         self._updates += 1
-        if self.sym.just_resolved and self._updates > 1:
-            self.sym.backfill_all_seen(self, round_num)
+        if self._updates > 1:
+            # Replay deferred startup evidence in small batches. Direct observations
+            # already populated every edge; this work only adds symmetry inference.
+            stop = min(len(self.seen_history),self._sym_cursor + hyperparameters.SONAR_SYMMETRY_TILE_BUDGET)
+            while self._sym_cursor < stop:
+                tile = self.seen_history[self._sym_cursor]
+                self._sym_cursor += 1
+                self.sym.on_new_spawn(self,tile,self.spawns[tile])
+                for d in range(4):
+                    slot = tile * 4 + d
+                    if self.provenance[slot] == 2:
+                        self.sym.on_new_edge(self,tile,d,self.edge[slot])
+            if self.sym.just_resolved:
+                self.sym.backfill_all_seen(self, round_num)

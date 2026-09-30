@@ -100,3 +100,16 @@ def test_feature_combinations_have_one_sender_and_a_legal_fallback(monkeypatch,m
     directions=[line.split()[1] for line in ct.sent if line.startswith('SONAR')]
     assert len(directions)==len(set(directions))<=4
     assert ct.sonar_reads==1
+
+
+def test_round_zero_real_loop_uses_budgeted_startup_fallback():
+    import main,enemy_length
+    from helper import Game
+    from test_sonar_receive import world
+    ct,m,b,son=world(now=0)
+    ct.pearls.add((7,5))
+    main.ct,main.game,main.m,main.body,main.sonar,main.enemies=ct,Game(20,20,10),m,b,son,enemy_length.enemies
+    main.game.round_num=0;main.first_turn=True
+    main.play_turn()
+    assert ct.sent==['MOVE N']
+    assert main.first_turn is False

@@ -1,0 +1,152 @@
+{
+  "source_results": "arena/results/20260930-175633-sonar-final-audit.json",
+  "source_manifest": "arena/results/sonar-final-manifest.json",
+  "audit": {
+    "games": 56,
+    "wins": 44,
+    "draws": 1,
+    "restarts": 0,
+    "cpu_events": 0,
+    "duplicate_directions": 0,
+    "other_events": 0,
+    "max_cpu": 86475616,
+    "max_memory": 23134208,
+    "turns": 136149,
+    "worst_match_p95": 82122610,
+    "pair_packets_received": 56132,
+    "longest": 51,
+    "mean_points": 34796806.8
+  },
+  "colors": {
+    "A": {
+      "games": 28,
+      "wins": 23,
+      "draws": 0
+    },
+    "B": {
+      "games": 28,
+      "wins": 21,
+      "draws": 1
+    }
+  },
+  "maps": {
+    "help": {
+      "games": 4,
+      "wins": 4,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 86475616
+    },
+    "stronghold": {
+      "games": 4,
+      "wins": 2,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 80753892
+    },
+    "schooltime": {
+      "games": 4,
+      "wins": 4,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 79595331
+    },
+    "autarky": {
+      "games": 4,
+      "wins": 2,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 79209421
+    },
+    "default": {
+      "games": 4,
+      "wins": 4,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 79011766
+    },
+    "trauma": {
+      "games": 4,
+      "wins": 3,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 77901951
+    },
+    "big_empty": {
+      "games": 4,
+      "wins": 4,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 82645617
+    },
+    "Colosseum": {
+      "games": 4,
+      "wins": 2,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 73971200
+    },
+    "arena": {
+      "games": 4,
+      "wins": 2,
+      "draws": 1,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 76351631
+    },
+    "default_small": {
+      "games": 4,
+      "wins": 3,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 74910477
+    },
+    "devil": {
+      "games": 4,
+      "wins": 3,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 76781903
+    },
+    "dilemma": {
+      "games": 4,
+      "wins": 4,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 76982233
+    },
+    "queen_of_spades": {
+      "games": 4,
+      "wins": 3,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 78324144
+    },
+    "trophy": {
+      "games": 4,
+      "wins": 4,
+      "draws": 0,
+      "restarts": 0,
+      "cpu_events": 0,
+      "max_cpu": 75981649
+    }
+  },
+  "deaths": {
+    "no valid action": 2188,
+    "lost a head-to-head": 580,
+    "hit another dragon": 25,
+    "hit itself": 1
+  }
+}

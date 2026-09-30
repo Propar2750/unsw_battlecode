@@ -72,3 +72,12 @@ def test_extended_record(pid):
     chunks[-1]['chunk'] |= 1
     assert s.decode_endpoint_record([c['chunk'] for c in chunks],64,64) is None
     with pytest.raises(ValueError): s.endpoint_fragments(0,2**64,0,0,0,64,64)
+
+
+@pytest.mark.parametrize('role,context',[(0,0),(1,65535),(2,4),(3,65535)])
+def test_child_role_codec_owns_32_bit_suffix(role,context):
+    data=dict(goal=2,flags=1,context=context)
+    bits=s._CHILD_ENCODERS[role](data,64,64)
+    assert bits==2<<19|1<<16|context
+    assert s._CHILD_DECODERS[role](bits,64,64)==data
+    with pytest.raises(ValueError):s._CHILD_ENCODERS[role](dict(data,sender_id8=7),64,64)

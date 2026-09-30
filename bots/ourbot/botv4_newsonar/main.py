@@ -1,3 +1,12 @@
+import budget
+if __name__ == "__main__":
+    budget.begin()
+
+# Persistent bot state is acyclic (flat arrays, maps and queues). Reference counts
+# reclaim turn-local objects; cyclic GC scans caused measured 15M+ point spikes.
+import gc
+gc.disable()
+
 import actions
 import attacking
 import pathfinding
@@ -55,10 +64,10 @@ def execute_turn() -> None:
     pos = ct.get_position()
     head = m.idx(pos.x, pos.y)
     heading = movement.DIR_INT[ct.get_dir()]
-    fresh = first_turn and (now != 0 or sonar is not None)
+    fresh = (first_turn and (now != 0 or sonar is not None)) or budget.exhausted()
     first_turn = False
     if sonar is not None:
-        decision = sonar.plan_merge(ct, m, body, now) or sonar.plan_role(ct, m, body, now)
+        decision = None if budget.exhausted() else (sonar.plan_merge(ct, m, body, now) or sonar.plan_role(ct, m, body, now))
         if decision:
             if decision.action == 'MERGE_SACRIFICE':
                 if config.DEBUG:
@@ -175,6 +184,7 @@ def main() -> None:
     while unswbc.update(ct, game):
         play_turn()
         unswbc.end_turn()
+        budget.begin()
 
 
 if __name__ == "__main__":

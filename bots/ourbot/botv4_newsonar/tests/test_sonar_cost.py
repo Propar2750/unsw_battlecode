@@ -36,3 +36,29 @@ def test_symmetry_permutations_match_coordinates_on_large_map():
         assert mx[t]==m.idx(63-x,y)
         assert my[t]==m.idx(x,63-y)
         assert mxy[t]==m.idx(63-x,63-y)
+
+
+def test_budget_pause_preserves_search_and_never_proves_a_trap(monkeypatch):
+    import budget,pathfinding,safety
+    from trapboard import see_all,blank,stamp_self,tiles
+    m=see_all(blank(20,20,now=10));body=tiles(m,[(5,7),(5,6),(5,5)]);stamp_self(m,body)
+    search=pathfinding.Search(m,body[-1],10)
+    monkeypatch.setattr(budget,'exhausted',lambda limit=None:True)
+    search.run()
+    assert not search.complete() and search.found==-1
+    assert safety.safe_check(m,body,[m.idx(6,5)],10)==safety.UNKNOWN_NO_PATH
+    monkeypatch.setattr(budget,'exhausted',lambda limit=None:False)
+    search.run(max_dist=1)
+    assert len(search.dist)>1
+
+
+def test_virtual_budget_reserves_points(monkeypatch):
+    import budget
+    monkeypatch.setattr(budget,'_virtual',True)
+    monkeypatch.setattr(budget,'_started',None)
+    ticks=[100]
+    monkeypatch.setattr(budget,'monotonic_ns',lambda:ticks[0])
+    budget.begin()
+    assert not budget.exhausted(10)
+    ticks[0]=110
+    assert budget.exhausted(10)
