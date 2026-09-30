@@ -7,7 +7,7 @@ import hyperparameters
 import main
 import pathfinding
 from conftest import OFF, FakeCt
-from helper import Direction, Game, Team
+from helper import Direction, Game
 from mapping import Map
 from selfbody import SelfBody
 
@@ -664,7 +664,7 @@ def test_escape_fail_plan_log_says_what_the_turn_took(monkeypatch):
     monkeypatch.setattr(config, "DEBUG", True)
     monkeypatch.setattr(hyperparameters, "EXPLORE", False)
     ct = _pocket_ct()
-    for xy in [(5, 7), (4, 6), (6, 6)]:           # teammates round our tail: the child would have no first step
-        ct.parts[xy] = (9, Team.A, Direction.NORTH, False)
+    for d in (1, 2, 3):                           # kelp round our tail (5,6): the child would have no first step
+        ct.kelp.add((5, 6, d))
     run_turn(ct, 1)
     assert "ESCAPE fail plan 1 1 taken=none" in ct.logs

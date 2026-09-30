@@ -129,23 +129,34 @@ off all but 2 segments.
 2. **Child's first turn.** Model what `fallback.first_turn_dir` will do:
    - the child faces away from the parent, from F[1] to F[0];
    - it tries heading, right, left, back;
-   - a step is legal unless it is kelp, an unlinked portal, its own body, the parent's 2 tiles,
-     or a dragon seen this round;
-   - it takes the first legal step that `safety.enemy_check` (with the child's body) doesn't flag.
+   - it takes the first step that isn't kelp, its own body or the parent's 2 tiles (an unlinked
+     portal counts as a step, and fails the check: it can't be followed).
 3. **Room after that step.** The same room search as `safety` (ROOM_TILES tiles or the trail rule,
    seen edges only), starting from the child's body after the step, with the parent's 2 tiles
    always blocked.
-4. **Pass only on ROOM.** UNKNOWN_NO_PATH fails.
+4. **Pass** on ROOM, or on UNKNOWN_NO_PATH once the search has reached `ESCAPE_FOG_TILES` (8)
+   tiles: the child walks out over tiles we have seen, and fog that far out is taken as a way on.
+
+**Other dragons are ignored** everywhere in the check, teammates and enemies alike: they don't
+block the first step, `enemy_check` isn't asked, and they aren't walls in the room search. The
+split comes turns after the plan, and by then they have moved.
+
+> teammates will generally move out which is why that is actually behavior that shdnt happen. and probably pop up later but their presence or no presence rn confirms less.
+
+> case b the teammate is not even near its future head why does it block? it shdnt
+
+(Measured before this change, in 16 games with no escape check: of the children this check would
+pass, 13.6% failed; of those it rejects, which are geometry only, 63% failed. Dragons seen at plan
+time vetoed 19% of all rejections, and teammates 2-4 tiles away did it by walling in the room search.)
 
 **Fails if:**
 - F[0] is unknown (−1);
-- the child has no legal first step, or every legal step is flagged by `enemy_check` (the child
-  would split again).
+- the child has no first step past kelp, its own body and the parent.
 
 **Cost.** One room search, cached for the turn by final body. It only runs for routes that failed
 the normal room check and have enough pearls, so most turns pay nothing.
 
-**Not modelled.** Enemies moving between now and the split. The real outcome is measured instead
+**Not modelled.** Any other dragon, before or at the split. The real outcome is measured instead
 (§7).
 
 ### 5. The pocket tag (per dragon, lives in the process)
@@ -217,6 +228,7 @@ In the planning branch:
 | `ROUTE_WALKS` | 12 | routes walked with the simulated body per turn |
 | `ROUTE_LEG_SLACK` | 4 | extra steps a leg BFS may take over its estimate |
 | `POCKET_MIN_PEARLS` | 3 | pearls a pocket route needs, outside a pocket |
+| `ESCAPE_FOG_TILES` | 8 | tiles an escape room search must reach before fog counts as room |
 
 ---
 

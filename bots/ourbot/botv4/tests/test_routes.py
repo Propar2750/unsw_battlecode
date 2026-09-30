@@ -4,7 +4,6 @@ import hyperparameters
 import pathfinding
 import routes
 import safety
-from mapping import pack_occ
 from trapboard import blank, carve, put_pearl, put_spawn, see_all, stamp_self, tiles
 
 N, E, S, W = 0, 1, 2, 3
@@ -161,8 +160,8 @@ def test_plan_no_pocket_at_the_unit_limit():
 
 def test_plan_counts_a_pocket_lost_only_to_the_escape_check():
     m, body = pocket()
-    for xy in [(5, 7), (4, 6), (6, 6)]:          # dragons round our old tail: the child has no first step
-        m.occ[m.idx(*xy)] = pack_occ(1, 0, 0, 9)
+    for d in (E, S, W):                          # kelp round our old tail (5,6): the child has no first step
+        m.set_edge(m.idx(5, 6), d, 2, -1)
     assert routes.plan(m, m.idx(5, 5), 1, body, False, True) is None
     assert routes.escape_fails == 1
 

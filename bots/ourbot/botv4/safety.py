@@ -70,11 +70,13 @@ def _turn_cache(m, now: int) -> dict:
     return _safety_cache
 
 
-def _room_search(m, vb, head: int, now: int):
+def _room_search(m, vb, head: int, now: int, max_age: int = 0):
     """(code, tiles reached) of the room search from head for the body vb (see safe_check).
 
     Seen edges only. ROOM at the first trail tile or at ROOM_TILES tiles; else
-    UNKNOWN_NO_PATH if an unseen edge was left out, else NO_WAY_BACK.
+    UNKNOWN_NO_PATH if an unseen edge was left out, else NO_WAY_BACK. Other
+    dragons block a tile if seen within max_age rounds (0: this round, as
+    safe_check; -1: never, as escape_check).
     """
     room = hyperparameters.ROOM_TILES
     gap = hyperparameters.TRAIL_GAP
@@ -93,7 +95,7 @@ def _room_search(m, vb, head: int, now: int):
             return True
         return count >= room
 
-    search = pathfinding.Search(m, head, now, 0, vb, True)
+    search = pathfinding.Search(m, head, now, max_age, vb, True)
     search.run(goal=trail)
     if search.found >= 0:
         code = ROOM
@@ -162,21 +164,26 @@ def escape_check(m, final_tiles, now: int) -> bool:
     split keeps the 2 head segments (the parent) and splits the rest off as a
     child, whose head is our old tail final_tiles[0], facing away from
     final_tiles[1]. The child's first turn is fallback.first_turn_dir: of
-    heading, right, left, back, the first step that is legal (movement.can_move:
-    not kelp, not its own body, not the parent, not a dragon seen this round;
-    an unlinked portal counts as legal) and not flagged by enemy_check. That
-    step is modelled here, then the room search (_room_search) runs from the
-    child's body after it, with the parent's 2 tiles blocked for good. Only
-    ROOM passes.
+    heading, right, left, back, it takes the first step that isn't kelp, its
+    own body or the parent (an unlinked portal counts as a step). That step is
+    modelled here, then the room search (_room_search) runs from the child's
+    body after it, with the parent's 2 tiles blocked for good. It passes on
+    ROOM, or on UNKNOWN_NO_PATH once it has reached ESCAPE_FOG_TILES tiles
+    (the child walks out over tiles we have seen; fog that far out is taken
+    as a way on).
+
+    Other dragons are ignored everywhere here, teammates and enemies alike
+    (no occupancy, no enemy_check, max_age=-1 in the room search): the split
+    comes turns after the plan, and by then they have moved (user, 2026-09-30).
+    So only kelp, unlinked portals, the child's own body and the parent count.
 
     Cached for the turn by final body, like _safety.
 
     Edge cases: fewer than 4 tiles (a half would be under 2) -> False; the
-    child's head unknown (-1) -> False; no legal step, or every legal step
-    flagged by enemy_check (the child would split again) -> False; the step
-    first_turn_dir would take is an unlinked portal (can't follow it) -> False.
-    Heading: the direction from final_tiles[1] to final_tiles[0], or N if
-    final_tiles[1] is unknown or not a neighbour.
+    child's head unknown (-1) -> False; no step that isn't kelp, own body or
+    parent -> False; the step first_turn_dir would take is an unlinked portal
+    (can't follow it) -> False. Heading: the direction from final_tiles[1] to
+    final_tiles[0], or N if final_tiles[1] is unknown or not a neighbour.
     """
     L = len(final_tiles)
     if L < 4 or final_tiles[0] < 0:
@@ -190,7 +197,7 @@ def escape_check(m, final_tiles, now: int) -> bool:
     child = list(final_tiles[L - 3::-1])            # tail first; its head is our old tail
     child_set = set(child)
     parent = {t for t in final_tiles[L - 2:] if t >= 0}
-    nbr, occ, last_seen, pearl = m.nbr, m.occ, m.last_seen, m.pearl
+    nbr, pearl = m.nbr, m.pearl
     neck = final_tiles[1]
     heading = 0
     if neck >= 0:
@@ -206,15 +213,14 @@ def escape_check(m, final_tiles, now: int) -> bool:
             continue                                # kelp
         if nxt == -2:
             break                                   # first_turn_dir takes an unlinked portal: can't follow
-        if nxt in child_set or nxt in parent or (occ[nxt] and last_seen[nxt] == now):
-            continue
-        if enemy_check(m, nxt, now, child):
+        if nxt in child_set or nxt in parent:
             continue
         after = final_body(child, [nxt], eat=bool(pearl[nxt]))
         vb = pathfinding.VirtualBody(after)
         for p in parent:
             vb.seg[p] = BLOCKED
-        res = _room_search(m, vb, nxt, now)[0] == ROOM
+        code, count = _room_search(m, vb, nxt, now, -1)
+        res = code == ROOM or (code == UNKNOWN_NO_PATH and count >= hyperparameters.ESCAPE_FOG_TILES)
         break
     cache[key] = res
     return res
