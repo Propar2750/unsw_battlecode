@@ -8,9 +8,10 @@ Status: implemented on branch `feat/botv5-free-step-sprint` (modules + tests; no
 
 > write a spec for otherchanges.md ask me for any behavorial discrepanicies and implement it .
 
-Answers to the two questions asked before writing this spec:
+Answers to the three questions asked (the first two before writing this spec, the third during implementation):
 - **Wiring:** "Modules + tests only". Planners and the sprint are implemented and unit-tested; `main.py` is not changed. They get wired into `normal_turn.py` / `queen_turn.py` later.
 - **Pearls that haven't spawned yet:** "Pace". A pearl still counts if it spawns by the time we'd *walk* there, and a sprint never ends its turn on a target tile whose pearl hasn't spawned yet.
+- **Blind steps:** "Stay in view". In games, every collision death from the first version (7 of 7) was a sprint that ran out of the 7x7 view into a dragon it couldn't see, so a sprint now stops before any tile not seen this round (rule 4 below).
 
 ## Rule recap (unswbc 1.2.3)
 
@@ -35,8 +36,9 @@ This returns the prefix of `dirs` to send this turn: the longest one that passes
    - as the first step: allowed, but the sprint is then that one step, since where we land is unknown (the same as `movement.can_move` today);
    - later: stop before it.
 3. **Unseen edge** (`m.edge[slot] == 0`) on step 2 or later: stop before it. `Map.nbr` assumes unseen edges are open, and a sprint can't back out of kelp. The first step follows today's one-step rules; the head's own edges are always in view anyway.
-4. **Our own body:** the destination must not hold a segment of our simulated body, tail included (collisions are checked before the tail moves). After each step the head is added and the tail moves on, unless a pearl was on the tile (`m.pearl`). Body tiles we don't know (`-1`) never collide.
-5. **Another dragon seen this round** on the destination (`occ != 0` and `last_seen == now`): stop before it. This includes heads, so a sprint never trades.
+4. **Tile not seen this round** (`m.last_seen != now`): stop before it. Outside the 7x7 view we don't know where dragons and pearls are now. With this rule, every step of a sprint lands on a tile seen this turn: up to 3 tiles straight out, and further only if the path winds inside the view.
+5. **Our own body:** the destination must not hold a segment of our simulated body, tail included (collisions are checked before the tail moves). After each step the head is added and the tail moves on, unless a pearl was on the tile (`m.pearl`). Body tiles we don't know (`-1`) never collide.
+6. **Another dragon** on the destination (`occ != 0`; the tile is in view, so this is this round's information): stop before it. This includes heads, so a sprint never trades.
 
 **Where the turn ends** (checked for each candidate length, longest first):
 - **Enemy heads:** `safety.enemy_check` on the final tile, with the simulated body from just before the last step. That gives `enemy_check` exactly the body we'd have after the sprint.
@@ -95,11 +97,25 @@ Route scoring stays per **step**. Within a turn every route shares the same `cei
 |---|---|---|
 | `SPRINT_MAX_CHECKS` | 3 | Candidate sprint lengths given the end checks per turn, longest first |
 
+## Verification in games (scratch only, nothing committed)
+
+A throwaway turn, not in the repo, was used to exercise the code. It sends a route or pearl path with `sprint(..., targets)`, otherwise an explore path with `sprint(..., room_check=True)`, otherwise one `fallback_dir` step. It played starterbot on 6 maps (default, big_empty, autarky, schooltime, stronghold, trophy) on the unswbc 1.2.3 engine:
+
+| Version | Sprints | Body length mismatches after a sprint | Deaths: hit another dragon / lost head-to-head |
+|---|---|---|---|
+| No sprints (control) | 0 | 0 | 0 / 0 |
+| Sprints, first version (no view rule) | 1,174 (up to 12 steps) | 6 | 5 / 2, every one right after a sprint of 4 to 12 steps |
+| Sprints, staying in view (final) | 1,162 (up to 15 steps inside the view) | 0 | 2 / 1, none of them right after a sprint |
+
+- No tracebacks in any run.
+- **Remaining length mismatches are on single steps** (not sprints). They appear only on maps with portals, which fits a step through a portal whose exit is out of view, where our pearl knowledge is stale. This is old single-step behaviour, not this change (likely cause, not traced case by case).
+- **`BODY head` mismatches** are single steps through a portal whose exit we haven't seen (the landing is unknown), as before.
+
 ## Tests
 
 New tests:
 - `free_steps` and `tiles_to_dirs`;
-- `sprint_steps`: the free-step cap at lengths 4, 5 and 9; stopping before kelp, our body, a tail that stays after a pearl, another dragon, an unseen edge, and an unlinked portal (allowed as the first step only); the enemy check shortening the sprint; the room check shortening it; pacing; the CPU cap; an empty path;
+- `sprint_steps`: the free-step cap at lengths 4, 5 and 9; stopping before kelp, our body, a tail that stays after a pearl, another dragon, an unseen edge, a tile not seen this round, and an unlinked portal (allowed as the first step only); the enemy check shortening the sprint; the room check shortening it; pacing; the CPU cap; an empty path;
 - `pearls`, `explorer` and `routes` return whole paths;
 - the remembered-pearl budget in turns.
 
