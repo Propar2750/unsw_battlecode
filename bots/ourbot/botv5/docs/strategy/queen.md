@@ -1,6 +1,6 @@
 # Queen strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with the three follow-ups below)
+Date: 2026-10-01 (updated the same day with the four follow-ups below)
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
@@ -21,6 +21,12 @@ Second follow-up (verbatim):
 Third follow-up (verbatim):
 
 > add 4 to the minimum is right and policy object looks right
+
+Fourth follow-up (verbatim), on the main loop:
+
+> also im thinking that for the queen in the main loop for queen it should js be different since the entire code would be different based on if normal a code will run if queen another code will run since the priorities of enemy check attack and all will be different?
+
+> works
 
 ## Why the queen matters
 
@@ -129,6 +135,42 @@ The function body is the same for both dragons; only the numbers and switches di
 - Adding a third mode later (for example a stricter policy for the last 50 rounds) is just another instance, not another branch in every function.
 
 A `queen: bool` argument plus `QUEEN_*` constants also works, but every function would grow its own `if queen` branches, and the table above already has more than ten rows.
+
+## Main loop (agreed)
+
+The queen and the other dragons differ in two ways, and each gets its own tool:
+
+| Kind of difference | Example | Tool |
+|---|---|---|
+| **Different order and priorities** | Normal: split → attack → pearl → explore → fallback. Queen: confirmed-safe pearl → safe explore → split-2 fallback → least risky move, with no attack step. | **Separate turn functions** |
+| **Same step, different strictness** | room tiles needed, whether unseen tiles count, which enemies to fear | **Policy object** (above) |
+
+```python
+# main.py: the loop is shared, only the decision step is chosen
+pol = policy.QUEEN if ct.get_id() <= 1 else policy.NORMAL
+if pol is policy.QUEEN:
+    import queen_turn as planner      # only the queen process imports this
+else:
+    import normal_turn as planner
+
+while unswbc.update(ct, game):
+    m.update(ct, game.get_round_num())   # shared: map, body, enemy lengths
+    body.update(ct, m)
+    enemies.update(ct, m)
+    planner.execute_turn(ct, m, body, pol)   # different: priorities and order
+    body.predict(ct, m)                      # shared: must run for both
+    unswbc.end_turn()
+```
+
+- **`queen_turn.py` / `normal_turn.py`:** each holds only the priority order for its role, written plainly with no `if queen` inside it.
+- **Building blocks are single copies:** `safety`, `pearls`, `pathfinding`, `movement` and `enemy_length` are used by both, with `pol` passed in. Two copies would drift apart, and every fix would have to be made twice.
+- **The updates are shared:** map, body and enemy updates, plus `body.predict`, run for every dragon, so neither role can miss a fix to body tracking.
+- **Import only the planner a process needs.** Every split child is a new process, and its first turn already costs about 60M of the 100M point budget, mostly in imports. Normal dragons never import the queen's code, so they never pay for it. A process's id, and so its role, never changes, so choosing once at startup is safe.
+
+Edge cases:
+- A queen process restarted after a CPU overrun still has id 0 or 1, so it picks `queen_turn` again.
+- `body.predict` must run after either planner; without it, body tracking breaks.
+- The child from the queen's fallback split runs `normal_turn`. That's correct, since it's a normal dragon.
 
 ## Not coiling into itself
 
