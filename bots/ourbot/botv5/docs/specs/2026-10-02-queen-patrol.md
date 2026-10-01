@@ -52,6 +52,28 @@ Under DEBUG it logs `PATROL <round> <tile> eat=<round>|oldest=<round> d=<steps>`
 - **The head unknown, or no body:** patrol is skipped.
 - **CPU:** one BFS up to 40 steps, shared with this turn's other searches, plus at most `SPRINT_MAX_CHECKS` end checks.
 
+## Results against botv4 (scratch, nothing committed)
+
+12 games: stronghold, trauma, default, schooltime, big_empty and trophy × both colours, unswbc 1.2.3. The queen played 2,513 turns:
+
+| Outcome | Turns |
+|---|---|
+| patrol | 777 |
+| route | 519 |
+| explore | 409 |
+| defense | 302 |
+| pearl | 258 |
+| **fallback step** | **150 (6.0%)** |
+| **split** (no legal step, the last fallback rung) | **95 (3.8%)** |
+| sent nothing | 3 |
+
+- **Her fallback in total:** 248 turns (9.9%), down from 37% on the same maps before the patrol.
+- **On `trauma`:** her fallback share fell from 72–75% to about 10%.
+- No tracebacks.
+- **Still above the 1% target:**
+  - the 150 fallback steps are turns where the patrol's step failed her enemy or room check;
+  - the 95 splits are turns with no legal step at all.
+
 ## Tests
 
 - The earliest eat round wins over a nearer pearl that spawns later.
