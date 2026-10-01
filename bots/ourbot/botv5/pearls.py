@@ -33,8 +33,11 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
 
     body_tiles: our body, tail first, head last (SelfBody.tiles).
 
-    Returns (idx, dist, first_dir) with first_dir an int N=0 E=1 S=2 W=3,
-    or None if no pearl qualifies.
+    Returns (idx, dist, path) with path the whole list of directions to the
+    pearl (ints N=0 E=1 S=2 W=3, len(path) == dist), or None if no pearl
+    qualifies. Callers send it with movement.sprint(..., targets={idx}): the
+    free steps of this turn, paced so we never stand on the tile before its
+    pearl spawns (spec docs/specs/2026-10-01-free-step-sprint.md).
 
     Edge cases (beyond pathfinding's):
       - head < 0 (body tracker lost the head) or no body_tiles: None;
@@ -69,13 +72,13 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
         path = s.path_tiles(idx)
         code = safety.safe_check(m, body_tiles, path, now)
         if code == safety.ROOM:
-            return idx, s.dist[idx], s.first[idx]
+            return idx, s.dist[idx], s.path(idx)
         if code == safety.UNKNOWN_NO_PATH and unknown is None:
             unknown = idx, path
     if unknown is not None:
         idx, path = unknown
         if safety.safe_check(m, body_tiles, path[:1], now, eat=len(path) == 1) == safety.ROOM:
-            return idx, s.dist[idx], s.first[idx]
+            return idx, s.dist[idx], s.path(idx)
     return None
 
 
@@ -87,8 +90,10 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
 
     A pearl counts if we saw it (m.pearl, so not a spawn tile we only guess
     has respawned), it is more than PEARL_RADIUS and at most
-    MEMORY_PEARL_RADIUS walking steps away, and steps + rounds since we last
-    saw its tile <= MEMORY_PEARL_BUDGET (older sightings have likely been eaten).
+    MEMORY_PEARL_RADIUS walking steps away, and turns to get there + rounds
+    since we last saw its tile <= MEMORY_PEARL_BUDGET (older sightings have
+    likely been eaten). Turns = ceil(steps / free_steps(our length)): we
+    sprint the free steps (unswbc 1.2.3), so at lengths 2-4 turns = steps.
 
     Only the first step is checked, like the explorer: not flagged by
     safety.enemy_check (left out of the BFS, as in find_nearest_pearl), and
@@ -96,7 +101,7 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
     PEARL_RADIUS find_nearest_pearl takes over with its full-path check.
     Each first direction is checked at most once, so at most 4 safe_checks.
 
-    Returns (idx, dist, first_dir) like find_nearest_pearl, or None.
+    Returns (idx, dist, path) like find_nearest_pearl, or None.
 
     Edge cases:
       - head < 0 or no body_tiles: None;
@@ -109,13 +114,14 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
     pearl, last_seen = m.pearl, m.last_seen
     near = hyperparameters.PEARL_RADIUS
     budget = hyperparameters.MEMORY_PEARL_BUDGET - now
+    free = pathfinding.free_steps(len(body_tiles))
     hb = head * 4
     avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles)}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
     cands = []
 
     def is_candidate(idx, t):
-        if pearl[idx] and t > near and t - last_seen[idx] <= budget:
+        if pearl[idx] and t > near and -(-t // free) - last_seen[idx] <= budget:   # ceil(t / free) turns
             cands.append(idx)
         return False
 
@@ -129,5 +135,5 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
             ok[d] = safety.safe_check(m, body_tiles, [step], now,
                                       eat=bool(pearl[step])) != safety.NO_WAY_BACK
         if ok[d]:
-            return idx, s.dist[idx], d
+            return idx, s.dist[idx], s.path(idx)
     return None
