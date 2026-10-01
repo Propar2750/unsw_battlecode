@@ -1,6 +1,6 @@
 # Splitting strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the four follow-ups below)
+Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the five follow-ups below)
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
@@ -32,6 +32,11 @@ Fourth follow-up (verbatim), after the probable-pearl check on botv4:
 
 > yes move it to lab/probcheck and also in the splitting.md strategy include that we need to check if we should keep probable pearls that will spawn as a part of the splitting decision and note the number of around 60% that it will actually be there on that turn
 
+Fifth follow-up (verbatim), on eating before splitting:
+
+> Also, the priority for splitting is that, if a snake, let's say the snake was greater than length 4, if it can eat 2 pearls, and the tail would, if we split, the tail would only eat 0 pearls, then we should first eat tand, those 2 pearls, and not split in that turn, and split after that basically. and if the head can eat three pearls and the tail will eat one pearl . then we will not split in that turn.
+>   Basically, if the difference is greater than one,we dont split.  if the head is only eating one pearl and the tail is eating zero pearls, then we will split.
+
 ## The rule
 
 Checked once per turn, before choosing a move. `L` is our length this turn (`ct.get_length()`), and `now` is the round number.
@@ -39,12 +44,31 @@ Checked once per turn, before choosing a move. `L` is our length this turn (`ct.
 | # | Condition | Split? |
 |---|---|---|
 | 0 | We are the queen (`ct.get_id()` is 0 or 1) | **Never** |
+| E | **Eat first:** `H - T > EAT_FIRST_MARGIN` (1), see below | **Not this turn**; eat, and the rules are checked again next turn |
 | 1 | `now < SPLIT_FREE_UNTIL_ROUND` (50) and `L >= SPLIT_MIN_LEN_EARLY` (4) | Yes, unconditionally |
 | 2 | `now < SPLIT_UNTIL_ROUND` (350) and `L >= SPLIT_MIN_LEN` (7) | Yes |
 | 3 | `now < SPLIT_UNTIL_ROUND` (350), `SPLIT_MIN_LEN_EARLY <= L < SPLIT_MIN_LEN`, and the **tail wins a pearl** (below) | Yes |
 | – | Anything else, including every round from 350 on | No |
 
 Rules are checked in this order, and the first match wins. Every split also has to pass `ct.can_split(k)`. An illegal split kills the parent with "no valid action", so an illegal split is never sent.
+
+### Eat first (rule E)
+
+Before any split, compare what the head would eat against what the tail would eat:
+- `H` is the number of pearls our head can eat **this turn** if we move instead of splitting. It counts the best path within our free sprint steps, `ceil(L/4)`, so the head sprints without losing length.
+- `T` is the number of pearls the child would eat on its first turn, later this round, if we split now. It counts the best path from our tail within the child's free steps, `ceil(k/4)`, using the tail pearl candidates from rule 3. `T = 0` if no candidate is reachable this turn.
+
+If `H - T > EAT_FIRST_MARGIN` (1), we don't split this turn. We move and eat those pearls, then all the rules are checked again next turn. Otherwise the split rules below decide as usual.
+
+| Head eats `H` | Tail eats `T` | `H - T` | This turn |
+|---|---|---|---|
+| 2 | 0 | 2 | Eat, don't split |
+| 3 | 1 | 2 | Eat, don't split |
+| 1 | 0 | 1 | Split (if a rule says so) |
+| 2 | 1 | 1 | Split (if a rule says so) |
+| 0 | 0 | 0 | Split (if a rule says so) |
+
+Rule E sits above rules 1–3, so it also delays rule 1's "unconditional" early split. That split comes one turn later, after the eating, by which point we are even longer.
 
 ### Split size
 
@@ -93,6 +117,7 @@ A tie goes to the head, and we don't split.
 | `SPLIT_MIN_LEN_EARLY` | 4 | Smallest length that splits (4 is also the smallest legal: 2 + 2) |
 | `SPLIT_UNTIL_ROUND` | 350 | No splits from this round on |
 | `SPLIT_MIN_LEN` | 7 | Length that splits without a tail pearl (rounds 50–349) |
+| `EAT_FIRST_MARGIN` | 1 | Don't split this turn if the head would eat more than this many pearls more than the tail |
 | `SPLIT_CHILD_LEN` | 2 | Default segments for the child; longer (smallest length that wins, 5) only when a sprint is required |
 | `PAST_FEW_ROUNDS` | 3 | How old a pearl sighting can be and still count |
 | `TAIL_PEARL_RADIUS` | 3 (max) | Search depth from the tail, in walking steps; lower than the head's search radius |
@@ -118,8 +143,9 @@ For reference, botv4's head search (`find_nearest_pearl`) used `PEARL_RADIUS = 5
 
 ## Open questions
 
-1. **Should probable pearls stay in the split decision?** This means pearls we predict will spawn, or have spawned, on a tile out of view. Measured on botv4, such a pearl is there in that round only about 60% of the time, so a split made for it often wastes the child's length. This needs testing once rule 3 is implemented: compare splitting with and without the "probable pearl from memory" source, and check how often the child really eats `T`.
-2. **Pages 1 and 3** of the handwritten notes aren't added yet.
+1. **Rule E as written assumes "this turn" (one move, free sprint steps only) for both `H` and `T`.** If you meant pearls over the next few turns instead, `H` and `T` need a horizon. Please confirm.
+2. **Should probable pearls stay in the split decision?** This means pearls we predict will spawn, or have spawned, on a tile out of view. Measured on botv4, such a pearl is there in that round only about 60% of the time, so a split made for it often wastes the child's length. This needs testing once rule 3 is implemented: compare splitting with and without the "probable pearl from memory" source, and check how often the child really eats `T`.
+3. **Pages 1 and 3** of the handwritten notes aren't added yet.
 
 ## Probable pearl check (botv4, 2026-10-01)
 
