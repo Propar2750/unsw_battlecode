@@ -1,7 +1,7 @@
 # Splitting strategy (botv5)
 
 Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the six follow-ups below)
-Status: strategy only, not implemented.
+Status: implemented in `splitting.py` (decide) and used by `normal_turn.py`; spec [../specs/2026-10-02-splitting.md](../specs/2026-10-02-splitting.md).
 
 ## What the user said (verbatim)
 

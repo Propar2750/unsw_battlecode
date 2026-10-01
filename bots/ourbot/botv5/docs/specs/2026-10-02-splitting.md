@@ -129,6 +129,15 @@ botv4's `IDLE_SPLIT`, `SPLIT_BEFORE_ROUND`, `SPLIT_MIN_LENGTH` and the pocket se
 - **Enemy reaching `c` first:** deferred (`splitting.md`).
 - **Probable pearls:** kept as a candidate source; whether to keep them is still splitting.md's open question 1, to be tested.
 
+## Results against botv4 (scratch, nothing committed)
+
+26 games on unswbc 1.2.3: 13 maps (all but `autarky`) × both colours, botv5 (this branch, DEBUG logs on) against botv4.
+
+- **botv5 won 9, lost 17.** About half the losses were by elimination, the rest on length at round 500. No tracebacks.
+- **Splits fired by every rule.** Summed over the 26 games: rule 1 = 647, rule 2 = 2,533, rule 3 = 2,611 (`help` alone accounts for about half). Rule E blocked a split on 12,963 turns, almost all on `help`, where a long dragon can always eat more than its child.
+- **The queen died in 25 of 26 games**, mostly "lost a head-to-head", the rest "no valid action". Replay of `trophy`: by round 117 she was down to length 3 (from fallback splits), surrounded by about 13 small botv4 dragons. She took a least-risky step and an adjacent enemy head moved into hers. So she wasn't blind to the threat: every step she had was in some enemy's reach. Defending her is `defense.py`'s job (the user's to write).
+- **Body-tracking length mismatches** (`BODY len`) up to 34 per game on maps with portals, the same pattern as before (single steps through portals).
+
 ## Tests
 
 - **`decide` rules 0/1/2/3:** round and length bands, legality, the queen, rule E blocking, the smallest winning `k`, and a longer child when `SPLIT_MIN_LEN` is raised.
