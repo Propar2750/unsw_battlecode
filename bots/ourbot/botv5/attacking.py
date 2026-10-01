@@ -6,14 +6,16 @@ kills both dragons (execution-order.md: the other head dies first, then us).
 This module only answers whether we CAN reach an enemy head this turn;
 whether the trade is worth it is the caller's call.
 
-Sprint rules (execution-order.md), for each step j = 1..n:
-    1. j >= 2: the dragon must pay for the step; at length 2 it cannot and
-       dies (no valid action), keeping the steps already taken;
+Sprint rules (execution-order.md, unswbc 1.2.3), for each step j = 1..n, with
+L the dragon's length when the move starts:
+    1. j > ceil(L/4): the dragon must pay for the step; at length 2 it cannot
+       and dies (no valid action), keeping the steps already taken;
     2. move one tile (portals followed); kelp or any dragon segment kills,
        our own body is checked as it is before this step;
     3. a pearl there is eaten and the tail does not advance, else the tail
-       advances; j >= 2 also removes one more tail segment.
-So a pearl eaten on the way pays for one more step.
+       advances; j > ceil(L/4) also removes one more tail segment.
+So the first ceil(L/4) steps are free, and a pearl eaten on the way pays for
+one more step.
 
 Other dragons do not move during our turn and vision shows them as they are
 now, so the board we see is the board the sprint runs on; only our own body
@@ -39,7 +41,7 @@ def sprint_attack_viable(m, body_tiles, head: int, target: int, now: int):
 
     Edge cases:
       - head < 0, target < 0, or target not an enemy head seen this round: None;
-      - target next to us: a 1-step move (no cost), returned like any sprint;
+      - target next to us: a 1-step move (always free), returned like any sprint;
       - only the shortest path to each tile next to target is tried, not one
         with more pearls on it;
       - body tiles we can't place (-1) can't be checked for collisions.
@@ -76,20 +78,24 @@ def simulate(m, body_tiles, path_tiles) -> bool:
     pay for the last one, whose tile (the enemy head) is not checked.
 
     Follows the sprint rules in the module docstring on a copy of body_tiles
-    (tail first, head last); pearls are read from m.pearl.
+    (tail first, head last); pearls are read from m.pearl. The free steps come
+    from the length at the start, len(body_tiles), and stay fixed even when a
+    pearl on the way makes us longer.
     """
     body = list(body_tiles)
     pearl = m.pearl
+    free = max(1, (len(body) + 3) // 4)         # ceil(L/4) free steps; a single step is always free
     last = len(path_tiles) - 1
     for i, t in enumerate(path_tiles):
-        if i and len(body) <= 2:
+        paid = i >= free
+        if paid and len(body) <= 2:
             return False                        # can't pay for this step
         if i == last:
             return True
         if t in body:
             return False                        # our own body, tail included
         body.append(t)
-        drop = (0 if pearl[t] else 1) + (1 if i else 0)
+        drop = (0 if pearl[t] else 1) + (1 if paid else 0)
         del body[:drop]
     return True
 

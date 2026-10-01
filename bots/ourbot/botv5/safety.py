@@ -268,10 +268,11 @@ def _can_reach(m, h: int, idx: int, length: int, post_set, now: int) -> bool:
     itself is the target and is not tested.
 
     Paying follows the sprint rules (attacking.py) as attacking.simulate
-    does: step j >= 2 fails at length <= 2, and entering a tile other than
-    idx changes the length by +1 for a pearl there (m.pearl), -1 when
-    j >= 2. So a 1-step reach is always affordable and a pearl on the way
-    pays for one step. The dragon's own body shape is unknown and ignored,
+    does: the first ceil(length/4) steps are free (length as the move
+    starts); a paid step fails at length <= 2, and entering a tile other
+    than idx changes the length by +1 for a pearl there (m.pearl), -1 when
+    the step was paid. So a reach within the free steps is always
+    affordable and a pearl on the way pays for one step. The dragon's own body shape is unknown and ignored,
     apart from its segments in occ blocking like any other dragon's.
     Each tile keeps its best length so far: a state reached no later with
     at least as much length can do all the other can.
@@ -286,11 +287,12 @@ def _can_reach(m, h: int, idx: int, length: int, post_set, now: int) -> bool:
         return False
     nbr, occ, last_seen, pearl = m.nbr, m.occ, m.last_seen, m.pearl
     max_steps = hyperparameters.SPRINT_ATTACK_MAX_STEPS
+    free = max(1, (length + 3) // 4)            # ceil(length/4) free steps; a single step is always free
     layer = {h: length}
     best = {}                                   # tile -> best length on entering it
     for j in range(1, max_steps + 1):
         nxt = {}
-        cost = 1 if j >= 2 else 0
+        cost = 1 if j > free else 0
         for t, ln in layer.items():
             if cost and ln <= 2:
                 continue                        # can't pay for step j
