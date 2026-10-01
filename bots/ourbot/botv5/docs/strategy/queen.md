@@ -1,6 +1,6 @@
 # Queen strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with the four follow-ups below)
+Date: 2026-10-01 (updated the same day with the five follow-ups below)
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
@@ -27,6 +27,10 @@ Fourth follow-up (verbatim), on the main loop:
 > also im thinking that for the queen in the main loop for queen it should js be different since the entire code would be different based on if normal a code will run if queen another code will run since the priorities of enemy check attack and all will be different?
 
 > works
+
+Fifth follow-up (verbatim):
+
+> yeah those are all valid cases that should matter. and yes queen also uses free steps like other dragons note this down . we will be creating a defense.py for the queen so in that also we will use sprint defense
 
 ## Why the queen matters
 
@@ -171,6 +175,14 @@ Edge cases:
 - A queen process restarted after a CPU overrun still has id 0 or 1, so it picks `queen_turn` again.
 - `body.predict` must run after either planner; without it, body tracking breaks.
 - The child from the queen's fallback split runs `normal_turn`. That's correct, since it's a normal dragon.
+
+## Free sprint steps and defense.py (planned)
+
+- **The queen takes free sprint steps** (`ceil(L/4)` per turn, never paid) along its paths, like every dragon; see [otherchanges.md](otherchanges.md). The checks on where the sprint ends use the `QUEEN` policy.
+- **`defense.py` (to be created)** holds the queen's defence, and it will use **sprint defense**: free steps to get the queen's head out of reach of enemy heads in one turn, where a single step wouldn't be enough. The details are still to be designed. The rules above already fix the limits:
+  - only free steps, so defending never costs length;
+  - each step is checked against the body as the previous step left it;
+  - the end position must pass the queen's checks (confirmed escape, not reachable by any enemy head, with an unsure enemy taken as its minimum + 4).
 
 ## Not coiling into itself
 

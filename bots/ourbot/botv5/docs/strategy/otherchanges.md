@@ -1,11 +1,15 @@
 # Other changes for normal dragons (botv5)
 
-Date: 2026-10-01
-Status: strategy only, not implemented. Applies to normal (non-queen) dragons; see [queen.md](queen.md) for the queen.
+Date: 2026-10-01 (updated the same day with the follow-up below)
+Status: strategy only, not implemented. Applies to every dragon, the queen included; see [queen.md](queen.md) for the queen's stricter checks.
 
 ## What the user said (verbatim)
 
 > We can add a document called otherchanges.md. Basically, if a normal bot, basically these are changes that a normal bot will go through. In exploring, if there are some sequence of moves that we are trying to explore, we will now sprint those moves. if in finding a sequence of pulse we will also sprint through those sequence of turns as long as we can sprint without you know losing our snake length so we will know that and we will use sprint for that and yeah so basically it should return the entire list now instead of just the final final turn and and yeah simply that write it down.
+
+Follow-up (verbatim):
+
+> yeah those are all valid cases that should matter. and yes queen also uses free steps like other dragons note this down . we will be creating a defense.py for the queen so in that also we will use sprint defense
 
 ("sequence of pulse" is read as "sequence of pearls": the pearl search and pearl routes.)
 
@@ -34,6 +38,10 @@ The caller then takes `path[:ceil(L/4)]`:
 - one step: `actions.move`;
 - more than one: `actions.moves`, which records the sprint so `SelfBody.predict` replays it correctly.
 
+## The queen too
+
+The queen also takes free sprint steps along its paths, exactly as above. The only difference is the checks on where the sprint ends: they use the queen's policy (strict room, no unseen tiles as room, every enemy head feared), not the normal one. The queen will also sprint to defend itself, in the planned `defense.py` (see [queen.md](queen.md)).
+
 ## Edge cases
 
 - **Path shorter than the free steps:** take the whole path and stop there. Don't add steps the planner didn't choose.
@@ -51,4 +59,4 @@ The caller then takes `path[:ceil(L/4)]`:
 
 ## Open questions
 
-1. **Does the queen also take free sprint steps?** This doc covers normal dragons only. The queen's stricter checks would apply to the final position the same way.
+None at the moment. The edge cases above are confirmed as the ones that matter, and the queen uses free steps too.
