@@ -93,7 +93,7 @@ Edge cases:
 - **Unsure enemy length:** `enemy_length` keeps, per enemy, either an exact length or a minimum (`sure=False`, "at least `n`", written `n+`). The queen reads `n+` as `n + QUEEN_UNSURE_EXTRA` (4: the top of the "+3 to 4" guess), then makes every call with that length. A longer enemy has more free sprint steps (`ceil(L/4)`) and can pay for more steps, so this assumes the furthest reach.
   - Example: a `2+` enemy is treated as length 6: 2 free steps, and it can pay for up to 4 more steps after them.
   - An enemy never seen before has no record. Assume `SPRINT_ATTACK_MAX_STEPS` reach for it.
-- **Our own teammates** can kill the queen too, by moving into its head. Non-queen dragons should never step onto a tile next to the queen's head, which they can tell by its id (0 or 1) in view. How they should treat the queen is deferred (see Deferred).
+- **Our own teammates** can kill the queen too, by moving into its head. One option is that non-queen dragons never step onto a tile next to the queen's head, which they can tell by its id (0 or 1) in view. How they should treat the queen is deferred (see Deferred).
 
 ## Queen fallback (no valid action)
 
