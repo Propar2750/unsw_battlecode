@@ -269,7 +269,7 @@ def test_sprint_checks_at_most_sprint_max_checks_then_one(monkeypatch):
     m = open_board(30, 30)
     tried = []
 
-    def enemy(m_, idx, now, body, *, pol):
+    def enemy(m_, idx, now, body, *, pol, ignore_heads=()):
         tried.append(idx)
         return idx != m.idx(5, 9)                              # only the 1-step end is safe
 

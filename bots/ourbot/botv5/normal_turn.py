@@ -5,11 +5,18 @@ with policy.NORMAL. Spec docs/specs/2026-10-02-splitting.md §5; the order is
 the user's (2026-10-02).
 
 Order (the first step that sends an action wins):
+  E. endgame (merge.merging): a longer ally's head within vision range ->
+     send nothing, so it eats our pearls (merge.suicide_now); the queen
+     always counts as longest (she broadcasts the max length);
   0. a fresh process after round 0 (a split child): a cheap first turn
      (first_turn), since its imports already cost ~60M of the judge's 100M;
-  1. attack: attacking.find_attack, a trade into an enemy head that is
-     definitely longer than us;
+  1. attack (attacking.md): kill the enemy queen if a sprint reaches her head
+     (any length); else a trade into an enemy head definitely longer than us
+     (attacking.find_attack); else, with her head in view, chase it
+     (attacking.chase_path, sent as a free-step sprint with our normal checks,
+     ignoring her as a threat); her body is never used;
   2. defend the queen: defendqueen.defend (skeleton: never acts);
+  2b. endgame: walk towards the longer ally heard lately, the queen first (merge.walk);
   3. pearl or split: splitting.decide (rule E inside it decides between
      eating and splitting); with no split, routes.plan (room routes only,
      no pockets), else find_nearest_pearl, else find_remembered_pearl, sent
@@ -27,6 +34,7 @@ import defendqueen
 import explorer
 import fallback
 import hyperparameters
+import merge
 import movement
 import pearls
 import policy
@@ -46,20 +54,39 @@ def execute_turn(ct, m, body, now: int) -> str:
     global _first
     fresh = _first and now != 0
     _first = False
+    if merge.merging(now) and merge.suicide_now(ct, m, now):
+        return "merge-suicide"                     # no action: we die and a longer ally (the queen first) eats us
     pos = ct.get_position()
     head = m.idx(pos.x, pos.y)
     tiles = body.tiles
     heading = movement.DIR_INT[ct.get_dir()]
     if fresh:
         return first_turn(ct, m, tiles, head, now, heading)
+    dirs = attacking.kill_queen(m, tiles, head, now)
+    if dirs:
+        if config.DEBUG:
+            ct.output_log("ATTACK queen", now, dirs)
+        attacking.attack(ct, dirs)
+        return "attack-queen"
     dirs = attacking.find_attack(m, tiles, head, now, ct.get_length())
     if dirs:
         if config.DEBUG:
             ct.output_log("ATTACK", now, dirs)
         attacking.attack(ct, dirs)
         return "attack"
+    q = attacking.enemy_queen_head(m, now)
+    if q >= 0 and tiles:
+        path = attacking.chase_path(m, head, now, q)
+        if path and movement.sprint_steps(m, tiles, head, path, now, room_check=True, pol=POL,
+                                          ignore_heads={q}):
+            if config.DEBUG:
+                ct.output_log("CHASE queen", now, q, len(path))
+            movement.sprint(ct, m, tiles, head, path, now, room_check=True, pol=POL, ignore_heads={q})
+            return "chase"
     if defendqueen.defend(ct, m, body, now):
         return "defendqueen"
+    if merge.merging(now) and head >= 0 and merge.walk(ct, m, tiles, head, now):
+        return "merge-walk"
     k = splitting.decide(ct, m, body, now, pol=POL)
     if k:
         actions.split(ct, k)

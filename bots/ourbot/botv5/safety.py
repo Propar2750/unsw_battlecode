@@ -343,7 +343,7 @@ def reach_length(m, h: int, pol):
     return length
 
 
-def enemy_check(m, idx: int, now: int, body_tiles, *, pol) -> bool:
+def enemy_check(m, idx: int, now: int, body_tiles, *, pol, ignore_heads=()) -> bool:
     """True if an enemy head seen this round would sprint into our head once it is on idx.
 
     Runs after a move is picked: we step our head onto idx, then look at it
@@ -381,7 +381,9 @@ def enemy_check(m, idx: int, now: int, body_tiles, *, pol) -> bool:
     body_tiles: our body after the move is just [idx]. An enemy head on idx
     itself is skipped (can_move already refuses that step). A head with no
     record in enemy_length.enemies is skipped (NORMAL). Teammates are never in
-    enemy_view. Cached per (idx, body, policy).
+    enemy_view. ignore_heads: enemy head tiles not counted as threats (the
+    chase ignores the enemy queen: her moving into us is the trade we want).
+    Cached per (idx, body, policy, ignore_heads).
     """
     if idx < 0:
         return False
@@ -393,7 +395,7 @@ def enemy_check(m, idx: int, now: int, body_tiles, *, pol) -> bool:
         _enemy_cache.clear()
         _enemy_m = m
         _enemy_now = now
-    key = (idx, tuple(body_tiles), pol.name)
+    key = (idx, tuple(body_tiles), pol.name, tuple(sorted(ignore_heads)))
     hit = _enemy_cache.get(key)
     if hit is not None:
         return hit
@@ -408,7 +410,7 @@ def enemy_check(m, idx: int, now: int, body_tiles, *, pol) -> bool:
     res = False
     for h in enemy_view:
         v = occ[h]
-        if not v & 4 or h in done or h == idx or last_seen[h] != now:   # bit 2: is_head
+        if not v & 4 or h in done or h == idx or last_seen[h] != now or h in ignore_heads:   # bit 2: is_head
             continue
         done.add(h)
         length = reach_length(m, h, pol)

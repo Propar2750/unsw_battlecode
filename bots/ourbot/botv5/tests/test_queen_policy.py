@@ -140,3 +140,13 @@ def test_queen_counts_wide_fog_as_room():
     m, body = corridor(20)                                     # 17 tiles, then fog
     assert safe_check(m, body, [], NOW, pol=NORMAL) == UNKNOWN_NO_PATH
     assert safe_check(m, body, [], NOW, pol=QUEEN) == NO_WAY_BACK   # too little known before the fog
+
+
+def test_enemy_check_can_ignore_a_head():
+    m, body, idx = enemy_board()
+    enemy_head(m, 6, 5)                                        # next to the step
+    enemy_length.enemies.table[9] = (NOW, True, 2)
+    h = m.idx(6, 5)
+    assert safety.enemy_check(m, idx, NOW, body, pol=QUEEN)
+    safety.clear_cache()
+    assert not safety.enemy_check(m, idx, NOW, body, pol=QUEEN, ignore_heads={h})

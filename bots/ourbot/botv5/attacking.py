@@ -138,3 +138,47 @@ def attack(ct, dirs) -> None:
         actions.move(ct, DIRS[dirs[0]])
     else:
         actions.moves(ct, [DIRS[d] for d in dirs])
+
+
+def enemy_queen_head(m, now: int) -> int:
+    """The enemy queen's head tile if it is in view this round, else -1 (attacking.md §3; head only).
+
+    The enemy queen is the enemy dragon with id 0 or 1: id 1 if we are team A
+    (m.my_team 0), else id 0. Her body is never used: a body in view without
+    the head gives -1.
+    """
+    eq = 1 if m.my_team == 0 else 0
+    occ, last_seen = m.occ, m.last_seen
+    for t in m.enemy_view:
+        v = occ[t]
+        if v & 4 and (v >> 5) == eq and last_seen[t] == now:    # bit 2: is_head; >> 5: dragon id
+            return t
+    return -1
+
+
+def kill_queen(m, body_tiles, head: int, now: int):
+    """A sprint into the enemy queen's head this turn (any length: she is worth any trade), or None."""
+    q = enemy_queen_head(m, now)
+    if q < 0:
+        return None
+    return sprint_attack_viable(m, body_tiles, head, q, now)
+
+
+def chase_path(m, head: int, now: int, q: int):
+    """Directions to the nearest tile next to the enemy queen's head q, at most CHASE_RADIUS steps, or None.
+
+    This turn's head BFS (pathfinding.bfs, normal movement rules). None if
+    no tile next to q is reachable within CHASE_RADIUS, or the head is unknown.
+    """
+    if head < 0 or q < 0:
+        return None
+    nbr = m.nbr
+    next_to = {nbr[q * 4 + d] for d in range(4)} - {-1, -2}
+    if not next_to:
+        return None
+    s = pathfinding.bfs(m, head, now, goal=lambda idx, _t: idx in next_to,
+                        max_dist=hyperparameters.CHASE_RADIUS)
+    best = min((t for t in next_to if t in s.dist and t != head), key=lambda t: s.dist[t], default=-1)
+    if best < 0:
+        return None
+    return s.path(best)

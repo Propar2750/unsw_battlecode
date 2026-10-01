@@ -1,6 +1,6 @@
 # Attacking strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with the follow-up below)
+Date: 2026-10-01 (updated the same day with the follow-up below, and on 2026-10-02)
 Status: strategy only, not implemented. Normal dragons only: the queen never attacks (`QUEEN.may_trade` is false, see [queen.md](queen.md)).
 
 ## What the user said (verbatim)
@@ -10,6 +10,10 @@ Status: strategy only, not implemented. Normal dragons only: the queen never att
 Follow-up (verbatim):
 
 > no queen doesnt trade, WE DONT CHASE IT IF WE HAVE COMPLETELY LOST SIGHT OF IT , SO THERE IS NO MEMORY CHASE WE CHASE IT IF WE SEE ITS body or head.
+
+Update, 2026-10-02 (verbatim):
+
+> alright update attacking.md that we do not track the queens body or do anything with it - only the head. and then implement the attacking for the normal bots. . Also update the endgame merge behavior so that the queen obviously never merges and queen is treated as first priority and queen sends the max length in her radio message so that other bots would give up their lengths to the queen .
 
 ("if it can't kill it, it should definitely kill it" is read as "if it **can** kill it, it should definitely kill it".)
 
@@ -49,17 +53,17 @@ The enemy queen is the enemy dragon with id 0 or 1: id 1 if we are team A, id 0 
 - It goes first in the turn, before the normal attack, pearls and exploring.
 - Reaching it uses the same `sprint_attack_viable` path search, with the new sprint cost.
 
-**3b. Can't reach it: get as close as possible.** If any part of the enemy queen (head or body) is in view this turn but we can't reach its head, move to make the distance from our head to its head as small as possible.
+**3b. Can't reach it: get as close as possible.** If the enemy queen's **head** is in view this turn but we can't reach it, move to make the distance from our head to its head as small as possible.
 - **Moves are still checked with our normal safety rules** (NORMAL policy): no kelp, no bodies, keep room. Closing in doesn't mean dying on the way.
 - **We use free sprint steps** along the path ([otherchanges.md](otherchanges.md)), so we close in faster without losing length.
 - **Being next to its head is good for us.** If the enemy queen moves into our head, both die, and their queen is gone.
 - **Its body is still deadly to us.** Moving into any segment of its body kills only us.
 
-**3c. Out of sight: no chase.** The chase runs only while we see the enemy queen's head or body **this turn**. Once no part of it is in view, we stop and play normally. There is no chasing a remembered position.
+**3c. Out of sight: no chase.** The chase runs only while we see the enemy queen's **head** this turn. Her body is never tracked or used: a body in view without the head means no chase. There is no chasing a remembered position.
 
 ## Edge cases
 
-- **Only the enemy queen's body is in view:** we still chase. Body segments face towards the head, so follow the facings along the visible chain to the end nearest the head, and head for that end until the head comes into view.
+- **Only the enemy queen's body is in view:** no chase. Only her head counts (user, 2026-10-02).
 - **Our dragon is the queen:** never attacks and never trades, not even with the enemy queen (`may_trade` is false). Settled.
 - **Several of our dragons see the enemy queen:** all of them close in. More attackers means more chances of a trade.
 - **The enemy queen is next to one of our heads and we can trade this turn:** that's step 3a, a one-step attack.
