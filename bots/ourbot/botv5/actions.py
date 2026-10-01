@@ -1,6 +1,6 @@
 """ In human words: We try and store all the actions when we are using this file, so it just the action command and storing it . The actual helpers for that action will be made seperately and in those helpers the final move will be called here."""
 
-"""The only way botv5 sends an action.
+"""The only way botv4 sends an action.
 
 Each call records what it sent, then forwards to the helper, so the body
 tracker (selfbody.py) can replay the action next turn. The record is module
