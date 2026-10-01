@@ -112,7 +112,9 @@ def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True, *, pol):
     Cached for the turn by final body and pol.room_tiles: asking again about
     the same state gives the stored answer without searching, and a queen
     check never reuses a normal one. Without pol.allow_unknown_no_path (the
-    queen), UNKNOWN_NO_PATH comes back as NO_WAY_BACK.
+    queen), UNKNOWN_NO_PATH comes back as ROOM if the search reached
+    pol.fog_room_tiles tiles before unseen edges stopped it (wide fog counts
+    as room), else as NO_WAY_BACK.
     """
     if not body_tiles:
         return NO_WAY_BACK, 0
@@ -126,7 +128,7 @@ def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True, *, pol):
     if res is None:
         res = cache[key] = _room_search(m, pathfinding.VirtualBody(final), head, now, 0, pol.room_tiles)
     if res[0] == UNKNOWN_NO_PATH and not pol.allow_unknown_no_path:
-        return NO_WAY_BACK, res[1]
+        return (ROOM if res[1] >= pol.fog_room_tiles else NO_WAY_BACK), res[1]
     return res
 
 
@@ -144,8 +146,9 @@ def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True, *, pol) ->
         ROOM_TILES, or QUEEN_ROOM_TILES for the queen.
     Running out of tiles first gives UNKNOWN_NO_PATH if the search left out
     an unseen edge, else NO_WAY_BACK. The queen (pol.allow_unknown_no_path
-    False) gets NO_WAY_BACK there too: she only takes a step whose way out
-    runs over tiles she has seen. Blocked tiles include other dragons
+    False) never gets UNKNOWN_NO_PATH: fog the search reached after at least
+    pol.fog_room_tiles (QUEEN_FOG_TILES) tiles counts as ROOM, narrower fog
+    as NO_WAY_BACK. Blocked tiles include other dragons
     seen this round, so a space closed off by other dragons is a trap, the
     same as kelp. Cost: at most ROOM_TILES tiles per check.
 

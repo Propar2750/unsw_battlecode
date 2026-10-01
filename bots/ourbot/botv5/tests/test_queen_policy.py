@@ -124,3 +124,19 @@ def test_queen_explorer_skips_unlinked_portals():
     m.head_seq, m.my_length = 2, 3
     assert explorer.explore_dir(m, body, head, 1, N, pol=NORMAL) == [N]
     assert explorer.explore_dir(m, body, head, 1, N, pol=QUEEN) is None
+
+
+def test_queen_counts_wide_fog_as_room():
+    # 1-wide corridors east of the head that end in fog (an unseen edge): no trail, no 50 tiles
+    def corridor(n):
+        fresh()
+        m = blank(80, 3, now=NOW)
+        carve(m, [(x, 1) for x in range(n)], unseen=[(n - 1, 1, E)])
+        return m, tiles(m, [(0, 1), (1, 1), (2, 1)])
+
+    m, body = corridor(31)                                     # 28 tiles reached, then fog
+    assert safe_check(m, body, [], NOW, pol=NORMAL) == UNKNOWN_NO_PATH
+    assert safe_check(m, body, [], NOW, pol=QUEEN) == ROOM     # >= QUEEN_FOG_TILES (25): wide fog
+    m, body = corridor(20)                                     # 17 tiles, then fog
+    assert safe_check(m, body, [], NOW, pol=NORMAL) == UNKNOWN_NO_PATH
+    assert safe_check(m, body, [], NOW, pol=QUEEN) == NO_WAY_BACK   # too little known before the fog

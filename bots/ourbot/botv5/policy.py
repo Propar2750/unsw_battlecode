@@ -18,14 +18,16 @@ class Policy(NamedTuple):
     may_trade: bool                # trades: movement.last_resort into an enemy head, attacks, merges
     room_tiles: int                # tiles the safety room search must reach to call it room
     unseen_counts_as_room: bool    # safety.escape_check may count unseen tiles as room (ESCAPE_FOG_TILES)
-    allow_unknown_no_path: bool    # safe_check may answer UNKNOWN_NO_PATH (else it is NO_WAY_BACK)
+    allow_unknown_no_path: bool    # safe_check may answer UNKNOWN_NO_PATH (else ROOM or NO_WAY_BACK, by fog_room_tiles)
+    fog_room_tiles: int            # without allow_unknown_no_path: UNKNOWN_NO_PATH after this many tiles counts as ROOM
     cross_unknown_portals: bool    # step into a portal whose exit we haven't seen
     fear_all_enemy_heads: bool     # enemy_check: every head in reach, not only ones that see us as longer
     unsure_enemy_extra: int        # added to an unsure enemy length ("at least n") in enemy_check
 
 
-NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, True, False, 0)
-QUEEN = Policy("QUEEN", False, False, hp.QUEEN_ROOM_TILES, False, False, False, True, hp.QUEEN_UNSURE_EXTRA)
+NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, 0, True, False, 0)
+QUEEN = Policy("QUEEN", False, False, hp.QUEEN_ROOM_TILES, False, False, hp.QUEEN_FOG_TILES, False, True,
+               hp.QUEEN_UNSURE_EXTRA)
 
 
 def for_id(dragon_id: int) -> Policy:
