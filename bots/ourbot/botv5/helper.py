@@ -419,7 +419,7 @@ class Controller:
 
     def make_moves(self, directions: list[Direction]):
         """Sprints one step per direction in the list.
-        The helper sends whatever you pass, and n steps cost n - 1 segments, so your dragon must be longer than n."""
+        The helper sends whatever you pass. A dragon of length L takes its first ceil(L / 4) steps free and pays a segment for each step after them, and it must keep at least 2 segments."""
         moves = "".join(direction.value for direction in directions)
         print(f"MOVE {moves}")
 

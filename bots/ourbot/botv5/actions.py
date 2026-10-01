@@ -22,7 +22,8 @@ def move(ct, d) -> None:
 
 
 def moves(ct, dirs) -> None:
-    """A sprint: one step per direction, costing len(dirs) - 1 segments."""
+    """A sprint: one step per direction; the first ceil(L/4) are free (L = our length
+    now), each step after them costs a segment."""
     global _sent
     dirs = list(dirs)
     _sent = ("move", dirs)

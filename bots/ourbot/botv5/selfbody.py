@@ -9,7 +9,8 @@ tiles. Each turn:
                       the body with the pearls the planner saw:
                         each step: add the tile at the head;
                                    drop one tail tile unless it had a pearl;
-                                   drop one more if not the first step (sprint cost)
+                                   drop one more once past the first ceil(L/4)
+                                   steps, L = length when the move starts (sprint cost)
                         split k:   drop k tail tiles
     update(ct, m)   — next turn — takes the prediction, lets the engine's
                       length and head win (logging the mismatch under DEBUG),
@@ -95,6 +96,7 @@ class SelfBody:
             if kind == "move":
                 nbr, pearl = m.nbr, m.pearl
                 head = tiles[-1] if tiles else -1
+                free = (self.length + 3) // 4   # ceil(L/4) free steps, L fixed at the start
                 for i, d in enumerate(arg):
                     t = nbr[head * 4 + _DIR_INDEX[d]] if head >= 0 else -1
                     if t < 0:
@@ -102,7 +104,7 @@ class SelfBody:
                     tiles.append(t)
                     added += 1
                     seq += 1
-                    k = 0 if i == 0 else 1      # sprint cost
+                    k = 0 if i < free else 1    # sprint cost
                     if t >= 0 and pearl[t]:
                         eaten.append(t)
                     else:
