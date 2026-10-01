@@ -109,7 +109,8 @@ def step(ct, m, head: int, d: int, now: int, *, pol) -> int:
     return d
 
 
-def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False, *, pol) -> list:
+def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False, *, pol,
+                 ignore_heads=()) -> list:
     """The prefix of dirs to send this turn: the longest that passes every check, [] if none.
 
     At most pathfinding.free_steps(len(body_tiles)) steps, so a sprint never
@@ -167,10 +168,10 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
             del body[0]
         bodies.append(body)
         cur = nxt
-    return _shorter(m, body_tiles, bodies, len(bodies), dirs, now, targets, room_check, pol)
+    return _shorter(m, body_tiles, bodies, len(bodies), dirs, now, targets, room_check, pol, ignore_heads)
 
 
-def _shorter(m, body_tiles, bodies, top: int, dirs, now: int, targets, room_check, pol) -> list:
+def _shorter(m, body_tiles, bodies, top: int, dirs, now: int, targets, room_check, pol, ignore_heads=()) -> list:
     """dirs[:k] for the longest k <= top whose end passes _end_ok (SPRINT_MAX_CHECKS tries, then k = 1), or []."""
     if top < 1:
         return []
@@ -178,26 +179,27 @@ def _shorter(m, body_tiles, bodies, top: int, dirs, now: int, targets, room_chec
     if ks[-1] != 1:
         ks.append(1)
     for k in ks:
-        if _end_ok(m, body_tiles, bodies, k, now, targets, room_check, pol):
+        if _end_ok(m, body_tiles, bodies, k, now, targets, room_check, pol, ignore_heads):
             return dirs[:k]
     return []
 
 
-def _end_ok(m, body_tiles, bodies, k: int, now: int, targets, room_check, pol) -> bool:
+def _end_ok(m, body_tiles, bodies, k: int, now: int, targets, room_check, pol, ignore_heads=()) -> bool:
     """Whether a sprint of k steps (bodies[k - 1] after it) may end the turn there."""
     final = bodies[k - 1]
     end = final[-1]
     if end in targets and not m.pearl[end]:
         return False                             # pace: don't stand on a pearl tile before it spawns
     before = bodies[k - 2] if k >= 2 else body_tiles
-    if safety.enemy_check(m, end, now, before, pol=pol):
+    if safety.enemy_check(m, end, now, before, pol=pol, ignore_heads=ignore_heads):
         return False
     if room_check and safety.safe_check(m, final, [], now, eat=False, pol=pol) == safety.NO_WAY_BACK:
         return False
     return True
 
 
-def sprint(ct, m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False, *, pol) -> list:
+def sprint(ct, m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False, *, pol,
+           ignore_heads=()) -> list:
     """Send this turn's part of a planned path; returns the directions sent ([] if nothing was).
 
     sprint_steps picks the prefix. Two or more steps go out as one sprint
@@ -205,7 +207,7 @@ def sprint(ct, m, body_tiles, head: int, dirs, now: int, targets=(), room_check:
     passing (the board changed since the planner ran), goes through step()
     with dirs[0], which keeps the one-step safety net and its replacement.
     """
-    k = sprint_steps(m, body_tiles, head, dirs, now, targets, room_check, pol=pol)
+    k = sprint_steps(m, body_tiles, head, dirs, now, targets, room_check, pol=pol, ignore_heads=ignore_heads)
     if len(k) >= 2:
         if config.DEBUG:
             ct.output_log("SPRINT", now, k)
