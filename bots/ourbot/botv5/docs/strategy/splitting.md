@@ -1,6 +1,6 @@
 # Splitting strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the follow-up below)
+Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the two follow-ups below)
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
@@ -19,6 +19,10 @@ Follow-up after page 2 (verbatim):
 
 > Our tail has a default length of two, but it will not always be two. For any case that the tail sprint proves to be more useful, or required, not more useful, required, then we will have a tail of longer length.
 > PAST_FEW_ROUNDS = 3 , The pearl should have spawned before the snake reaches it. By the time. Yeah, by the time the snake reaches it. Then we do not need the spawn soon hyperparameter, We want that we will reach the pearl the moment it spawns.
+
+Second follow-up (verbatim):
+
+> Yeah, we are aware about the conflict, it is alright, we are designing this in general so that later we can update and it would still function and we are not looking for the enemy reaching the pearl first for right now. That is something that we are deferring for later. And, yeah, currently, after its implementation, we do not expect that our snake would anytime be using the tail sprint thing, but we want it to be designed well, if we change the hyper parameter to be greater than equal to 9, then it should work well.
 
 ## The rule
 
@@ -40,7 +44,14 @@ By default, `k = SPLIT_CHILD_LEN` (2) segments go to the child, and we stay the 
 
 A longer child is used only when a sprint is **required**, never just because it would help. A child of length `k` gets `ceil(k/4)` free steps per turn, so lengths 2–4 get 1 step and lengths 5–8 get 2. If the length-2 child can't win the race in rule 3 (below) but a longer child could, we use the smallest `k` that wins. That is `k = 5`, the first length with 2 free steps. The parent must still keep at least 2 segments, so this needs `L >= 7`.
 
-Consequence: rule 3 only applies when `L` is 4–6. There the child can be at most `L - 2 <= 4` long, so it always has 1 free step and a longer child never helps. The longer child only matters if the race is also used to pick the split size for rule 2 splits (`L >= 7`); see open question 1.
+**Designed in general on purpose.** With the default hyperparameters, a longer child never happens. Rule 3 only applies when `L` is 4–6, so the child can be at most `L - 2 <= 4` long and always has 1 free step. This is expected, and the user is fine with it.
+
+The implementation must not depend on those defaults:
+- Try child lengths from `SPLIT_CHILD_LEN` up to `L - 2`, and take the smallest that wins the race.
+- Get free steps from `ceil(k/4)`.
+- Read the length band from `SPLIT_MIN_LEN_EARLY` and `SPLIT_MIN_LEN`.
+
+No constant like 4, 5 or 7 should be hard-coded. Then raising `SPLIT_MIN_LEN` to 9 or more just works. For example, at `SPLIT_MIN_LEN = 9`, rule 3 covers `L` 4–8, and a dragon of length 7–8 can give a 5-long child 2 free steps per turn.
 
 ### Tail wins a pearl (rule 3)
 
@@ -87,7 +98,7 @@ For reference, botv4's head search (`find_nearest_pearl`) used `PEARL_RADIUS = 5
 - **The parent doesn't move on the turn it splits.** Splitting is the whole action for that turn, so the parent can't eat the pearl before the child does. The head's turn count in the comparison describes what would happen if we moved instead.
 - **No pearl near the tail:** no candidate within `TAIL_PEARL_RADIUS` means rule 3 doesn't split.
 - **Head can't reach `T`:** if `T` is beyond the head's search radius or unreachable, the tail wins whenever it can reach `T` itself.
-- **The child moves after everyone else.** It moves after every dragon that already exists, enemies included. An enemy, or a teammate with a lower id, can take the pearl or block the tile first. A length-2 child is also the easiest dragon to kill (see open question 3).
+- **The child moves after everyone else.** It moves after every dragon that already exists, enemies included. An enemy, or a teammate with a lower id, can take the pearl or block the tile first. A length-2 child is also the easiest dragon to kill. Handling enemies that can reach the pearl first is **deferred** (see Deferred).
 - **Spawn timing:** a spawn only succeeds if the tile is empty at the start of the round. If the child arrives on `T` before its spawn round, it would stand there when the round starts and block the spawn, and the countdown resets. That's why a candidate must spawn no later than the child's arrival. Arriving in the spawn round itself is fine: the pearl appears at the start of the round, before any dragon moves.
 - **Pearl seen up to 3 rounds ago may be gone:** another dragon may have eaten it since. We accept that risk; if the child gets there and finds nothing, its own pearl search simply moves on.
 - **The child has no memory of why it was born.** It is a brand-new process with an empty map. It only goes for `T` if its own pearl search sees the pearl (or the countdown) in its 7x7 view and chooses it. `T` is within 3 steps of its head, so it is in view unless it lies through a portal. This depends on the head pearl search, which botv5 doesn't have yet, counting tiles that spawn by the time it arrives.
@@ -96,7 +107,9 @@ For reference, botv4's head search (`find_nearest_pearl`) used `PEARL_RADIUS = 5
 
 ## Open questions
 
-1. **Rule 2 split size:** should rule 2 (`L >= 7`) also run the race, and give the child 5 segments when only a 2-free-step child can win a tail pearl? Under rule 3 alone, a longer child is never possible (see Split size).
-2. **Unseen spawn tiles:** should a tile whose spawn attempt happened while we weren't looking (`m.probable_pearl`) count as a candidate too? The note only names pearls seen in the past few rounds and pearls about to spawn.
-3. **Enemy nearby:** should rule 3 skip a pearl that an enemy head can reach first?
-4. **Pages 1 and 3** of the handwritten notes aren't added yet.
+1. **Unseen spawn tiles:** should a tile whose spawn attempt happened while we weren't looking (`m.probable_pearl`) count as a candidate too? The note only names pearls seen in the past few rounds and pearls about to spawn.
+2. **Pages 1 and 3** of the handwritten notes aren't added yet.
+
+## Deferred
+
+- **Enemy reaching the pearl first.** Rule 3 doesn't check whether an enemy head can reach `T` before the child. This will be added later.
