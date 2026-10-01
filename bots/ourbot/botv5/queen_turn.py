@@ -12,6 +12,10 @@ Order (the first step that sends an action wins):
      never a pocket), else find_nearest_pearl, else find_remembered_pearl;
      sent with movement.sprint (free steps, paced onto the pearl tiles);
   3. explore: explorer.explore_dir, sent with movement.sprint(room_check=True);
+  3b. patrol: with no pearl target and nothing left to explore, head for the
+     known pearl tile she'd eat at soonest in her own area, else the tile she
+     saw longest ago (patrol.target), paced and with her enemy and room checks
+     (movement.sprint_steps); spec docs/specs/2026-10-02-queen-patrol.md;
   4. fallback, moving before splitting (user, 2026-10-02):
      4.1 fallback.fallback_dir's step (QUEEN): the general fallback moves even
          when her room check fails;
@@ -30,6 +34,7 @@ import explorer
 import fallback
 import hyperparameters
 import movement
+import patrol
 import pearls
 import policy
 import routes
@@ -67,7 +72,29 @@ def execute_turn(ct, m, body, now: int) -> str:
             p = explorer.explore_dir(m, tiles, head, now, heading, pol=POL)
             if p and movement.sprint(ct, m, tiles, head, p, now, room_check=True, pol=POL):
                 return "explore"
+        if _patrol(ct, m, tiles, head, now):
+            return "patrol"
     return _fallback(ct, m, tiles, head, now, heading)
+
+
+def _patrol(ct, m, tiles, head: int, now: int) -> bool:
+    """Step 3b: move towards patrol.target if a prefix of its path passes her checks."""
+    pt = patrol.target(m, tiles, head, now, ct.get_length())
+    if pt is None:
+        return False
+    t, path = pt
+    pace = {t} if t in m.pearl_tiles else ()       # pacing is for pearl tiles only, not the oldest-seen tile
+    k = movement.sprint_steps(m, tiles, head, path, now, targets=pace, room_check=True, pol=POL)
+    if not k:
+        return False
+    if config.DEBUG:
+        how = f"eat={max(now, m.next_spawn[t])}" if t in m.pearl_tiles else f"oldest={m.last_seen[t]}"
+        ct.output_log("PATROL", now, t, how, f"d={len(path)}")
+    if len(k) == 1:
+        movement.step(ct, m, head, k[0], now, pol=POL)
+    else:
+        actions.moves(ct, [movement.DIRS[d] for d in k])
+    return True
 
 
 def _fallback(ct, m, tiles, head: int, now: int, heading: int) -> str:
