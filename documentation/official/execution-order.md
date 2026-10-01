@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/execution-order (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/execution-order (fetched 2026-10-01; previous copy fetched 2026-09-26) -->
 
 # Execution order
 
@@ -56,10 +56,10 @@ DRAGON 1 4 8 2 8 3 8 4 8 5
 
 For each step, in order:
 
-1. If this is not the first step, check that the dragon can pay for it. A dragon of length 2 cannot, and dies with *no valid action*.
+1. If this is not one of the first ceil(*L* / 4) steps, where *L* is the dragon's length when the move starts, check that the dragon can pay for it. A dragon of length 2 cannot, and dies with *no valid action*.
 2. The dragon's facing is set to the step's direction. The destination is the tile across the edge now faced: kelp kills the dragon, a portal leads out of its partner edge, and otherwise the destination is the adjacent tile, wrapped.
 3. The destination is checked against **the dragon's own body first**, then against other dragons. Another dragon's head there dies first, then this dragon. Any other segment kills only this dragon.
-4. The head moves. A pearl on the destination is eaten. The tail advances unless a pearl was eaten. If this is not the first step, one further tail segment is removed.
+4. The head moves. A pearl on the destination is eaten. The tail advances unless a pearl was eaten. If this is not one of the free steps, one further tail segment is removed.
 
 A death on any step discards the remaining steps and the turn's sonar. Steps already taken stand.
 

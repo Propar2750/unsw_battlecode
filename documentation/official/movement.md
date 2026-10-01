@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/movement (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/movement (fetched 2026-10-01; previous copy fetched 2026-09-21) -->
 
 # Movement
 
@@ -148,7 +148,7 @@ Dragons may decide to move several times in one turn in varying directions.
 
 Although all moves happen within a single turn, collision checking (and pearl eating) is performed at every step. This means that in theory, a dragon might die performing `NNE`, but live with `ENN`, even though they target the same destination.
 
-Every additional move costs a unit segment of the sprinting dragon. More rigorously, moving *x* steps in a turn removes *x* - 1 segments.
+A dragon of length *L* takes its first ceil(*L* / 4) steps of a turn free, with *L* fixed when the move starts. Every step after them costs a unit segment of the sprinting dragon. So moving *x* steps in a turn removes max(0, *x* - ceil(*L* / 4)) segments: 5 steps cost a length-4 dragon 4 segments, and a length-12 dragon 2.
 
 **Python**
 

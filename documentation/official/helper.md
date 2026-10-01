@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/helper (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/helper (fetched 2026-10-01; previous copy fetched 2026-09-26) -->
 
 # Helper reference
 
@@ -122,7 +122,7 @@ Your dragon: what it sees, how long it is, and the commands it sends this turn.
 | `get_tile(pos: Position) -> "Tile \| None"` | The tile at pos, or None if pos is outside the window. |
 | `get_position() -> Position` | Your head's position, already wrapped into the map. |
 | `make_move(direction: Direction)` | Steps one tile that way; of everything you send, the last action is the one applied. |
-| `make_moves(directions: list[Direction])` | Sprints one step per direction in the list.<br>The helper sends whatever you pass, and n steps cost n - 1 segments, so your dragon must be longer than n. |
+| `make_moves(directions: list[Direction])` | Sprints one step per direction in the list.<br>The helper sends whatever you pass. A dragon of length L takes its first ceil(L / 4) steps free and pays a segment for each step after them, and it must keep at least 2 segments. |
 | `can_split(child_size: int) -> bool` | Whether a child of that many segments is legal this turn. |
 | `do_split(child_size: int)` | Splits that many segments off your tail.<br>The child is those segments reversed, and it takes its own turn later in the same round. |
 | `output_log(*message)` | Prints a line that shows against this turn in the replay.<br>Every line costs points, so keep logging light: see the Timeouts page. |
@@ -304,7 +304,7 @@ The board, and the round being played.
 | `uint64_t const *unswbc_sonar(UnswbcController const *ct, int *count)` | This turn's sonar messages, in the order they were sent. |
 | `UnswbcSonarEchoes unswbc_sonar_echoes(UnswbcController const *ct)` |  |
 | `int unswbc_move(UnswbcDirection direction)` | The last action printed in a turn is the one the engine applies. |
-| `int unswbc_moves(UnswbcController const *ct, UnswbcDirection const *directions, int count)` | One tile per direction, all in this turn.<br>The helper sends whatever you pass, and a sprint of n steps costs n-1 segments, so the dragon must be longer than n. |
+| `int unswbc_moves(UnswbcController const *ct, UnswbcDirection const *directions, int count)` | One tile per direction, all in this turn.<br>The helper sends whatever you pass. A dragon of length L takes its first ceil(L / 4) steps free and pays a segment for each step after them, and it must keep at least 2 segments. |
 | `int unswbc_can_split(UnswbcController const *ct, int child_size)` | True if child_size segments can be split off this turn. |
 | `int unswbc_split(UnswbcController const *ct, int child_size)` | Splits child_size segments off the tail as a new dragon.<br>The child is those segments reversed, and takes its own turn later in the same round. |
 | `void unswbc_log(char const *message)` | Attaches a message to this turn, which the replay shows.<br>Each line costs points, see the Timeouts page. |
@@ -423,7 +423,7 @@ What the dragon knows about itself and what it can see this turn.
 | `Tile const* get_tile(Position position) const` | Null outside the 7x7 window. |
 | `Tile* get_tile(Position position)` |  |
 | `void make_move(Direction direction)` | The last action printed in a turn is the one the engine applies. |
-| `void make_moves(std::vector<Direction> const& directions)` | One tile per direction, all in this turn.<br>The helper sends whatever you pass, and a sprint of n steps costs n-1 segments, so the dragon must be longer than n. |
+| `void make_moves(std::vector<Direction> const& directions)` | One tile per direction, all in this turn.<br>The helper sends whatever you pass. A dragon of length L takes its first ceil(L / 4) steps free and pays a segment for each step after them, and it must keep at least 2 segments. |
 | `bool can_split(int child_size) const` | True if child_size segments can be split off this turn. |
 | `void do_split(int child_size)` | Splits child_size segments off the tail as a new dragon.<br>The child is those segments reversed, and takes its own turn later in the same round. |
 | `void draw_indicator_dot(Position position, int r, int g, int b)` | Draws a dot on the board in the replay. |
