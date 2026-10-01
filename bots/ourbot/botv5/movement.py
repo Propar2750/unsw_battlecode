@@ -11,8 +11,9 @@ A move from head in direction d (N=0 E=1 S=2 W=3) is bad if:
   - it lands on our own body, tail included (the engine checks collisions
     before the tail moves; this also covers reversing into the neck);
   - it lands on another dragon seen this round.
-Portals whose exit we haven't seen are allowed: they aren't fatal on their
-own, we just don't know where we'll land. Edges we haven't seen are assumed
+Portals whose exit we haven't seen are allowed for normal dragons: they
+aren't fatal on their own, we just don't know where we'll land. The queen
+(pol.cross_unknown_portals False) treats them as unsafe. Edges we haven't seen are assumed
 open, like everywhere else.
 
 sprint_steps / sprint walk several steps of a planned path in one turn, using
@@ -32,13 +33,16 @@ DIRS = [Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST]
 DIR_INT = {d: i for i, d in enumerate(DIRS)}
 
 
-def why_not(m, head: int, d: int, now: int) -> str:
-    """Why stepping from head in direction d is unsafe, or "" if it's fine."""
+def why_not(m, head: int, d: int, now: int, *, pol) -> str:
+    """Why stepping from head in direction d is unsafe, or "" if it's fine.
+
+    A portal with an unseen exit is "" for NORMAL and "portal" for the queen.
+    """
     nxt = m.nbr[head * 4 + d]
     if nxt == -1:
         return "kelp"
     if nxt == -2:
-        return ""
+        return "" if pol.cross_unknown_portals else "portal"
     if m.is_self(nxt):
         return "self"
     if not can_enter(m, nxt, 1, now):
@@ -46,31 +50,32 @@ def why_not(m, head: int, d: int, now: int) -> str:
     return ""
 
 
-def can_move(m, head: int, d: int, now: int) -> bool:
+def can_move(m, head: int, d: int, now: int, *, pol) -> bool:
     """True if one step from head in direction d is safe this turn."""
-    return not why_not(m, head, d, now)
+    return not why_not(m, head, d, now, pol=pol)
 
 
-def first_safe(m, head: int, d: int, now: int) -> int:
+def first_safe(m, head: int, d: int, now: int, *, pol) -> int:
     """d if it's safe, else the first safe of: turn right, turn left, reverse. -1 if none is.
 
     Use this, not step(), to choose a default direction: it never logs.
     """
     for alt in (d, (d + 1) & 3, (d + 3) & 3, (d + 2) & 3):
-        if can_move(m, head, alt, now):
+        if can_move(m, head, alt, now, pol=pol):
             return alt
     return -1
 
 
-def last_resort(m, head: int, now: int) -> int:
+def last_resort(m, head: int, now: int, *, pol) -> int:
     """With no safe step left: the direction into an enemy head next to us seen
     this round (both die, a trade), else -1, meaning send no action and die alone.
+    The queen never trades (pol.may_trade False): always -1.
 
     Order when doomed: enemy head > no action > a teammate's head, which is
     never chosen (it kills two of ours). Checks the 4 edges as m.nbr has them
     (a linked portal counts, kelp and unlinked portals don't).
     """
-    if head < 0:
+    if head < 0 or not pol.may_trade:
         return -1
     nbr, occ = m.nbr, m.occ
     for d in range(4):
@@ -80,7 +85,7 @@ def last_resort(m, head: int, now: int) -> int:
     return -1
 
 
-def step(ct, m, head: int, d: int, now: int) -> int:
+def step(ct, m, head: int, d: int, now: int, *, pol) -> int:
     """Send one step in direction d, or a safe replacement if d is unsafe.
 
     Replacements come from first_safe(). If none is safe, last_resort():
@@ -88,13 +93,13 @@ def step(ct, m, head: int, d: int, now: int) -> int:
     than risk taking a teammate with us).
     Returns the direction actually sent, or -1 if nothing was sent.
     """
-    reason = why_not(m, head, d, now)
+    reason = why_not(m, head, d, now, pol=pol)
     if reason:
         if config.DEBUG:
-            ct.output_log("MOVE bad", now, "dir", d, reason)
-        alt = first_safe(m, head, d, now)
+            ct.output_log("MOVE bad", now, "dir", d, reason, pol.name)
+        alt = first_safe(m, head, d, now, pol=pol)
         if alt < 0:
-            alt = last_resort(m, head, now)
+            alt = last_resort(m, head, now, pol=pol)
             if config.DEBUG:
                 ct.output_log("MOVE trapped", now, "last resort", alt)
             if alt < 0:
@@ -104,7 +109,7 @@ def step(ct, m, head: int, d: int, now: int) -> int:
     return d
 
 
-def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False) -> list:
+def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False, *, pol) -> list:
     """The prefix of dirs to send this turn: the longest that passes every check, [] if none.
 
     At most pathfinding.free_steps(len(body_tiles)) steps, so a sprint never
@@ -114,7 +119,8 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
       - kelp (nbr == -1): stop before it;
       - a portal whose exit we haven't seen (nbr == -2): as the first step it
         is the whole sprint ([d], no further checks: where we land is
-        unknown, as can_move allows it); later, stop before it;
+        unknown, as can_move allows it), except for the queen
+        (pol.cross_unknown_portals False): []; later, stop before it;
       - an unseen edge (m.edge == 0) from step 2 on: stop before it (a
         sprint can't back out of kelp we couldn't see);
       - a tile not seen this round (m.last_seen != now): stop before it.
@@ -151,7 +157,8 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
         slot = cur * 4 + d
         nxt = nbr[slot]
         if nxt == -2 and i == 0:
-            return [d]                           # unknown landing: a 1-step sprint, nothing to check after it
+            # unknown landing: a 1-step sprint, nothing to check after it; never for the queen
+            return [d] if pol.cross_unknown_portals else []
         if (nxt < 0 or (i and edge[slot] == 0) or last_seen[nxt] != now or nxt in body
                 or occ[nxt]):                    # in view, so occ is this round's
             break
@@ -160,10 +167,10 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
             del body[0]
         bodies.append(body)
         cur = nxt
-    return _shorter(m, body_tiles, bodies, len(bodies), dirs, now, targets, room_check)
+    return _shorter(m, body_tiles, bodies, len(bodies), dirs, now, targets, room_check, pol)
 
 
-def _shorter(m, body_tiles, bodies, top: int, dirs, now: int, targets, room_check) -> list:
+def _shorter(m, body_tiles, bodies, top: int, dirs, now: int, targets, room_check, pol) -> list:
     """dirs[:k] for the longest k <= top whose end passes _end_ok (SPRINT_MAX_CHECKS tries, then k = 1), or []."""
     if top < 1:
         return []
@@ -171,26 +178,26 @@ def _shorter(m, body_tiles, bodies, top: int, dirs, now: int, targets, room_chec
     if ks[-1] != 1:
         ks.append(1)
     for k in ks:
-        if _end_ok(m, body_tiles, bodies, k, now, targets, room_check):
+        if _end_ok(m, body_tiles, bodies, k, now, targets, room_check, pol):
             return dirs[:k]
     return []
 
 
-def _end_ok(m, body_tiles, bodies, k: int, now: int, targets, room_check) -> bool:
+def _end_ok(m, body_tiles, bodies, k: int, now: int, targets, room_check, pol) -> bool:
     """Whether a sprint of k steps (bodies[k - 1] after it) may end the turn there."""
     final = bodies[k - 1]
     end = final[-1]
     if end in targets and not m.pearl[end]:
         return False                             # pace: don't stand on a pearl tile before it spawns
     before = bodies[k - 2] if k >= 2 else body_tiles
-    if safety.enemy_check(m, end, now, before):
+    if safety.enemy_check(m, end, now, before, pol=pol):
         return False
-    if room_check and safety.safe_check(m, final, [], now, eat=False) == safety.NO_WAY_BACK:
+    if room_check and safety.safe_check(m, final, [], now, eat=False, pol=pol) == safety.NO_WAY_BACK:
         return False
     return True
 
 
-def sprint(ct, m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False) -> list:
+def sprint(ct, m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False, *, pol) -> list:
     """Send this turn's part of a planned path; returns the directions sent ([] if nothing was).
 
     sprint_steps picks the prefix. Two or more steps go out as one sprint
@@ -198,7 +205,7 @@ def sprint(ct, m, body_tiles, head: int, dirs, now: int, targets=(), room_check:
     passing (the board changed since the planner ran), goes through step()
     with dirs[0], which keeps the one-step safety net and its replacement.
     """
-    k = sprint_steps(m, body_tiles, head, dirs, now, targets, room_check)
+    k = sprint_steps(m, body_tiles, head, dirs, now, targets, room_check, pol=pol)
     if len(k) >= 2:
         if config.DEBUG:
             ct.output_log("SPRINT", now, k)
@@ -206,5 +213,5 @@ def sprint(ct, m, body_tiles, head: int, dirs, now: int, targets=(), room_check:
         return k
     if not dirs:
         return []
-    sent = step(ct, m, head, k[0] if k else dirs[0], now)
+    sent = step(ct, m, head, k[0] if k else dirs[0], now, pol=pol)
     return [] if sent < 0 else [sent]

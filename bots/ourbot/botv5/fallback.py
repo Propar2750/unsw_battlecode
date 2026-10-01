@@ -8,7 +8,7 @@ import safety
 SPLIT = -2   # fallback_dir's answer when every step worth taking is in reach of an enemy head: main splits
 
 
-def _pick(m, body_tiles, head: int, now: int, dirs) -> tuple:
+def _pick(m, body_tiles, head: int, now: int, dirs, *, pol) -> tuple:
     """(direction, code) chosen from the legal dirs (non-empty), as fallback_dir describes.
 
     code is the chosen step's safe_check code, or -1 if nothing was checked
@@ -22,7 +22,7 @@ def _pick(m, body_tiles, head: int, now: int, dirs) -> tuple:
         nxt = m.nbr[head * 4 + d]
         if nxt < 0:
             continue
-        code, room = safety._safety(m, body_tiles, [nxt], now, eat=False)
+        code, room = safety._safety(m, body_tiles, [nxt], now, eat=False, pol=pol)
         if code == safety.ROOM:
             return d, code
         if code == safety.UNKNOWN_NO_PATH:
@@ -35,7 +35,7 @@ def _pick(m, body_tiles, head: int, now: int, dirs) -> tuple:
     return best, (safety.NO_WAY_BACK if best_room >= 0 else -1)
 
 
-def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_heads: bool = True) -> int:
+def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_heads: bool = True, *, pol) -> int:
     """A direction to step in when no pearl is worth taking: somewhere we can keep moving.
 
     Tries the directions movement.can_move accepts, starting from heading and
@@ -66,24 +66,24 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
     if head < 0:
         return -1
     dirs = [d for d in (heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3)
-            if movement.can_move(m, head, d, now)]
+            if movement.can_move(m, head, d, now, pol=pol)]
     if not dirs:
         return -1
     if avoid_heads:
         base = head * 4
-        clear = [d for d in dirs if not safety.enemy_check(m, m.nbr[base + d], now, body_tiles)]
+        clear = [d for d in dirs if not safety.enemy_check(m, m.nbr[base + d], now, body_tiles, pol=pol)]
         if len(clear) < len(dirs):
             if not clear:
                 return SPLIT
-            d, code = _pick(m, body_tiles, head, now, clear)
+            d, code = _pick(m, body_tiles, head, now, clear, pol=pol)
             if code != safety.NO_WAY_BACK:
                 return d
             # a portal step with an unknown exit isn't a certain trap: take it over a split
             return next((c for c in clear if m.nbr[base + c] < 0), SPLIT)
-    return _pick(m, body_tiles, head, now, dirs)[0]
+    return _pick(m, body_tiles, head, now, dirs, pol=pol)[0]
 
 
-def first_turn_dir(m, body_tiles, head: int, now: int, heading: int = 0) -> int:
+def first_turn_dir(m, body_tiles, head: int, now: int, heading: int = 0, *, pol) -> int:
     """A split child's first turn: the first legal step not in reach of an enemy head.
 
     No searches (the first turn pays for the imports): tries the directions
@@ -104,8 +104,8 @@ def first_turn_dir(m, body_tiles, head: int, now: int, heading: int = 0) -> int:
     base = head * 4
     legal = False
     for d in (heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3):
-        if movement.can_move(m, head, d, now):
+        if movement.can_move(m, head, d, now, pol=pol):
             legal = True
-            if not safety.enemy_check(m, m.nbr[base + d], now, body_tiles):
+            if not safety.enemy_check(m, m.nbr[base + d], now, body_tiles, pol=pol):
                 return d
     return SPLIT if legal else -1

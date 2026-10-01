@@ -1,3 +1,4 @@
+from policy import NORMAL
 import enemy_length
 import hyperparameters
 import pathfinding
@@ -24,11 +25,11 @@ def _first(m, head, got):
 
 
 def find_nearest_pearl(m, head, now, body):
-    return _first(m, head, pearls.find_nearest_pearl(m, head, now, body))
+    return _first(m, head, pearls.find_nearest_pearl(m, head, now, body, pol=NORMAL))
 
 
 def find_remembered_pearl(m, head, now, body):
-    return _first(m, head, pearls.find_remembered_pearl(m, head, now, body))
+    return _first(m, head, pearls.find_remembered_pearl(m, head, now, body, pol=NORMAL))
 
 
 def make(w=10, h=10):
@@ -352,7 +353,7 @@ def test_remembered_pearl_first_step_not_next_to_enemy_head():
 def test_nearest_pearl_returns_the_whole_path():
     m = make()
     put_pearl(m, 7, 3)                   # 2 east, 2 north of the head
-    idx, dist, path = pearls.find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL))
+    idx, dist, path = pearls.find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL), pol=NORMAL)
     assert idx == m.idx(7, 3) and dist == 4 and len(path) == 4
     assert sorted(path) == [N, N, E, E]
 

@@ -12,13 +12,13 @@ import pathfinding
 import safety
 
 
-def explore_dir(m, body_tiles, head: int, now: int, heading: int):
+def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
     """The whole path (directions N=0 E=1 S=2 W=3) to the nearest unexplored thing, or None meaning "use fallback_dir".
 
     The path: to a tile never seen, Search.path to it; to an unlinked portal
     side, the path to its tile plus the crossing; from the head tile itself,
     just the crossing. Callers send it with movement.sprint(...,
-    room_check=True), which walks this turn's free steps of it
+    room_check=True, pol=pol), which walks this turn's free steps of it
     (spec docs/specs/2026-10-01-free-step-sprint.md).
 
     Candidates, by walking distance from this turn's cached BFS
@@ -27,6 +27,8 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int):
       - a side d of a tile with an unlinked portal (m.nbr == -2), at t + 1:
         the walk to the tile, then the crossing. BFS never crosses these;
       - an unlinked portal side on the head tile itself, at 1.
+    The queen (pol.cross_unknown_portals False) never crosses an unlinked
+    portal, so the two portal kinds aren't candidates for her.
     The BFS stops once EXPLORE_TRIES candidates are collected. Candidates
     are then sorted by distance, then first step == heading, then BFS
     order, and the first EXPLORE_TRIES are tried in turn.
@@ -60,8 +62,9 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int):
     nbr = m.nbr
     cands = []                                   # (distance, first step, tile reached, crossing dir or -1)
     base = head * 4
+    portals = pol.cross_unknown_portals
     for d in range(4):
-        if nbr[base + d] == -2:
+        if portals and nbr[base + d] == -2:
             cands.append((1, d, head, d))
     s = None
     if len(cands) < tries:
@@ -73,7 +76,7 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int):
             if last_seen[idx] == -1:
                 cands.append((t, first[idx], idx, -1))
             b = idx * 4
-            if -2 in nbr[b:b + 4]:
+            if portals and -2 in nbr[b:b + 4]:
                 fd = first[idx]
                 for d in range(4):
                     if nbr[b + d] == -2:
@@ -87,9 +90,9 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int):
         if d in rejected:
             continue
         nxt = nbr[base + d]
-        if movement.can_move(m, head, d, now) and (
-                nxt == -2 or (not safety.enemy_check(m, nxt, now, body_tiles)     # cheaper than safe_check, so first
-                              and safety.safe_check(m, body_tiles, [nxt], now, eat=False) != safety.NO_WAY_BACK)):
+        if movement.can_move(m, head, d, now, pol=pol) and (
+                nxt == -2 or (not safety.enemy_check(m, nxt, now, body_tiles, pol=pol)     # cheaper than safe_check, so first
+                              and safety.safe_check(m, body_tiles, [nxt], now, eat=False, pol=pol) != safety.NO_WAY_BACK)):
             path = [] if idx == head else s.path(idx)
             return path + [cross] if cross >= 0 else path
         rejected.add(d)

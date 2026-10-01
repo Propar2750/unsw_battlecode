@@ -1,3 +1,4 @@
+from policy import NORMAL
 import pytest
 
 import hyperparameters
@@ -46,10 +47,10 @@ def test_candidates_in_bfs_order_up_to_the_cap(monkeypatch):
     body = body_at(m, NORTH3)
     for xy in [(5, 3), (7, 5), (8, 5)]:
         put_pearl(m, *xy)
-    assert routes.candidates(m, m.idx(5, 5), 1, body)[1] == tiles(m, [(5, 3), (7, 5), (8, 5)])
+    assert routes.candidates(m, m.idx(5, 5), 1, body, pol=NORMAL)[1] == tiles(m, [(5, 3), (7, 5), (8, 5)])
     monkeypatch.setattr(hyperparameters, "ROUTE_CANDIDATES", 2)
     pathfinding.clear_cache()
-    assert routes.candidates(m, m.idx(5, 5), 1, body)[1] == tiles(m, [(5, 3), (7, 5)])
+    assert routes.candidates(m, m.idx(5, 5), 1, body, pol=NORMAL)[1] == tiles(m, [(5, 3), (7, 5)])
 
 
 def test_ranked_scores_pearls_per_estimated_step():
@@ -57,7 +58,7 @@ def test_ranked_scores_pearls_per_estimated_step():
     body = body_at(m, NORTH3)
     for xy in [(5, 3), (7, 5), (8, 5)]:
         put_pearl(m, *xy)
-    s, cands = routes.candidates(m, m.idx(5, 5), 1, body)
+    s, cands = routes.candidates(m, m.idx(5, 5), 1, body, pol=NORMAL)
     ranked = routes.ranked(m, s, cands)
     est, k, _, seq = ranked[0]
     assert seq == tuple(tiles(m, [(7, 5), (8, 5)])) and k == 2 and est == pytest.approx(2 / 3)
@@ -71,7 +72,7 @@ def test_walk_tail_stays_on_each_eat():
     body = body_at(m, NORTH3)
     put_pearl(m, 7, 5)
     put_pearl(m, 8, 5)
-    s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
+    s, _ = routes.candidates(m, m.idx(5, 5), 1, body, pol=NORMAL)
     k, steps, final, _ = routes.walk(m, s, tuple(tiles(m, [(7, 5), (8, 5)])), body, 1, {})
     assert (k, steps) == (2, 3)
     assert final == tiles(m, [(5, 6), (5, 5), (6, 5), (7, 5), (8, 5)])
@@ -82,7 +83,7 @@ def test_walk_counts_a_pearl_passed_over():
     body = body_at(m, NORTH3)
     put_pearl(m, 6, 5)
     put_pearl(m, 7, 5)
-    s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
+    s, _ = routes.candidates(m, m.idx(5, 5), 1, body, pol=NORMAL)
     k, steps, final, _ = routes.walk(m, s, (m.idx(7, 5),), body, 1, {})
     assert (k, steps) == (2, 2)
     assert final == tiles(m, NORTH3 + [(6, 5), (7, 5)])
@@ -94,7 +95,7 @@ def test_walk_eats_a_spawn_only_if_due_by_then(due, eaten):
     body = body_at(m, NORTH3)
     put_spawn(m, 6, 5, due)                      # passed over on step 1, in round 5
     put_pearl(m, 7, 5)
-    s, _ = routes.candidates(m, m.idx(5, 5), 5, body)
+    s, _ = routes.candidates(m, m.idx(5, 5), 5, body, pol=NORMAL)
     assert routes.walk(m, s, (m.idx(7, 5),), body, 5, {})[0] == eaten
 
 
@@ -103,7 +104,7 @@ def test_walk_rejects_hitting_our_grown_body():
     body = body_at(m, [(5, 6), (5, 5)])          # length 2: the tail is right behind the head
     for xy in [(6, 5), (6, 6), (5, 6)]:
         put_pearl(m, *xy)
-    s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
+    s, _ = routes.candidates(m, m.idx(5, 5), 1, body, pol=NORMAL)
     # E, S, W round onto the old tail: two pearls on the way grow us, so the tail hasn't left
     assert s.path_tiles(m.idx(5, 6)) == tiles(m, [(6, 5), (6, 6), (5, 6)])
     assert routes.walk(m, s, (m.idx(5, 6),), body, 1, {}) is None
@@ -114,7 +115,7 @@ def test_walk_goes_round_our_body_when_the_direct_leg_hits_it():
     body = body_at(m, NORTH3)
     put_pearl(m, 6, 6)
     put_pearl(m, 4, 6)
-    s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
+    s, _ = routes.candidates(m, m.idx(5, 5), 1, body, pol=NORMAL)
     k, steps, final, _ = routes.walk(m, s, tuple(tiles(m, [(6, 6), (4, 6)])), body, 1, {})
     # the straight leg (6,6)->(5,6)->(4,6) crosses our old neck; round the south side is 4 steps
     assert (k, steps) == (2, 6) and final[-1] == m.idx(4, 6) and len(final) == 5
@@ -124,15 +125,15 @@ def test_walk_goes_round_our_body_when_the_direct_leg_hits_it():
 
 def test_plan_bad_head_or_no_body_or_no_pearls():
     m, body = pocket()
-    assert routes.plan(m, -1, 1, body, False, True) is None
-    assert routes.plan(m, m.idx(5, 5), 1, [], False, True) is None
+    assert routes.plan(m, -1, 1, body, False, True, pol=NORMAL) is None
+    assert routes.plan(m, m.idx(5, 5), 1, [], False, True, pol=NORMAL) is None
     m2, body2 = pocket(())
-    assert routes.plan(m2, m2.idx(5, 5), 1, body2, False, True) is None
+    assert routes.plan(m2, m2.idx(5, 5), 1, body2, False, True, pol=NORMAL) is None
 
 
 def test_plan_takes_a_pocket_worth_three_pearls():
     m, body = pocket()
-    r = routes.plan(m, m.idx(5, 5), 1, body, False, True)
+    r = routes.plan(m, m.idx(5, 5), 1, body, False, True, pol=NORMAL)
     assert (r.kind, r.pearls, r.steps, r.first_dir) == (routes.POCKET, 3, 3, N)
     assert r.score == pytest.approx(1 / 4)       # (3 - 2) / (3 + 1)
     assert r.final == tiles(m, [(5, 6), (5, 5), (5, 4), (5, 3), (5, 2)])
@@ -140,21 +141,21 @@ def test_plan_takes_a_pocket_worth_three_pearls():
 
 def test_plan_skips_a_pocket_of_two_unless_already_in_one():
     m, body = pocket(((5, 4), (5, 3)))
-    assert routes.plan(m, m.idx(5, 5), 1, body, False, True) is None
-    r = routes.plan(m, m.idx(5, 5), 1, body, True, True)
+    assert routes.plan(m, m.idx(5, 5), 1, body, False, True, pol=NORMAL) is None
+    r = routes.plan(m, m.idx(5, 5), 1, body, True, True, pol=NORMAL)
     assert (r.kind, r.pearls) == (routes.POCKET, 2)
 
 
 def test_plan_in_a_pocket_takes_the_last_pearl():
     m, body = pocket(((5, 2),), ((5, 6), (5, 5), (5, 4), (5, 3)))
-    r = routes.plan(m, m.idx(5, 3), 1, body, True, True)
+    r = routes.plan(m, m.idx(5, 3), 1, body, True, True, pol=NORMAL)
     assert (r.kind, r.pearls, r.steps) == (routes.POCKET, 1, 1)
     assert r.score == pytest.approx(-0.5)        # still beats splitting now
 
 
 def test_plan_no_pocket_at_the_unit_limit():
     m, body = pocket()
-    assert routes.plan(m, m.idx(5, 5), 1, body, False, False) is None
+    assert routes.plan(m, m.idx(5, 5), 1, body, False, False, pol=NORMAL) is None
     assert routes.escape_fails == 0
 
 
@@ -162,7 +163,7 @@ def test_plan_counts_a_pocket_lost_only_to_the_escape_check():
     m, body = pocket()
     for d in (E, S, W):                          # kelp round our old tail (5,6): the child has no first step
         m.set_edge(m.idx(5, 6), d, 2, -1)
-    assert routes.plan(m, m.idx(5, 5), 1, body, False, True) is None
+    assert routes.plan(m, m.idx(5, 5), 1, body, False, True, pol=NORMAL) is None
     assert routes.escape_fails == 1
 
 
@@ -170,7 +171,7 @@ def test_plan_room_route_beats_a_poorer_pocket():
     m, body = pocket()
     put_pearl(m, 7, 5)
     put_pearl(m, 8, 5)
-    r = routes.plan(m, m.idx(5, 5), 1, body, False, True)
+    r = routes.plan(m, m.idx(5, 5), 1, body, False, True, pol=NORMAL)
     # room 2/3 per step beats the pocket's (3-2)/(3+1); the pocket's orderings don't use up the checks
     assert (r.kind, r.pearls, r.first_dir) == (routes.ROOM, 2, E)
     assert routes.checks <= hyperparameters.ROUTE_CHECKS
@@ -181,7 +182,7 @@ def test_plan_pocket_orderings_do_not_crowd_out_a_farther_room_route():
     m, body = pocket()
     put_pearl(m, 8, 5)
     put_pearl(m, 9, 5)
-    r = routes.plan(m, m.idx(5, 5), 1, body, False, True)
+    r = routes.plan(m, m.idx(5, 5), 1, body, False, True, pol=NORMAL)
     assert (r.kind, r.pearls, r.first_dir) == (routes.ROOM, 2, E)     # 2 in 4 steps: 0.5 beats the pocket's 0.25
 
 
@@ -193,7 +194,7 @@ def test_walk_does_not_search_round_our_body_when_the_pearl_is_out_of_reach(monk
     put_pearl(m, 9, 9)
     for d in range(4):                           # (9,9) is walled in by kelp: no leg reaches it
         m.set_edge(m.idx(9, 9), d, 2, -1)
-    s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
+    s, _ = routes.candidates(m, m.idx(5, 5), 1, body, pol=NORMAL)
     real_leg, round_body = routes._leg, []
 
     def leg(m, a, b, now, legs, body_tiles=None):
@@ -219,7 +220,7 @@ def test_route_carries_the_whole_path_and_its_pearls():
     body = body_at(m, NORTH3)
     put_pearl(m, 7, 5)
     put_pearl(m, 9, 5)
-    r = routes.plan(m, m.idx(5, 5), 1, body, False, True)
+    r = routes.plan(m, m.idx(5, 5), 1, body, False, True, pol=NORMAL)
     assert r.targets == (m.idx(7, 5), m.idx(9, 5))
     assert len(r.path) == r.steps and r.path[0] == r.first_dir
     t = m.idx(5, 5)

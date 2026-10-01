@@ -1,3 +1,4 @@
+from policy import NORMAL
 import hyperparameters
 import safety
 from mapping import pack_occ
@@ -45,7 +46,7 @@ def test_fully_seen_dead_end_is_no_way_back():
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     path = tiles(m, [(5, 5), (6, 5), (7, 5)])
     assert m.nbr[m.idx(7, 5) * 4 + E] == m.idx(8, 5)       # a free tile right after eating
-    assert safe_check(m, body, path, 1) == NO_WAY_BACK
+    assert safe_check(m, body, path, 1, pol=NORMAL) == NO_WAY_BACK
 
 
 def test_dead_end_ending_in_an_unlinked_portal_is_unknown():
@@ -53,14 +54,14 @@ def test_dead_end_ending_in_an_unlinked_portal_is_unknown():
     m.set_edge(m.idx(8, 7), S, 3, 4)                   # the far end: a portal we haven't seen the exit of
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     path = tiles(m, [(5, 5), (6, 5), (7, 5)])
-    assert safe_check(m, body, path, 1) == UNKNOWN_NO_PATH
+    assert safe_check(m, body, path, 1, pol=NORMAL) == UNKNOWN_NO_PATH
 
 
 def test_open_ground_is_room():
     m = see_all(blank())
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     path = tiles(m, [(5, 5), (6, 5)])
-    assert safe_check(m, body, path, 1) == ROOM
+    assert safe_check(m, body, path, 1, pol=NORMAL) == ROOM
 
 
 def ring(m, x0, y0, size):
@@ -78,7 +79,7 @@ def test_tight_loop_is_room_by_following_the_trail():
     carve(m, r)
     body = tiles(m, r[0:5])                                  # tail first, moving clockwise
     path = tiles(m, [r[5]])
-    assert safe_check(m, body, path, 1) == ROOM
+    assert safe_check(m, body, path, 1, pol=NORMAL) == ROOM
 
 
 def test_unknown_body_tile_blocks_trail_proof_beyond_it():
@@ -87,7 +88,7 @@ def test_unknown_body_tile_blocks_trail_proof_beyond_it():
     carve(m, r)
     body = tiles(m, r[0:4] + [None])                         # final segment 1 unknown
     path = tiles(m, [r[5]])
-    assert safe_check(m, body, path, 1) == NO_WAY_BACK
+    assert safe_check(m, body, path, 1, pol=NORMAL) == NO_WAY_BACK
 
 
 def test_dead_end_with_unseen_exit_is_unknown():
@@ -96,7 +97,7 @@ def test_dead_end_with_unseen_exit_is_unknown():
     carve(m, [(x, 5) for x in range(2, 9)] + [(8, 6), (8, 7)], unseen=[(8, 7, S)])
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     path = tiles(m, [(5, 5), (6, 5), (7, 5)])
-    assert safe_check(m, body, path, 1) == UNKNOWN_NO_PATH
+    assert safe_check(m, body, path, 1, pol=NORMAL) == UNKNOWN_NO_PATH
 
 
 def test_room_wins_over_unseen_edges():
@@ -106,13 +107,13 @@ def test_room_wins_over_unseen_edges():
     carve(m, [(x, y) for x in range(6) for y in range(12)], unseen=[(5, 11, E)])
     body = tiles(m, [(0, 5), (1, 5), (2, 5)])
     safety.clear_cache()
-    assert safe_check(m, body, [], 1, eat=False) == ROOM
+    assert safe_check(m, body, [], 1, eat=False, pol=NORMAL) == ROOM
 
 
 def test_empty_body_or_unknown_head_is_no_way_back():
     m = see_all(blank())
-    assert safe_check(m, [], tiles(m, [(1, 1)]), 1) == NO_WAY_BACK
-    assert safe_check(m, tiles(m, [(1, 1), None]), [], 1) == NO_WAY_BACK
+    assert safe_check(m, [], tiles(m, [(1, 1)]), 1, pol=NORMAL) == NO_WAY_BACK
+    assert safe_check(m, tiles(m, [(1, 1), None]), [], 1, pol=NORMAL) == NO_WAY_BACK
 
 
 # --- safe_check: traps made of other dragons ---
@@ -134,7 +135,7 @@ def test_open_ground_closed_off_by_enemies_is_no_way_back():
     dragon_box(m, 5, AROUND)
     body = tiles(m, LINE[:2])
     path = tiles(m, LINE[2:])
-    assert safe_check(m, body, path, 5) == NO_WAY_BACK
+    assert safe_check(m, body, path, 5, pol=NORMAL) == NO_WAY_BACK
 
 
 def test_enemies_seen_last_round_do_not_block():
@@ -142,7 +143,7 @@ def test_enemies_seen_last_round_do_not_block():
     dragon_box(m, 5, AROUND, seen=4)
     body = tiles(m, LINE[:2])
     path = tiles(m, LINE[2:])
-    assert safe_check(m, body, path, 5) == ROOM
+    assert safe_check(m, body, path, 5, pol=NORMAL) == ROOM
 
 
 def test_pocket_of_kelp_and_friendly_body_is_no_way_back():
@@ -155,16 +156,16 @@ def test_pocket_of_kelp_and_friendly_body_is_no_way_back():
                 m.set_edge(m.idx(x, y), d, 2, -1)
     body = tiles(m, LINE[:2])
     path = tiles(m, LINE[2:])
-    assert safe_check(m, body, path, 5) == NO_WAY_BACK
+    assert safe_check(m, body, path, 5, pol=NORMAL) == NO_WAY_BACK
 
 
 def test_dead_end_under_room_tiles_is_no_way_back(monkeypatch):
-    monkeypatch.setattr(hyperparameters, "ROOM_TILES", 100)
+    pol = NORMAL._replace(room_tiles=100)
     m = blank(20, 20)
     carve(m, [(x, 5) for x in range(2, 18)])               # 16-tile 1-wide dead end both ways
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     path = tiles(m, [(5, 5)])
-    assert safe_check(m, body, path, 1) == NO_WAY_BACK
+    assert safe_check(m, body, path, 1, pol=pol) == NO_WAY_BACK
 
 
 def test_two_wide_pocket_is_room_by_trail():
@@ -173,7 +174,7 @@ def test_two_wide_pocket_is_room_by_trail():
     carve(m, pocket)
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     path = tiles(m, [(5, 5)])
-    assert safe_check(m, body, path, 1) == ROOM
+    assert safe_check(m, body, path, 1, pol=NORMAL) == ROOM
 
 
 def test_small_loop_is_not_enough_for_a_long_snake():
@@ -181,9 +182,9 @@ def test_small_loop_is_not_enough_for_a_long_snake():
     box = [(x, y) for x in range(2, 5) for y in (5, 6)]      # 3 x 2: loop of 6
     carve(m, box)
     body = tiles(m, [(2, 6), (2, 5), (3, 5)])                # eats -> 4: tail frees in time
-    assert safe_check(m, body, tiles(m, [(4, 5)]), 1) == ROOM
+    assert safe_check(m, body, tiles(m, [(4, 5)]), 1, pol=NORMAL) == ROOM
     long_body = tiles(m, [(3, 6), (2, 6), (2, 5), (3, 5)])  # eats -> 5: no spare step
-    assert safe_check(m, long_body, tiles(m, [(4, 5)]), 1) == NO_WAY_BACK
+    assert safe_check(m, long_body, tiles(m, [(4, 5)]), 1, pol=NORMAL) == NO_WAY_BACK
 
 
 # --- per-turn cache ---
@@ -210,9 +211,9 @@ def test_same_state_twice_runs_one_search(monkeypatch):
     made = count_searches(monkeypatch)
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     path = tiles(m, [(5, 5), (6, 5)])
-    first = safety._safety(m, body, path, 1)
-    assert safety._safety(m, body, path, 1) == first
-    assert safe_check(m, body, path, 1) == first[0]
+    first = safety._safety(m, body, path, 1, pol=NORMAL)
+    assert safety._safety(m, body, path, 1, pol=NORMAL) == first
+    assert safe_check(m, body, path, 1, pol=NORMAL) == first[0]
     assert len(made) == 1
 
 
@@ -223,8 +224,8 @@ def test_same_final_body_by_another_route_shares_the_result(monkeypatch):
     made = count_searches(monkeypatch)
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     step = tiles(m, [(5, 5)])
-    a = safety._safety(m, body, step, 1, eat=True)                     # grows to 4
-    b = safety._safety(m, tiles(m, [(1, 5)]) + body, step, 1, eat=False)
+    a = safety._safety(m, body, step, 1, eat=True, pol=NORMAL)                     # grows to 4
+    b = safety._safety(m, tiles(m, [(1, 5)]) + body, step, 1, eat=False, pol=NORMAL)
     assert a == b and len(made) == 1
 
 
@@ -234,15 +235,15 @@ def test_any_change_of_state_runs_a_new_search(monkeypatch):
     made = count_searches(monkeypatch)
     body = tiles(m, [(2, 5), (3, 5), (4, 5)])
     path = tiles(m, [(5, 5)])
-    safe_check(m, body, path, 1)
-    safe_check(m, body, path, 1, eat=False)                            # other final body
-    safe_check(m, body, tiles(m, [(4, 4)]), 1)                         # other final body
-    safe_check(m, body, path, 2)                                       # now
-    safe_check(m, body, path, 2)                                       # (cached)
-    safe_check(see_all(blank()), body, path, 2)                        # Map
+    safe_check(m, body, path, 1, pol=NORMAL)
+    safe_check(m, body, path, 1, eat=False, pol=NORMAL)                            # other final body
+    safe_check(m, body, tiles(m, [(4, 4)]), 1, pol=NORMAL)                         # other final body
+    safe_check(m, body, path, 2, pol=NORMAL)                                       # now
+    safe_check(m, body, path, 2, pol=NORMAL)                                       # (cached)
+    safe_check(see_all(blank()), body, path, 2, pol=NORMAL)                        # Map
     assert len(made) == 5
     safety.clear_cache()
-    safe_check(m, body, path, 1)
+    safe_check(m, body, path, 1, pol=NORMAL)
     assert len(made) == 6
 
 
@@ -269,11 +270,11 @@ def test_cached_results_match_uncached_on_random_states():
         queries += queries                                   # every state asked twice
         rng.shuffle(queries)
         safety.clear_cache()
-        cached = [safety._safety(m, body, p, 1, e) for p, e in queries]
+        cached = [safety._safety(m, body, p, 1, e, pol=NORMAL) for p, e in queries]
         fresh = []
         for p, e in queries:
             safety.clear_cache()
-            fresh.append(safety._safety(m, body, p, 1, e))
+            fresh.append(safety._safety(m, body, p, 1, e, pol=NORMAL))
         assert cached == fresh
 
 
@@ -298,12 +299,12 @@ def test_big_open_region_is_room_and_stops_at_room_tiles(monkeypatch):
     head = body[-1]
     step = m.nbr[head * 4 + S]
     safety.clear_cache()
-    code, count = safety._safety(m, body, [step], 1, eat=False)
+    code, count = safety._safety(m, body, [step], 1, eat=False, pol=NORMAL)
     assert code == ROOM and count == hyperparameters.ROOM_TILES
     # without the rule the same state needs many more tiles before the trail proves it
-    monkeypatch.setattr(hyperparameters, "ROOM_TILES", 10 ** 9)
+    pol = NORMAL._replace(room_tiles=10 ** 9)
     safety.clear_cache()
-    code, count = safety._safety(m, body, [step], 1, eat=False)
+    code, count = safety._safety(m, body, [step], 1, eat=False, pol=pol)
     assert count > 200
 
 
@@ -328,34 +329,34 @@ def corridor_board(free, w=150, seen=True):
 
 
 def test_pocket_under_room_tiles_is_no_way_back(monkeypatch):
-    monkeypatch.setattr(hyperparameters, "ROOM_TILES", 100)
+    pol = NORMAL._replace(room_tiles=100)
     m, body = corridor_board(90)
     safety.clear_cache()
-    code, count = safety._safety(m, body, [], 1, eat=False)
+    code, count = safety._safety(m, body, [], 1, eat=False, pol=pol)
     assert code == NO_WAY_BACK and count == 90
 
 
 def test_room_exactly_at_room_tiles(monkeypatch):
     m, body = corridor_board(90)                             # exactly 90 tiles reachable
-    monkeypatch.setattr(hyperparameters, "ROOM_TILES", 90)
+    pol = NORMAL._replace(room_tiles=90)
     safety.clear_cache()
-    assert safety._safety(m, body, [], 1, eat=False) == (ROOM, 90)
-    monkeypatch.setattr(hyperparameters, "ROOM_TILES", 91)
+    assert safety._safety(m, body, [], 1, eat=False, pol=pol) == (ROOM, 90)
+    pol = NORMAL._replace(room_tiles=91)
     safety.clear_cache()
-    assert safety._safety(m, body, [], 1, eat=False) == (NO_WAY_BACK, 90)
+    assert safety._safety(m, body, [], 1, eat=False, pol=pol) == (NO_WAY_BACK, 90)
 
 
 def test_room_behind_unseen_edges_is_unknown():
     m, body = corridor_board(120, seen=False)
     safety.clear_cache()
-    code, count = safety._safety(m, body, [], 1, eat=False)
+    code, count = safety._safety(m, body, [], 1, eat=False, pol=NORMAL)
     assert code == UNKNOWN_NO_PATH and count < 10            # only the seen stub counts
 
 
 def test_same_room_fully_seen_is_room():
     m, body = corridor_board(120)
     safety.clear_cache()
-    assert safe_check(m, body, [], 1, eat=False) == ROOM     # known risk: a long dead end passes
+    assert safe_check(m, body, [], 1, eat=False, pol=NORMAL) == ROOM     # known risk: a long dead end passes
 
 
 # --- _seen_length: what an enemy head sees of us ---
@@ -551,7 +552,7 @@ def known_length(est_min, sure=False, did=9, now=5):
 def check(m, idx, body, now=5):
     """enemy_check from a clean cache (tests edit the board between calls)."""
     safety.clear_cache()
-    return safety.enemy_check(m, idx, now, body)
+    return safety.enemy_check(m, idx, now, body, pol=NORMAL)
 
 
 def seen_of(m, body, idx, x, y):
@@ -858,14 +859,14 @@ def test_enemy_check_caches_per_turn(monkeypatch):
     known_length(2)
     made = count_reaches(monkeypatch)
     safety.clear_cache()
-    assert safety.enemy_check(m, idx, 5, body)
-    assert safety.enemy_check(m, idx, 5, body)
+    assert safety.enemy_check(m, idx, 5, body, pol=NORMAL)
+    assert safety.enemy_check(m, idx, 5, body, pol=NORMAL)
     assert len(made) == 1
-    assert safety.enemy_check(m, idx, 5, south(m, 6))        # another body
+    assert safety.enemy_check(m, idx, 5, south(m, 6), pol=NORMAL)        # another body
     assert len(made) == 2
-    safety.enemy_check(m, idx, 6, body)                      # another round (no head seen then)
+    safety.enemy_check(m, idx, 6, body, pol=NORMAL)                      # another round (no head seen then)
     safety.clear_cache()
-    assert safety.enemy_check(m, idx, 5, body)
+    assert safety.enemy_check(m, idx, 5, body, pol=NORMAL)
     assert len(made) == 3
 
 
@@ -885,7 +886,7 @@ def test_enemy_check_cached_matches_uncached_on_random_states():
         queries = [m._geo_nbr[body[-1] * 4 + d] for d in range(4)] * 2
         rng.shuffle(queries)
         safety.clear_cache()
-        cached = [safety.enemy_check(m, q, 5, body) for q in queries]
+        cached = [safety.enemy_check(m, q, 5, body, pol=NORMAL) for q in queries]
         assert cached == [check(m, q, body) for q in queries]
 
 
@@ -905,41 +906,41 @@ def _line():
 
 def test_escape_open_board_passes():
     m = _open_board()
-    assert safety.escape_check(m, tiles(m, _line()), 1) is True
+    assert safety.escape_check(m, tiles(m, _line()), 1, pol=NORMAL) is True
 
 
 def test_escape_needs_both_halves_at_least_two():
     m = _open_board()
-    assert safety.escape_check(m, tiles(m, [(5, 5), (5, 4), (5, 3)]), 1) is False
+    assert safety.escape_check(m, tiles(m, [(5, 5), (5, 4), (5, 3)]), 1, pol=NORMAL) is False
 
 
 def test_escape_unknown_child_head_fails():
     m = _open_board()
-    assert safety.escape_check(m, tiles(m, [None, (5, 4), (5, 3), (5, 2)]), 1) is False
+    assert safety.escape_check(m, tiles(m, [None, (5, 4), (5, 3), (5, 2)]), 1, pol=NORMAL) is False
 
 
 def test_escape_parent_tiles_block():
     # U shape: the child's head (5,5) touches the parent's head (6,5); past the parent is open water.
     m = blank(12, 12)
     carve(m, [(5, 5), (5, 6), (6, 6), (6, 5)] + [(x, y) for x in range(7, 12) for y in range(12)])
-    assert safety.escape_check(m, tiles(m, [(5, 5), (5, 6), (6, 6), (6, 5)]), 1) is False
+    assert safety.escape_check(m, tiles(m, [(5, 5), (5, 6), (6, 6), (6, 5)]), 1, pol=NORMAL) is False
 
 
 def test_escape_models_first_turn_step_order():
     m = _open_board()
     F = tiles(m, _line())
-    assert safety.escape_check(m, F, 1) is True
+    assert safety.escape_check(m, F, 1, pol=NORMAL) is True
     safety.clear_cache()
     for d in (EE, ES, EW):
         m.set_edge(m.idx(5, 6), d, 2, -1)      # (5,6), straight ahead of the child, is a 1-tile nook
-    assert safety.escape_check(m, F, 1) is False   # first_turn_dir would step into it
+    assert safety.escape_check(m, F, 1, pol=NORMAL) is False   # first_turn_dir would step into it
 
 
 def test_escape_ignores_enemy_heads_that_could_reach_the_step(monkeypatch):
     # user 2026-09-30: other dragons will have moved by the split; they must not count
     m = _open_board()
-    monkeypatch.setattr(safety, "enemy_check", lambda *a: True)
-    assert safety.escape_check(m, tiles(m, _line()), 1) is True
+    monkeypatch.setattr(safety, "enemy_check", lambda *a, **k: True)
+    assert safety.escape_check(m, tiles(m, _line()), 1, pol=NORMAL) is True
 
 
 def _only_step_south():
@@ -953,7 +954,7 @@ def _only_step_south():
 def test_escape_ignores_a_dragon_on_the_first_step():
     m = _only_step_south()
     m.occ[m.idx(5, 6)] = pack_occ(1, 0, 0, 9)      # seen this round; it will have moved by the split
-    assert safety.escape_check(m, tiles(m, _line()), 1) is True
+    assert safety.escape_check(m, tiles(m, _line()), 1, pol=NORMAL) is True
 
 
 def test_escape_ignores_dragons_round_the_first_step():
@@ -961,7 +962,7 @@ def test_escape_ignores_dragons_round_the_first_step():
     m = _only_step_south()
     for xy in [(4, 6), (6, 6), (5, 7)]:
         m.occ[m.idx(*xy)] = pack_occ(1, 0, 0, 9)
-    assert safety.escape_check(m, tiles(m, _line()), 1) is True
+    assert safety.escape_check(m, tiles(m, _line()), 1, pol=NORMAL) is True
 
 
 def _fog_strip(n):
@@ -976,10 +977,10 @@ def _fog_strip(n):
 
 def test_escape_fog_counts_as_room_after_enough_tiles():
     m, F = _fog_strip(hyperparameters.ESCAPE_FOG_TILES + 1)      # reaches ESCAPE_FOG_TILES tiles
-    assert safety.escape_check(m, F, 1) is True
+    assert safety.escape_check(m, F, 1, pol=NORMAL) is True
 
 
 def test_escape_fog_before_enough_tiles_fails():
     m, F = _fog_strip(hyperparameters.ESCAPE_FOG_TILES)          # one tile short
-    assert safety.escape_check(m, F, 1) is False
+    assert safety.escape_check(m, F, 1, pol=NORMAL) is False
 

@@ -1,3 +1,4 @@
+from policy import NORMAL
 import config
 import movement
 from conftest import FakeCt
@@ -22,40 +23,40 @@ def set_body(m, tiles):
 
 def test_open_move_is_fine():
     m = make()
-    assert movement.why_not(m, m.idx(5, 5), N, 1) == ""
+    assert movement.why_not(m, m.idx(5, 5), N, 1, pol=NORMAL) == ""
 
 
 def test_kelp_is_bad():
     m = make()
     m.set_edge(m.idx(5, 5), E, 2, -1)
-    assert movement.why_not(m, m.idx(5, 5), E, 1) == "kelp"
+    assert movement.why_not(m, m.idx(5, 5), E, 1, pol=NORMAL) == "kelp"
 
 
 def test_unknown_portal_exit_is_allowed():
     m = make()
     m.set_edge(m.idx(5, 5), E, 3, 4)
-    assert movement.can_move(m, m.idx(5, 5), E, 1)
+    assert movement.can_move(m, m.idx(5, 5), E, 1, pol=NORMAL)
 
 
 def test_neck_and_tail_are_bad():
     m = make()
     set_body(m, [(5, 5), (5, 6), (6, 6), (6, 5)])    # tail is east of the head
-    assert movement.why_not(m, m.idx(5, 5), S, 1) == "self"
-    assert movement.why_not(m, m.idx(5, 5), E, 1) == "self"
-    assert movement.can_move(m, m.idx(5, 5), N, 1)
+    assert movement.why_not(m, m.idx(5, 5), S, 1, pol=NORMAL) == "self"
+    assert movement.why_not(m, m.idx(5, 5), E, 1, pol=NORMAL) == "self"
+    assert movement.can_move(m, m.idx(5, 5), N, 1, pol=NORMAL)
 
 
 def test_other_dragon_seen_now_is_bad_but_old_sighting_is_not():
     m = make()
     m.occ[m.idx(5, 4)] = pack_occ(1, 0, 0, 9)
-    assert movement.why_not(m, m.idx(5, 5), N, 1) == "dragon"
-    assert movement.can_move(m, m.idx(5, 5), N, 2)
+    assert movement.why_not(m, m.idx(5, 5), N, 1, pol=NORMAL) == "dragon"
+    assert movement.can_move(m, m.idx(5, 5), N, 2, pol=NORMAL)
 
 
 def test_step_sends_planned_direction_quietly(monkeypatch):
     monkeypatch.setattr(config, "DEBUG", True)
     m, ct = make(), FakeCt(10, 10, head=(5, 5))
-    assert movement.step(ct, m, m.idx(5, 5), E, 1) == E
+    assert movement.step(ct, m, m.idx(5, 5), E, 1, pol=NORMAL) == E
     assert ct.sent == ["MOVE E"] and ct.logs == []
 
 
@@ -63,16 +64,16 @@ def test_step_replaces_bad_move_and_logs(monkeypatch):
     monkeypatch.setattr(config, "DEBUG", True)
     m, ct = make(), FakeCt(10, 10, head=(5, 5))
     set_body(m, [(5, 5), (5, 6), (5, 7)])
-    assert movement.step(ct, m, m.idx(5, 5), S, 1) == W   # right of S is W
+    assert movement.step(ct, m, m.idx(5, 5), S, 1, pol=NORMAL) == W   # right of S is W
     assert ct.sent == ["MOVE W"]
-    assert ct.logs == ["MOVE bad 1 dir 2 self"]
+    assert ct.logs == ["MOVE bad 1 dir 2 self NORMAL"]
 
 
 def test_step_no_log_without_debug(monkeypatch):
     monkeypatch.setattr(config, "DEBUG", False)
     m, ct = make(), FakeCt(10, 10, head=(5, 5))
     m.set_edge(m.idx(5, 5), N, 2, -1)
-    assert movement.step(ct, m, m.idx(5, 5), N, 1) == E
+    assert movement.step(ct, m, m.idx(5, 5), N, 1, pol=NORMAL) == E
     assert ct.logs == []
 
 
@@ -81,9 +82,9 @@ def test_step_trapped_sends_nothing(monkeypatch):
     m, ct = make(), FakeCt(10, 10, head=(5, 5))
     for d in range(4):
         m.set_edge(m.idx(5, 5), d, 2, -1)
-    assert movement.step(ct, m, m.idx(5, 5), N, 1) == -1
+    assert movement.step(ct, m, m.idx(5, 5), N, 1, pol=NORMAL) == -1
     assert ct.sent == []
-    assert ct.logs == ["MOVE bad 1 dir 0 kelp", "MOVE trapped 1 last resort -1"]
+    assert ct.logs == ["MOVE bad 1 dir 0 kelp NORMAL", "MOVE trapped 1 last resort -1"]
 
 
 def _boxed_with_head(team):
@@ -100,38 +101,38 @@ def _boxed_with_head(team):
 
 def test_last_resort_enemy_head_only():
     m, h = _boxed_with_head(1)
-    assert movement.last_resort(m, h, 1) == N
+    assert movement.last_resort(m, h, 1, pol=NORMAL) == N
     m, h = _boxed_with_head(0)
-    assert movement.last_resort(m, h, 1) == -1       # teammate's head: never
+    assert movement.last_resort(m, h, 1, pol=NORMAL) == -1       # teammate's head: never
     m, h = _boxed_with_head(1)
     m.last_seen[m.idx(5, 4)] = 0
-    assert movement.last_resort(m, h, 1) == -1       # not seen this round
-    assert movement.last_resort(m, -1, 1) == -1
+    assert movement.last_resort(m, h, 1, pol=NORMAL) == -1       # not seen this round
+    assert movement.last_resort(m, -1, 1, pol=NORMAL) == -1
 
 
 def test_step_trapped_trades_into_enemy_head_not_teammate():
     m, h = _boxed_with_head(1)
     ct = FakeCt(10, 10, head=(5, 5))
-    assert movement.step(ct, m, h, E, 1) == N
+    assert movement.step(ct, m, h, E, 1, pol=NORMAL) == N
     assert ct.sent == ["MOVE N"]
     m, h = _boxed_with_head(0)
     ct = FakeCt(10, 10, head=(5, 5))
-    assert movement.step(ct, m, h, N, 1) == -1
+    assert movement.step(ct, m, h, N, 1, pol=NORMAL) == -1
     assert ct.sent == []
 
 
 def test_first_safe_order_and_none():
     m = make()
     h = m.idx(5, 5)
-    assert movement.first_safe(m, h, N, 1) == N
+    assert movement.first_safe(m, h, N, 1, pol=NORMAL) == N
     m.set_edge(h, N, 2, -1)
-    assert movement.first_safe(m, h, N, 1) == E
+    assert movement.first_safe(m, h, N, 1, pol=NORMAL) == E
     m.set_edge(h, E, 2, -1)
-    assert movement.first_safe(m, h, N, 1) == W
+    assert movement.first_safe(m, h, N, 1, pol=NORMAL) == W
     m.set_edge(h, W, 2, -1)
-    assert movement.first_safe(m, h, N, 1) == S
+    assert movement.first_safe(m, h, N, 1, pol=NORMAL) == S
     m.set_edge(h, S, 2, -1)
-    assert movement.first_safe(m, h, N, 1) == -1
+    assert movement.first_safe(m, h, N, 1, pol=NORMAL) == -1
 
 
 # --- sprint_steps / sprint: free-step sprints along a planned path ----------
@@ -160,7 +161,7 @@ def column(m, n, head=(5, 7)):
 
 
 def steps(m, body, dirs, **kw):
-    return movement.sprint_steps(m, body, body[-1], dirs, NOW, **kw)
+    return movement.sprint_steps(m, body, body[-1], dirs, NOW, **kw, pol=NORMAL)
 
 
 def test_sprint_takes_only_the_free_steps():
@@ -174,7 +175,7 @@ def test_sprint_never_adds_steps_past_the_path():
     m = open_board()
     assert steps(m, column(m, 9), [N]) == [N]
     assert steps(m, column(m, 9), []) == []
-    assert movement.sprint_steps(m, column(m, 9), -1, [N], NOW) == []
+    assert movement.sprint_steps(m, column(m, 9), -1, [N], NOW, pol=NORMAL) == []
 
 
 def test_sprint_stops_before_kelp():
@@ -259,7 +260,7 @@ def test_sprint_room_check_shortens(monkeypatch):
     m = open_board()
     bad = m.idx(5, 5)
     monkeypatch.setattr(safety, "safe_check",
-                        lambda m_, body, path, now, eat=True: safety.NO_WAY_BACK if body[-1] == bad else safety.ROOM)
+                        lambda m_, body, path, now, eat=True, *, pol: safety.NO_WAY_BACK if body[-1] == bad else safety.ROOM)
     assert steps(m, column(m, 9), [N] * 2, room_check=True) == [N]
     assert steps(m, column(m, 9), [N] * 2) == [N, N]           # no room check asked for
 
@@ -268,14 +269,14 @@ def test_sprint_checks_at_most_sprint_max_checks_then_one(monkeypatch):
     m = open_board(30, 30)
     tried = []
 
-    def enemy(m_, idx, now, body):
+    def enemy(m_, idx, now, body, *, pol):
         tried.append(idx)
         return idx != m.idx(5, 9)                              # only the 1-step end is safe
 
     monkeypatch.setattr(safety, "enemy_check", enemy)
     monkeypatch.setattr(hyperparameters, "SPRINT_MAX_CHECKS", 3)
     body = column(m, 17, head=(5, 10))                         # 5 free steps
-    assert movement.sprint_steps(m, body, body[-1], [N] * 5, NOW) == [N]
+    assert movement.sprint_steps(m, body, body[-1], [N] * 5, NOW, pol=NORMAL) == [N]
     assert tried == [m.idx(5, y) for y in (5, 6, 7, 9)]        # k = 5, 4, 3, then 1
 
 
@@ -284,11 +285,11 @@ def test_sprint_sends_a_sprint_or_one_step():
     ct = FakeCt(20, 20, head=(5, 7))
     actions.take()
     body = column(m, 9)
-    assert movement.sprint(ct, m, body, body[-1], [N] * 3, NOW) == [N] * 3
+    assert movement.sprint(ct, m, body, body[-1], [N] * 3, NOW, pol=NORMAL) == [N] * 3
     kind, sent = actions.take()
     assert kind == "move" and len(sent) == 3
     body = column(m, 4)
-    assert movement.sprint(ct, m, body, body[-1], [N] * 3, NOW) == [N]
+    assert movement.sprint(ct, m, body, body[-1], [N] * 3, NOW, pol=NORMAL) == [N]
     assert actions.take()[0] == "move"
 
 
@@ -298,5 +299,5 @@ def test_sprint_with_no_passing_prefix_falls_back_to_step():
     actions.take()
     body = column(m, 9)
     m.set_edge(m.idx(5, 7), N, 2, -1)                          # first step is kelp
-    sent = movement.sprint(ct, m, body, body[-1], [N, N], NOW)
+    sent = movement.sprint(ct, m, body, body[-1], [N, N], NOW, pol=NORMAL)
     assert sent and sent[0] != N                               # step() picked a safe replacement

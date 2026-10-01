@@ -2,7 +2,7 @@
 
 Spec: docs/specs/2026-09-30-multi-pearl-route-design.md. Nothing here sends an
 action. A Route carries its whole path; the turn code sends it with
-movement.sprint(..., targets=route.targets), which walks this turn's free
+movement.sprint(..., targets=route.targets, pol=pol), which walks this turn's free
 steps of it (docs/specs/2026-10-01-free-step-sprint.md), or does the planned split.
 
 plan() lists up to ROUTE_CANDIDATES pearls from the head BFS (as
@@ -43,7 +43,7 @@ class Route:
         self.score = score
 
 
-def candidates(m, head: int, now: int, body_tiles):
+def candidates(m, head: int, now: int, body_tiles, *, pol):
     """(head search, pearls): up to ROUTE_CANDIDATES pearl tiles within PEARL_RADIUS, BFS order.
 
     The search is find_nearest_pearl's: first steps that safety.enemy_check
@@ -51,7 +51,7 @@ def candidates(m, head: int, now: int, body_tiles):
     one is due by our t-th step (m.probable_pearl(idx, now + t - 1)).
     """
     hb = head * 4
-    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles)}
+    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
     pearl_tiles, probable, base = m.pearl_tiles, m.probable_pearl, now - 1
     cap = hyperparameters.ROUTE_CANDIDATES
@@ -188,7 +188,7 @@ def walk(m, s, seq, body_tiles, now: int, legs):
     return len(eaten), t, body, walked
 
 
-def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: bool):
+def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: bool, *, pol):
     """The best route we can take this turn, or None (spec §3). Sets checks and escape_fails.
 
     Routes are walked in ranked() order, until ROUTE_WALKS walks,
@@ -214,7 +214,7 @@ def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: b
     checks = escape_fails = 0
     if head < 0 or not body_tiles or not m.pearl_tiles:
         return None
-    s, cands = candidates(m, head, now, body_tiles)
+    s, cands = candidates(m, head, now, body_tiles, pol=pol)
     if not cands:
         return None
     need = 1 if in_pocket else hyperparameters.POCKET_MIN_PEARLS
@@ -238,11 +238,11 @@ def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: b
         if new:
             seen.add(key)
             checks += 1
-        if safety.safe_check(m, final, [], now, eat=False) == safety.ROOM:
+        if safety.safe_check(m, final, [], now, eat=False, pol=pol) == safety.ROOM:
             kind, score = ROOM, k / steps
         elif k < need or not can_split_later:
             continue
-        elif safety.escape_check(m, final, now):
+        elif safety.escape_check(m, final, now, pol=pol):
             kind, score = POCKET, (k - 2) / (steps + 1)
         else:
             escape_fails += new
