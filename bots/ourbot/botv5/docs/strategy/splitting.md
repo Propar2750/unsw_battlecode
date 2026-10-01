@@ -1,6 +1,6 @@
 # Splitting strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the five follow-ups below)
+Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the six follow-ups below)
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
@@ -37,6 +37,10 @@ Fifth follow-up (verbatim), on eating before splitting:
 > Also, the priority for splitting is that, if a snake, let's say the snake was greater than length 4, if it can eat 2 pearls, and the tail would, if we split, the tail would only eat 0 pearls, then we should first eat tand, those 2 pearls, and not split in that turn, and split after that basically. and if the head can eat three pearls and the tail will eat one pearl . then we will not split in that turn.
 >   Basically, if the difference is greater than one,we dont split.  if the head is only eating one pearl and the tail is eating zero pearls, then we will split.
 
+Sixth follow-up (verbatim), confirming rule E's horizon:
+
+> yes, just this turn
+
 ## The rule
 
 Checked once per turn, before choosing a move. `L` is our length this turn (`ct.get_length()`), and `now` is the round number.
@@ -54,7 +58,7 @@ Rules are checked in this order, and the first match wins. Every split also has 
 
 ### Eat first (rule E)
 
-Before any split, compare what the head would eat against what the tail would eat:
+Before any split, compare what the head would eat against what the tail would eat. Both counts cover **this turn only** (confirmed):
 - `H` is the number of pearls our head can eat **this turn** if we move instead of splitting. It counts the best path within our free sprint steps, `ceil(L/4)`, so the head sprints without losing length.
 - `T` is the number of pearls the child would eat on its first turn, later this round, if we split now. It counts the best path from our tail within the child's free steps, `ceil(k/4)`, using the tail pearl candidates from rule 3. `T = 0` if no candidate is reachable this turn.
 
@@ -143,9 +147,8 @@ For reference, botv4's head search (`find_nearest_pearl`) used `PEARL_RADIUS = 5
 
 ## Open questions
 
-1. **Rule E as written assumes "this turn" (one move, free sprint steps only) for both `H` and `T`.** If you meant pearls over the next few turns instead, `H` and `T` need a horizon. Please confirm.
-2. **Should probable pearls stay in the split decision?** This means pearls we predict will spawn, or have spawned, on a tile out of view. Measured on botv4, such a pearl is there in that round only about 60% of the time, so a split made for it often wastes the child's length. This needs testing once rule 3 is implemented: compare splitting with and without the "probable pearl from memory" source, and check how often the child really eats `T`.
-3. **Pages 1 and 3** of the handwritten notes aren't added yet.
+1. **Should probable pearls stay in the split decision?** This means pearls we predict will spawn, or have spawned, on a tile out of view. Measured on botv4, such a pearl is there in that round only about 60% of the time, so a split made for it often wastes the child's length. This needs testing once rule 3 is implemented: compare splitting with and without the "probable pearl from memory" source, and check how often the child really eats `T`.
+2. **Pages 1 and 3** of the handwritten notes aren't added yet.
 
 ## Probable pearl check (botv4, 2026-10-01)
 
