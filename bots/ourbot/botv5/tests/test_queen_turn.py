@@ -28,13 +28,10 @@ def fresh():
     yield
 
 
-def setup(w, h, body_xys, box=None, kelp=()):
-    """A queen (id 0) with body_xys (head first), no spawn tiles. box: tiles walled in by kelp;
-    kelp: extra (x, y, d) kelp edges. Both must be set before the first Map.update, which
-    never re-reads an edge it already knows (edges don't change in a game)."""
+def setup(w, h, body_xys, box=None):
+    """A queen (id 0) with body_xys (head first), no spawn tiles. box: tiles walled in by kelp."""
     ct = FakeCt(w, h, head=body_xys[0], pearl_time=-1)
     ct.set_body(body_xys)
-    ct.kelp.update(kelp)
     if box is not None:
         inside = set(box)
         for x, y in inside:
@@ -90,23 +87,13 @@ def test_fallback_step_when_nothing_to_explore(monkeypatch):
 DEAD_END = [(x, 9) for x in range(8, 13)]                      # 1-wide corridor x=8..12, closed at both ends
 
 
-def test_no_split_when_it_frees_no_step(monkeypatch):
-    # length 4 facing east with one free tile ahead, then the wall: losing the tail frees nothing
+def test_split_two_when_no_step_passes(monkeypatch):
+    # length 4 facing east with one free tile ahead, then the wall: every step is a trap
     monkeypatch.setattr(config, "DEBUG", True)
     ct, m, body = setup(20, 20, [(11, 9), (10, 9), (9, 9), (8, 9)], box=DEAD_END)
-    assert queen_turn.execute_turn(ct, m, body, NOW) == "risky"
-    assert ct.sent == ["MOVE E"]
-
-
-def test_split_two_when_it_frees_a_step(monkeypatch):
-    # head (10, 10): kelp N and W, neck S, and E is our own segment (11, 10), next to the tail.
-    # Splitting 2 off frees (11, 10) (the child keeps only the old tail (12, 10)); open ground beyond.
-    monkeypatch.setattr(config, "DEBUG", True)
-    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (11, 11), (11, 10), (12, 10)],
-                        kelp={(10, 10, N), (10, 10, W)})
     assert queen_turn.execute_turn(ct, m, body, NOW) == "split"
     assert ct.sent == ["SPLIT 2"]
-    assert ct.logs[-1] == "QUEEN fallback 5 split 2 5"
+    assert ct.logs[-1] == "QUEEN fallback 5 split 2 4"
 
 
 def test_least_risky_when_she_cannot_split(monkeypatch):

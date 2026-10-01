@@ -15,9 +15,7 @@ Order (the first step that sends an action wins):
   4. fallback (queen.md "no valid action"):
      4.1 fallback.fallback_dir, taken only if that step passes the queen's
          checks (no enemy head can reach it, safe_check is ROOM);
-     4.2 split off the last QUEEN_FALLBACK_SPLIT segments, if legal and if
-         it helps: with those segments gone, some step would pass her
-         checks (_split_frees_a_step); otherwise straight to 4.3;
+     4.2 split off the last QUEEN_FALLBACK_SPLIT segments, if legal;
      4.3 the least risky legal move (_least_risky);
      4.4 nothing: the queen dies alone, never trading.
   4.2 and 4.3 log "QUEEN fallback <round> split|risky <dir> <length>" under
@@ -78,7 +76,7 @@ def _fallback(ct, m, tiles, head: int, now: int, heading: int) -> str:
             movement.step(ct, m, head, d, now, pol=POL)
             return "fallback"
     k = hyperparameters.QUEEN_FALLBACK_SPLIT
-    if ct.can_split(k) and _split_frees_a_step(m, tiles, head, k, now):
+    if ct.can_split(k):
         if config.DEBUG:
             ct.output_log("QUEEN fallback", now, "split", k, ct.get_length())
         actions.split(ct, k)
@@ -100,33 +98,6 @@ def _queen_ok(m, tiles, head: int, d: int, now: int) -> bool:
     if safety.enemy_check(m, nxt, now, tiles, pol=POL):
         return False
     return safety.safe_check(m, tiles, [nxt], now, eat=bool(m.pearl[nxt]), pol=POL) == safety.ROOM
-
-
-def _split_frees_a_step(m, tiles, head: int, k: int, now: int) -> bool:
-    """True if, with our last k segments split off, some step from head passes every queen check.
-
-    The queen doesn't move on the turn she splits; next turn her body is
-    tiles[k:]. The child's head is our old tail tiles[0]: when the child moves
-    away later this round its body still covers that tile, so it stays
-    blocked (put at the tail end of the body we check with, which frees it
-    after one more step); the child's other tiles count as free. Other
-    dragons are taken as they are now. A step is legal if it isn't kelp, an
-    unknown portal, that body, or a dragon seen this round. Without a head
-    or with k segments or fewer: True (nothing to check; the split is the
-    only thing left to try).
-    """
-    if head < 0 or len(tiles) <= k:
-        return True
-    after = [tiles[0]] + tiles[k:]
-    blocked = set(after)
-    nbr, occ, last_seen = m.nbr, m.occ, m.last_seen
-    for d in range(4):
-        nxt = nbr[head * 4 + d]
-        if nxt < 0 or nxt in blocked or (occ[nxt] and last_seen[nxt] == now):
-            continue
-        if _queen_ok(m, after, head, d, now):
-            return True
-    return False
 
 
 def _least_risky(m, tiles, head: int, now: int) -> int:
