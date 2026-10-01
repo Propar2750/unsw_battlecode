@@ -70,15 +70,15 @@ def _turn_cache(m, now: int) -> dict:
     return _safety_cache
 
 
-def _room_search(m, vb, head: int, now: int, max_age: int = 0):
+def _room_search(m, vb, head: int, now: int, max_age: int, room: int):
     """(code, tiles reached) of the room search from head for the body vb (see safe_check).
 
-    Seen edges only. ROOM at the first trail tile or at ROOM_TILES tiles; else
+    Seen edges only. ROOM at the first trail tile or at `room` tiles (the
+    policy's room_tiles: ROOM_TILES, or QUEEN_ROOM_TILES for the queen); else
     UNKNOWN_NO_PATH if an unseen edge was left out, else NO_WAY_BACK. Other
     dragons block a tile if seen within max_age rounds (0: this round, as
     safe_check; -1: never, as escape_check).
     """
-    room = hyperparameters.ROOM_TILES
     gap = hyperparameters.TRAIL_GAP
     length = vb.length
     seg = vb.seg
@@ -106,11 +106,15 @@ def _room_search(m, vb, head: int, now: int, max_age: int = 0):
     return code, count
 
 
-def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True):
+def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True, *, pol):
     """(code, tiles reached) for the state after walking path_tiles. See safe_check.
 
-    Cached for the turn: asking again about the same final body gives the
-    stored answer without searching.
+    Cached for the turn by final body and pol.room_tiles: asking again about
+    the same state gives the stored answer without searching, and a queen
+    check never reuses a normal one. Without pol.allow_unknown_no_path (the
+    queen), UNKNOWN_NO_PATH comes back as ROOM if the search reached
+    pol.fog_room_tiles tiles before unseen edges stopped it (wide fog counts
+    as room), else as NO_WAY_BACK.
     """
     if not body_tiles:
         return NO_WAY_BACK, 0
@@ -119,15 +123,16 @@ def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True):
     if head < 0:
         return NO_WAY_BACK, 0
     cache = _turn_cache(m, now)
-    key = tuple(final)
-    hit = cache.get(key)
-    if hit is not None:
-        return hit
-    res = cache[key] = _room_search(m, pathfinding.VirtualBody(final), head, now)
+    key = (tuple(final), pol.room_tiles)
+    res = cache.get(key)
+    if res is None:
+        res = cache[key] = _room_search(m, pathfinding.VirtualBody(final), head, now, 0, pol.room_tiles)
+    if res[0] == UNKNOWN_NO_PATH and not pol.allow_unknown_no_path:
+        return (ROOM if res[1] >= pol.fog_room_tiles else NO_WAY_BACK), res[1]
     return res
 
 
-def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True) -> int:
+def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True, *, pol) -> int:
     """ROOM, UNKNOWN_NO_PATH or NO_WAY_BACK for the state after walking path_tiles.
 
     The body after the walk (final_body, eating at the end if eat) becomes a
@@ -137,9 +142,13 @@ def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True) -> int:
       - trail: a tile holding final segment k >= 1, reached at step t with
         (t - 1) - (L' - k) >= TRAIL_GAP, segments 0..k-1 all known. From
         there the snake can follow its old trail back round;
-      - room: ROOM_TILES tiles reached (the start tile not counted).
+      - room: pol.room_tiles tiles reached (the start tile not counted):
+        ROOM_TILES, or QUEEN_ROOM_TILES for the queen.
     Running out of tiles first gives UNKNOWN_NO_PATH if the search left out
-    an unseen edge, else NO_WAY_BACK. Blocked tiles include other dragons
+    an unseen edge, else NO_WAY_BACK. The queen (pol.allow_unknown_no_path
+    False) never gets UNKNOWN_NO_PATH: fog the search reached after at least
+    pol.fog_room_tiles (QUEEN_FOG_TILES) tiles counts as ROOM, narrower fog
+    as NO_WAY_BACK. Blocked tiles include other dragons
     seen this round, so a space closed off by other dragons is a trap, the
     same as kelp. Cost: at most ROOM_TILES tiles per check.
 
@@ -149,7 +158,7 @@ def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True) -> int:
     Edge cases: empty body_tiles or an unknown final head -> NO_WAY_BACK.
     An empty path checks the current state.
     """
-    return _safety(m, body_tiles, path_tiles, now, eat)[0]
+    return _safety(m, body_tiles, path_tiles, now, eat, pol=pol)[0]
 
 
 # Segment index given to the parent's tiles in escape_check's search: blen - BLOCKED is always
@@ -157,7 +166,7 @@ def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True) -> int:
 BLOCKED = -(1 << 30)
 
 
-def escape_check(m, final_tiles, now: int) -> bool:
+def escape_check(m, final_tiles, now: int, *, pol) -> bool:
     """True if, after the planned split, the tail half has room to walk out (spec 2026-09-30 §4).
 
     final_tiles: our body (tail first) the turn after the last bite. The planned
@@ -170,7 +179,8 @@ def escape_check(m, final_tiles, now: int) -> bool:
     body after it, with the parent's 2 tiles blocked for good. It passes on
     ROOM, or on UNKNOWN_NO_PATH once it has reached ESCAPE_FOG_TILES tiles
     (the child walks out over tiles we have seen; fog that far out is taken
-    as a way on).
+    as a way on) if pol.unseen_counts_as_room. The room needed is
+    pol.room_tiles.
 
     Other dragons are ignored everywhere here, teammates and enemies alike
     (no occupancy, no enemy_check, max_age=-1 in the room search): the split
@@ -189,7 +199,7 @@ def escape_check(m, final_tiles, now: int) -> bool:
     if L < 4 or final_tiles[0] < 0:
         return False
     cache = _turn_cache(m, now)
-    key = ("escape", tuple(final_tiles))
+    key = ("escape", tuple(final_tiles), pol.room_tiles, pol.unseen_counts_as_room)
     hit = cache.get(key)
     if hit is not None:
         return hit
@@ -219,8 +229,9 @@ def escape_check(m, final_tiles, now: int) -> bool:
         vb = pathfinding.VirtualBody(after)
         for p in parent:
             vb.seg[p] = BLOCKED
-        code, count = _room_search(m, vb, nxt, now, -1)
-        res = code == ROOM or (code == UNKNOWN_NO_PATH and count >= hyperparameters.ESCAPE_FOG_TILES)
+        code, count = _room_search(m, vb, nxt, now, -1, pol.room_tiles)
+        res = code == ROOM or (pol.unseen_counts_as_room and code == UNKNOWN_NO_PATH
+                               and count >= hyperparameters.ESCAPE_FOG_TILES)
         break
     cache[key] = res
     return res
@@ -315,7 +326,7 @@ def _can_reach(m, h: int, idx: int, length: int, post_set, now: int) -> bool:
     return False
 
 
-def enemy_check(m, idx: int, now: int, body_tiles) -> bool:
+def enemy_check(m, idx: int, now: int, body_tiles, *, pol) -> bool:
     """True if an enemy head seen this round would sprint into our head once it is on idx.
 
     Runs after a move is picked: we step our head onto idx, then look at it
@@ -343,11 +354,17 @@ def enemy_check(m, idx: int, now: int, body_tiles) -> bool:
     that sees us as longer, at most the tiles within
     SPRINT_ATTACK_MAX_STEPS - 1 steps of it.
 
+    The queen (pol.fear_all_enemy_heads) fears every enemy head that can
+    physically reach idx, whether or not attacking is worth it to them: no
+    length test, an unsure length ("at least n") is taken as
+    n + pol.unsure_enemy_extra, and a head with no length record is assumed
+    to reach SPRINT_ATTACK_MAX_STEPS with every step free.
+
     Edge cases: idx < 0 (unknown or unlinked portal step) -> False. Empty
     body_tiles: our body after the move is just [idx]. An enemy head on idx
     itself is skipped (can_move already refuses that step). A head with no
-    record in enemy_length.enemies is skipped. Teammates are never in
-    enemy_view.
+    record in enemy_length.enemies is skipped (NORMAL). Teammates are never in
+    enemy_view. Cached per (idx, body, policy).
     """
     if idx < 0:
         return False
@@ -359,7 +376,7 @@ def enemy_check(m, idx: int, now: int, body_tiles) -> bool:
         _enemy_cache.clear()
         _enemy_m = m
         _enemy_now = now
-    key = (idx, tuple(body_tiles))
+    key = (idx, tuple(body_tiles), pol.name)
     hit = _enemy_cache.get(key)
     if hit is not None:
         return hit
@@ -370,6 +387,8 @@ def enemy_check(m, idx: int, now: int, body_tiles) -> bool:
         post_set = {idx}
     occ, last_seen = m.occ, m.last_seen
     table = enemy_length.enemies.table
+    fear_all, extra = pol.fear_all_enemy_heads, pol.unsure_enemy_extra
+    full_reach = 4 * hyperparameters.SPRINT_ATTACK_MAX_STEPS     # a length whose every step is free
     done = set()
     res = False
     for h in enemy_view:
@@ -379,9 +398,14 @@ def enemy_check(m, idx: int, now: int, body_tiles) -> bool:
         done.add(h)
         rec = table.get(v >> 5)                         # occ >> 5: dragon id
         if rec is None:
-            continue
-        length = rec[2]                                 # (last_seen, sure, est_length_min)
-        if _seen_length(m, post_set, h) <= length:
+            if not fear_all:
+                continue
+            length = full_reach                         # never measured: assume the furthest reach
+        else:
+            length = rec[2]                             # (last_seen, sure, est_length_min)
+            if not rec[1]:
+                length += extra                         # unsure: the queen adds QUEEN_UNSURE_EXTRA
+        if not fear_all and _seen_length(m, post_set, h) <= length:
             continue
         if _can_reach(m, h, idx, length, post_set, now):
             res = True

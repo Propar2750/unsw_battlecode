@@ -1,3 +1,4 @@
+from policy import NORMAL
 import enemy_length
 import explorer
 import hyperparameters
@@ -29,7 +30,7 @@ def explore_first(m, body, head, now, heading):
     checking the path: it starts with that direction, walks over m.nbr, and
     either ends on a tile never seen or its last step crosses an unlinked
     portal. Most tests here only care where it starts."""
-    path = explorer.explore_dir(m, body, head, now, heading)
+    path = explorer.explore_dir(m, body, head, now, heading, pol=NORMAL)
     if path is None:
         return -1
     assert path
@@ -65,7 +66,7 @@ def fake_safety(monkeypatch, bad=(), code=safety.NO_WAY_BACK):
     """safe_check gives `code` for a one-step check onto a tile in bad, ROOM otherwise. Returns the calls."""
     calls = []
 
-    def fake(m, body_tiles, path_tiles, now, eat=True):
+    def fake(m, body_tiles, path_tiles, now, eat=True, *, pol):
         calls.append(list(path_tiles))
         return code if path_tiles and path_tiles[-1] in bad else safety.ROOM
 
@@ -130,7 +131,7 @@ def test_first_step_movement_refuses_is_not_taken(monkeypatch):
     import movement
     m, body, head = start([(8, 7), (12, 10)])
     real = movement.can_move
-    monkeypatch.setattr(movement, "can_move", lambda m_, h, d, now: d != N and real(m_, h, d, now))
+    monkeypatch.setattr(movement, "can_move", lambda m_, h, d, now, *, pol: d != N and real(m_, h, d, now, pol=pol))
     assert explore_first(m, body, head, 1, N) == E
 
 
@@ -253,7 +254,7 @@ def test_after_the_pearl_search_in_the_same_turn():
     # the pearl search stops at PEARL_RADIUS; the explorer carries the cached search on
     m, body, head = start([(8, 2), (14, 10)])                    # 8 north, 6 east
     put_spawn(m, 0, 0, 1000)                                     # a pearl tile, so the pearl BFS runs
-    assert pearls.find_nearest_pearl(m, head, 1, body) is None
+    assert pearls.find_nearest_pearl(m, head, 1, body, pol=NORMAL) is None
     s = pathfinding.bfs(m, head, 1, max_dist=0)
     assert max(s.dist.values()) <= hyperparameters.PEARL_RADIUS + 1
     assert explore_first(m, body, head, 1, N) == E
@@ -261,7 +262,7 @@ def test_after_the_pearl_search_in_the_same_turn():
 
 def test_returns_the_whole_path_to_the_unseen_tile():
     m, body, head = start([(8, 7)])
-    path = explorer.explore_dir(m, body, head, 1, N)
+    path = explorer.explore_dir(m, body, head, 1, N, pol=NORMAL)
     assert len(path) == pathfinding.bfs(m, head, 1).dist[m.idx(8, 7)]
     t = head
     for d in path:
@@ -271,4 +272,4 @@ def test_returns_the_whole_path_to_the_unseen_tile():
 
 def test_nothing_to_explore_is_none():
     m, body, head = start([])
-    assert explorer.explore_dir(m, body, head, 1, N) is None
+    assert explorer.explore_dir(m, body, head, 1, N, pol=NORMAL) is None

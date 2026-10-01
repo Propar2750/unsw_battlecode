@@ -1,0 +1,131 @@
+"""queen_turn.execute_turn: defense, pearls, exploring, then the queen's fallback (spec 2026-10-02 §3)."""
+import pytest
+
+import actions
+import config
+import defense
+import enemy_length
+import hyperparameters
+import pathfinding
+import queen_turn
+import safety
+from conftest import FakeCt
+from helper import Team
+from mapping import Map
+from selfbody import SelfBody
+
+N, E, S, W = 0, 1, 2, 3
+NOW = 5
+OFF = ((0, -1), (1, 0), (0, 1), (-1, 0))
+
+
+@pytest.fixture(autouse=True)
+def fresh():
+    actions.take()
+    safety.clear_cache()
+    pathfinding.clear_cache()
+    enemy_length.enemies.table.clear()
+    yield
+
+
+def setup(w, h, body_xys, box=None):
+    """A queen (id 0) with body_xys (head first), no spawn tiles. box: tiles walled in by kelp."""
+    ct = FakeCt(w, h, head=body_xys[0], pearl_time=-1)
+    ct.set_body(body_xys)
+    if box is not None:
+        inside = set(box)
+        for x, y in inside:
+            for d, (dx, dy) in enumerate(OFF):
+                if ((x + dx) % w, (y + dy) % h) not in inside:
+                    ct.kelp.add((x, y, d))
+    m = Map(w, h)
+    body = SelfBody()
+    m.update(ct, NOW)
+    body.update(ct, m)
+    enemy_length.enemies.update(ct, m)
+    return ct, m, body
+
+
+def test_defense_goes_first(monkeypatch):
+    monkeypatch.setattr(defense, "defend", lambda ct, m, body, now: True)
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)])
+    ct.pearls.add((10, 8))
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "defense"
+    assert ct.sent == []
+
+
+def test_pearl_before_exploring(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "ROUTES", False)
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)])
+    ct.pearls.add((10, 8))
+    m.update(ct, NOW)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "pearl"
+    assert ct.sent == ["MOVE N"]                                   # length 3: one free step
+
+
+def test_route_when_routes_on():
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)])
+    ct.pearls.add((10, 8))
+    m.update(ct, NOW)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "route"
+    assert ct.sent == ["MOVE N"]
+
+
+def test_explores_when_no_pearl():
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)])   # tiles beyond the 7x7 view are unseen
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "explore"
+    assert len(ct.sent) == 1
+
+
+def test_fallback_step_when_nothing_to_explore(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)])
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "fallback"
+    assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
+
+
+DEAD_END = [(x, 9) for x in range(8, 13)]                      # 1-wide corridor x=8..12, closed at both ends
+
+
+def test_split_two_when_no_step_passes(monkeypatch):
+    # length 4 facing east with one free tile ahead, then the wall: every step is a trap
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct, m, body = setup(20, 20, [(11, 9), (10, 9), (9, 9), (8, 9)], box=DEAD_END)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "split"
+    assert ct.sent == ["SPLIT 2"]
+    assert ct.logs[-1] == "QUEEN fallback 5 split 2 4"
+
+
+def test_least_risky_when_she_cannot_split(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct, m, body = setup(20, 20, [(11, 9), (10, 9), (9, 9)], box=DEAD_END)   # length 3: no split
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "risky"
+    assert ct.sent == ["MOVE E"]                                  # the only legal step
+    assert ct.logs[-1] == "QUEEN fallback 5 risky 1 3"
+
+
+def test_least_risky_avoids_an_enemy_head_in_reach():
+    # length 3 in a 1-tall corridor y=9, x=7..13, head (10, 9) facing N into kelp; W and E are legal
+    corridor = [(x, 9) for x in range(7, 14)] + [(10, 10), (10, 11)]
+    ct, m, body = setup(20, 20, [(10, 9), (10, 10), (10, 11)], box=corridor)
+    ct.place([(13, 9), (14, 9)], 9, Team.B)                      # enemy head 2 east of the E step
+    m.update(ct, NOW)
+    enemy_length.enemies.update(ct, m)
+    enemy_length.enemies.table[9] = (NOW, True, 6)               # 2 free steps: reaches (11, 9)
+    assert queen_turn._least_risky(m, body.tiles, m.idx(10, 9), NOW) == W
+
+
+def test_nothing_legal_sends_nothing_and_never_trades():
+    # head (10, 9): kelp N, W, E; south is our neck; an enemy head would be the only "move"
+    ct, m, body = setup(20, 20, [(10, 9), (10, 10), (10, 11)], box=[(10, 9), (10, 10), (10, 11)])
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "none"
+    assert ct.sent == []
+
+
+def test_queen_turn_never_moves_into_an_adjacent_enemy_head():
+    box = [(10, 9), (10, 10), (10, 11), (10, 8)]
+    ct, m, body = setup(20, 20, [(10, 9), (10, 10), (10, 11)], box=box)
+    ct.place([(10, 8), (11, 8)], 9, Team.B)                      # enemy head right in front
+    m.update(ct, NOW)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "none"
+    assert ct.sent == []

@@ -7,7 +7,7 @@ import pathfinding
 import safety
 
 """Human: it will firstly find the nearest pearl, and it will also take into account if the snake can reach a pearl that is about to spawn before it reaches there ( assuming the snake doesnt sprint) . """
-def find_nearest_pearl(m, head: int, now: int, body_tiles):
+def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
     """Closest pearl we can walk to without sprinting, one step per turn, with room after eating.
 
     A BFS from `head` (pathfinding.bfs, which holds the movement rules), at
@@ -35,7 +35,7 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
 
     Returns (idx, dist, path) with path the whole list of directions to the
     pearl (ints N=0 E=1 S=2 W=3, len(path) == dist), or None if no pearl
-    qualifies. Callers send it with movement.sprint(..., targets={idx}): the
+    qualifies. Callers send it with movement.sprint(..., targets={idx}, pol=pol): the
     free steps of this turn, paced so we never stand on the tile before its
     pearl spawns (spec docs/specs/2026-10-01-free-step-sprint.md).
 
@@ -54,7 +54,7 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
     if not pearl_tiles:
         return None
     hb = head * 4
-    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles)}
+    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)}
     # no danger: this turn's shared search (no new work yet); else a fresh one without those first steps
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
     cands = []
@@ -70,19 +70,19 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles):
     unknown = None
     for idx in cands:
         path = s.path_tiles(idx)
-        code = safety.safe_check(m, body_tiles, path, now)
+        code = safety.safe_check(m, body_tiles, path, now, pol=pol)
         if code == safety.ROOM:
             return idx, s.dist[idx], s.path(idx)
         if code == safety.UNKNOWN_NO_PATH and unknown is None:
             unknown = idx, path
     if unknown is not None:
         idx, path = unknown
-        if safety.safe_check(m, body_tiles, path[:1], now, eat=len(path) == 1) == safety.ROOM:
+        if safety.safe_check(m, body_tiles, path[:1], now, eat=len(path) == 1, pol=pol) == safety.ROOM:
             return idx, s.dist[idx], s.path(idx)
     return None
 
 
-def find_remembered_pearl(m, head: int, now: int, body_tiles):
+def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
     """Closest pearl we saw earlier, beyond PEARL_RADIUS: for when find_nearest_pearl finds none.
 
     Mainly for the endgame merge: an ally's corpse drops a pearl on every
@@ -116,7 +116,7 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
     budget = hyperparameters.MEMORY_PEARL_BUDGET - now
     free = pathfinding.free_steps(len(body_tiles))
     hb = head * 4
-    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles)}
+    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
     cands = []
 
@@ -133,7 +133,7 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles):
         if d not in ok:
             step = nbr[hb + d]
             ok[d] = safety.safe_check(m, body_tiles, [step], now,
-                                      eat=bool(pearl[step])) != safety.NO_WAY_BACK
+                                      eat=bool(pearl[step]), pol=pol) != safety.NO_WAY_BACK
         if ok[d]:
             return idx, s.dist[idx], s.path(idx)
     return None

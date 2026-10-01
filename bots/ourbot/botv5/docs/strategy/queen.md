@@ -1,6 +1,6 @@
 # Queen strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with the six follow-ups below)
+Date: 2026-10-01 (updated the same day with the six follow-ups below; implemented 2026-10-02, see [../specs/2026-10-02-queen.md](../specs/2026-10-02-queen.md))
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
@@ -61,7 +61,7 @@ Compute one flag at startup, `QUEEN = ct.get_id() <= 1`. Ids never change, so it
 | Pocket routes with a planned split-out (botv4 `routes.py`) | allowed | **never** (the plan ends in a split) |
 | Endgame "merge" suicide next to a longer ally (botv3) | allowed | **never** |
 | Room check verdict `UNKNOWN_NO_PATH` | walk in one step at a time | **refused** |
-| Unseen tiles in a room search (botv4 `ESCAPE_FOG_TILES`) | count as room after 8 tiles | **don't count as room** |
+| Unseen tiles in a room search (botv4 `ESCAPE_FOG_TILES`) | count as room after 8 tiles | **count as room only after `QUEEN_FOG_TILES` (25) known tiles** (decided while implementing: with no fog counted at all, the queen split on every turn at the start) |
 | Portal with an unseen exit | allowed (not fatal by itself) | **not crossed** |
 | Enemy of unsure length (`enemy_length` says "at least `n`", shown as `n+`) | treated as length `n` | treated as length `n + QUEEN_UNSURE_EXTRA` (4) |
 | Enemy heads to fear (`safety.enemy_check`) | only ones that see us as longer than themselves | **every enemy head that can physically reach the tile this turn, whether or not the attack is worth it to them**: trading a cheap dragon for our queen wins them the game |
@@ -232,6 +232,7 @@ The queen is in trouble when no move passes its checks. In order:
    - What this frees: the child (old tail plus the segment before it) moves later this round, which frees the tile next to the queen's new tail. Next turn, the queen's own tail also moves as it walks.
    - The queen's head stays put this turn, so it is still exposed to any enemy head that can reach it.
    - Repeated every turn the queen stays stuck, it shrinks 2 per turn, down to length 2 or 3.
+   - Decided while implementing: there is **no** "only if it frees a step" limit. Tried, it cut queen survival in test games from 10/12 to 4/12, and was reverted.
 3. **No split possible** (`L <= 3`, or the team already has 64 dragons): take the **least risky legal move**. Accepted, and we count how often it happens (see Debug count below).
    - **Legal:** the step itself doesn't kill us this turn. Not kelp, not our own body, not another dragon's body or head.
    - **Ranking among legal steps, best first:**
@@ -247,6 +248,8 @@ The queen is in trouble when no move passes its checks. In order:
 `splitting.md` rule 0 ("queen never splits") has exactly one exception: step 2 here.
 
 ## CPU
+
+**Known problem (deferred, 2026-10-02):** the queen's first turn can run out of CPU on the judge. It's 66M before planning, and full planning pushes it past 100M; she died in round 0 on `default`. Details and the proposed cheap first turn are in [../specs/2026-10-02-queen.md](../specs/2026-10-02-queen.md).
 
 On the judge, a turn that runs out of points delivers nothing, and the dragon dies. Stricter checks cost more points, so the queen's checks need a hard budget, as all botv4 safety searches do.
 
