@@ -1,6 +1,6 @@
 # Splitting strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the two follow-ups below)
+Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the three follow-ups below)
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
@@ -23,6 +23,10 @@ Follow-up after page 2 (verbatim):
 Second follow-up (verbatim):
 
 > Yeah, we are aware about the conflict, it is alright, we are designing this in general so that later we can update and it would still function and we are not looking for the enemy reaching the pearl first for right now. That is something that we are deferring for later. And, yeah, currently, after its implementation, we do not expect that our snake would anytime be using the tail sprint thing, but we want it to be designed well, if we change the hyper parameter to be greater than equal to 9, then it should work well.
+
+Third follow-up (verbatim), answering whether unseen spawns count:
+
+> yes count probable pearls from memory too
 
 ## The rule
 
@@ -61,9 +65,11 @@ The idea: the child's head is our old tail, and it takes its first turn later in
 - The child's first turn is this round, so it reaches `T` in round `now + t_child - 1`.
 - Our head, if we moved instead of splitting, would reach `T` in round `now + t_head - 1`.
 
-**1. Candidate pearls.** A tile `T` is a candidate if either of these holds:
+**1. Candidate pearls.** A tile `T` is a candidate if any one of these holds:
 - **Seen recently:** a pearl was seen on `T` within the last `PAST_FEW_ROUNDS` (3) rounds (`m.pearl[T]` and `now - m.last_seen[T] <= PAST_FEW_ROUNDS`). This covers pearls in view and pearls remembered from memory; memory matters because the tail is often outside the 7x7 window.
 - **Spawned by the time we arrive:** `T`'s countdown says it spawns no later than the child's arrival round: `0 < m.next_spawn[T] <= now + t_child - 1`. A tile shows countdown `c` in round `r` and spawns at the start of round `r + c`, which is what `m.next_spawn` stores. The aim is to arrive the moment it spawns, so the best case is equality. A remembered countdown is only trusted while it is still in the future; after a spawn attempt the countdown is redrawn at random.
+
+- **Probable pearl from memory:** a spawn attempt on `T` happened while it was out of view, and we haven't seen `T` since: `0 < m.next_spawn[T] <= now` and `m.last_seen[T] < m.next_spawn[T]`. This is the unseen-spawn half of `m.probable_pearl(T, now)`. Don't call `m.probable_pearl` directly: it also returns true for a pearl seen any number of rounds ago, which would bypass the `PAST_FEW_ROUNDS` limit on seen pearls.
 
 There is no "spawn soon" window any more: the child's own arrival time is the limit.
 
@@ -100,6 +106,7 @@ For reference, botv4's head search (`find_nearest_pearl`) used `PEARL_RADIUS = 5
 - **Head can't reach `T`:** if `T` is beyond the head's search radius or unreachable, the tail wins whenever it can reach `T` itself.
 - **The child moves after everyone else.** It moves after every dragon that already exists, enemies included. An enemy, or a teammate with a lower id, can take the pearl or block the tile first. A length-2 child is also the easiest dragon to kill. Handling enemies that can reach the pearl first is **deferred** (see Deferred).
 - **Spawn timing:** a spawn only succeeds if the tile is empty at the start of the round. If the child arrives on `T` before its spawn round, it would stand there when the round starts and block the spawn, and the countdown resets. That's why a candidate must spawn no later than the child's arrival. Arriving in the spawn round itself is fine: the pearl appears at the start of the round, before any dragon moves.
+- **A probable pearl may not be there.** The spawn attempt fails if a dragon or a pearl was on the tile at that moment, and someone may have eaten the pearl since. Like a stale sighting, we accept the risk.
 - **Pearl seen up to 3 rounds ago may be gone:** another dragon may have eaten it since. We accept that risk; if the child gets there and finds nothing, its own pearl search simply moves on.
 - **The child has no memory of why it was born.** It is a brand-new process with an empty map. It only goes for `T` if its own pearl search sees the pearl (or the countdown) in its 7x7 view and chooses it. `T` is within 3 steps of its head, so it is in view unless it lies through a portal. This depends on the head pearl search, which botv5 doesn't have yet, counting tiles that spawn by the time it arrives.
 - **Unknown tail tile:** if `body.tail()` is -1 (a fresh process, or a gap in the tracked body), rule 3 can't be checked and gives no split. Rules 1 and 2 don't need the tail.
@@ -107,8 +114,7 @@ For reference, botv4's head search (`find_nearest_pearl`) used `PEARL_RADIUS = 5
 
 ## Open questions
 
-1. **Unseen spawn tiles:** should a tile whose spawn attempt happened while we weren't looking (`m.probable_pearl`) count as a candidate too? The note only names pearls seen in the past few rounds and pearls about to spawn.
-2. **Pages 1 and 3** of the handwritten notes aren't added yet.
+1. **Pages 1 and 3** of the handwritten notes aren't added yet.
 
 ## Deferred
 
