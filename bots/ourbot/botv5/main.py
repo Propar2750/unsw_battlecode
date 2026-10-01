@@ -12,26 +12,25 @@ body: SelfBody
 def main() -> None:
     """Every turn: update the map, our body and enemy lengths, then this dragon's turn.
 
-    The queen (our dragon with id 0 or 1) plays queen_turn, imported only by
-    her process. Other dragons have no turn yet (normal_turn.py is deferred
-    until splitting exists), so they send no action and the engine kills them
-    on their first turn. Spec docs/specs/2026-10-02-queen.md §5.
+    The queen (our dragon with id 0 or 1) plays queen_turn, every other dragon
+    normal_turn; each process imports only its own (the first turn pays for
+    imports). Specs docs/specs/2026-10-02-queen.md §5, 2026-10-02-splitting.md §6.
     """
     global ct, game, m, body
     ct, game = unswbc.init()
     m = Map(*game.get_map_size())
     body = SelfBody()
-    planner = None
     if policy.for_id(ct.get_id()) is policy.QUEEN:
         import queen_turn as planner         # only the queen's process pays for this import
+    else:
+        import normal_turn as planner
 
     while unswbc.update(ct, game):
         now = game.get_round_num()
         m.update(ct, now)                    # vision -> map (pearls, edges, other dragons)
         body.update(ct, m)                   # last turn's prediction, checked -> self layer
         enemy_length.enemies.update(ct, m)   # enemy segments in view -> length estimates
-        if planner is not None:
-            planner.execute_turn(ct, m, body, now)
+        planner.execute_turn(ct, m, body, now)
         body.predict(ct, m)                  # replay this turn's action for next turn
         unswbc.end_turn()
 

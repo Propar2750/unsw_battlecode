@@ -12,6 +12,17 @@ QUEEN_ROOM_TILES = 75     # the queen's room search must reach this many tiles (
 QUEEN_UNSURE_EXTRA = 4    # the queen takes an unsure enemy length ("at least n") as n + this
 QUEEN_FOG_TILES = 25      # the queen's room search counts as room if it reached this many tiles before unseen edges stopped it
 QUEEN_FALLBACK_SPLIT = 2  # segments the queen splits off when no step passes her checks (queen_turn fallback)
+
+# Splitting (splitting.decide; strategy docs/strategy/splitting.md, spec docs/specs/2026-10-02-splitting.md)
+SPLIT_FREE_UNTIL_ROUND = 50  # rule 1: before this round, split as soon as length >= SPLIT_MIN_LEN_EARLY
+SPLIT_MIN_LEN_EARLY = 4      # the smallest length that splits (4 = 2 + 2, the smallest legal split)
+SPLIT_UNTIL_ROUND = 350      # no strategy splits from this round on
+SPLIT_MIN_LEN = 7            # rule 2: split at this length or more (rounds SPLIT_FREE_UNTIL_ROUND..SPLIT_UNTIL_ROUND)
+SPLIT_CHILD_LEN = 2          # segments the child gets by default; rule 3 may give more when a sprint is required
+EAT_FIRST_MARGIN = 1         # rule E: no split this turn if the head would eat more than this many pearls more than the child
+PAST_FEW_ROUNDS = 3          # a pearl seen at most this many rounds ago still counts for the tail
+TAIL_PEARL_RADIUS = 3        # rule 3: walking steps the tail's pearl search looks
+EAT_FIRST_MAX_STEPS = 4      # rule E: path length cap for counting pearls eaten this turn (CPU)
 TRAIL_GAP = 1      # spare steps when following our own trail; absorbs one surprise pearl
 IDLE_SPLIT = True  # early on, split the tail half off when long, before chasing any pearl (main.py)
 SPLIT_BEFORE_ROUND = 350  # idle split only before this round (issue #6: fixed for now, dynamic later) ...

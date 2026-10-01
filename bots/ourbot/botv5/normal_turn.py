@@ -1,0 +1,147 @@
+"""A normal dragon's turn: attack, defend the queen, pearl or split, explore, fallback.
+
+Every process that isn't the queen imports this (main.py). Everything runs
+with policy.NORMAL. Spec docs/specs/2026-10-02-splitting.md §5; the order is
+the user's (2026-10-02).
+
+Order (the first step that sends an action wins):
+  0. a fresh process after round 0 (a split child): a cheap first turn
+     (first_turn), since its imports already cost ~60M of the judge's 100M;
+  1. attack: attacking.find_attack, a trade into an enemy head that is
+     definitely longer than us;
+  2. defend the queen: defendqueen.defend (skeleton: never acts);
+  3. pearl or split: splitting.decide (rule E inside it decides between
+     eating and splitting); with no split, routes.plan (room routes only,
+     no pockets), else find_nearest_pearl, else find_remembered_pearl, sent
+     with movement.sprint (free steps, paced);
+  4. explore: explorer.explore_dir, sent with movement.sprint(room_check=True);
+  5. fallback (botv4's): fallback.fallback_dir; its SPLIT answer (every step
+     worth taking is in reach of an enemy head) splits off all but 2 if
+     legal, else takes fallback_dir(avoid_heads=False); no legal step at all:
+     split off all but 2 if legal, else movement.last_resort.
+"""
+import actions
+import attacking
+import config
+import defendqueen
+import explorer
+import fallback
+import hyperparameters
+import movement
+import pearls
+import policy
+import routes
+import safety
+import splitting
+
+POL = policy.NORMAL
+_first = True      # this process hasn't played a turn yet
+
+
+def execute_turn(ct, m, body, now: int) -> str:
+    """Play a normal dragon's turn. Returns what it did, for logs and tests:
+    "first", "attack", "defendqueen", "split", "route", "pearl", "explore",
+    "fallback", "trapped" or "none".
+    """
+    global _first
+    fresh = _first and now != 0
+    _first = False
+    pos = ct.get_position()
+    head = m.idx(pos.x, pos.y)
+    tiles = body.tiles
+    heading = movement.DIR_INT[ct.get_dir()]
+    if fresh:
+        return first_turn(ct, m, tiles, head, now, heading)
+    dirs = attacking.find_attack(m, tiles, head, now, ct.get_length())
+    if dirs:
+        if config.DEBUG:
+            ct.output_log("ATTACK", now, dirs)
+        attacking.attack(ct, dirs)
+        return "attack"
+    if defendqueen.defend(ct, m, body, now):
+        return "defendqueen"
+    k = splitting.decide(ct, m, body, now, pol=POL)
+    if k:
+        actions.split(ct, k)
+        return "split"
+    if head >= 0 and tiles:
+        if hyperparameters.ROUTES:
+            r = routes.plan(m, head, now, tiles, False, False, pol=POL)
+            if r is not None and movement.sprint(ct, m, tiles, head, r.path, now,
+                                                 targets=set(r.targets), pol=POL):
+                return "route"
+        t = (pearls.find_nearest_pearl(m, head, now, tiles, pol=POL)
+             or pearls.find_remembered_pearl(m, head, now, tiles, pol=POL))
+        if t and movement.sprint(ct, m, tiles, head, t[2], now, targets={t[0]}, pol=POL):
+            return "pearl"
+        if hyperparameters.EXPLORE:
+            p = explorer.explore_dir(m, tiles, head, now, heading, pol=POL)
+            if p and movement.sprint(ct, m, tiles, head, p, now, room_check=True, pol=POL):
+                return "explore"
+    return _fallback(ct, m, tiles, head, now, heading)
+
+
+def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
+    """A split child's first turn: cheap, but it takes a pearl next to it if it safely can.
+
+    Of the legal steps (heading, right, left, back; movement.can_move) that
+    safety.enemy_check doesn't flag, one onto a pearl (m.pearl) if any, so a
+    child split off for a pearl next to our old tail eats it; else the first.
+    Every legal step flagged: split off all but 2 if legal, else
+    movement.first_safe. No legal step: movement.last_resort.
+    """
+    if head < 0:
+        return "none"
+    base = head * 4
+    order = (heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3)
+    legal = [d for d in order if movement.can_move(m, head, d, now, pol=POL)]
+    clear = [d for d in legal if not safety.enemy_check(m, m.nbr[base + d], now, tiles, pol=POL)]
+    if clear:
+        pearl = m.pearl
+        d = next((d for d in clear if m.nbr[base + d] >= 0 and pearl[m.nbr[base + d]]), clear[0])
+        movement.step(ct, m, head, d, now, pol=POL)
+        return "first"
+    if legal:
+        child = ct.get_length() - 2
+        if ct.can_split(child):
+            if config.DEBUG:
+                ct.output_log("FIRST split", now, child)
+            actions.split(ct, child)
+            return "split"
+        movement.step(ct, m, head, movement.first_safe(m, head, heading, now, pol=POL), now, pol=POL)
+        return "first"
+    return _trapped(ct, m, head, now)
+
+
+def _fallback(ct, m, tiles, head: int, now: int, heading: int) -> str:
+    """Step 5 of the module docstring."""
+    d = fallback.fallback_dir(m, tiles, head, now, heading, pol=POL)
+    if d == fallback.SPLIT:
+        child = ct.get_length() - 2
+        if ct.can_split(child):
+            if config.DEBUG:
+                ct.output_log("HEAD split", now, child)
+            actions.split(ct, child)
+            return "split"
+        d = fallback.fallback_dir(m, tiles, head, now, heading, avoid_heads=False, pol=POL)
+    if d >= 0:
+        movement.step(ct, m, head, d, now, pol=POL)
+        return "fallback"
+    child = ct.get_length() - 2
+    if ct.can_split(child):
+        if config.DEBUG:
+            ct.output_log("TRAPPED split", now, child)
+        actions.split(ct, child)
+        return "split"
+    return _trapped(ct, m, head, now)
+
+
+def _trapped(ct, m, head: int, now: int) -> str:
+    """No legal step and no split: into an adjacent enemy head (a trade), else nothing."""
+    d = movement.last_resort(m, head, now, pol=POL)
+    if config.DEBUG:
+        ct.output_log("TRAPPED last resort", now, d)
+    if d >= 0:
+        actions.move(ct, movement.DIRS[d])
+        return "trapped"
+    return "none"
