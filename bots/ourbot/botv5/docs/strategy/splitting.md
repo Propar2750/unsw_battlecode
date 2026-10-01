@@ -1,6 +1,6 @@
 # Splitting strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the three follow-ups below)
+Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the four follow-ups below)
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
@@ -27,6 +27,10 @@ Second follow-up (verbatim):
 Third follow-up (verbatim), answering whether unseen spawns count:
 
 > yes count probable pearls from memory too
+
+Fourth follow-up (verbatim), after the probable-pearl check on botv4:
+
+> yes move it to lab/probcheck and also in the splitting.md strategy include that we need to check if we should keep probable pearls that will spawn as a part of the splitting decision and note the number of around 60% that it will actually be there on that turn
 
 ## The rule
 
@@ -69,7 +73,7 @@ The idea: the child's head is our old tail, and it takes its first turn later in
 - **Seen recently:** a pearl was seen on `T` within the last `PAST_FEW_ROUNDS` (3) rounds (`m.pearl[T]` and `now - m.last_seen[T] <= PAST_FEW_ROUNDS`). This covers pearls in view and pearls remembered from memory; memory matters because the tail is often outside the 7x7 window.
 - **Spawned by the time we arrive:** `T`'s countdown says it spawns no later than the child's arrival round: `0 < m.next_spawn[T] <= now + t_child - 1`. A tile shows countdown `c` in round `r` and spawns at the start of round `r + c`, which is what `m.next_spawn` stores. The aim is to arrive the moment it spawns, so the best case is equality. A remembered countdown is only trusted while it is still in the future; after a spawn attempt the countdown is redrawn at random.
 
-- **Probable pearl from memory:** a spawn attempt on `T` happened while it was out of view, and we haven't seen `T` since: `0 < m.next_spawn[T] <= now` and `m.last_seen[T] < m.next_spawn[T]`. This is the unseen-spawn half of `m.probable_pearl(T, now)`. Don't call `m.probable_pearl` directly: it also returns true for a pearl seen any number of rounds ago, which would bypass the `PAST_FEW_ROUNDS` limit on seen pearls.
+- **Probable pearl from memory:** a spawn attempt on `T` happened while it was out of view, and we haven't seen `T` since: `0 < m.next_spawn[T] <= now` and `m.last_seen[T] < m.next_spawn[T]`. Measured on botv4: a pearl is actually there in that round only about **60%** of the time (see the Probable pearl check below). This is the unseen-spawn half of `m.probable_pearl(T, now)`. Don't call `m.probable_pearl` directly: it also returns true for a pearl seen any number of rounds ago, which would bypass the `PAST_FEW_ROUNDS` limit on seen pearls.
 
 There is no "spawn soon" window any more: the child's own arrival time is the limit.
 
@@ -106,7 +110,7 @@ For reference, botv4's head search (`find_nearest_pearl`) used `PEARL_RADIUS = 5
 - **Head can't reach `T`:** if `T` is beyond the head's search radius or unreachable, the tail wins whenever it can reach `T` itself.
 - **The child moves after everyone else.** It moves after every dragon that already exists, enemies included. An enemy, or a teammate with a lower id, can take the pearl or block the tile first. A length-2 child is also the easiest dragon to kill. Handling enemies that can reach the pearl first is **deferred** (see Deferred).
 - **Spawn timing:** a spawn only succeeds if the tile is empty at the start of the round. If the child arrives on `T` before its spawn round, it would stand there when the round starts and block the spawn, and the countdown resets. That's why a candidate must spawn no later than the child's arrival. Arriving in the spawn round itself is fine: the pearl appears at the start of the round, before any dragon moves.
-- **A probable pearl may not be there.** The spawn attempt fails if a dragon or a pearl was on the tile at that moment, and someone may have eaten the pearl since. Like a stale sighting, we accept the risk.
+- **A probable pearl may not be there.** The spawn attempt fails if a dragon or a pearl was on the tile at that moment, and someone may have eaten the pearl since. Like a stale sighting, we accept the risk for now. It fails often, about 40% of the time; see the Probable pearl check.
 - **Pearl seen up to 3 rounds ago may be gone:** another dragon may have eaten it since. We accept that risk; if the child gets there and finds nothing, its own pearl search simply moves on.
 - **The child has no memory of why it was born.** It is a brand-new process with an empty map. It only goes for `T` if its own pearl search sees the pearl (or the countdown) in its 7x7 view and chooses it. `T` is within 3 steps of its head, so it is in view unless it lies through a portal. This depends on the head pearl search, which botv5 doesn't have yet, counting tiles that spawn by the time it arrives.
 - **Unknown tail tile:** if `body.tail()` is -1 (a fresh process, or a gap in the tracked body), rule 3 can't be checked and gives no split. Rules 1 and 2 don't need the tail.
@@ -114,7 +118,22 @@ For reference, botv4's head search (`find_nearest_pearl`) used `PEARL_RADIUS = 5
 
 ## Open questions
 
-1. **Pages 1 and 3** of the handwritten notes aren't added yet.
+1. **Should probable pearls stay in the split decision?** This means pearls we predict will spawn, or have spawned, on a tile out of view. Measured on botv4, such a pearl is there in that round only about 60% of the time, so a split made for it often wastes the child's length. This needs testing once rule 3 is implemented: compare splitting with and without the "probable pearl from memory" source, and check how often the child really eats `T`.
+2. **Pages 1 and 3** of the handwritten notes aren't added yet.
+
+## Probable pearl check (botv4, 2026-10-01)
+
+Tool and full results: `lab/probcheck/` (local only, since `lab/` is gitignored). See its README for how to re-run it.
+
+- **Setup:** botv4 against itself, one game per map on the 14 maps in `maps/`, unswbc 1.2.2. Every time a dragon's spawn round came due on a tile it hadn't seen since reading the countdown, the dragon logged it. The log was then checked against the replay.
+- **Timing is exact:** 0 of 273,762 predictions named the wrong round.
+- **Is a pearl there in that round?** About 60% overall; a single figure, but it depends on the map:
+  - 66% per unique (tile, round), and 72% per dragon prediction, leaving out the `help` game. That one game produced 70% of all predictions, ran 500 rounds, and ended at lengths 167 to 154.
+  - Including `help`: 51% unique and 53% per prediction.
+  - By map: from 54% (`dilemma`) to 89% (`big_empty`). The crowded, long `help` game gave 45%.
+- **Every miss had the same cause:** a dragon was standing on the tile when the round started, so the spawn failed and the countdown reset.
+- **Not measured yet:** whether the pearl is still there when the child arrives, and whether the child eats it. That needs rule 3 in botv5.
+
 
 ## Deferred
 
