@@ -1,6 +1,6 @@
 # Queen strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with the follow-up below)
+Date: 2026-10-01 (updated the same day with the two follow-ups below)
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
@@ -13,6 +13,10 @@ Follow-up (verbatim):
 > 1. what do u think would be a good engineering or system design decision. 2. yeah but what does it exactly mean ?
 > 3. like it shdnt count unseen tiles as room but it can still go near thmem right nd explore till it knows it can curl up and find a way back
 > 4. will decide that later how the other bots should treat the queen .
+
+Second follow-up (verbatim):
+
+> 2. okay we will use that and debug how much times do we actually take this least risky legal move. and 1. how exactly would it work can u elaborate ?
 
 ## Why the queen matters
 
@@ -47,24 +51,80 @@ Compute one flag at startup, `QUEEN = ct.get_id() <= 1`. Ids never change, so it
 
 ### How the tag reaches the functions (proposed)
 
-Use one **policy object**, not a scattered `if queen:`. A policy is a small frozen record of every setting that differs between the queen and the rest. Two instances are defined once, next to the hyperparameters:
+Use one **policy object**, not `if queen:` checks scattered through the code. A policy is a small, frozen record of every setting that differs between the queen and the other dragons.
+
+**1. Where it lives: a new `policy.py`.**
 
 ```python
-Policy(may_split, may_trade, room_tiles, unseen_counts_as_room, cross_unknown_portals,
-       fear_all_enemy_heads, unsure_enemy_extra, allow_unknown_no_path)
-NORMAL = Policy(True,  True,  ROOM_TILES,       True,  True,  False, 0,                    True)
-QUEEN  = Policy(False, False, QUEEN_ROOM_TILES, False, False, True,  QUEEN_UNSURE_EXTRA,   False)
+from typing import NamedTuple          # helper.py already imports typing: no extra startup cost
+import hyperparameters as hp
+
+
+class Policy(NamedTuple):
+    name: str                          # "QUEEN" / "NORMAL", for logs
+    may_split: bool                    # splitting.md rules 1-3 and eat-first
+    may_trade: bool                    # sprint attacks, last_resort into an enemy head, endgame merge
+    room_tiles: int                    # tiles a room search must reach to count as "room"
+    unseen_counts_as_room: bool        # unseen tiles count as room (botv4 ESCAPE_FOG_TILES)
+    allow_unknown_no_path: bool        # take UNKNOWN_NO_PATH steps one at a time
+    cross_unknown_portals: bool        # step into a portal whose exit we haven't seen
+    fear_all_enemy_heads: bool         # fear every enemy head in reach, not only ones that see us as longer
+    unsure_enemy_extra: int            # added to an unsure enemy's minimum length ("n+")
+
+
+NORMAL = Policy("NORMAL", True,  True,  hp.ROOM_TILES,       True,  True,  True,  False, 0)
+QUEEN  = Policy("QUEEN",  False, False, hp.QUEEN_ROOM_TILES, False, False, False, True,  hp.QUEEN_UNSURE_EXTRA)
 ```
 
-`main.py` picks one at startup (`QUEEN if ct.get_id() <= 1 else NORMAL`) and passes it into every function that makes a risky choice: `policy=NORMAL` by default.
+A `NamedTuple` is immutable, so no function can change the queen's settings by mistake. Reading a field is one cheap attribute lookup.
 
-Why this design:
-- **The differences are data, not code.** The functions stay the same for both, and a new queen rule is one field.
-- **Explicit and testable.** A test can call the same function with `QUEEN` and `NORMAL` and compare the answers. Nothing hidden in global state needs setting or resetting between tests.
-- **One place to read.** The two instances list every queen difference side by side, matching the table above.
-- **Cheap.** It's one attribute read per use, which is negligible next to the searches it controls.
+**2. Choosing it: once, in `main.py` at startup.**
 
-The simpler alternative is a `queen: bool` argument plus `QUEEN_*` constants. That's fine while the differences are few, but each function would then grow its own `if queen` branches. The table above already has nine differences.
+```python
+pol = policy.QUEEN if ct.get_id() <= 1 else policy.NORMAL
+```
+
+Ids 0 and 1 are the two queens, and the other one belongs to the enemy team. So a dragon of ours with id 0 or 1 is our queen.
+- **A split child** is a new process with an id of 2 or higher, so it gets `NORMAL` automatically. The parent can't pass anything to it.
+- **A restarted queen process** (after a CPU overrun) still has id 0 or 1, so it gets `QUEEN` again.
+
+**3. Passing it down: explicitly, only to functions that make a risky choice.**
+
+```python
+d = pearls.find_nearest_pearl(m, head, now, body.tiles, pol=pol)
+#   -> safety.safe_check(m, body_tiles, path, now, pol=pol)      reads pol.room_tiles, pol.unseen_counts_as_room
+#   -> safety.enemy_check(m, idx, now, body_tiles, pol=pol)      reads pol.fear_all_enemy_heads, pol.unsure_enemy_extra
+movement.step(ct, m, head, d, now, pol=pol)                      # why_not reads pol.cross_unknown_portals;
+                                                                 # last_resort returns -1 if not pol.may_trade
+if pol.may_split and splitting.should_split(...):                # queen never enters the split rules
+```
+
+- **Which functions take it:** those that decide something risky: `safety.*`, `pearls.*`, `movement.step` / `why_not` / `last_resort`, the split rules, and future attack, route and merge code.
+- **Which don't:** plain helpers (`Map`, `SelfBody`, `pathfinding.bfs` / `astar`). They describe the board and don't decide anything. `pathfinding` already refuses unknown portals for everyone, so `cross_unknown_portals` only matters in `movement.why_not`, which allows them for non-queens.
+- **The argument is keyword-only and has no default** in the risky functions (`def safe_check(m, body_tiles, path, now, *, pol)`). If a call site forgets it, Python raises an error the first time it runs, in a test or a local game. It can't silently run the queen with `NORMAL` settings.
+
+**4. Inside a function: read the fields once.**
+
+```python
+def safe_check(m, body_tiles, path, now, *, pol):
+    need, fog_ok = pol.room_tiles, pol.unseen_counts_as_room   # read once, outside the hot loop
+    ...
+    if code == UNKNOWN_NO_PATH and not pol.allow_unknown_no_path:
+        return NO_WAY_BACK
+```
+
+The function body is the same for both dragons; only the numbers and switches differ. A new queen rule is then one new field and one place that reads it.
+
+**5. Logging and tests.**
+- Debug log lines include `pol.name`, so a replay shows which rules a dragon played by.
+- Tests call each risky function with both `NORMAL` and `QUEEN` and check that the answers differ only where the table above says they should. One test also checks that the two instances differ in exactly the table's rows, so the doc and the code can't drift apart.
+
+**Why this design over a `queen: bool` argument:**
+- Every queen rule is listed side by side in one place, matching the table above.
+- A function never needs to know *why* the numbers differ, only to read them.
+- Adding a third mode later (for example a stricter policy for the last 50 rounds) is just another instance, not another branch in every function.
+
+A `queen: bool` argument plus `QUEEN_*` constants also works, but every function would grow its own `if queen` branches, and the table above already has more than ten rows.
 
 ## Not coiling into itself
 
@@ -104,7 +164,7 @@ The queen is in trouble when no move passes its checks. In order:
    - What this frees: the child (old tail plus the segment before it) moves later this round, which frees the tile next to the queen's new tail. Next turn, the queen's own tail also moves as it walks.
    - The queen's head stays put this turn, so it is still exposed to any enemy head that can reach it.
    - Repeated every turn the queen stays stuck, it shrinks 2 per turn, down to length 2 or 3.
-3. **No split possible** (`L <= 3`, or the team already has 64 dragons): take the **least risky legal move**. This is a proposal; see open question 1.
+3. **No split possible** (`L <= 3`, or the team already has 64 dragons): take the **least risky legal move**. Accepted, and we count how often it happens (see Debug count below).
    - **Legal:** the step itself doesn't kill us this turn. Not kelp, not our own body, not another dragon's body or head.
    - **Ranking among legal steps, best first:**
      1. tiles no enemy head can reach this turn (so we survive this round);
@@ -113,6 +173,8 @@ The queen is in trouble when no move passes its checks. In order:
    - **What it means in practice:** we can't confirm any way out, so we take the step most likely to still be alive next turn. Then all the checks run again, and the room may have opened up by then.
    - **Example:** a length-3 queen in a corridor. West leads to a 5-tile dead end that no enemy can reach. East is open, but an enemy head 2 tiles away can reach it. The queen goes west: it survives this round for certain, and its tail may free a way out.
 4. **No legal move at all:** send nothing. The queen dies alone, and never trades its head into an enemy's or a teammate's.
+
+**Debug count.** Every time the queen takes step 2 (fallback split) or step 3 (least risky move), it logs one line under DEBUG: `QUEEN fallback <round> split|risky <dir> <length>`. A lab script (like `lab/probcheck`) then counts these lines over arena games, per map and per round band. That shows how often the queen is ever this cornered, and whether step 3 actually saves it: did the queen survive the next 5 rounds after a `risky` move?
 
 `splitting.md` rule 0 ("queen never splits") has exactly one exception: step 2 here.
 
@@ -132,8 +194,7 @@ Locally the engine silently restarts such a process instead. The fresh process l
 
 ## Open questions
 
-1. **Fallback step 3:** is the "least risky legal move" ranking above right?
-2. **`QUEEN_UNSURE_EXTRA = 4`:** this reads "2+ means the + is 3–4" as "add 4 to the minimum", the worst end of that range. Please confirm, or say if you meant "assume the length is 3–4".
+1. **`QUEEN_UNSURE_EXTRA = 4`:** this reads "2+ means the + is 3–4" as "add 4 to the minimum", the worst end of that range. Please confirm, or say if you meant "assume the length is 3–4".
 
 ## Deferred
 
