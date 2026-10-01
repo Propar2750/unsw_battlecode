@@ -1,30 +1,177 @@
-"""The queen's defence. Called first in queen_turn.execute_turn, before pearls.
+"""The queen's defense: when an enemy she fears could reach her, hide where it's hardest to reach.
 
-Skeleton only (spec docs/specs/2026-10-02-queen.md §4): the user writes the two
-sections below, then defend() is built from them. Until then defend() never
-acts, so the queen's turn goes straight on to pearls.
+Called first in queen_turn.execute_turn. Spec docs/specs/2026-10-02-defense.md.
 
 When the queen uses defense
 ---------------------------
-(to be written by the user)
+User, 2026-10-02: "whenever the queen sees an enemy bot ... we will consider
+only enemy bots which enemy check will highlight for us." Defense acts when
+the strict enemy check (safety.enemy_check, policy.QUEEN) flags at least one
+tile she could end on this turn.
 
 What defense does
 -----------------
-(to be written by the user)
-
-Already fixed by docs/strategy/queen.md ("Free sprint steps and defense.py"):
-  - only free sprint steps (pathfinding.free_steps), so defending never costs length;
-  - each step is checked against our body as the previous step left it
-    (movement.sprint_steps does this);
-  - the end position must pass the queen's checks: a confirmed way out
-    (safety.safe_check with policy.QUEEN is ROOM) and out of reach of every
-    enemy head (safety.enemy_check with policy.QUEEN).
+User, 2026-10-02: "it tries to hide itself into a position such that the tile
+has the maximum distance to reach from any of the enemy bot ... maximum
+distance will include enemy or queen's body as barriers ... if we are able to
+get to absolute safety, that is well and good ... if we aren't, we will choose
+the safest spot." Of every tile she can end on with a free-step sprint, she
+takes the best by:
+  1. absolute safety: the strict enemy check fails there;
+  2. her room check (safety.safe_check, QUEEN) is ROOM there;
+  3. the most walking steps any threat needs to reach it (bodies and kelp as
+     barriers);
+  4. the fewest steps, then path order.
 """
+import actions
+import config
+import hyperparameters as hp
+import movement
+import pathfinding
+import policy
+import safety
+
+POL = policy.QUEEN
 
 
 def defend(ct, m, body, now: int) -> bool:
-    """Defend the queen this turn if needed. Returns True if an action was sent.
+    """Hide the queen this turn if a feared enemy could reach her. Returns True if an action was sent.
 
-    Skeleton: never acts (returns False).
+    Edge cases: head unknown or no body, or no tile she can end on: False
+    (the queen's fallback handles a queen with no legal step). Nothing flagged:
+    False, and the turn goes on to pearls.
     """
-    return False
+    pos = ct.get_position()
+    head = m.idx(pos.x, pos.y)
+    tiles = body.tiles
+    if head < 0 or not tiles:
+        return False
+    ends = end_tiles(m, tiles, head, now, ct.get_length())
+    if not ends:
+        return False
+    flagged = {e for e, (_, before, _) in ends.items() if safety.enemy_check(m, e, now, before, pol=POL)}
+    if not flagged:
+        return False
+    threats = threat_heads(m, ends, now)
+    dist = distances(m, threats, ends, tiles, now)
+    e = choose(m, ends, flagged, dist, now)
+    path = ends[e][0]
+    if config.DEBUG:
+        ct.output_log("DEFENSE", now, e, f"safe={int(e not in flagged)}",
+                      f"room={int(safety.safe_check(m, ends[e][2], [], now, eat=False, pol=POL) == safety.ROOM)}",
+                      f"dist={dist[e]}", f"steps={len(path)}")
+    if len(path) == 1:
+        movement.step(ct, m, head, path[0], now, pol=POL)
+    else:
+        actions.moves(ct, [movement.DIRS[d] for d in path])
+    return True
+
+
+def end_tiles(m, tiles, head: int, now: int, length: int) -> dict:
+    """{tile: (path, body before the last step, body after)} for every tile a free-step sprint can end on.
+
+    Breadth-first over paths of 1..min(free_steps(length), DEFENSE_MAX_STEPS)
+    steps, N, E, S, W order; each tile keeps its first (shortest) path. The
+    sprint rules under QUEEN: no kelp or unknown portal (nbr < 0), no unseen
+    edge after the first step, only tiles seen this round, not our simulated
+    body (a pearl keeps the tail), no dragon (in view, so occ is this round's).
+    Bodies are tail first.
+    """
+    nbr, edge, occ, last_seen, pearl = m.nbr, m.edge, m.occ, m.last_seen, m.pearl
+    depth = min(pathfinding.free_steps(length), hp.DEFENSE_MAX_STEPS)
+    ends = {}
+    layer = [(head, list(tiles), [])]
+    for step in range(depth):
+        nxt_layer = []
+        for cur, bd, path in layer:
+            b = cur * 4
+            for d in range(4):
+                n = nbr[b + d]
+                if (n < 0 or n == head or n in ends or (step and edge[b + d] == 0)
+                        or last_seen[n] != now or n in bd or occ[n]):
+                    continue
+                nb = bd + [n]
+                if not pearl[n]:
+                    del nb[0]
+                ends[n] = (path + [d], bd, nb)
+                nxt_layer.append((n, nb, path + [d]))
+        layer = nxt_layer
+    return ends
+
+
+def threat_heads(m, ends: dict, now: int) -> list:
+    """Enemy heads seen this round that can physically reach at least one end tile this turn.
+
+    "Can reach" is the strict enemy check's rule (safety._can_reach with
+    safety.reach_length under QUEEN: unsure length + 4, no record = full
+    reach), against the body the queen would have on that tile.
+    """
+    occ, last_seen = m.occ, m.last_seen
+    out, done = [], set()
+    for h in m.enemy_view:
+        if h in done or not occ[h] & 4 or last_seen[h] != now:     # bit 2: is_head
+            continue
+        done.add(h)
+        length = safety.reach_length(m, h, POL)
+        if length is None:
+            continue
+        for e, (_, _, after) in ends.items():
+            if e != h and safety._can_reach(m, h, e, length, {t for t in after if t >= 0}, now):
+                out.append(h)
+                break
+    return out
+
+
+def distances(m, threats, ends: dict, tiles, now: int) -> dict:
+    """{end tile: fewest walking steps any threat needs to reach it}, capped at DEFENSE_DIST_CAP + 1.
+
+    One BFS per threat from its head over m.nbr. Barriers: kelp and unknown
+    portals (nbr < 0), every dragon segment seen this round (its own body
+    included), and the queen's current body. A target tile is never a
+    barrier. No threats: every tile at the cap + 1.
+    """
+    cap = hp.DEFENSE_DIST_CAP
+    dist = {e: cap + 1 for e in ends}
+    nbr, occ, last_seen = m.nbr, m.occ, m.last_seen
+    ours = {t for t in tiles if t >= 0}
+    for h in threats:
+        seen = {h}
+        layer = [h]
+        for d in range(1, cap + 1):
+            nxt = []
+            for t in layer:
+                b = t * 4
+                for e in range(4):
+                    n = nbr[b + e]
+                    if n < 0 or n in seen:
+                        continue
+                    seen.add(n)
+                    if n in dist:
+                        if d < dist[n]:
+                            dist[n] = d
+                    elif n in ours or (occ[n] and last_seen[n] == now):
+                        continue
+                    nxt.append(n)
+            if not nxt:
+                break
+            layer = nxt
+    return dist
+
+
+def choose(m, ends: dict, flagged: set, dist: dict, now: int) -> int:
+    """The hiding tile: absolute safety, then room, then distance, then fewest steps (module docstring).
+
+    Room checks are searches, so only the best DEFENSE_ROOM_CHECKS of a class
+    (by distance) get one; if none of those has room, the class's best by
+    distance is taken. The safe class always beats the flagged one.
+    """
+    order = {e: i for i, e in enumerate(ends)}
+    for cls in ([e for e in ends if e not in flagged], [e for e in ends if e in flagged]):
+        if not cls:
+            continue
+        cls.sort(key=lambda e: (-dist[e], len(ends[e][0]), order[e]))
+        for e in cls[:hp.DEFENSE_ROOM_CHECKS]:
+            if safety.safe_check(m, ends[e][2], [], now, eat=False, pol=POL) == safety.ROOM:
+                return e
+        return cls[0]
+    return next(iter(ends))

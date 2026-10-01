@@ -326,6 +326,23 @@ def _can_reach(m, h: int, idx: int, length: int, post_set, now: int) -> bool:
     return False
 
 
+def reach_length(m, h: int, pol):
+    """The length to assume for the enemy head on h when asking how far it can sprint, or None to skip it.
+
+    Its minimum length from enemy_length.enemies; an unsure one ("at least n")
+    plus pol.unsure_enemy_extra. With no record: None for NORMAL (skipped),
+    and for the queen (pol.fear_all_enemy_heads) a length whose every step up
+    to SPRINT_ATTACK_MAX_STEPS is free.
+    """
+    rec = enemy_length.enemies.table.get(m.occ[h] >> 5)          # occ >> 5: dragon id
+    if rec is None:
+        return 4 * hyperparameters.SPRINT_ATTACK_MAX_STEPS if pol.fear_all_enemy_heads else None
+    length = rec[2]                                               # (last_seen, sure, est_length_min)
+    if not rec[1]:
+        length += pol.unsure_enemy_extra
+    return length
+
+
 def enemy_check(m, idx: int, now: int, body_tiles, *, pol) -> bool:
     """True if an enemy head seen this round would sprint into our head once it is on idx.
 
@@ -386,9 +403,7 @@ def enemy_check(m, idx: int, now: int, body_tiles, *, pol) -> bool:
     else:
         post_set = {idx}
     occ, last_seen = m.occ, m.last_seen
-    table = enemy_length.enemies.table
-    fear_all, extra = pol.fear_all_enemy_heads, pol.unsure_enemy_extra
-    full_reach = 4 * hyperparameters.SPRINT_ATTACK_MAX_STEPS     # a length whose every step is free
+    fear_all = pol.fear_all_enemy_heads
     done = set()
     res = False
     for h in enemy_view:
@@ -396,15 +411,9 @@ def enemy_check(m, idx: int, now: int, body_tiles, *, pol) -> bool:
         if not v & 4 or h in done or h == idx or last_seen[h] != now:   # bit 2: is_head
             continue
         done.add(h)
-        rec = table.get(v >> 5)                         # occ >> 5: dragon id
-        if rec is None:
-            if not fear_all:
-                continue
-            length = full_reach                         # never measured: assume the furthest reach
-        else:
-            length = rec[2]                             # (last_seen, sure, est_length_min)
-            if not rec[1]:
-                length += extra                         # unsure: the queen adds QUEEN_UNSURE_EXTRA
+        length = reach_length(m, h, pol)
+        if length is None:
+            continue
         if not fear_all and _seen_length(m, post_set, h) <= length:
             continue
         if _can_reach(m, h, idx, length, post_set, now):

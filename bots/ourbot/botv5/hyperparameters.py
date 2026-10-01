@@ -12,6 +12,9 @@ QUEEN_ROOM_TILES = 75     # the queen's room search must reach this many tiles (
 QUEEN_UNSURE_EXTRA = 4    # the queen takes an unsure enemy length ("at least n") as n + this
 QUEEN_FOG_TILES = 25      # the queen's room search counts as room if it reached this many tiles before unseen edges stopped it
 QUEEN_FALLBACK_SPLIT = 2  # segments the queen splits off when no step passes her checks (queen_turn fallback)
+DEFENSE_MAX_STEPS = 4     # defense.py: longest free-step sprint considered for hiding (path CPU)
+DEFENSE_DIST_CAP = 20     # defense.py: threat BFS depth; further counts as DEFENSE_DIST_CAP + 1
+DEFENSE_ROOM_CHECKS = 4   # defense.py: room checks per safety class (each is a search)
 
 # Splitting (splitting.decide; strategy docs/strategy/splitting.md, spec docs/specs/2026-10-02-splitting.md)
 SPLIT_FREE_UNTIL_ROUND = 50  # rule 1: before this round, split as soon as length >= SPLIT_MIN_LEN_EARLY

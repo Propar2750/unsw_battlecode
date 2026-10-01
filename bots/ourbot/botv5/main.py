@@ -1,3 +1,4 @@
+import config
 import enemy_length
 import helper as unswbc
 import policy
@@ -20,7 +21,8 @@ def main() -> None:
     ct, game = unswbc.init()
     m = Map(*game.get_map_size())
     body = SelfBody()
-    if policy.for_id(ct.get_id()) is policy.QUEEN:
+    role = policy.for_id(ct.get_id()).name
+    if role == policy.QUEEN.name:
         import queen_turn as planner         # only the queen's process pays for this import
     else:
         import normal_turn as planner
@@ -30,7 +32,9 @@ def main() -> None:
         m.update(ct, now)                    # vision -> map (pearls, edges, other dragons)
         body.update(ct, m)                   # last turn's prediction, checked -> self layer
         enemy_length.enemies.update(ct, m)   # enemy segments in view -> length estimates
-        planner.execute_turn(ct, m, body, now)
+        did = planner.execute_turn(ct, m, body, now)
+        if config.DEBUG:
+            ct.output_log("TURN", now, role, did)   # what the turn did: pearl, explore, fallback, split, ...
         body.predict(ct, m)                  # replay this turn's action for next turn
         unswbc.end_turn()
 
