@@ -86,10 +86,12 @@ def test_split_childs_first_turn_takes_an_adjacent_pearl():
     assert ct.sent == ["MOVE W"]
 
 
-def test_first_turn_of_the_game_is_a_full_turn():
+def test_first_turn_of_the_game_is_cheap_too():
+    # round 0 is a process's first turn as well: imports cost ~50M, so no full planning
     normal_turn._first = True
     ct, m, body = setup(BODY3, pearls={(10, 8)})
-    assert normal_turn.execute_turn(ct, m, body, 0) in ("route", "pearl")   # round 0: not a child
+    assert normal_turn.execute_turn(ct, m, body, 0) == "first"
+    assert ct.sent == ["MOVE N"]
 
 
 def test_trapped_without_a_split_sends_nothing():

@@ -27,6 +27,7 @@ def fresh():
     enemy_length.enemies.table.clear()
     communication.merge_target.best = None
     normal_turn._first = False
+    queen_turn._first = False
     yield
 
 
