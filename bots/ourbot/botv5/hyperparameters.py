@@ -10,6 +10,7 @@ MEMORY_PEARL_BUDGET = 25   # ... only if walking steps + rounds since we last sa
 ROOM_TILES = 50    # tiles a safety search must reach to call it room to keep moving
 QUEEN_ROOM_TILES = 75     # the queen's room search must reach this many tiles (policy.QUEEN; spec docs/specs/2026-10-02-queen.md)
 QUEEN_UNSURE_EXTRA = 4    # the queen takes an unsure enemy length ("at least n") as n + this
+QUEEN_FALLBACK_SPLIT = 2  # segments the queen splits off when no step passes her checks (queen_turn fallback)
 TRAIL_GAP = 1      # spare steps when following our own trail; absorbs one surprise pearl
 IDLE_SPLIT = True  # early on, split the tail half off when long, before chasing any pearl (main.py)
 SPLIT_BEFORE_ROUND = 350  # idle split only before this round (issue #6: fixed for now, dynamic later) ...
