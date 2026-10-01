@@ -1,6 +1,6 @@
 # Queen strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with the five follow-ups below)
+Date: 2026-10-01 (updated the same day with the six follow-ups below)
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
@@ -32,6 +32,10 @@ Fifth follow-up (verbatim):
 
 > yeah those are all valid cases that should matter. and yes queen also uses free steps like other dragons note this down . we will be creating a defense.py for the queen so in that also we will use sprint defense
 
+Sixth follow-up (verbatim), on the queen's enemy check:
+
+> in enemy check for the queen we shd also implement that the opp doesnt think about viability while attacking our queen .
+
 ## Why the queen matters
 
 - **Who the queens are:** dragons 0 and 1, one per team. Our queen is whichever of them is ours: `ct.get_id() <= 1` on our team. Ids never change, and split children always get new ids of 2 or higher, so a child is never a queen.
@@ -60,7 +64,7 @@ Compute one flag at startup, `QUEEN = ct.get_id() <= 1`. Ids never change, so it
 | Unseen tiles in a room search (botv4 `ESCAPE_FOG_TILES`) | count as room after 8 tiles | **don't count as room** |
 | Portal with an unseen exit | allowed (not fatal by itself) | **not crossed** |
 | Enemy of unsure length (`enemy_length` says "at least `n`", shown as `n+`) | treated as length `n` | treated as length `n + QUEEN_UNSURE_EXTRA` (4) |
-| Enemy heads to fear (`safety.enemy_check`) | only ones that see us as longer than themselves | **every enemy head that can reach the tile this turn**: trading a cheap dragon for our queen wins them the game |
+| Enemy heads to fear (`safety.enemy_check`) | only ones that see us as longer than themselves | **every enemy head that can physically reach the tile this turn, whether or not the attack is worth it to them**: trading a cheap dragon for our queen wins them the game |
 | Pearls | nearest with room | only pearls whose full path passes the strict checks above |
 
 ### How the tag reaches the functions (agreed)
@@ -82,7 +86,7 @@ class Policy(NamedTuple):
     unseen_counts_as_room: bool        # unseen tiles count as room (botv4 ESCAPE_FOG_TILES)
     allow_unknown_no_path: bool        # take UNKNOWN_NO_PATH steps one at a time
     cross_unknown_portals: bool        # step into a portal whose exit we haven't seen
-    fear_all_enemy_heads: bool         # fear every enemy head in reach, not only ones that see us as longer
+    fear_all_enemy_heads: bool         # fear every enemy head that can physically reach, ignoring whether attacking is worth it to them
     unsure_enemy_extra: int            # added to an unsure enemy's minimum length ("n+")
 
 
@@ -205,6 +209,12 @@ Edge cases:
 ## Threats from other dragons
 
 - **Only the queen's head is at risk.** A dragon that moves into the queen's body dies alone; one that moves into the queen's head kills both. So the danger tiles are the ones an enemy head can reach this turn, including with free sprint steps (`ceil(L/4)` since unswbc 1.2.3).
+- **The enemy doesn't weigh whether the attack is worth it.** For the queen, `enemy_check` assumes any enemy that *can* reach the queen's head *will*. Nothing about whether the attack pays off for them is considered:
+  - no length comparison (botv4 only feared enemies that see us as longer than themselves);
+  - no thought of what the trade costs them;
+  - paid sprint steps count: an enemy may spend length on the way, since it dies in the trade anyway.
+
+  The only limits left are physical ones: kelp and portals (followed through `m.nbr`), dragon segments seen this round on the way, how many steps it can pay for (with an unsure length taken as minimum + 4 and pearls on the way paying for steps), and `SPRINT_ATTACK_MAX_STEPS`. In the policy object this is `fear_all_enemy_heads` (QUEEN: true).
 - **Turn order:** dragon 0 moves first in every round, and dragon 1 second.
   - Our queen as dragon 0 (team A): every other dragon moves after it, so any tile an enemy head can reach is a threat.
   - Our queen as dragon 1 (team B): the enemy queen has already moved this round, but all the other enemies move after us.
