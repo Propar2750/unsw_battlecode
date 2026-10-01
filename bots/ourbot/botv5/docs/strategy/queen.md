@@ -249,6 +249,8 @@ The queen is in trouble when no move passes its checks. In order:
 
 ## CPU
 
+**Known problem (deferred, 2026-10-02):** the queen's first turn can run out of CPU on the judge. It's 66M before planning, and full planning pushes it past 100M; she died in round 0 on `default`. Details and the proposed cheap first turn are in [../specs/2026-10-02-queen.md](../specs/2026-10-02-queen.md).
+
 On the judge, a turn that runs out of points delivers nothing, and the dragon dies. Stricter checks cost more points, so the queen's checks need a hard budget, as all botv4 safety searches do.
 
 Locally the engine silently restarts such a process instead. The fresh process loses its map and body memory, so the queen falls back to the "unsure" rules for a while.
