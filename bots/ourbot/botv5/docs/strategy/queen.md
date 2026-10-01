@@ -1,11 +1,18 @@
 # Queen strategy (botv5)
 
-Date: 2026-10-01
+Date: 2026-10-01 (updated the same day with the follow-up below)
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
 
 > in my strategy make a strategy doc for how to deal with queen. queen will not take any decisions in which the answer is unsure, like if u r not sure u will get trapped, the decision is not taken, and self traps which were treated lightly wont be treated lightly, since the priority is not dying. it should never die . sometimes it happens that snakes coils into itself - how to avoid that? i am thinking of having a QUEEN tag in the functions to prohibit dangerous behavior or any behavior in which the strat is splitting.. also queen would have a special fallback behavior, it would split its last two if it is not able to find any valid action and ig we hope that it would be able to find it next turn. just a strategy doc for now no changes
+
+Follow-up (verbatim):
+
+> a queen takes an enemy with a length as 2+ it assumes the + to be some 3-4 and then does all its call
+> 1. what do u think would be a good engineering or system design decision. 2. yeah but what does it exactly mean ?
+> 3. like it shdnt count unseen tiles as room but it can still go near thmem right nd explore till it knows it can curl up and find a way back
+> 4. will decide that later how the other bots should treat the queen .
 
 ## Why the queen matters
 
@@ -34,10 +41,30 @@ Compute one flag at startup, `QUEEN = ct.get_id() <= 1`. Ids never change, so it
 | Room check verdict `UNKNOWN_NO_PATH` | walk in one step at a time | **refused** |
 | Unseen tiles in a room search (botv4 `ESCAPE_FOG_TILES`) | count as room after 8 tiles | **don't count as room** |
 | Portal with an unseen exit | allowed (not fatal by itself) | **not crossed** |
+| Enemy of unsure length (`enemy_length` says "at least `n`", shown as `n+`) | treated as length `n` | treated as length `n + QUEEN_UNSURE_EXTRA` (4) |
 | Enemy heads to fear (`safety.enemy_check`) | only ones that see us as longer than themselves | **every enemy head that can reach the tile this turn**: trading a cheap dragon for our queen wins them the game |
 | Pearls | nearest with room | only pearls whose full path passes the strict checks above |
 
-How the tag reaches the functions (open question 1): either a `queen` argument on each function, or one shared module value set in `main.py` at startup.
+### How the tag reaches the functions (proposed)
+
+Use one **policy object**, not a scattered `if queen:`. A policy is a small frozen record of every setting that differs between the queen and the rest. Two instances are defined once, next to the hyperparameters:
+
+```python
+Policy(may_split, may_trade, room_tiles, unseen_counts_as_room, cross_unknown_portals,
+       fear_all_enemy_heads, unsure_enemy_extra, allow_unknown_no_path)
+NORMAL = Policy(True,  True,  ROOM_TILES,       True,  True,  False, 0,                    True)
+QUEEN  = Policy(False, False, QUEEN_ROOM_TILES, False, False, True,  QUEEN_UNSURE_EXTRA,   False)
+```
+
+`main.py` picks one at startup (`QUEEN if ct.get_id() <= 1 else NORMAL`) and passes it into every function that makes a risky choice: `policy=NORMAL` by default.
+
+Why this design:
+- **The differences are data, not code.** The functions stay the same for both, and a new queen rule is one field.
+- **Explicit and testable.** A test can call the same function with `QUEEN` and `NORMAL` and compare the answers. Nothing hidden in global state needs setting or resetting between tests.
+- **One place to read.** The two instances list every queen difference side by side, matching the table above.
+- **Cheap.** It's one attribute read per use, which is negligible next to the searches it controls.
+
+The simpler alternative is a `queen: bool` argument plus `QUEEN_*` constants. That's fine while the differences are few, but each function would then grow its own `if queen` branches. The table above already has nine differences.
 
 ## Not coiling into itself
 
@@ -46,6 +73,10 @@ How the tag reaches the functions (open question 1): either a `queen` argument o
 **The queen's rule:** after the move it is about to make (including a sprint or an eat), there must be a **confirmed escape**. Either of these counts:
 - **Room:** the strict room search from the new head reaches at least `QUEEN_ROOM_TILES` tiles. It counts tiles freed by our own tail over time (as `pathfinding.can_enter` does), and doesn't count unseen tiles.
 - **Tail chase:** a path exists from the new head to a tile our tail will have left by the time the head arrives. If the head can always follow its own tail, the dragon can never trap itself; other dragons and pearls aside, it can loop forever.
+
+**Exploring next to unseen tiles is allowed.** Unseen tiles never count as room, but the queen may still walk up to them and into them. The only rule is that *after each step* it has a confirmed escape through tiles it has already seen: room, or a path back to its own tail. As it walks, unseen tiles become seen, the known room grows, and it keeps going.
+
+The one thing it won't do is take a step whose only way out runs through tiles it hasn't seen yet. For example, it won't enter a 1-wide corridor whose far end is out of view: it can't turn round inside it, and it doesn't know whether the corridor is open at the other end.
 
 Edge cases:
 - **Eating stops the tail for one turn.** A tail chase that is exactly as long as the timing allows fails right after eating. Require one step of slack after any eat.
@@ -59,8 +90,10 @@ Edge cases:
 - **Turn order:** dragon 0 moves first in every round, and dragon 1 second.
   - Our queen as dragon 0 (team A): every other dragon moves after it, so any tile an enemy head can reach is a threat.
   - Our queen as dragon 1 (team B): the enemy queen has already moved this round, but all the other enemies move after us.
-- **Unknown enemy length:** if we don't know how far an enemy can sprint, assume the furthest reach (`SPRINT_ATTACK_MAX_STEPS`). Unsure means no.
-- **Our own teammates** can kill the queen too, by moving into its head. Non-queen dragons should never step onto a tile next to the queen's head, which they can tell by its id (0 or 1) in view. See open question 4.
+- **Unsure enemy length:** `enemy_length` keeps, per enemy, either an exact length or a minimum (`sure=False`, "at least `n`", written `n+`). The queen reads `n+` as `n + QUEEN_UNSURE_EXTRA` (4: the top of the "+3 to 4" guess), then makes every call with that length. A longer enemy has more free sprint steps (`ceil(L/4)`) and can pay for more steps, so this assumes the furthest reach.
+  - Example: a `2+` enemy is treated as length 6: 2 free steps, and it can pay for up to 4 more steps after them.
+  - An enemy never seen before has no record. Assume `SPRINT_ATTACK_MAX_STEPS` reach for it.
+- **Our own teammates** can kill the queen too, by moving into its head. Non-queen dragons should never step onto a tile next to the queen's head, which they can tell by its id (0 or 1) in view. How they should treat the queen is deferred (see Deferred).
 
 ## Queen fallback (no valid action)
 
@@ -71,7 +104,14 @@ The queen is in trouble when no move passes its checks. In order:
    - What this frees: the child (old tail plus the segment before it) moves later this round, which frees the tile next to the queen's new tail. Next turn, the queen's own tail also moves as it walks.
    - The queen's head stays put this turn, so it is still exposed to any enemy head that can reach it.
    - Repeated every turn the queen stays stuck, it shrinks 2 per turn, down to length 2 or 3.
-3. **No split possible** (`L <= 3`, or the team already has 64 dragons): take the least risky legal move. That is a move that doesn't die this step (no kelp, own body, or other body), preferring tiles no enemy head can reach, then the largest room. This is a proposal; see open question 2.
+3. **No split possible** (`L <= 3`, or the team already has 64 dragons): take the **least risky legal move**. This is a proposal; see open question 1.
+   - **Legal:** the step itself doesn't kill us this turn. Not kelp, not our own body, not another dragon's body or head.
+   - **Ranking among legal steps, best first:**
+     1. tiles no enemy head can reach this turn (so we survive this round);
+     2. then the biggest room after the step. Here unseen tiles do count, because every option is already a gamble;
+     3. then steps that keep a path to our own tail.
+   - **What it means in practice:** we can't confirm any way out, so we take the step most likely to still be alive next turn. Then all the checks run again, and the room may have opened up by then.
+   - **Example:** a length-3 queen in a corridor. West leads to a 5-tile dead end that no enemy can reach. East is open, but an enemy head 2 tiles away can reach it. The queen goes west: it survives this round for certain, and its tail may free a way out.
 4. **No legal move at all:** send nothing. The queen dies alone, and never trades its head into an enemy's or a teammate's.
 
 `splitting.md` rule 0 ("queen never splits") has exactly one exception: step 2 here.
@@ -88,10 +128,13 @@ Locally the engine silently restarts such a process instead. The fresh process l
 |---|---|---|
 | `QUEEN_ROOM_TILES` | (to choose; above botv4's `ROOM_TILES` = 50) | Tiles the queen's strict room search must reach |
 | `QUEEN_FALLBACK_SPLIT` | 2 | Segments the queen splits off when trapped |
+| `QUEEN_UNSURE_EXTRA` | 4 | Added to an unsure enemy's minimum length (`n+` is treated as `n + 4`) |
 
 ## Open questions
 
-1. **Tag mechanism:** a `queen` argument on each function, or one shared value set at startup?
-2. **Fallback step 3:** when the queen can't split, take the least risky legal move? Or is there a better order?
-3. **How strict about unseen tiles?** The strict rule (unseen never counts as room) may leave the queen with no valid move in open but unexplored areas, and then it splits needlessly. Should there be a narrow exception?
-4. **Should non-queen dragons actively protect the queen** (keep clear of its head, block enemies near it), or only avoid hitting it?
+1. **Fallback step 3:** is the "least risky legal move" ranking above right?
+2. **`QUEEN_UNSURE_EXTRA = 4`:** this reads "2+ means the + is 3–4" as "add 4 to the minimum", the worst end of that range. Please confirm, or say if you meant "assume the length is 3–4".
+
+## Deferred
+
+- **How non-queen dragons treat the queen** (keep clear of its head, protect it): to be decided later. Until then, they only follow the normal rule of never moving into another dragon's head.
