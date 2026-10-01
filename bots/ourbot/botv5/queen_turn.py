@@ -7,6 +7,8 @@ no unknown portals, no trades. Spec docs/specs/2026-10-02-queen.md §3;
 strategy docs/strategy/queen.md.
 
 Order (the first step that sends an action wins):
+  0. the process's first turn (round 0, or after a CPU restart): first_turn,
+     cheap, no searches;
   1. defense.defend (skeleton for now: never acts);
   2. pearls: routes.plan with room routes only (can_split_later False, so
      never a pocket), else find_nearest_pearl, else find_remembered_pearl;
@@ -41,6 +43,7 @@ import routes
 import safety
 
 POL = policy.QUEEN
+_first = True      # this process hasn't played a turn yet
 _CODE_RANK = {safety.ROOM: 0, safety.UNKNOWN_NO_PATH: 1, safety.NO_WAY_BACK: 2}
 
 
@@ -52,12 +55,16 @@ def execute_turn(ct, m, body, now: int) -> str:
     skipped (they need a head and a body); 4.2 still splits if legal; 4.3
     needs a head, else "none".
     """
-    if defense.defend(ct, m, body, now):
-        return "defense"
+    global _first
     pos = ct.get_position()
     head = m.idx(pos.x, pos.y)
     tiles = body.tiles
     heading = movement.DIR_INT[ct.get_dir()]
+    if _first:
+        _first = False
+        return first_turn(ct, m, tiles, head, now, heading)
+    if defense.defend(ct, m, body, now):
+        return "defense"
     if head >= 0 and tiles:
         if hyperparameters.ROUTES:
             r = routes.plan(m, head, now, tiles, False, False, pol=POL)
@@ -95,6 +102,35 @@ def _patrol(ct, m, tiles, head: int, now: int) -> bool:
     else:
         actions.moves(ct, [movement.DIRS[d] for d in k])
     return True
+
+
+def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
+    """The queen process's first turn: cheap, since imports and setup already cost ~66M of 100M.
+
+    Full planning on top ran out of CPU in round 0 on the judge's sandbox
+    (cpucheck, 2026-10-02). No searches: of the legal steps (heading, right,
+    left, back; movement.can_move under QUEEN), the first no enemy head can
+    reach (safety.enemy_check, QUEEN), one onto a pearl if any; every legal
+    step in reach: the first legal one (she runs); no legal step: split off
+    QUEEN_FALLBACK_SPLIT if legal, else nothing. Full planning from turn 2.
+    """
+    if head < 0:
+        return "none"
+    base = head * 4
+    order = (heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3)
+    legal = [d for d in order if movement.can_move(m, head, d, now, pol=POL)]
+    if legal:
+        clear = [d for d in legal if not safety.enemy_check(m, m.nbr[base + d], now, tiles, pol=POL)]
+        pick = clear or legal
+        pearl = m.pearl
+        d = next((d for d in pick if m.nbr[base + d] >= 0 and pearl[m.nbr[base + d]]), pick[0])
+        movement.step(ct, m, head, d, now, pol=POL)
+        return "first"
+    k = hyperparameters.QUEEN_FALLBACK_SPLIT
+    if ct.can_split(k):
+        actions.split(ct, k)
+        return "split"
+    return "none"
 
 
 def _fallback(ct, m, tiles, head: int, now: int, heading: int) -> str:

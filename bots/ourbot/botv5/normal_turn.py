@@ -8,8 +8,10 @@ Order (the first step that sends an action wins):
   E. endgame (merge.merging): a longer ally's head within vision range ->
      send nothing, so it eats our pearls (merge.suicide_now); the queen
      always counts as longest (she broadcasts the max length);
-  0. a fresh process after round 0 (a split child): a cheap first turn
-     (first_turn), since its imports already cost ~60M of the judge's 100M;
+  0. a process's first turn, round 0 included (the dragons the game starts
+     with, and split children): a cheap first turn (first_turn), since its
+     imports already cost ~50M of the judge's 100M; full planning on top ran
+     out of CPU in round 0 (cpucheck, 2026-10-02);
   1. attack (attacking.md): kill the enemy queen if a sprint reaches her head
      (any length); else a trade into an enemy head definitely longer than us
      (attacking.find_attack); else, with her head in view, chase it
@@ -52,7 +54,7 @@ def execute_turn(ct, m, body, now: int) -> str:
     "fallback", "trapped" or "none".
     """
     global _first
-    fresh = _first and now != 0
+    fresh = _first                                 # every new process, round 0 included: imports cost ~50M
     _first = False
     if merge.merging(now) and merge.suicide_now(ct, m, now):
         return "merge-suicide"                     # no action: we die and a longer ally (the queen first) eats us

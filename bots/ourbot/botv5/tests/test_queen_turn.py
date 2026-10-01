@@ -25,6 +25,7 @@ def fresh():
     safety.clear_cache()
     pathfinding.clear_cache()
     enemy_length.enemies.table.clear()
+    queen_turn._first = False                  # an ongoing process unless a test says otherwise
     yield
 
 
@@ -142,3 +143,21 @@ def test_queen_turn_never_moves_into_an_adjacent_enemy_head():
     m.update(ct, NOW)
     assert queen_turn.execute_turn(ct, m, body, NOW) == "none"
     assert ct.sent == []
+
+
+def test_queens_first_turn_is_cheap_and_takes_an_adjacent_pearl():
+    queen_turn._first = True
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)])
+    ct.pearls.add((9, 10))
+    m.update(ct, NOW)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "first"
+    assert ct.sent == ["MOVE W"]
+    assert queen_turn._first is False
+
+
+def test_queens_first_turn_splits_only_with_no_legal_step():
+    queen_turn._first = True
+    box = {(10, 10, N), (10, 10, E), (10, 10, W)}
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12), (10, 13)], kelp=box)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "split"
+    assert ct.sent == ["SPLIT 2"]
