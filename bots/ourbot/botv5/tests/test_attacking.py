@@ -156,3 +156,33 @@ def test_attack_sends_move_or_sprint():
     attack(ct, [E])
     attack(ct, [N, N, W])
     assert ct.sent == ["MOVE E", "MOVE NNW"]
+
+
+# --- sprint cost since unswbc 1.2.3: the first ceil(L/4) steps are free ------
+
+def column(n):
+    """A straight body of length n (n <= 5 fits the board), tail first, head (5, 7) facing north."""
+    return [(5, 7 + n - 1 - i) for i in range(n)]
+
+
+def test_length5_has_two_free_steps_and_reaches_5():
+    # old rule (only step 1 free): length 2 before step 5, can't pay
+    # new rule: steps 1-2 free, 3-5 paid: length 3 before step 5, pays
+    m, body = board(column(5))
+    t = part(m, 5, 2)
+    assert viable(m, body, t) == [N] * 5
+
+
+def test_length4_has_one_free_step_and_cannot_reach_5():
+    m, body = board(column(4))
+    t = part(m, 5, 2)
+    assert viable(m, body, t) is None
+
+
+def test_free_steps_fixed_by_the_length_at_the_start():
+    # length 4 -> 1 free step; the pearl on step 1 makes us 5, but still 1 free step
+    m, body = board(column(4))
+    put_pearl(m, 5, 6)
+    path = [m.idx(5, y) for y in (6, 5, 4, 3)]   # 4 -> 5 -> 4 -> 3, pays the last step
+    assert simulate(m, body, path)
+    assert not simulate(m, body, path + [m.idx(5, 2)])   # length 2 before step 5

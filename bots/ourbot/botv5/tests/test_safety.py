@@ -392,11 +392,13 @@ def reach(m, h_xy, idx_xy, length, post=(), now=1):
 
 def test_can_reach_one_step_is_always_affordable():
     m = see_all(blank())
+    assert reach(m, (5, 4), (5, 5), 0)                           # even a nonsense length: never 0 free steps
     assert reach(m, (5, 4), (5, 5), 1)
     assert reach(m, (5, 4), (5, 5), 2)
 
 
 def test_can_reach_pays_for_each_step_after_the_first():
+    # lengths 2-4 have ceil(L/4) = 1 free step, so every step after the first is paid
     m = see_all(blank())
     # 2 steps: pay once, at length 3 or more
     assert not reach(m, (5, 3), (5, 5), 2)
@@ -405,6 +407,15 @@ def test_can_reach_pays_for_each_step_after_the_first():
     # 3 steps: pay twice; at 3 the length is 2 before the last step
     assert not reach(m, (5, 2), (5, 5), 3)
     assert reach(m, (5, 2), (5, 5), 4)
+
+
+def test_can_reach_longer_dragons_get_more_free_steps():
+    # unswbc 1.2.3: the first ceil(L/4) steps are free
+    m = see_all(blank())
+    assert reach(m, (5, 0), (5, 5), 5)                           # 2 free, 3 paid: 5 -> 4 -> 3, pays step 5
+    assert not reach(m, (5, 0), (5, 5), 4)                       # 1 free: length 2 before step 4
+    assert reach(m, (5, 1), (5, 5), 9)                           # 3 free, 1 paid
+    assert reach(m, (5, 2), (5, 5), 9)                           # 3 steps, all free
 
 
 def test_can_reach_a_pearl_on_the_way_pays_for_a_step():
@@ -971,3 +982,4 @@ def test_escape_fog_counts_as_room_after_enough_tiles():
 def test_escape_fog_before_enough_tiles_fails():
     m, F = _fog_strip(hyperparameters.ESCAPE_FOG_TILES)          # one tile short
     assert safety.escape_check(m, F, 1) is False
+
