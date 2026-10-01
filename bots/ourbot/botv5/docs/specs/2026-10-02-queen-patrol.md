@@ -31,8 +31,8 @@ New step **3b** in `queen_turn.execute_turn`, after exploring and before the fal
 3. **No known pearl tile in the area:** the tile she saw longest ago (smallest `m.last_seen`, at least 0), to refresh it; ties go to the nearer tile.
 4. **Nothing at all** (no other tile reachable): `None`.
 
-**Sending:** `movement.sprint_steps(..., targets={tile}, room_check=True, pol=QUEEN)` on the BFS path.
-- It's paced: she doesn't stand on the tile before its pearl spawns.
+**Sending:** `movement.sprint_steps(..., room_check=True, pol=QUEEN)` on the BFS path.
+- For a pearl tile it's paced (`targets={tile}`): she doesn't stand on the tile before its pearl spawns. The oldest-seen tile isn't paced; pacing would stop her ever stepping on it.
 - The end of her move must pass her enemy check and her room check.
 - If the prefix is non-empty she moves (1 step through `movement.step`, more through `actions.moves`) and the turn returns `"patrol"`. Otherwise she goes to the fallback.
 

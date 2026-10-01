@@ -80,10 +80,10 @@ def test_explores_when_no_pearl():
     assert len(ct.sent) == 1
 
 
-def test_fallback_step_when_nothing_to_explore(monkeypatch):
+def test_patrol_when_nothing_to_explore(monkeypatch):
     monkeypatch.setattr(hyperparameters, "EXPLORE", False)
     ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)])
-    assert queen_turn.execute_turn(ct, m, body, NOW) == "fallback"
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "patrol"
     assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
 
 
