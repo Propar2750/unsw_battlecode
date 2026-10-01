@@ -206,8 +206,16 @@ def test_sprint_stops_before_a_dragon_seen_this_round():
     m.occ[i] = pack_occ(0, 0, 0, 7)                            # a teammate's body segment
     m.last_seen[i] = NOW
     assert steps(m, column(m, 9), [N] * 3) == [N]
-    m.last_seen[i] = NOW - 1                                   # an older sighting has moved on
-    assert steps(m, column(m, 9), [N] * 3) == [N] * 3
+
+
+def test_sprint_stays_inside_this_turns_view():
+    # a tile not seen this round (out of the 7x7 view) may hold a dragon we can't see
+    m = open_board()
+    m.last_seen[m.idx(5, 5)] = NOW - 1                         # the 2nd step's tile, seen last round
+    assert steps(m, column(m, 9), [N] * 3) == [N]
+    m = open_board()
+    m.last_seen[m.idx(5, 4)] = NOW - 1                         # the 3rd step's tile
+    assert steps(m, column(m, 9), [N] * 3) == [N, N]
 
 
 def test_sprint_stops_before_an_unseen_edge_after_the_first_step():

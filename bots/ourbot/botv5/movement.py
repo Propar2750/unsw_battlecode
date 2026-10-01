@@ -117,6 +117,10 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
         unknown, as can_move allows it); later, stop before it;
       - an unseen edge (m.edge == 0) from step 2 on: stop before it (a
         sprint can't back out of kelp we couldn't see);
+      - a tile not seen this round (m.last_seen != now): stop before it.
+        Outside the 7x7 view we don't know where dragons and pearls are now,
+        and sprints that ran out of view hit dragons they couldn't see. So a
+        sprint stays inside this turn's view;
       - our own simulated body, tail included: stop before it;
       - another dragon seen this round (occ, last_seen == now), heads
         included: stop before it, so a sprint never trades.
@@ -148,7 +152,8 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
         nxt = nbr[slot]
         if nxt == -2 and i == 0:
             return [d]                           # unknown landing: a 1-step sprint, nothing to check after it
-        if nxt < 0 or (i and edge[slot] == 0) or nxt in body or (occ[nxt] and last_seen[nxt] == now):
+        if (nxt < 0 or (i and edge[slot] == 0) or last_seen[nxt] != now or nxt in body
+                or occ[nxt]):                    # in view, so occ is this round's
             break
         body = body + [nxt]
         if not pearl[nxt]:
