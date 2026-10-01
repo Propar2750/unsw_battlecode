@@ -42,8 +42,7 @@ For each child size `k` from `SPLIT_CHILD_LEN` to `L - 2`, smallest first:
 1. **Bodies after the split.** The child's head is our tail `tiles[0]`, and its body is `tiles[0..k-1]`. The parent keeps `tiles[k:]` and doesn't move this turn.
 2. **Tail search.** A BFS from `tiles[0]` over `m.nbr`, at most `TAIL_PEARL_RADIUS` (3) steps. It never enters:
    - kelp or an unknown portal;
-   - the parent's tiles `tiles[k:]` (held still: the parent only moves from next turn);
-   - the child's own next segment `tiles[1]` on the first step;
+   - any other tile of our body: the parent's tiles `tiles[k:]` (held still, since the parent only moves from next turn) and the child's own segments `tiles[1:k]`;
    - a dragon seen this round.
 
    The first tile it reaches that is a **candidate for arrival round `r`** is `c`, at distance `d_tail`.
