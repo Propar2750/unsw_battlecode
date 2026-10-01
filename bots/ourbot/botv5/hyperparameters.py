@@ -34,6 +34,7 @@ SPLIT_MIN_LENGTH = 4      # ... and only when at least this long
 
 # Enemy heads (safety.enemy_check): don't step our head where an enemy head that sees us as longer can sprint to it
 SPRINT_ATTACK_MAX_STEPS = 5  # longest sprint (steps, the last into the head) attacking.sprint_attack_viable looks for, and enemy_check fears
+CHASE_RADIUS = 20         # attacking.chase_path: BFS steps a normal dragon looks for a way next to the enemy queen's head
 
 # Exploring (explorer.explore_dir; history: docs/specs/2026-09-28-explore-unseen-design.md)
 # Free-step sprints along planned paths (movement.sprint_steps; spec docs/specs/2026-10-01-free-step-sprint.md)

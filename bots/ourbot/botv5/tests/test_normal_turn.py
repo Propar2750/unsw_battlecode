@@ -97,3 +97,49 @@ def test_trapped_without_a_split_sends_nothing():
     ct, m, body = setup(BODY3, kelp={(10, 10, 0), (10, 10, 1), (10, 10, 3)})
     assert normal_turn.execute_turn(ct, m, body, NOW) == "none"
     assert ct.sent == []
+
+
+# --- attack: the enemy queen (head only), then a definitely-longer enemy, then the chase
+
+from helper import Team  # noqa: E402
+
+
+def with_enemy(body_xys, enemy_xys, enemy_id, pearls=()):
+    ct = FakeCt(20, 20, head=body_xys[0], pearl_time=-1, dragon_id=5)
+    ct.set_body(body_xys)
+    ct.place(enemy_xys, enemy_id, Team.B)
+    ct.pearls.update(pearls)
+    m = Map(20, 20)
+    body = SelfBody()
+    m.update(ct, NOW)
+    body.update(ct, m)
+    enemy_length.enemies.update(ct, m)
+    return ct, m, body
+
+
+def test_kills_the_enemy_queen_at_any_length():
+    # we are team A, so the enemy queen is id 1; her head is right in front of ours, and she is longer
+    queen = [(10, 9), (10, 8), (10, 7), (10, 6), (10, 5)]
+    ct, m, body = with_enemy(BODY3, queen, 1)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "attack-queen"
+    assert ct.sent == ["MOVE N"]
+
+
+def test_does_not_attack_an_ordinary_enemy_that_is_not_longer():
+    ct, m, body = with_enemy(BODY3, [(10, 9), (10, 8)], 7)       # id 7, length 2: not the queen, not longer
+    assert normal_turn.execute_turn(ct, m, body, NOW) not in ("attack", "attack-queen")
+
+
+def test_chases_the_enemy_queen_out_of_reach():
+    # her head (13, 10) is 3 steps east: a length-3 dragon can't pay for that sprint, so it closes in
+    queen = [(13, 10), (14, 10), (15, 10)]
+    ct, m, body = with_enemy(BODY3, queen, 1)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "chase"
+    assert ct.sent == ["MOVE E"]
+
+
+def test_no_chase_with_only_her_body_in_view():
+    # her head (10, 5) is out of view (5 north); only the tail end of her body is in view
+    queen = [(10, 5), (10, 6), (10, 7)]
+    ct, m, body = with_enemy(BODY3, queen, 1)
+    assert normal_turn.execute_turn(ct, m, body, NOW) not in ("chase", "attack-queen")
