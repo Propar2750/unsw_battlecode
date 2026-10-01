@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/map-files (fetched 2026-09-26; previous copy fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/map-files (fetched 2026-10-01; previous copy fetched 2026-09-26) -->
 
 # Map Files
 
@@ -36,7 +36,7 @@ Optional. Mirrored tiles **share one pearl countdown** and fire together, so a s
 
 ### `TILE x y minGap maxGap`
 
-The tile's spawn range. After each attempt the tile draws its next countdown uniformly from `minGap` to `maxGap` inclusive. A `maxGap` of 0 means the tile never spawns. `TILE_COUNT` must match the number of `TILE` lines, and likewise `EDGE_COUNT` and `DRAGON_COUNT`.
+The tile's spawn range. After each attempt the tile draws its next countdown uniformly from `minGap` to `maxGap` inclusive. A `maxGap` of 0 means the tile never spawns; otherwise `minGap` must be at least 1. `TILE_COUNT` must match the number of `TILE` lines, and likewise `EDGE_COUNT` and `DRAGON_COUNT`.
 
 ### `EDGE index kind portalId`
 
@@ -50,6 +50,6 @@ Rows of horizontal edges (a tile row's north side) alternate with rows of vertic
 
 ### `DRAGON team segmentCount x y x y ...`
 
-`team` is `0` (A) or `1` (B), followed by the segment count and then the coordinates, **head first**. Segments must be adjacent, on the board, and must not overlap another dragon. The minimum length is 2. Ids are assigned in file order from 0, which is also turn order.
+`team` is `0` (A) or `1` (B), followed by the segment count and then the coordinates, **head first**. Segments must be adjacent, on the board, and must not overlap another dragon. The minimum length is 2. Ids are assigned in file order from 0, which is also turn order. Teams must alternate from line to line, so dragons 0 and 1, the queens, are on different teams.
 
 [PreviousProtocol Upgrade](protocol-upgrade.md) [NextAPI](api.md)

@@ -1,12 +1,12 @@
-<!-- Source: https://game.battlecode.au/docs/overview (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/overview (fetched 2026-10-01; previous copy fetched 2026-09-21) -->
 
 # Overview
 
 The probe has landed at the bottom of the ocean depths, and through the camera you can see hundreds upon thousands of pearls, scattered amongst the sea floor. Deep sea dragons live here too, so in order to blend in, you and your team will be controlling a group of magnificent leviathan-like automata.
 
-Each of your serpentine machines can collect pearls to grow in length; at the end of the mission, your longest robot (and its pearls) will be extracted back to the surface.
+Each of your serpentine machines can collect pearls to grow in length; at the end of the mission, your queen, the lowest-id robot of your team, (and its pearls) will be extracted back to the surface.
 
-As such, compete with other teams to stay alive and obtain the longest dragon!
+As such, compete with other teams to stay alive and grow the longest queen dragon!
 
 ## Specifications
 

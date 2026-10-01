@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/structure (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/structure (fetched 2026-10-01; previous copy fetched 2026-09-21) -->
 
 # Structure
 
@@ -14,8 +14,9 @@ Each game has three possible outcomes: team A wins, team B wins, or a draw.
 
 Your team is eliminated when all of your dragons perish. Upon the elimination of any team, the game automatically ends, regardless of the current round number. If **exactly one team** is eliminated, the other wins. If **both teams** are eliminated in the same round, the game is a draw. Otherwise, after 500 rounds, the winner is decided by the following tiebreaks in order:
 
-1. The team with the longest living dragon.
-2. The team with the greatest total length across all of its dragons.
-3. Draw (no winning team decided).
+1. The team with the longer **queen dragon**. One team has dragon id 0 and the other has dragon id 1; each is its team's queen. A dead queen has a length of 0, so a team whose queen dies loses to a team whose queen lives.
+2. The team with the longest living dragon.
+3. The team with the greatest total length across all of its dragons.
+4. Draw (no winning team decided).
 
 [PreviousSubmitting via Website](submitting.md) [NextGame Map](map-info.md)
