@@ -1,4 +1,4 @@
-<!-- Source: https://game.battlecode.au/docs/api (fetched 2026-09-21) -->
+<!-- Source: https://game.battlecode.au/docs/api (fetched 2026-10-01; previous copy fetched 2026-09-21) -->
 
 # API
 
@@ -50,7 +50,7 @@ curl -X POST https://game.battlecode.au/api/v1/submissions/42/activate \
 ## Battles
 
 - `GET /battles?limit=50` your battles, newest first, up to 200.
-- `POST /battles` challenge a team. Body: teamId, ranked, mapIds (optional). Ranked is a five-game series. Same limits as the site: one pending battle per opponent, 60 games an hour.
+- `POST /battles` challenge a team. Body: teamId, ranked, mapIds (unranked only, optional). Ranked is a five-game series on random maps. Same limits as the site: 60 games an hour, and a separate 60 against dev teams.
 - `GET /battles/:id` one battle with its games and, if unplayed, its place in the queue. For your own battles it also carries `log`, which says why a game crashed or timed out.
 - `GET /battles/:id/replay` the replay file, once the game has finished. Answers with a redirect to a temporary download link, so follow redirects (`curl -L`). The link carries its own signature, so your key must not be sent on to it. curl drops the header across hosts for you; some clients keep it, Python's `urllib` among them, and the download is refused.
 
