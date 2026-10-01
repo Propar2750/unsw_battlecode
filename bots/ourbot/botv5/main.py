@@ -1,6 +1,7 @@
 import config
 import enemy_length
 import helper as unswbc
+import merge
 import policy
 from mapping import Map
 from selfbody import SelfBody
@@ -21,8 +22,9 @@ def main() -> None:
     ct, game = unswbc.init()
     m = Map(*game.get_map_size())
     body = SelfBody()
-    role = policy.for_id(ct.get_id()).name
-    if role == policy.QUEEN.name:
+    pol = policy.for_id(ct.get_id())
+    role = pol.name
+    if pol is policy.QUEEN:
         import queen_turn as planner         # only the queen's process pays for this import
     else:
         import normal_turn as planner
@@ -36,6 +38,7 @@ def main() -> None:
         if config.DEBUG:
             ct.output_log("TURN", now, role, did)   # what the turn did: pearl, explore, fallback, split, ...
         body.predict(ct, m)                  # replay this turn's action for next turn
+        merge.send_status(ct, m, body, now, pol)   # endgame: sonar head + length (the queen: the max)
         unswbc.end_turn()
 
 
