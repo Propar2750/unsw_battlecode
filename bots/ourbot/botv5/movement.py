@@ -14,9 +14,17 @@ A move from head in direction d (N=0 E=1 S=2 W=3) is bad if:
 Portals whose exit we haven't seen are allowed: they aren't fatal on their
 own, we just don't know where we'll land. Edges we haven't seen are assumed
 open, like everywhere else.
+
+sprint_steps / sprint walk several steps of a planned path in one turn, using
+only the free steps (unswbc 1.2.3: the first ceil(L/4) are free), with the
+same checks per step plus enemy / room / pacing checks on where the turn
+ends. Spec: docs/specs/2026-10-01-free-step-sprint.md.
 """
 import actions
 import config
+import hyperparameters
+import pathfinding
+import safety
 from helper import Direction
 from pathfinding import can_enter
 
@@ -94,3 +102,109 @@ def step(ct, m, head: int, d: int, now: int) -> int:
         d = alt
     actions.move(ct, DIRS[d])
     return d
+
+
+def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False) -> list:
+    """The prefix of dirs to send this turn: the longest that passes every check, [] if none.
+
+    At most pathfinding.free_steps(len(body_tiles)) steps, so a sprint never
+    costs length. Per step, in order, with our body simulated as the engine
+    moves it (the head is added; the tail moves on unless m.pearl had a pearl
+    on the new tile):
+      - kelp (nbr == -1): stop before it;
+      - a portal whose exit we haven't seen (nbr == -2): as the first step it
+        is the whole sprint ([d], no further checks: where we land is
+        unknown, as can_move allows it); later, stop before it;
+      - an unseen edge (m.edge == 0) from step 2 on: stop before it (a
+        sprint can't back out of kelp we couldn't see);
+      - a tile not seen this round (m.last_seen != now): stop before it.
+        Outside the 7x7 view we don't know where dragons and pearls are now,
+        and sprints that ran out of view hit dragons they couldn't see. So a
+        sprint stays inside this turn's view;
+      - our own simulated body, tail included: stop before it;
+      - another dragon seen this round (occ, last_seen == now), heads
+        included: stop before it, so a sprint never trades.
+    Then, for each candidate length k, longest first (at most
+    SPRINT_MAX_CHECKS of them, plus k = 1 as a last try), the end of the turn:
+      - pacing: the last tile is not in targets with no pearl on it now
+        (standing there at the next round start would block its spawn);
+      - safety.enemy_check on the last tile, with the simulated body from
+        before the last step (enemy_check adds that step itself);
+      - room_check: safety.safe_check of the simulated final body is not
+        NO_WAY_BACK.
+
+    body_tiles: our body, tail first, head last (SelfBody.tiles); -1 tiles
+    never collide. dirs: ints N=0 E=1 S=2 W=3.
+
+    Edge cases: head < 0, empty dirs or empty body_tiles -> []. Lengths 2-4
+    have 1 free step, so the answer is at most dirs[:1].
+    """
+    if head < 0 or not dirs or not body_tiles:
+        return []
+    nbr, edge, occ, last_seen, pearl = m.nbr, m.edge, m.occ, m.last_seen, m.pearl
+    cap = min(len(dirs), pathfinding.free_steps(len(body_tiles)))
+    body = list(body_tiles)
+    bodies = []                                  # bodies[i]: our body after step i + 1
+    cur = head
+    for i in range(cap):
+        d = dirs[i]
+        slot = cur * 4 + d
+        nxt = nbr[slot]
+        if nxt == -2 and i == 0:
+            return [d]                           # unknown landing: a 1-step sprint, nothing to check after it
+        if (nxt < 0 or (i and edge[slot] == 0) or last_seen[nxt] != now or nxt in body
+                or occ[nxt]):                    # in view, so occ is this round's
+            break
+        body = body + [nxt]
+        if not pearl[nxt]:
+            del body[0]
+        bodies.append(body)
+        cur = nxt
+    return _shorter(m, body_tiles, bodies, len(bodies), dirs, now, targets, room_check)
+
+
+def _shorter(m, body_tiles, bodies, top: int, dirs, now: int, targets, room_check) -> list:
+    """dirs[:k] for the longest k <= top whose end passes _end_ok (SPRINT_MAX_CHECKS tries, then k = 1), or []."""
+    if top < 1:
+        return []
+    ks = list(range(top, max(top - hyperparameters.SPRINT_MAX_CHECKS, 0), -1))
+    if ks[-1] != 1:
+        ks.append(1)
+    for k in ks:
+        if _end_ok(m, body_tiles, bodies, k, now, targets, room_check):
+            return dirs[:k]
+    return []
+
+
+def _end_ok(m, body_tiles, bodies, k: int, now: int, targets, room_check) -> bool:
+    """Whether a sprint of k steps (bodies[k - 1] after it) may end the turn there."""
+    final = bodies[k - 1]
+    end = final[-1]
+    if end in targets and not m.pearl[end]:
+        return False                             # pace: don't stand on a pearl tile before it spawns
+    before = bodies[k - 2] if k >= 2 else body_tiles
+    if safety.enemy_check(m, end, now, before):
+        return False
+    if room_check and safety.safe_check(m, final, [], now, eat=False) == safety.NO_WAY_BACK:
+        return False
+    return True
+
+
+def sprint(ct, m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False) -> list:
+    """Send this turn's part of a planned path; returns the directions sent ([] if nothing was).
+
+    sprint_steps picks the prefix. Two or more steps go out as one sprint
+    (actions.moves, so SelfBody.predict replays it). One step, or none
+    passing (the board changed since the planner ran), goes through step()
+    with dirs[0], which keeps the one-step safety net and its replacement.
+    """
+    k = sprint_steps(m, body_tiles, head, dirs, now, targets, room_check)
+    if len(k) >= 2:
+        if config.DEBUG:
+            ct.output_log("SPRINT", now, k)
+        actions.moves(ct, [DIRS[d] for d in k])
+        return k
+    if not dirs:
+        return []
+    sent = step(ct, m, head, k[0] if k else dirs[0], now)
+    return [] if sent < 0 else [sent]

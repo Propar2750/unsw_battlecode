@@ -640,3 +640,32 @@ def test_astar_toward_boxed_in_start_is_minus_one():
     for d in range(4):
         m.set_edge(s, d, 2, -1)
     assert astar_toward(m, s, t, 1, lambda i: i == t, 100) == -1
+
+
+# --- free_steps / tiles_to_dirs ----------------------------------------------
+
+from pathfinding import free_steps, tiles_to_dirs  # noqa: E402
+
+
+def test_free_steps_is_ceil_quarter_at_least_one():
+    assert [free_steps(n) for n in (0, 1, 2, 3, 4, 5, 8, 9, 12, 13)] == [1, 1, 1, 1, 1, 2, 2, 3, 3, 4]
+
+
+def test_tiles_to_dirs_follows_neighbours_and_wraps():
+    m = make()
+    start = m.idx(0, 0)
+    tiles = [m.idx(9, 0), m.idx(9, 9), m.idx(0, 9)]           # W across the edge, then N, then E
+    assert tiles_to_dirs(m, start, tiles) == [3, 0, 1]
+    assert tiles_to_dirs(m, start, []) == []
+
+
+def test_tiles_to_dirs_through_a_portal():
+    m = make()
+    m.set_edge(m.idx(2, 2), 1, 3, 7)                           # portal 7 on (2,2)'s east side
+    m.set_edge(m.idx(6, 6), 1, 3, 7)                           # and on (6,6)'s east side
+    assert tiles_to_dirs(m, m.idx(2, 2), [m.nbr[m.idx(2, 2) * 4 + 1]]) == [1]
+
+
+def test_tiles_to_dirs_rejects_a_jump():
+    m = make()
+    assert tiles_to_dirs(m, m.idx(0, 0), [m.idx(2, 0)]) is None

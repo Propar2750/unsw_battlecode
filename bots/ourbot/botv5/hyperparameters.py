@@ -17,6 +17,9 @@ SPLIT_MIN_LENGTH = 4      # ... and only when at least this long
 SPRINT_ATTACK_MAX_STEPS = 5  # longest sprint (steps, the last into the head) attacking.sprint_attack_viable looks for, and enemy_check fears
 
 # Exploring (explorer.explore_dir; history: docs/specs/2026-09-28-explore-unseen-design.md)
+# Free-step sprints along planned paths (movement.sprint_steps; spec docs/specs/2026-10-01-free-step-sprint.md)
+SPRINT_MAX_CHECKS = 3  # sprint lengths (longest first) given the end-of-turn enemy/room checks per turn
+
 EXPLORE = True         # head for unseen tiles or unlinked portals when there is no pearl target (main.py)
 EXPLORE_RADIUS = 20    # walking steps the explorer's BFS looks for unknown tiles / unlinked portals within
 EXPLORE_TRIES = 7      # candidates (nearest first) whose first step is tried before giving up

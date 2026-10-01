@@ -132,3 +132,171 @@ def test_first_safe_order_and_none():
     assert movement.first_safe(m, h, N, 1) == S
     m.set_edge(h, S, 2, -1)
     assert movement.first_safe(m, h, N, 1) == -1
+
+
+# --- sprint_steps / sprint: free-step sprints along a planned path ----------
+
+import actions  # noqa: E402
+import enemy_length  # noqa: E402
+import hyperparameters  # noqa: E402
+import safety  # noqa: E402
+from trapboard import blank, put_pearl, see_all, tiles  # noqa: E402
+
+NOW = 5
+
+
+def open_board(w=20, h=20):
+    m = see_all(blank(w, h, now=NOW))
+    m.my_team = 0
+    safety.clear_cache()
+    enemy_length.enemies.table.clear()
+    return m
+
+
+def column(m, n, head=(5, 7)):
+    """Our body, n long, straight south of head (facing north): tail first."""
+    x, y = head
+    return tiles(m, [(x, y + n - 1 - i) for i in range(n)])
+
+
+def steps(m, body, dirs, **kw):
+    return movement.sprint_steps(m, body, body[-1], dirs, NOW, **kw)
+
+
+def test_sprint_takes_only_the_free_steps():
+    m = open_board()
+    assert steps(m, column(m, 4), [N] * 5) == [N]              # ceil(4/4) = 1
+    assert steps(m, column(m, 5), [N] * 5) == [N, N]           # 2
+    assert steps(m, column(m, 9), [N] * 5) == [N, N, N]        # 3
+
+
+def test_sprint_never_adds_steps_past_the_path():
+    m = open_board()
+    assert steps(m, column(m, 9), [N]) == [N]
+    assert steps(m, column(m, 9), []) == []
+    assert movement.sprint_steps(m, column(m, 9), -1, [N], NOW) == []
+
+
+def test_sprint_stops_before_kelp():
+    m = open_board()
+    m.set_edge(m.idx(5, 6), N, 2, -1)                          # kelp on the 2nd step
+    assert steps(m, column(m, 9), [N] * 3) == [N]
+
+
+def test_sprint_stops_before_our_own_body():
+    m = open_board()
+    # length 9 heading north from (5, 7): E, S, then W into (5, 8), still our neck
+    assert steps(m, column(m, 9), [E, S, W]) == [E, S]
+
+
+def test_sprint_tail_stays_after_a_pearl():
+    # tail (6,5), (6,6), (6,7), (5,7), head (5,6): N then E into the old tail tile
+    def body(m):
+        return tiles(m, [(6, 5), (6, 6), (6, 7), (5, 7), (5, 6)])
+    m = open_board()
+    assert steps(m, body(m), [N, E]) == [N, E]                 # the tail left (6, 5) on step 1
+    m = open_board()
+    put_pearl(m, 5, 5)                                         # eaten on step 1: the tail stays
+    assert steps(m, body(m), [N, E]) == [N]
+
+
+def test_sprint_stops_before_a_dragon_seen_this_round():
+    m = open_board()
+    i = m.idx(5, 5)
+    m.occ[i] = pack_occ(0, 0, 0, 7)                            # a teammate's body segment
+    m.last_seen[i] = NOW
+    assert steps(m, column(m, 9), [N] * 3) == [N]
+
+
+def test_sprint_stays_inside_this_turns_view():
+    # a tile not seen this round (out of the 7x7 view) may hold a dragon we can't see
+    m = open_board()
+    m.last_seen[m.idx(5, 5)] = NOW - 1                         # the 2nd step's tile, seen last round
+    assert steps(m, column(m, 9), [N] * 3) == [N]
+    m = open_board()
+    m.last_seen[m.idx(5, 4)] = NOW - 1                         # the 3rd step's tile
+    assert steps(m, column(m, 9), [N] * 3) == [N, N]
+
+
+def test_sprint_stops_before_an_unseen_edge_after_the_first_step():
+    m = open_board()
+    m.edge[m.idx(5, 6) * 4 + N] = 0                            # the 2nd step's edge, unseen
+    assert steps(m, column(m, 9), [N] * 3) == [N]
+    m = open_board()
+    m.edge[m.idx(5, 7) * 4 + N] = 0                            # the 1st step's edge: one-step rules
+    assert steps(m, column(m, 9), [N] * 3) == [N] * 3
+
+
+def test_sprint_unlinked_portal_first_step_only():
+    m = open_board()
+    m.set_edge(m.idx(5, 7), N, 3, 4)                           # first step: exit unknown
+    assert steps(m, column(m, 9), [N] * 3) == [N]
+    m = open_board()
+    m.set_edge(m.idx(5, 6), N, 3, 4)                           # second step: stop before it
+    assert steps(m, column(m, 9), [N] * 3) == [N]
+
+
+def test_sprint_paces_onto_a_target_that_has_not_spawned():
+    m = open_board()
+    target = m.idx(5, 5)                                       # 2 steps ahead, no pearl yet
+    assert steps(m, column(m, 9), [N, N], targets={target}) == [N]
+    put_pearl(m, 5, 5)
+    assert steps(m, column(m, 9), [N, N], targets={target}) == [N, N]
+
+
+def test_sprint_shortened_by_an_enemy_head_in_reach_of_the_end():
+    m = open_board()
+    h = m.idx(6, 5)                                            # enemy head next to (5, 5), length 2
+    m.occ[h] = pack_occ(1, 1, 0, 9)
+    m.last_seen[h] = NOW
+    m.enemy_view.append(h)
+    enemy_length.enemies.table[9] = (NOW, True, 2)
+    # 2 steps would end on (5, 5), next to its head; 1 step ends on (5, 6), out of its reach
+    assert steps(m, column(m, 5), [N, N]) == [N]
+
+
+def test_sprint_room_check_shortens(monkeypatch):
+    m = open_board()
+    bad = m.idx(5, 5)
+    monkeypatch.setattr(safety, "safe_check",
+                        lambda m_, body, path, now, eat=True: safety.NO_WAY_BACK if body[-1] == bad else safety.ROOM)
+    assert steps(m, column(m, 9), [N] * 2, room_check=True) == [N]
+    assert steps(m, column(m, 9), [N] * 2) == [N, N]           # no room check asked for
+
+
+def test_sprint_checks_at_most_sprint_max_checks_then_one(monkeypatch):
+    m = open_board(30, 30)
+    tried = []
+
+    def enemy(m_, idx, now, body):
+        tried.append(idx)
+        return idx != m.idx(5, 9)                              # only the 1-step end is safe
+
+    monkeypatch.setattr(safety, "enemy_check", enemy)
+    monkeypatch.setattr(hyperparameters, "SPRINT_MAX_CHECKS", 3)
+    body = column(m, 17, head=(5, 10))                         # 5 free steps
+    assert movement.sprint_steps(m, body, body[-1], [N] * 5, NOW) == [N]
+    assert tried == [m.idx(5, y) for y in (5, 6, 7, 9)]        # k = 5, 4, 3, then 1
+
+
+def test_sprint_sends_a_sprint_or_one_step():
+    m = open_board()
+    ct = FakeCt(20, 20, head=(5, 7))
+    actions.take()
+    body = column(m, 9)
+    assert movement.sprint(ct, m, body, body[-1], [N] * 3, NOW) == [N] * 3
+    kind, sent = actions.take()
+    assert kind == "move" and len(sent) == 3
+    body = column(m, 4)
+    assert movement.sprint(ct, m, body, body[-1], [N] * 3, NOW) == [N]
+    assert actions.take()[0] == "move"
+
+
+def test_sprint_with_no_passing_prefix_falls_back_to_step():
+    m = open_board()
+    ct = FakeCt(20, 20, head=(5, 7))
+    actions.take()
+    body = column(m, 9)
+    m.set_edge(m.idx(5, 7), N, 2, -1)                          # first step is kelp
+    sent = movement.sprint(ct, m, body, body[-1], [N, N], NOW)
+    assert sent and sent[0] != N                               # step() picked a safe replacement

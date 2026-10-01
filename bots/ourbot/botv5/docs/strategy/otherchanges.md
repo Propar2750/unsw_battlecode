@@ -1,7 +1,7 @@
 # Other changes for normal dragons (botv5)
 
 Date: 2026-10-01 (updated the same day with the follow-up below)
-Status: strategy only, not implemented. Applies to every dragon, the queen included; see [queen.md](queen.md) for the queen's stricter checks.
+Status: implemented in the modules (spec: [../specs/2026-10-01-free-step-sprint.md](../specs/2026-10-01-free-step-sprint.md)); not wired into a turn yet. Applies to every dragon, the queen included; see [queen.md](queen.md) for the queen's stricter checks.
 
 ## What the user said (verbatim)
 
@@ -48,10 +48,9 @@ The queen also takes free sprint steps along its paths, exactly as above. The on
 - **Eating a pearl partway through:** the tail stays put on that step, so the dragon grows. The number of free steps doesn't change, since `L` is fixed when the move starts. The safety check must use the body as it will be after the eat.
 - **Safety is checked on where the sprint ends.** Nobody else moves during our turn, so other dragons only have to be off each tile we step on *now*. What matters for room and for enemy heads is the position after the last step: `safe_check` and `enemy_check` run on the final tile and body, not on the first step. If the full sprint fails the check, try fewer steps (the longest prefix that passes) before giving up on the path.
 - **Our own body:** each step is checked against the body as the previous step left it, which is how the engine does it (`execution-order.md`). `pathfinding.can_enter` already times our segments per step, so a path it returns is valid step by step.
+- **Stay inside this turn's view** (decided while implementing): a sprint stops before any tile not seen this round. Out of view we don't know where dragons are, and in test games every collision death came from sprints that ran out of view.
 - **Unknown edges and portals:** `Map.nbr` assumes unseen edges are open. A sprint stops before the first step that crosses an **unseen edge** (`m.edge[slot] == 0`) or a portal whose exit we haven't seen. With 1 step per turn we'd see the edge before crossing it, but a sprint could run into kelp blind. This matters for `L >= 13` (4+ free steps), where the steps can leave the 7x7 view.
-- **Pearl timing changes.** The pearl search counts a tile as a pearl if it spawns by the time we step on it, assuming step `t` happens in round `now + t - 1`. With sprints, step `t` happens in round `now + (t - 1) // ceil(L/4)`, which is earlier. So:
-  - the "spawned by then" test must use the sprint timing;
-  - otherwise we'd arrive before the pearl spawns, find nothing, and possibly stand on the tile and block the spawn.
+- **Pearl timing changes.** With sprints we arrive earlier than walking timing assumes. Decided: **pace**. A pearl still counts if it spawns by the time we'd walk there, and a sprint never ends its turn on a target tile whose pearl hasn't spawned yet; it stops one step short, so it doesn't block the spawn.
 - **`movement.step` only checks single steps.** The sprint needs its own safety net: check every step of `path[:free]` the same way `why_not` does (no kelp, no own body, no dragon seen this round), and cut the sprint at the first bad step.
 - **Turn timing elsewhere:** `pathfinding`'s "step `t` happens in round `now + t - 1`" is now a step count, not a round. Anything that turns path length into rounds (spawn timing, `MEMORY_PEARL_BUDGET`, route scoring) must convert with `ceil(t / ceil(L/4))`.
 - **Length 2–4:** 1 free step, so behaviour is exactly as before.

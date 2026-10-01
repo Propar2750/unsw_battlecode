@@ -72,7 +72,7 @@ def test_walk_tail_stays_on_each_eat():
     put_pearl(m, 7, 5)
     put_pearl(m, 8, 5)
     s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
-    k, steps, final = routes.walk(m, s, tuple(tiles(m, [(7, 5), (8, 5)])), body, 1, {})
+    k, steps, final, _ = routes.walk(m, s, tuple(tiles(m, [(7, 5), (8, 5)])), body, 1, {})
     assert (k, steps) == (2, 3)
     assert final == tiles(m, [(5, 6), (5, 5), (6, 5), (7, 5), (8, 5)])
 
@@ -83,7 +83,7 @@ def test_walk_counts_a_pearl_passed_over():
     put_pearl(m, 6, 5)
     put_pearl(m, 7, 5)
     s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
-    k, steps, final = routes.walk(m, s, (m.idx(7, 5),), body, 1, {})
+    k, steps, final, _ = routes.walk(m, s, (m.idx(7, 5),), body, 1, {})
     assert (k, steps) == (2, 2)
     assert final == tiles(m, NORTH3 + [(6, 5), (7, 5)])
 
@@ -115,7 +115,7 @@ def test_walk_goes_round_our_body_when_the_direct_leg_hits_it():
     put_pearl(m, 6, 6)
     put_pearl(m, 4, 6)
     s, _ = routes.candidates(m, m.idx(5, 5), 1, body)
-    k, steps, final = routes.walk(m, s, tuple(tiles(m, [(6, 6), (4, 6)])), body, 1, {})
+    k, steps, final, _ = routes.walk(m, s, tuple(tiles(m, [(6, 6), (4, 6)])), body, 1, {})
     # the straight leg (6,6)->(5,6)->(4,6) crosses our old neck; round the south side is 4 steps
     assert (k, steps) == (2, 6) and final[-1] == m.idx(4, 6) and len(final) == 5
 
@@ -212,3 +212,17 @@ def test_leg_search_stops_after_its_tile_cap(monkeypatch, cap, reachable):
     monkeypatch.setattr(hyperparameters, "ROUTE_LEG_MAX_TILES", cap)
     m = make()
     assert (routes._leg(m, m.idx(7, 5), m.idx(9, 5), 1, {}) is not None) == reachable
+
+
+def test_route_carries_the_whole_path_and_its_pearls():
+    m = make()
+    body = body_at(m, NORTH3)
+    put_pearl(m, 7, 5)
+    put_pearl(m, 9, 5)
+    r = routes.plan(m, m.idx(5, 5), 1, body, False, True)
+    assert r.targets == (m.idx(7, 5), m.idx(9, 5))
+    assert len(r.path) == r.steps and r.path[0] == r.first_dir
+    t = m.idx(5, 5)
+    for d in r.path:
+        t = m.nbr[t * 4 + d]
+    assert t == m.idx(9, 5)                         # the walk ends on the last pearl

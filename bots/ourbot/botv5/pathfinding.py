@@ -338,6 +338,37 @@ def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0
     return s.run(goal, max_dist, cross)
 
 
+def free_steps(length: int) -> int:
+    """Steps a dragon of this length takes for free in one turn: ceil(length / 4), at least 1.
+
+    unswbc 1.2.3: the first ceil(L/4) steps of a move cost nothing, with L
+    fixed when the move starts. A single step is always free, so even a
+    nonsense length (0 or less) gives 1.
+    """
+    return max(1, (length + 3) // 4)
+
+
+def tiles_to_dirs(m, start: int, tiles):
+    """Directions (N=0 E=1 S=2 W=3) walking from start along tiles, or None.
+
+    Each tile must be one step (m.nbr, so portals count) from the one before
+    it, start first. None if one isn't. An empty tiles list gives [].
+    """
+    nbr = m.nbr
+    dirs = []
+    cur = start
+    for t in tiles:
+        b = cur * 4
+        for d in range(4):
+            if nbr[b + d] == t:
+                dirs.append(d)
+                break
+        else:
+            return None
+        cur = t
+    return dirs
+
+
 def torus_dist(m, a: int, b: int) -> int:
     """Manhattan distance between tiles a and b on the wrapping board, ignoring edges."""
     w, h = m.w, m.h

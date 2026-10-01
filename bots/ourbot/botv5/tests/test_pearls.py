@@ -2,10 +2,33 @@ import enemy_length
 import hyperparameters
 import pathfinding
 from mapping import Map, pack_occ
-from pearls import find_nearest_pearl
+import pearls
 from trapboard import blank, carve, put_pearl, put_spawn, see_all, stamp_self, tiles
 
 N, E, S, W = 0, 1, 2, 3
+
+
+def _first(m, head, got):
+    """(idx, dist, first direction), after checking the returned path walks
+    from head to idx in exactly dist steps. The planners return the whole
+    path; most tests here only care where it starts."""
+    if got is None:
+        return None
+    idx, dist, path = got
+    assert len(path) == dist
+    t = head
+    for d in path:
+        t = m.nbr[t * 4 + d]
+    assert t == idx
+    return idx, dist, path[0]
+
+
+def find_nearest_pearl(m, head, now, body):
+    return _first(m, head, pearls.find_nearest_pearl(m, head, now, body))
+
+
+def find_remembered_pearl(m, head, now, body):
+    return _first(m, head, pearls.find_remembered_pearl(m, head, now, body))
 
 
 def make(w=10, h=10):
@@ -271,7 +294,6 @@ def test_short_dragon_is_checked_too():
 
 # --- remembered pearls (find_remembered_pearl) ---
 
-from pearls import find_remembered_pearl   # noqa: E402
 
 
 def big(now=10):
@@ -323,3 +345,26 @@ def test_remembered_pearl_first_step_not_next_to_enemy_head():
     enemy_head(m, 5, 3, now=10)          # 2 north: next to our N step (5, 4); sees all 3 of us
     got = find_remembered_pearl(m, m.idx(5, 5), 10, body)
     assert got is not None and got[0] == m.idx(5, 27) and got[2] != N
+
+
+# --- whole paths, and the remembered budget in turns (free-step sprints) ---
+
+def test_nearest_pearl_returns_the_whole_path():
+    m = make()
+    put_pearl(m, 7, 3)                   # 2 east, 2 north of the head
+    idx, dist, path = pearls.find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL))
+    assert idx == m.idx(7, 3) and dist == 4 and len(path) == 4
+    assert sorted(path) == [N, N, E, E]
+
+
+LONG5 = [(5, 9), (5, 8), (5, 7), (5, 6), (5, 5)]    # head (5, 5) facing north, length 5: 2 free steps
+
+
+def test_remembered_pearl_budget_counts_turns_not_steps():
+    m = see_all(blank(30, 30, now=10))
+    body = body_at(m, LONG5)
+    i = put_pearl(m, 13, 5)              # 8 steps east = 4 turns at 2 free steps
+    m.last_seen[i] = 10 - 21             # 4 + 21 = 25: still counts (8 + 21 = 29 would not)
+    assert find_remembered_pearl(m, m.idx(5, 5), 10, body) == (i, 8, E)
+    m.last_seen[i] = 10 - 22             # 4 + 22 = 26: too old
+    assert find_remembered_pearl(m, m.idx(5, 5), 10, body) is None

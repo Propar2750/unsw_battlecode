@@ -12,8 +12,14 @@ import pathfinding
 import safety
 
 
-def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
-    """A direction (N=0 E=1 S=2 W=3) towards the nearest unexplored thing, or -1 meaning "use fallback_dir".
+def explore_dir(m, body_tiles, head: int, now: int, heading: int):
+    """The whole path (directions N=0 E=1 S=2 W=3) to the nearest unexplored thing, or None meaning "use fallback_dir".
+
+    The path: to a tile never seen, Search.path to it; to an unlinked portal
+    side, the path to its tile plus the crossing; from the head tile itself,
+    just the crossing. Callers send it with movement.sprint(...,
+    room_check=True), which walks this turn's free steps of it
+    (spec docs/specs/2026-10-01-free-step-sprint.md).
 
     Candidates, by walking distance from this turn's cached BFS
     (pathfinding.bfs, at most EXPLORE_RADIUS steps):
@@ -37,11 +43,11 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
     body_tiles: our body, tail first, head last (SelfBody.tiles).
 
     Edge cases:
-      - head < 0 or no body_tiles: -1;
+      - head < 0 or no body_tiles: None;
       - nothing unseen and no unlinked portal within EXPLORE_RADIUS
-        (e.g. the whole map seen): -1;
+        (e.g. the whole map seen): None;
       - every candidate's first step rejected (e.g. all in reach of an enemy
-        head): -1, even if a candidate beyond the first EXPLORE_TRIES
+        head): None, even if a candidate beyond the first EXPLORE_TRIES
         would pass;
       - stopping at EXPLORE_TRIES collected is an approximation: a portal
         collected at depth t counts as t + 1, so it can beat an unseen tile
@@ -49,14 +55,15 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
         depth may miss the candidate straight ahead.
     """
     if head < 0 or not body_tiles:
-        return -1
+        return None
     tries = hyperparameters.EXPLORE_TRIES
     nbr = m.nbr
-    cands = []                                   # (distance, first step)
+    cands = []                                   # (distance, first step, tile reached, crossing dir or -1)
     base = head * 4
     for d in range(4):
         if nbr[base + d] == -2:
-            cands.append((1, d))
+            cands.append((1, d, head, d))
+    s = None
     if len(cands) < tries:
         last_seen = m.last_seen
         s = pathfinding.bfs(m, head, now, max_dist=0)   # this turn's search, no new work yet
@@ -64,25 +71,26 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int) -> int:
 
         def collect(idx, t):
             if last_seen[idx] == -1:
-                cands.append((t, first[idx]))
+                cands.append((t, first[idx], idx, -1))
             b = idx * 4
             if -2 in nbr[b:b + 4]:
                 fd = first[idx]
                 for d in range(4):
                     if nbr[b + d] == -2:
-                        cands.append((t + 1, fd))
+                        cands.append((t + 1, fd, idx, d))
             return len(cands) >= tries
 
         s.run(goal=collect, max_dist=hyperparameters.EXPLORE_RADIUS)
     cands.sort(key=lambda c: (c[0], c[1] != heading))
     rejected = set()
-    for _, d in cands[:tries]:
+    for _, d, idx, cross in cands[:tries]:
         if d in rejected:
             continue
         nxt = nbr[base + d]
         if movement.can_move(m, head, d, now) and (
                 nxt == -2 or (not safety.enemy_check(m, nxt, now, body_tiles)     # cheaper than safe_check, so first
                               and safety.safe_check(m, body_tiles, [nxt], now, eat=False) != safety.NO_WAY_BACK)):
-            return d
+            path = [] if idx == head else s.path(idx)
+            return path + [cross] if cross >= 0 else path
         rejected.add(d)
-    return -1
+    return None

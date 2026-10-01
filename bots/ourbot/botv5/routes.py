@@ -1,7 +1,9 @@
 """Routes: an order of pearls to eat, checked with the body we'd have along the way.
 
 Spec: docs/specs/2026-09-30-multi-pearl-route-design.md. Nothing here sends an
-action; main.py takes a Route's first step, or does the planned split.
+action. A Route carries its whole path; the turn code sends it with
+movement.sprint(..., targets=route.targets), which walks this turn's free
+steps of it (docs/specs/2026-10-01-free-step-sprint.md), or does the planned split.
 
 plan() lists up to ROUTE_CANDIDATES pearls from the head BFS (as
 pearls.find_nearest_pearl does), ranks every ordering of 1..ROUTE_MAX_PEARLS of
@@ -28,10 +30,12 @@ _NO_BODY = pathfinding.VirtualBody([])
 
 
 class Route:
-    __slots__ = ("first_dir", "kind", "pearls", "steps", "final", "score")
+    __slots__ = ("first_dir", "path", "targets", "kind", "pearls", "steps", "final", "score")
 
-    def __init__(self, first_dir, kind, pearls, steps, final, score):
-        self.first_dir = first_dir   # int N=0 E=1 S=2 W=3
+    def __init__(self, path, targets, kind, pearls, steps, final, score):
+        self.first_dir = path[0]     # int N=0 E=1 S=2 W=3
+        self.path = path             # directions for the whole route, head first
+        self.targets = targets       # the route's pearl tiles, in order
         self.kind = kind             # ROOM or POCKET
         self.pearls = pearls         # pearls eaten, passed-over ones included
         self.steps = steps
@@ -141,7 +145,7 @@ def _advance(m, body, eaten, path, t: int, now: int) -> int:
 
 
 def walk(m, s, seq, body_tiles, now: int, legs):
-    """(pearls eaten, steps, final body) of walking the route seq from the head, or None.
+    """(pearls eaten, steps, final body, tiles walked) of walking the route seq from the head, or None.
 
     Leg 1 is the head search's path (s). Each later leg is the cached path that
     ignores our body (_leg); if walking it hits our body, the leg is searched
@@ -155,13 +159,15 @@ def walk(m, s, seq, body_tiles, now: int, legs):
     """
     body = list(body_tiles)
     eaten = set()
+    walked = []
     t = 0
     cur = -1
     for i, p in enumerate(seq):
         if p in eaten:
             return None
         if i == 0:
-            t = _advance(m, body, eaten, s.path_tiles(p), t, now)
+            path = s.path_tiles(p)
+            t = _advance(m, body, eaten, path, t, now)
         else:
             path = _leg(m, cur, p, now, legs)
             if path is None:
@@ -177,8 +183,9 @@ def walk(m, s, seq, body_tiles, now: int, legs):
             body, eaten, t = b2, e2, nt
         if t < 0:
             return None
+        walked += path
         cur = p
-    return len(eaten), t, body
+    return len(eaten), t, body, walked
 
 
 def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: bool):
@@ -225,7 +232,7 @@ def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: b
         w = walk(m, s, seq, body_tiles, now, legs)
         if w is None:
             continue
-        k, steps, final = w
+        k, steps, final, walked = w
         key = tuple(final)
         new = key not in seen
         if new:
@@ -241,5 +248,6 @@ def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: b
             escape_fails += new
             continue
         if best is None or (score, k) > (best.score, best.pearls):
-            best = Route(s.first[seq[0]], kind, k, steps, final, score)
+            path = pathfinding.tiles_to_dirs(m, head, walked) or [s.first[seq[0]]]
+            best = Route(path, tuple(seq), kind, k, steps, final, score)
     return best
