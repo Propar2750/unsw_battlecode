@@ -1,6 +1,7 @@
 # UNSW Battlecode — official documentation (local copy)
 
-Fetched 2026-09-26 from <https://game.battlecode.au/docs>. Cross-page links point at the local `.md` files.
+Fetched 2026-09-26 from <https://game.battlecode.au/docs>; re-checked 2026-10-01, and the pages that changed carry
+that date in their source line. Helper sources are from unswbc 1.2.3. Cross-page links point at the local `.md` files.
 Tabbed code samples include every language variant (Python / C / C++ / Raw). Interactive replays are
 reduced to their caption and, where available, the starting map.
 
