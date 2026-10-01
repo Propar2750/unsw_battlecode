@@ -47,7 +47,7 @@ Checked once per turn, before choosing a move. `L` is our length this turn (`ct.
 
 | # | Condition | Split? |
 |---|---|---|
-| 0 | We are the queen (`ct.get_id()` is 0 or 1) | **Never** |
+| 0 | We are the queen (`ct.get_id()` is 0 or 1) | **Never** (only exception: the queen's trapped fallback, see [queen.md](queen.md)) |
 | E | **Eat first:** `H - T > EAT_FIRST_MARGIN` (1), see below | **Not this turn**; eat, and the rules are checked again next turn |
 | 1 | `now < SPLIT_FREE_UNTIL_ROUND` (50) and `L >= SPLIT_MIN_LEN_EARLY` (4) | Yes, unconditionally |
 | 2 | `now < SPLIT_UNTIL_ROUND` (350) and `L >= SPLIT_MIN_LEN` (7) | Yes |
