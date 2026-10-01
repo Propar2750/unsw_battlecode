@@ -1,6 +1,6 @@
 # Queen strategy (botv5)
 
-Date: 2026-10-01 (updated the same day with the two follow-ups below)
+Date: 2026-10-01 (updated the same day with the three follow-ups below)
 Status: strategy only, not implemented.
 
 ## What the user said (verbatim)
@@ -17,6 +17,10 @@ Follow-up (verbatim):
 Second follow-up (verbatim):
 
 > 2. okay we will use that and debug how much times do we actually take this least risky legal move. and 1. how exactly would it work can u elaborate ?
+
+Third follow-up (verbatim):
+
+> add 4 to the minimum is right and policy object looks right
 
 ## Why the queen matters
 
@@ -49,7 +53,7 @@ Compute one flag at startup, `QUEEN = ct.get_id() <= 1`. Ids never change, so it
 | Enemy heads to fear (`safety.enemy_check`) | only ones that see us as longer than themselves | **every enemy head that can reach the tile this turn**: trading a cheap dragon for our queen wins them the game |
 | Pearls | nearest with room | only pearls whose full path passes the strict checks above |
 
-### How the tag reaches the functions (proposed)
+### How the tag reaches the functions (agreed)
 
 Use one **policy object**, not `if queen:` checks scattered through the code. A policy is a small, frozen record of every setting that differs between the queen and the other dragons.
 
@@ -194,7 +198,7 @@ Locally the engine silently restarts such a process instead. The fresh process l
 
 ## Open questions
 
-1. **`QUEEN_UNSURE_EXTRA = 4`:** this reads "2+ means the + is 3–4" as "add 4 to the minimum", the worst end of that range. Please confirm, or say if you meant "assume the length is 3–4".
+None at the moment. Both earlier questions are settled: an unsure enemy's length is its minimum + 4 (`QUEEN_UNSURE_EXTRA`), and the tag is the policy object.
 
 ## Deferred
 
