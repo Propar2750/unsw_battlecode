@@ -1,11 +1,15 @@
 # Attacking strategy (botv5)
 
-Date: 2026-10-01
+Date: 2026-10-01 (updated the same day with the follow-up below)
 Status: strategy only, not implemented. Normal dragons only: the queen never attacks (`QUEEN.may_trade` is false, see [queen.md](queen.md)).
 
 ## What the user said (verbatim)
 
 > now also make strategy attacking not empty, it remains the same as before, mostly, obviously, the adjustment for sprint attack, sprint being different should be made, and also if it sees enemy queen, then it should, if it can't kill it, it should definitely kill it, and if it can't kill it, it should get as close to it as possible, Also I will add this later but it should also sonar this information.
+
+Follow-up (verbatim):
+
+> no queen doesnt trade, WE DONT CHASE IT IF WE HAVE COMPLETELY LOST SIGHT OF IT , SO THERE IS NO MEMORY CHASE WE CHASE IT IF WE SEE ITS body or head.
 
 ("if it can't kill it, it should definitely kill it" is read as "if it **can** kill it, it should definitely kill it".)
 
@@ -45,18 +49,18 @@ The enemy queen is the enemy dragon with id 0 or 1: id 1 if we are team A, id 0 
 - It goes first in the turn, before the normal attack, pearls and exploring.
 - Reaching it uses the same `sprint_attack_viable` path search, with the new sprint cost.
 
-**3b. Can't reach it: get as close as possible.** If the enemy queen is in view but out of reach this turn, move to make the distance from our head to its head as small as possible.
+**3b. Can't reach it: get as close as possible.** If any part of the enemy queen (head or body) is in view this turn but we can't reach its head, move to make the distance from our head to its head as small as possible.
 - **Moves are still checked with our normal safety rules** (NORMAL policy): no kelp, no bodies, keep room. Closing in doesn't mean dying on the way.
 - **We use free sprint steps** along the path ([otherchanges.md](otherchanges.md)), so we close in faster without losing length.
 - **Being next to its head is good for us.** If the enemy queen moves into our head, both die, and their queen is gone.
 - **Its body is still deadly to us.** Moving into any segment of its body kills only us.
 
-**3c. Queen out of view.** Head for the tile where we last saw its head, for at most `ENEMY_QUEEN_CHASE_ROUNDS` rounds after the sighting. After that, the sighting is too old to trust and normal play resumes.
+**3c. Out of sight: no chase.** The chase runs only while we see the enemy queen's head or body **this turn**. Once no part of it is in view, we stop and play normally. There is no chasing a remembered position.
 
 ## Edge cases
 
-- **Only the enemy queen's body is in view:** body segments face towards the head, so follow the facings along the visible chain to the end nearest the head. Head for that end until the head itself comes into view.
-- **Our dragon is the queen:** never attacks, not even the enemy queen (`may_trade` is false). See open question 1.
+- **Only the enemy queen's body is in view:** we still chase. Body segments face towards the head, so follow the facings along the visible chain to the end nearest the head, and head for that end until the head comes into view.
+- **Our dragon is the queen:** never attacks and never trades, not even with the enemy queen (`may_trade` is false). Settled.
 - **Several of our dragons see the enemy queen:** all of them close in. More attackers means more chances of a trade.
 - **The enemy queen is next to one of our heads and we can trade this turn:** that's step 3a, a one-step attack.
 - **A path to the enemy queen through unseen edges:** the attack sprint uses seen edges only, as in botv4. The approach in 3b uses the normal pathfinding, which assumes unseen edges are open, but its free-step sprints stop before unseen edges (`otherchanges.md`).
@@ -67,7 +71,6 @@ The enemy queen is the enemy dragon with id 0 or 1: id 1 if we are team A, id 0 
 | Name | Default | Meaning |
 |---|---|---|
 | `SPRINT_ATTACK_MAX_STEPS` | 5 | Longest attack sprint the search looks for |
-| `ENEMY_QUEEN_CHASE_ROUNDS` | (to choose) | How many rounds after the last sighting we keep heading for the enemy queen |
 
 ## Deferred
 
@@ -75,5 +78,4 @@ The enemy queen is the enemy dragon with id 0 or 1: id 1 if we are team A, id 0 
 
 ## Open questions
 
-1. **Our queen and theirs:** should our queen trade with the enemy queen when it can? Both queens would then have length 0, so the game goes to the next tiebreak (longest living dragon). The queen rules say "never die", so the doc assumes no for now.
-2. **`ENEMY_QUEEN_CHASE_ROUNDS`:** what value?
+None at the moment. Our queen never trades, and the chase lasts only while the enemy queen is in sight.
