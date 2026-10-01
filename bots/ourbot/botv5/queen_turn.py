@@ -12,13 +12,15 @@ Order (the first step that sends an action wins):
      never a pocket), else find_nearest_pearl, else find_remembered_pearl;
      sent with movement.sprint (free steps, paced onto the pearl tiles);
   3. explore: explorer.explore_dir, sent with movement.sprint(room_check=True);
-  4. fallback (queen.md "no valid action"):
-     4.1 fallback.fallback_dir, taken only if that step passes the queen's
-         checks (no enemy head can reach it, safe_check is ROOM);
-     4.2 split off the last QUEEN_FALLBACK_SPLIT segments, if legal;
-     4.3 the least risky legal move (_least_risky);
+  4. fallback, moving before splitting (user, 2026-10-02):
+     4.1 fallback.fallback_dir's step (QUEEN): the general fallback moves even
+         when her room check fails;
+     4.2 every legal step in an enemy's reach (fallback_dir answers SPLIT;
+         defense normally handles this first): run, with the least risky
+         legal move (_least_risky);
+     4.3 no legal step: split off the last QUEEN_FALLBACK_SPLIT segments, if legal;
      4.4 nothing: the queen dies alone, never trading.
-  4.2 and 4.3 log "QUEEN fallback <round> split|risky <dir> <length>" under
+  4.2 and 4.3 log "QUEEN fallback <round> risky|split <dir> <length>" under
   DEBUG, so a lab script can count how often the queen is this cornered.
 """
 import actions
@@ -69,35 +71,25 @@ def execute_turn(ct, m, body, now: int) -> str:
 
 
 def _fallback(ct, m, tiles, head: int, now: int, heading: int) -> str:
-    """Steps 4.1-4.4 of the module docstring."""
-    if head >= 0 and tiles:
-        d = fallback.fallback_dir(m, tiles, head, now, heading, pol=POL)
-        if d >= 0 and _queen_ok(m, tiles, head, d, now):
+    """Steps 4.1-4.4 of the module docstring: move before splitting (user, 2026-10-02)."""
+    d = fallback.fallback_dir(m, tiles, head, now, heading, pol=POL) if head >= 0 and tiles else -1
+    if d >= 0:
+        movement.step(ct, m, head, d, now, pol=POL)
+        return "fallback"
+    if d == fallback.SPLIT:
+        d = _least_risky(m, tiles, head, now)        # every step in an enemy's reach: run
+        if d >= 0:
+            if config.DEBUG:
+                ct.output_log("QUEEN fallback", now, "risky", d, ct.get_length())
             movement.step(ct, m, head, d, now, pol=POL)
-            return "fallback"
+            return "risky"
     k = hyperparameters.QUEEN_FALLBACK_SPLIT
     if ct.can_split(k):
         if config.DEBUG:
             ct.output_log("QUEEN fallback", now, "split", k, ct.get_length())
         actions.split(ct, k)
         return "split"
-    d = _least_risky(m, tiles, head, now)
-    if d >= 0:
-        if config.DEBUG:
-            ct.output_log("QUEEN fallback", now, "risky", d, ct.get_length())
-        movement.step(ct, m, head, d, now, pol=POL)
-        return "risky"
     return "none"
-
-
-def _queen_ok(m, tiles, head: int, d: int, now: int) -> bool:
-    """One step d passes every queen check: no enemy head can reach it, and safe_check is ROOM."""
-    nxt = m.nbr[head * 4 + d]
-    if nxt < 0:
-        return False
-    if safety.enemy_check(m, nxt, now, tiles, pol=POL):
-        return False
-    return safety.safe_check(m, tiles, [nxt], now, eat=bool(m.pearl[nxt]), pol=POL) == safety.ROOM
 
 
 def _least_risky(m, tiles, head: int, now: int) -> int:
