@@ -186,8 +186,9 @@ UnswbcSonarEchoes unswbc_sonar_echoes(UnswbcController const *ct);
 /* The last action printed in a turn is the one the engine applies. */
 int unswbc_move(UnswbcDirection direction);
 /* One tile per direction, all in this turn.
-   The helper sends whatever you pass, and a sprint of n steps costs n-1
-   segments, so the dragon must be longer than n. */
+   The helper sends whatever you pass. A dragon of length L takes its first
+   ceil(L / 4) steps free and pays a segment for each step after them, and it
+   must keep at least 2 segments. */
 int unswbc_moves(UnswbcController const *ct, UnswbcDirection const *directions, int count);
 /* True if child_size segments can be split off this turn. */
 int unswbc_can_split(UnswbcController const *ct, int child_size);
