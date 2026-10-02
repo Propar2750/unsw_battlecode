@@ -984,3 +984,67 @@ def test_escape_fog_before_enough_tiles_fails():
     m, F = _fog_strip(hyperparameters.ESCAPE_FOG_TILES)          # one tile short
     assert safety.escape_check(m, F, 1, pol=NORMAL) is False
 
+
+
+# --- reported_danger: enemy heads reported by sonar (spec docs/specs/2026-10-02-sonar.md §6) ---
+
+def _reported(m, xys):
+    import intel
+    intel.board.reported = [m.idx(x, y) for x, y in xys]
+
+
+def test_reported_danger_within_vision_radius_only():
+    from mapping import Map
+    m = Map(20, 20)
+    _reported(m, [(10, 10)])
+    assert safety.reported_danger(m, m.idx(13, 13))          # Chebyshev 3: it could see her
+    assert safety.reported_danger(m, m.idx(7, 12))
+    assert not safety.reported_danger(m, m.idx(14, 10))      # 4
+    assert not safety.reported_danger(m, m.idx(10, 6))
+
+
+def test_reported_danger_wraps_round_the_map():
+    from mapping import Map
+    m = Map(20, 20)
+    _reported(m, [(18, 1)])
+    assert safety.reported_danger(m, m.idx(1, 18))           # dx = dy = 3 across the edges
+    assert not safety.reported_danger(m, m.idx(2, 18))       # dx = 4 across the edge
+
+
+def test_reported_danger_no_reports_or_unknown_tile():
+    from mapping import Map
+    m = Map(20, 20)
+    assert not safety.reported_danger(m, m.idx(10, 10))
+    _reported(m, [(10, 10)])
+    assert not safety.reported_danger(m, -1)
+
+
+def test_queen_enemy_check_flags_reported_danger_with_no_enemy_in_view():
+    from mapping import Map
+    from policy import QUEEN
+    m = Map(20, 20)
+    _reported(m, [(10, 10)])
+    assert m.enemy_view == []
+    assert safety.enemy_check(m, m.idx(12, 12), 1, [m.idx(12, 14), m.idx(12, 13)], pol=QUEEN) is True
+    assert safety.enemy_check(m, m.idx(14, 12), 1, [m.idx(14, 14), m.idx(14, 13)], pol=QUEEN) is False
+    assert safety.enemy_check_pre(m, m.idx(12, 12), 1, [], [], pol=QUEEN) is True
+    assert safety.enemy_check_pre(m, m.idx(12, 12), 1, [], [], pol=QUEEN, reported=False) is False
+
+
+def test_normal_enemy_check_ignores_reports():
+    from mapping import Map
+    m = Map(20, 20)
+    _reported(m, [(10, 10)])
+    assert safety.enemy_check(m, m.idx(12, 12), 1, [m.idx(12, 14), m.idx(12, 13)], pol=NORMAL) is False
+    assert safety.enemy_check_pre(m, m.idx(12, 12), 1, [], [], pol=NORMAL) is False
+
+
+def test_reported_danger_leaves_the_enemy_cache_alone():
+    from mapping import Map
+    from policy import QUEEN
+    safety.clear_cache()
+    m = Map(20, 20)
+    m.enemy_view = [m.idx(0, 0)]                             # something in view, so the cache is used
+    _reported(m, [(10, 10)])
+    assert safety.enemy_check(m, m.idx(12, 12), 1, [], pol=QUEEN) is True
+    assert safety._enemy_cache == {}

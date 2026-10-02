@@ -6,6 +6,7 @@ import actions
 import defense
 import enemy_length
 import hyperparameters as hp
+import intel
 import pathfinding
 import policy
 import safety
@@ -85,6 +86,24 @@ def test_enemy_check_pre_equals_enemy_check_on_every_end_tile(board, pol):
     depth = min(pathfinding.free_steps(len(tiles)), hp.DEFENSE_MAX_STEPS)
     reaches = safety.enemy_reaches(m, NOW, {t for t in tiles[depth:] if t >= 0}, pol=pol)
     assert ends
+    for e, (_, before, _) in ends.items():
+        safety.clear_cache()
+        want = safety.enemy_check(m, e, NOW, before, pol=pol)
+        safety.clear_cache()
+        assert safety.enemy_check_pre(m, e, NOW, before, reaches, pol=pol) == want, e
+
+
+@pytest.mark.parametrize("board", BOARDS)
+@pytest.mark.parametrize("pol", [policy.QUEEN, policy.NORMAL])
+def test_enemy_check_pre_equals_enemy_check_with_sonar_reports(board, pol):
+    # a reported enemy head (sonar spec §6) whose 7x7 window covers some of her end tiles
+    ct, m, body = setup(QUEEN10, **board)
+    intel.board.reported = [m.idx(14, 7)]
+    tiles = body.tiles
+    ends = defense.end_tiles(m, tiles, m.idx(10, 10), NOW, len(tiles))
+    depth = min(pathfinding.free_steps(len(tiles)), hp.DEFENSE_MAX_STEPS)
+    reaches = safety.enemy_reaches(m, NOW, {t for t in tiles[depth:] if t >= 0}, pol=pol)
+    assert any(safety.reported_danger(m, e) for e in ends)
     for e, (_, before, _) in ends.items():
         safety.clear_cache()
         want = safety.enemy_check(m, e, NOW, before, pol=pol)

@@ -7,7 +7,9 @@ When the queen uses defense
 User, 2026-10-02: "whenever the queen sees an enemy bot ... we will consider
 only enemy bots which enemy check will highlight for us." Defense acts when
 the strict enemy check (safety.enemy_check, policy.QUEEN) flags at least one
-tile she could end on this turn.
+tile she could end on this turn, counting enemies in her view only: an enemy
+reported by sonar alone never triggers it (sonar spec
+docs/specs/2026-10-02-sonar.md §6).
 
 What defense does
 -----------------
@@ -17,7 +19,8 @@ distance will include enemy or queen's body as barriers ... if we are able to
 get to absolute safety, that is well and good ... if we aren't, we will choose
 the safest spot." Of every tile she can end on with a free-step sprint, she
 takes the best by:
-  1. absolute safety: the strict enemy check fails there;
+  1. absolute safety: the strict enemy check fails there, and no enemy
+     reported by sonar could see her there (safety.reported_danger);
   2. her room check (safety.safe_check, QUEEN) is ROOM there;
   3. the most walking steps any threat needs to reach it (bodies and kelp as
      barriers);
@@ -56,9 +59,12 @@ def defend(ct, m, body, now: int) -> bool:
     depth = min(pathfinding.free_steps(length), hp.DEFENSE_MAX_STEPS)
     reaches = safety.enemy_reaches(m, now, {t for t in tiles[depth:] if t >= 0}, pol=POL)
     flagged = {e for e, (_, before, _) in ends.items()
-               if safety.enemy_check_pre(m, e, now, before, reaches, pol=POL)}
+               if safety.enemy_check_pre(m, e, now, before, reaches, pol=POL, reported=False)}
     if not flagged:
         return False
+    if POL.avoid_reported_enemies:
+        # a tile a sonar-reported enemy could see her on counts as flagged when choosing (sonar spec §6)
+        flagged |= {e for e in ends if safety.reported_danger(m, e)}
     threats = threat_heads(m, ends, now, reaches)
     dist = distances(m, threats, ends, tiles, now)
     e = choose(m, ends, flagged, dist, now)

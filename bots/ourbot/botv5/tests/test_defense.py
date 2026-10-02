@@ -5,6 +5,7 @@ import actions
 import config
 import defense
 import enemy_length
+import intel
 import pathfinding
 import safety
 from conftest import FakeCt
@@ -97,3 +98,21 @@ def test_debug_line(monkeypatch):
     ct, m, body = setup(QUEEN3, enemies=[([(12, 10), (13, 10)], 9)], lengths={9: (True, 2)})
     defense.defend(ct, m, body, NOW)
     assert ct.logs[-1] == f"DEFENSE {NOW} {m.idx(9, 10)} safe=1 room=1 dist=5 steps=1"
+
+
+# --- sonar reports (spec docs/specs/2026-10-02-sonar.md §6) ---
+
+def test_a_reported_enemy_alone_does_not_trigger_defense():
+    ct, m, body = setup(QUEEN3)
+    intel.board.reported = [m.idx(10, 6)]                # could see every tile she can end on
+    assert defense.defend(ct, m, body, NOW) is False
+    assert ct.sent == []
+
+
+def test_defense_avoids_a_tile_a_reported_enemy_could_see():
+    # as test_hides_on_a_safe_tile_far_from_the_threat (W chosen over N), but a reported enemy
+    # head at (6, 10) could see W (9, 10) and not N (10, 9): N now
+    ct, m, body = setup(QUEEN3, enemies=[([(12, 10), (13, 10)], 9)], lengths={9: (True, 2)})
+    intel.board.reported = [m.idx(6, 10)]
+    assert defense.defend(ct, m, body, NOW) is True
+    assert ct.sent == ["MOVE N"]
