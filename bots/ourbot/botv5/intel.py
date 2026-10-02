@@ -18,6 +18,14 @@ reaches only the dragons in line with her; every normal dragon that knows
 where she is re-sends it with its original round ("Re-send with age"). One
 word per turn, in all four directions; a normal dragon's priority is the
 user's "Merge > Enemies > queen relay".
+
+Distress (spec docs/specs/2026-10-02-distress.md §2), user, 2026-10-02: "if
+it is a friendly bot it should send a distress message to that bot and on
+recieving that distress message the bot should die. the distress message will
+include the dragon id which the queen wants to die." The queen, splitting
+because she has no legal step (movement.trapped), names the friendly dragons
+touching her head; her DISTRESS word replaces QUEEN_POS that turn, and a
+named normal dragon reads it the same round and sends nothing (normal_turn).
 """
 import communication
 import hyperparameters
@@ -55,6 +63,11 @@ class Intel:
     queen       a normal dragon's (x, y, round) of our queen's head, or None.
     reported    the queen's enemy head tiles reported this turn (age <=
                 ENEMY_REPORT_MAX_AGE), each once, none inside her own 7x7 view.
+    distress    the queen's: ids of the friendly dragons touching her head
+                that she wants dead this turn (set by call_distress, sent
+                instead of QUEEN_POS), else []. Cleared every update.
+    doomed      a normal dragon's: True if a DISTRESS word this turn names
+                our id (normal_turn then sends nothing). Cleared every update.
     """
 
     def __init__(self) -> None:
@@ -65,6 +78,8 @@ class Intel:
         self.merge_msgs = []
         self.queen = None
         self.reported = []
+        self.distress = []
+        self.doomed = False
 
     def update(self, ct, m, now: int, pol) -> None:
         """Read this turn's sonar inbox once and refill merge_msgs, queen and reported (spec §2).
@@ -77,6 +92,7 @@ class Intel:
           - ENEMIES (the queen): age <= ENEMY_REPORT_MAX_AGE, union of every
             report, each tile once, then minus every tile within VISION_RADIUS
             (wrapped Chebyshev) of her head: she sees those herself;
+          - DISTRESS (normal dragons): doomed if its ids include ct.get_id();
           - a normal dragon also looks for the queen's head in its own view
             this round (ally head with dragon id m.my_team, last_seen == now):
             round = now, and it wins a tie with a heard one.
@@ -87,8 +103,11 @@ class Intel:
         turn, never carried over; age 3 (or any age past the limits) dropped;
         a position off the map (x >= w or y >= h: a false-positive word) or a
         round before 0 dropped; STATUS outside the endgame is harmless (only
-        merge_msgs).
+        merge_msgs); the queen ignores DISTRESS; several DISTRESS words naming
+        us: doomed once; distress and doomed are cleared first, every turn.
         """
+        self.distress = []
+        self.doomed = False
         is_queen = pol is policy.QUEEN
         pos = ct.get_position()
         w, h = m.w, m.h
@@ -101,6 +120,10 @@ class Intel:
             if msg is None:
                 continue
             typ = msg[0]
+            if typ == communication.TYPE_DISTRESS:
+                if not is_queen and ct.get_id() in msg[1]:
+                    self.doomed = True
+                continue
             if typ == communication.TYPE_STATUS:
                 if (msg[1], msg[2]) != (pos.x, pos.y):
                     msgs.append(msg[1:])
@@ -152,6 +175,34 @@ class Intel:
                     self._offer(t % w, t // w, now)
                     return
 
+    def call_distress(self, ct, m, head: int, now: int) -> None:
+        """The queen, splitting with no legal step: store the ids of the friendly
+        dragons touching her head as this turn's distress (movement.trapped).
+
+        For each of her head's 4 neighbours (m.nbr >= 0), N, E, S, W order: a
+        segment seen this round (occ != 0, last_seen == now) of our team
+        (occ bit 1 == m.my_team) whose id (occ >> 5) isn't hers (ct.get_id());
+        distinct ids, at most 3 in practice (her neck is one neighbour).
+
+        Edge cases: head unknown (< 0): none; trapped only by enemies, kelp or
+        her own body: none ([] sends QUEEN_POS as usual); her split child this
+        turn isn't in occ yet (and is her rear, not next to her head).
+        """
+        ids = []
+        if head >= 0:
+            nbr, occ, last_seen = m.nbr, m.occ, m.last_seen
+            team, me = m.my_team, ct.get_id()
+            for d in range(4):
+                t = nbr[head * 4 + d]
+                if t < 0:
+                    continue
+                v = occ[t]
+                if v and last_seen[t] == now and (v >> 1) & 1 == team:
+                    did = v >> 5
+                    if did != me and did not in ids:
+                        ids.append(did)
+        self.distress = ids
+
     def queen_xy(self, now: int):
         """(x, y) of the queen's head while her stored round is at most QUEEN_POS_MAX_AGE old, else None (and forgets it)."""
         q = self.queen
@@ -188,7 +239,8 @@ class Intel:
         """Send this turn's one word in all four directions (spec §3). Call after body.predict.
 
         "Our head" is the head after this turn's move, body.predicted[-1].
-        The queen: QUEEN_POS(her head, now) every turn, endgame included.
+        The queen: DISTRESS(distress) on a turn she called one (call_distress),
+        else QUEEN_POS(her head, now), endgame included.
         A normal dragon, the first that applies (merge > enemies > relay):
           1. endgame (merge.merging) with our head known: STATUS(head, length);
           2. it knows the queen and sees enemy heads within
@@ -205,7 +257,9 @@ class Intel:
         tiles = body.predicted
         head = tiles[-1] if tiles else -1
         if pol is policy.QUEEN:
-            if head >= 0:
+            if self.distress:
+                communication.send_all(ct, communication.encode_distress(self.distress))
+            elif head >= 0:
                 x, y = m.xy(head)
                 communication.send_all(ct, communication.encode_queen(x, y, now))
             return

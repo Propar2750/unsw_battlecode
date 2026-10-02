@@ -8,8 +8,9 @@ Spec docs/specs/2026-10-02-sonar.md §1. One message is one u64 word:
     | type 3|               payload 55                 | check 6 |
     +-------+------------------------------------------+---------+
 
-    type      TYPE_QUEEN_POS (1), TYPE_ENEMIES (2) or TYPE_STATUS (3); 0 is
-              never sent (the all-zero word would pass the check)
+    type      TYPE_QUEEN_POS (1), TYPE_ENEMIES (2), TYPE_STATUS (3) or
+              TYPE_DISTRESS (4); 0 is never sent (the all-zero word would pass
+              the check)
     payload   the type's fields, packed from bit 60 downwards in the order
               below; unused low payload bits are 0
     check     the number of 1-bits in bits 63..6 (0..58, fits in 6 bits): the
@@ -18,6 +19,8 @@ Spec docs/specs/2026-10-02-sonar.md §1. One message is one u64 word:
     type 1 QUEEN_POS  x 6, y 6, r4 2                     where the queen's head is
     type 2 ENEMIES    n-1 2, 4 slots of (x 6, y 6), r4 2  enemy heads near the queen
     type 3 STATUS     x 6, y 6, length 10                 endgame merge (x, y, length)
+    type 4 DISTRESS   n-1 2, 3 slots of id 16               dragons the trapped queen wants dead
+                                                          (docs/specs/2026-10-02-distress.md §2)
 
     r4 is the round the information was true, mod 4: the receiver's age is
     (now - r4) mod 4. A relayed word keeps the original r4, so it ages
@@ -29,12 +32,16 @@ reads them at the start of its turn (intel.board.update).
 
 Edge cases handled here:
     - words from the other team or garbage: dropped unless the check matches
-      and the type is 1, 2 or 3; a random word passes about 4% of the time
-      (check ~1/9 x type 3/8), a known, accepted false positive;
+      and the type is 1, 2, 3 or 4 (a DISTRESS with n-1 = 3, four ids, is
+      dropped too: only 3 slots); a random word passes about 5% of the time
+      (check ~1/9 x type 4/8), a known, accepted false positive;
     - STATUS length > 1023: capped (MAX_LENGTH), never spills into y;
     - x, y outside 0..63: masked to 6 bits (cannot happen on a legal map);
     - encode_enemies with more than MAX_REPORTED positions packs the first
-      MAX_REPORTED; with none is not allowed (callers never send an empty report).
+      MAX_REPORTED; with none is not allowed (callers never send an empty report);
+    - encode_distress with more than MAX_DISTRESS ids packs the first
+      MAX_DISTRESS; with none is not allowed (the queen only sends a non-empty
+      list); ids >= 65536 are masked to 16 bits (cannot happen in practice).
 """
 import hyperparameters
 from helper import Constants, Direction
@@ -42,8 +49,10 @@ from helper import Constants, Direction
 TYPE_QUEEN_POS = 1
 TYPE_ENEMIES = 2
 TYPE_STATUS = 3
+TYPE_DISTRESS = 4
 MAX_LENGTH = (1 << 10) - 1
 MAX_REPORTED = 4          # enemy positions one ENEMIES word holds (fixed by the packet)
+MAX_DISTRESS = 3          # dragon ids one DISTRESS word holds (fixed by the packet; her neck takes a 4th side)
 
 _DIRS = (Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)
 
@@ -85,9 +94,19 @@ def encode_status(x: int, y: int, length: int) -> int:
     return _seal(TYPE_STATUS, ((x, 6), (y, 6), (min(length, MAX_LENGTH), 10)))
 
 
+def encode_distress(ids) -> int:
+    """DISTRESS: the first MAX_DISTRESS dragon ids of ids (at least one), each masked to 16 bits."""
+    ids = list(ids)[:MAX_DISTRESS]
+    fields = [(len(ids) - 1, 2)]
+    for i in range(MAX_DISTRESS):
+        fields.append((ids[i] if i < len(ids) else 0, 16))
+    return _seal(TYPE_DISTRESS, fields)
+
+
 def decode(word: int):
     """None if the word isn't ours, else (TYPE_QUEEN_POS, x, y, r4),
-    (TYPE_ENEMIES, [(x, y), ...], r4) or (TYPE_STATUS, x, y, length)."""
+    (TYPE_ENEMIES, [(x, y), ...], r4), (TYPE_STATUS, x, y, length) or
+    (TYPE_DISTRESS, [id, ...])."""
     if word < 0 or word >> 64 or word & 0x3F != checksum(word):
         return None
     typ = word >> 61
@@ -99,6 +118,11 @@ def decode(word: int):
         return typ, xys, (word >> 9) & 3
     if typ == TYPE_STATUS:
         return typ, (word >> 55) & 0x3F, (word >> 49) & 0x3F, (word >> 39) & 0x3FF
+    if typ == TYPE_DISTRESS:
+        n = ((word >> 59) & 3) + 1
+        if n > MAX_DISTRESS:
+            return None
+        return typ, [(word >> (43 - 16 * i)) & 0xFFFF for i in range(n)]
     return None
 
 

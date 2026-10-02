@@ -26,8 +26,10 @@ Order (the first step that sends an action wins):
      4.2 every legal step in an enemy's reach (fallback_dir answers SPLIT;
          defense normally handles this first): run, with the least risky
          legal move (_least_risky);
-     4.3 no legal step: split off the last QUEEN_FALLBACK_SPLIT segments, if legal;
-     4.4 nothing: the queen dies alone, never trading.
+     4.3 no legal step: movement.trapped: split off the last
+         QUEEN_FALLBACK_SPLIT segments, if legal;
+     4.4 nothing: the queen dies alone, never trading (movement.trapped
+         never trades for her).
   4.2 and 4.3 log "QUEEN fallback <round> risky|split <dir> <length>" under
   DEBUG, so a lab script can count how often the queen is this cornered.
 """
@@ -55,8 +57,8 @@ def execute_turn(ct, m, body, now: int) -> str:
     "risky" or "none".
 
     Edge cases: head unknown (-1) or no body tiles: steps 2-3 and 4.1 are
-    skipped (they need a head and a body); 4.2 still splits if legal; 4.3
-    needs a head, else "none".
+    skipped (they need a head and a body), and so is 4.2; 4.3 still splits
+    if legal (movement.trapped needs no head), else "none".
     """
     global _first
     pos = ct.get_position()
@@ -151,8 +153,9 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
     (cpucheck, 2026-10-02). No searches: of the legal steps (heading, right,
     left, back; movement.can_move under QUEEN), the first no enemy head can
     reach (safety.enemy_check, QUEEN), one onto a pearl if any; every legal
-    step in reach: the first legal one (she runs); no legal step: split off
-    QUEEN_FALLBACK_SPLIT if legal, else nothing. Full planning from turn 2.
+    step in reach: the first legal one (she runs); no legal step:
+    movement.trapped (split off QUEEN_FALLBACK_SPLIT if legal, else nothing).
+    Full planning from turn 2.
     """
     if head < 0:
         return "none"
@@ -166,11 +169,7 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
         d = next((d for d in pick if m.nbr[base + d] >= 0 and pearl[m.nbr[base + d]]), pick[0])
         movement.step(ct, m, head, d, now, pol=POL)
         return "first"
-    k = hyperparameters.QUEEN_FALLBACK_SPLIT
-    if ct.can_split(k):
-        actions.split(ct, k)
-        return "split"
-    return "none"
+    return movement.trapped(ct, m, head, now, pol=POL)
 
 
 def _fallback(ct, m, tiles, head: int, now: int, heading: int) -> str:
@@ -186,13 +185,10 @@ def _fallback(ct, m, tiles, head: int, now: int, heading: int) -> str:
                 ct.output_log("QUEEN fallback", now, "risky", d, ct.get_length())
             movement.step(ct, m, head, d, now, pol=POL)
             return "risky"
-    k = hyperparameters.QUEEN_FALLBACK_SPLIT
-    if ct.can_split(k):
-        if config.DEBUG:
-            ct.output_log("QUEEN fallback", now, "split", k, ct.get_length())
-        actions.split(ct, k)
-        return "split"
-    return "none"
+    what = movement.trapped(ct, m, head, now, pol=POL)     # 4.3 / 4.4: split if legal, else nothing
+    if what == "split" and config.DEBUG:
+        ct.output_log("QUEEN fallback", now, "split", hyperparameters.QUEEN_FALLBACK_SPLIT, ct.get_length())
+    return what
 
 
 def _least_risky(m, tiles, head: int, now: int) -> int:

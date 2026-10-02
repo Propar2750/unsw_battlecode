@@ -207,3 +207,58 @@ def test_queens_first_turn_splits_only_with_no_legal_step():
     ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12), (10, 13)], kelp=box)
     assert queen_turn.execute_turn(ct, m, body, NOW) == "split"
     assert ct.sent == ["SPLIT 2"]
+
+
+# --- trapped: split, and the distress call (spec docs/specs/2026-10-02-distress.md) ---
+
+import communication  # noqa: E402
+import intel  # noqa: E402
+import policy  # noqa: E402
+
+
+def test_trapped_by_a_friendly_splits_and_calls_distress_on_it():
+    # head (10, 10): kelp N and W, neck south, our dragon 7's body east
+    kelp = {(10, 10, N), (10, 10, W)}
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12), (10, 13)], kelp=kelp)
+    ct.place([(11, 9), (11, 10), (12, 10)], 7, Team.A)
+    m.update(ct, NOW)
+    intel.board.update(ct, m, NOW, policy.QUEEN)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "split"
+    assert ct.sent == ["SPLIT 2"]
+    assert intel.board.distress == [7]
+    body.predict(ct, m)
+    ct.sent.clear()
+    intel.board.send(ct, m, body, NOW, policy.QUEEN)
+    words = {int(x.split()[2]) for x in ct.sent}
+    assert len(ct.sent) == 4 and len(words) == 1
+    assert communication.decode(words.pop()) == (communication.TYPE_DISTRESS, [7])
+
+
+def test_trapped_by_enemies_only_splits_without_distress():
+    kelp = {(10, 10, N), (10, 10, W)}
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12), (10, 13)], kelp=kelp)
+    ct.place([(11, 10), (12, 10)], 9, Team.B)
+    m.update(ct, NOW)
+    intel.board.update(ct, m, NOW, policy.QUEEN)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "split"
+    assert ct.sent == ["SPLIT 2"]
+    assert intel.board.distress == []
+
+
+def test_first_turn_trapped_by_a_friendly_calls_distress():
+    queen_turn._first = True
+    kelp = {(10, 10, N), (10, 10, W)}
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12), (10, 13)], kelp=kelp)
+    ct.place([(11, 10), (12, 10)], 7, Team.A)                    # ally head facing west into hers
+    m.update(ct, NOW)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "split"
+    assert intel.board.distress == [7]
+
+
+def test_no_split_possible_means_no_distress():
+    kelp = {(10, 10, N), (10, 10, W)}
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)], kelp=kelp)   # length 3: can't split 2
+    ct.place([(11, 10), (12, 10)], 7, Team.A)
+    m.update(ct, NOW)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "none"
+    assert ct.sent == [] and intel.board.distress == []
