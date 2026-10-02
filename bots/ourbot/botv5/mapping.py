@@ -100,7 +100,8 @@ class Map:
     Dynamic layer: last_seen, pearl, next_spawn, occ, plus pearl_tiles, the
     set of tiles that can ever hold a pearl (probable_pearl is only true
     there), and enemy_view, the enemy-segment tiles in view this turn. Only
-    update writes it.
+    update writes it. reserved, the ring of tiles next to our queen's head
+    this round (normal dragons only), is written by intel.board.update.
     """
 
     __slots__ = (
@@ -109,6 +110,8 @@ class Map:
         "edge", "portal_id", "nbr", "spawns",
         # dynamic layer
         "last_seen", "pearl", "next_spawn", "occ", "pearl_tiles", "enemy_view",
+        # the ring round our queen's head this round (filled by intel.board, not by update)
+        "reserved",
         # identity
         "my_id", "my_team",
         # self layer (written by SelfBody only — see selfbody.py)
@@ -137,6 +140,10 @@ class Map:
         self.pearl_tiles: set[int] = set()
         # enemy-segment tiles in view this turn (rebuilt by update)
         self.enemy_view: list[int] = []
+        # tiles next to our queen's head this round, blocked for normal dragons
+        # (pathfinding.can_enter); refilled every turn by intel.board.update, never
+        # filled in the queen's own process. Spec docs/specs/2026-10-02-queen-survival.md §3
+        self.reserved: set[int] = set()
 
         # --- identity (set by update from the controller) ---
         self.my_id:   int = -1

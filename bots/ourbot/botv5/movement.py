@@ -10,7 +10,11 @@ A move from head in direction d (N=0 E=1 S=2 W=3) is bad if:
   - it crosses kelp (the engine kills us: hit wall);
   - it lands on our own body, tail included (the engine checks collisions
     before the tail moves; this also covers reversing into the neck);
-  - it lands on another dragon seen this round.
+  - it lands on another dragon seen this round;
+  - (normal dragons) it lands on the ring next to our queen's head this
+    round (m.reserved, filled by intel.board; spec
+    docs/specs/2026-10-02-queen-survival.md §3: "never go adjacent to queens
+    head"). Only when nothing else is left does trapped() step there.
 Portals whose exit we haven't seen are allowed for normal dragons: they
 aren't fatal on their own, we just don't know where we'll land. The queen
 never crosses any portal, linked or not (pol.cross_portals False; user,
@@ -36,15 +40,22 @@ DIRS = [Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST]
 DIR_INT = {d: i for i, d in enumerate(DIRS)}
 
 
-def why_not(m, head: int, d: int, now: int, *, pol) -> str:
+def why_not(m, head: int, d: int, now: int, *, pol, ring: bool = True) -> str:
     """Why stepping from head in direction d is unsafe, or "" if it's fine.
 
-    "kelp", then "portal", then "self", then "dragon". A portal edge
+    "kelp", then "portal", then "self", then "dragon", then "queen". A portal edge
     (m.edge == 3) is "portal" for the queen (pol.cross_portals False)
     whether its exit is linked or unknown; for NORMAL an unknown exit is ""
     (pol.cross_unknown_portals) and a linked one is checked like any step,
     on the tile it leads to. Standing next to a portal is fine; only the
-    crossing is refused.
+    crossing is refused. "dragon" is pathfinding.can_enter's rule at step 1
+    (a dragon seen this round); "queen" is a tile in m.reserved, the ring
+    next to our queen's head (can_enter refuses it too; spec
+    docs/specs/2026-10-02-queen-survival.md §3). ring=False leaves the ring
+    out (trapped()'s last-resort ring step).
+
+    Edge cases: m.reserved is empty in the queen's own process, so she never
+    gets "queen". A ring tile holding a dragon is "dragon".
     """
     slot = head * 4 + d
     nxt = m.nbr[slot]
@@ -56,8 +67,10 @@ def why_not(m, head: int, d: int, now: int, *, pol) -> str:
         return "" if pol.cross_unknown_portals else "portal"
     if m.is_self(nxt):
         return "self"
-    if not can_enter(m, nxt, 1, now):
+    if m.occ[nxt] and now - m.last_seen[nxt] <= 0:     # can_enter's dragon rule (max_age 0)
         return "dragon"
+    if ring and nxt in m.reserved:
+        return "queen"
     return ""
 
 
@@ -131,33 +144,63 @@ def portal_step(m, head: int, now: int) -> int:
     return unknown
 
 
+def ring_step(m, head: int, now: int, *, pol) -> int:
+    """A step onto the ring next to our queen's head that is otherwise legal, or -1.
+
+    The first of N, E, S, W whose tile is in m.reserved and which why_not
+    passes with the ring left out (not kelp, not our body, no dragon seen
+    this round, no portal the policy refuses). User, 2026-10-02, asked
+    about a normal dragon whose only legal move is next to the queen's
+    head: "Step next to her" (spec docs/specs/2026-10-02-queen-survival.md
+    §3).
+
+    Edge cases: head unknown (< 0) or an empty ring -> -1 (always so in the
+    queen's process). An unknown-exit portal is never a ring step (its
+    landing tile is unknown, so it can't be in the ring).
+    """
+    reserved = m.reserved
+    if head < 0 or not reserved:
+        return -1
+    nbr = m.nbr
+    for d in range(4):
+        if nbr[head * 4 + d] in reserved and not why_not(m, head, d, now, pol=pol, ring=False):
+            return d
+    return -1
+
+
 def trapped(ct, m, head: int, now: int, *, pol) -> str:
-    """With no legal step: split, else a portal (queen) or a trade, else die.
-    Returns "split", "portal", "trapped" or "none".
+    """With no legal step: a ring step (normal), else split, else a portal (queen) or a trade, else die.
+    Returns "ring", "split", "portal", "trapped" or "none".
 
     User, 2026-10-02: "split is the last thing it tries before dying". Spec
     docs/specs/2026-10-02-distress.md §1. In order:
-      1. split, if legal (ct.can_split): a normal dragon splits off all but 2
+      1. normal dragons only: a step onto the ring next to our queen's head
+         that is otherwise legal (ring_step; user: "Step next to her"; spec
+         docs/specs/2026-10-02-queen-survival.md §3) -> "ring". The ring is
+         walled off everywhere else, so this is where a dragon boxed in by
+         it ends up;
+      2. split, if legal (ct.can_split): a normal dragon splits off all but 2
          (ct.get_length() - 2), the queen hyperparameters.QUEEN_FALLBACK_SPLIT
          (pol is policy.QUEEN) -> "split". The queen also calls distress on
          the friendly dragons touching her head (intel.board.call_distress;
          spec §2): her DISTRESS word goes out instead of QUEEN_POS this turn;
-      2. the queen only: a step across a portal (portal_step: linked exits
+      3. the queen only: a step across a portal (portal_step: linked exits
          whose landing tile is free first, then unknown exits; user: "below
          splitting" ... "take any valid move if u can"; spec
          docs/specs/2026-10-02-queen-survival.md §2) -> "portal", DEBUG log
          "QUEEN portal <round> <d>";
-      3. trade (pol.may_trade: normal dragons only): last_resort, a move into
+      4. trade (pol.may_trade: normal dragons only): last_resort, a move into
          an adjacent enemy head seen this round -> "trapped";
-      4. send nothing (the engine kills us) -> "none".
+      5. send nothing (the engine kills us) -> "none".
     Never moves into a friendly dragon (last_resort only picks enemy heads,
-    portal_step only free landing tiles).
+    portal_step and ring_step only free tiles).
 
-    Edge cases: head unknown (< 0): the split needs no head, so step 1 still
-    splits if legal; portal_step and last_resort answer -1 for it. The queen
-    below QUEEN_FALLBACK_SPLIT + 2 can't split and never trades: a portal
-    step if there is one, else "none". Normal dragons never get step 2 (they
-    cross portals as ordinary steps already).
+    Edge cases: head unknown (< 0): the split needs no head, so step 2 still
+    splits if legal; ring_step, portal_step and last_resort answer -1 for
+    it. The queen below QUEEN_FALLBACK_SPLIT + 2 can't split and never
+    trades: a portal step if there is one, else "none". Normal dragons never
+    get step 3 (they cross portals as ordinary steps already); the queen
+    never gets step 1 (her m.reserved is always empty, and she isn't asked).
     """
     return _trapped(ct, m, head, now, pol)[0]
 
@@ -165,6 +208,11 @@ def trapped(ct, m, head: int, now: int, *, pol) -> str:
 def _trapped(ct, m, head: int, now: int, pol):
     """trapped(), plus the direction moved (-1 unless it moved), for step()."""
     queen = pol is policy.QUEEN
+    if not queen:
+        d = ring_step(m, head, now, pol=pol)
+        if d >= 0:
+            actions.move(ct, DIRS[d])
+            return "ring", d
     k = hyperparameters.QUEEN_FALLBACK_SPLIT if queen else ct.get_length() - 2
     if ct.can_split(k):
         actions.split(ct, k)
@@ -189,8 +237,9 @@ def _trapped(ct, m, head: int, now: int, pol):
 def step(ct, m, head: int, d: int, now: int, *, pol) -> int:
     """Send one step in direction d, or a safe replacement if d is unsafe.
 
-    Replacements come from first_safe(). If none is safe, trapped(): split
-    if legal, else (the queen) across a portal, else into an adjacent enemy
+    Replacements come from first_safe(). If none is safe, trapped(): (a
+    normal dragon) onto the ring next to our queen's head, else split if
+    legal, else (the queen) across a portal, else into an adjacent enemy
     head, else nothing is sent (we die alone rather than risk taking a
     teammate with us).
     Returns the direction actually moved, or -1 if no move was sent (a
@@ -238,6 +287,9 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
       - our own simulated body, tail included: stop before it;
       - another dragon seen this round (occ, last_seen == now), heads
         included: stop before it, so a sprint never trades;
+      - a tile in m.reserved (the ring next to our queen's head this round;
+        spec docs/specs/2026-10-02-queen-survival.md §3): stop before it (as
+        the first step: []);
       - a tile farther than pol.sprint_radius (wrapped Chebyshev: dx and dy
         both counted round the board) from head, the tile the turn started
         on: stop before it. NORMAL's radius is VISION_RADIUS, which the
@@ -271,6 +323,7 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
     if head < 0 or not dirs or not body_tiles:
         return []
     nbr, edge, occ, last_seen, pearl = m.nbr, m.edge, m.occ, m.last_seen, m.pearl
+    reserved = m.reserved
     w, h, r = m.w, m.h, pol.sprint_radius
     bubble = r < Constants.VISION_RADIUS
     no_portals = not pol.cross_portals
@@ -289,7 +342,7 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
             # unknown landing: a 1-step sprint, nothing to check after it; never for the queen
             return [d] if pol.cross_unknown_portals else []
         if (nxt < 0 or (i and edge[slot] == 0) or last_seen[nxt] != now or nxt in body
-                or occ[nxt]):                    # in view, so occ is this round's
+                or occ[nxt] or nxt in reserved):  # in view, so occ is this round's; the queen's ring
             break
         if bubble:                               # wrapped Chebyshev <= r from the start head
             ny, nx = divmod(nxt, w)

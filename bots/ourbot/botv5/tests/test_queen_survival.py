@@ -1,4 +1,5 @@
-"""Queen survival (spec docs/specs/2026-10-02-queen-survival.md): §1 portal-side tiles, §2 portals as her last resort."""
+"""Queen survival (spec docs/specs/2026-10-02-queen-survival.md): §1 portal-side tiles, §2 portals as her last resort,
+§3 the ring round her head."""
 import pytest
 
 import actions
@@ -233,3 +234,150 @@ def test_queen_turn_returns_portal_from_her_fallback_and_first_turn():
         queen_turn._first = first
         assert queen_turn.execute_turn(ct, m, body, NOW) == "portal"
         assert ct.sent == ["MOVE W"]
+
+
+# --- §3 the ring round the queen's head -------------------------------------------
+
+import communication  # noqa: E402
+import normal_turn  # noqa: E402
+from pathfinding import VirtualBody  # noqa: E402
+from test_intel import update as intel_update  # noqa: E402
+
+RNOW = 20
+
+
+def test_ring_from_sight():
+    ct, m, body = intel_update(RNOW, allies=[([(12, 8), (12, 9)], 0)])       # our queen in view
+    assert m.reserved == {m.idx(12, 7), m.idx(13, 8), m.idx(12, 9), m.idx(11, 8)}
+
+
+def test_ring_from_age_0_sonar_but_not_age_1():
+    ct, m, body = intel_update(RNOW, sonar=[communication.encode_queen(20, 20, RNOW)])
+    assert m.reserved == {m.idx(20, 19), m.idx(21, 20), m.idx(20, 21), m.idx(19, 20)}
+    intel.board.reset()
+    ct, m, body = intel_update(RNOW, sonar=[communication.encode_queen(20, 20, RNOW - 1)])
+    assert intel.board.queen_xy(RNOW) == (20, 20)             # still her position for the relay ...
+    assert m.reserved == set()                                # ... but too old for a ring
+
+
+def test_no_ring_without_our_queen_this_round():
+    ct, m, body = intel_update(RNOW)
+    assert m.reserved == set()
+    intel.board.reset()
+    ct, m, body = intel_update(RNOW, allies=[([(12, 8), (12, 9)], 7)])       # an ally, not the queen
+    assert m.reserved == set()
+    intel.board.reset()
+    ct, m, body = intel_update(RNOW, enemies=[([(12, 8), (12, 9)], 1)])      # the enemy queen
+    assert m.reserved == set()
+
+
+def test_the_queens_process_never_fills_the_ring():
+    ct, m, body = intel_update(RNOW, pol=QUEEN, sonar=[communication.encode_queen(20, 20, RNOW)])
+    assert m.reserved == set()
+    m.reserved = {m.idx(1, 1)}
+    intel.board.update(ct, m, RNOW, QUEEN)
+    assert m.reserved == set()
+
+
+def test_ring_is_rebuilt_every_turn():
+    ct, m, body = intel_update(RNOW, sonar=[communication.encode_queen(20, 20, RNOW)])
+    assert m.reserved
+    ct.sonar_in = []
+    intel.board.update(ct, m, RNOW + 1, NORMAL)               # heard last round: age 1 now
+    assert m.reserved == set()
+
+
+def ring_board(ring_xys):
+    m = open_board()
+    m.reserved = {m.idx(x, y) for x, y in ring_xys}
+    return m
+
+
+def test_can_enter_and_why_not_treat_the_ring_as_a_wall():
+    m = ring_board([(5, 4)])
+    head, ring = m.idx(5, 5), m.idx(5, 4)
+    assert not pathfinding.can_enter(m, ring, 1, NOW)
+    assert not pathfinding.can_enter(m, ring, 5, NOW, body=VirtualBody([m.idx(5, 6), head]))
+    assert pathfinding.can_enter(m, m.idx(6, 5), 1, NOW)
+    assert movement.why_not(m, head, N, NOW, pol=NORMAL) == "queen"
+    assert movement.why_not(m, head, N, NOW, pol=NORMAL, ring=False) == ""
+    assert movement.why_not(m, head, E, NOW, pol=NORMAL) == ""
+    m.occ[ring] = pack_occ(0, 0, 0, 7)                         # a dragon on the ring tile: "dragon" first
+    assert movement.why_not(m, head, N, NOW, pol=NORMAL) == "dragon"
+
+
+def test_sprint_steps_stop_before_a_ring_tile():
+    m = ring_board([(5, 5)])
+    body = [m.idx(5, 7 + 8 - i) for i in range(9)]             # 9 long, head (5, 7) facing north: 3 free steps
+    assert movement.sprint_steps(m, body, body[-1], [N] * 3, NOW, pol=NORMAL) == [N]
+    m.reserved = {m.idx(5, 6)}
+    assert movement.sprint_steps(m, body, body[-1], [N] * 3, NOW, pol=NORMAL) == []
+    m.reserved = set()
+    assert movement.sprint_steps(m, body, body[-1], [N] * 3, NOW, pol=NORMAL) == [N] * 3
+
+
+def test_searches_go_round_the_ring():
+    m = ring_board([(5, 4)])
+    head, ring = m.idx(5, 5), m.idx(5, 4)
+    s = pathfinding.bfs(m, head, NOW)
+    assert s.dist_to(ring) == -1
+    assert s.dist_to(m.idx(5, 3)) == 4                         # round the ring tile, not through it
+    vs = pathfinding.bfs(m, head, NOW, body=VirtualBody([m.idx(5, 6), head]), known_only=True)
+    assert vs.dist_to(ring) == -1
+    assert pathfinding.astar(m, head, ring, NOW)[0] == pathfinding.UNREACHABLE
+    d = pathfinding.astar_toward(m, head, m.idx(5, 1), NOW, lambda i: i == m.idx(5, 2), 200)
+    assert d in (E, W)
+
+
+def test_room_search_counts_the_ring_as_a_wall():
+    from trapboard import carve
+    m = blank(12, 12, now=NOW)
+    carve(m, [(x, 5) for x in range(2, 10)])                   # a corridor y=5, x=2..9
+    body = [m.idx(2, 5), m.idx(3, 5), m.idx(4, 5)]             # head (4, 5) facing east
+    m.reserved = set()
+    assert safety._safety(m, body, [], NOW, eat=False, pol=NORMAL)[1] == 5
+    safety.clear_cache()
+    m.reserved = {m.idx(6, 5)}
+    assert safety._safety(m, body, [], NOW, eat=False, pol=NORMAL)[1] == 1
+
+
+def ring_boxed(length, dragon_on_ring=False):
+    """A normal dragon (id 5) at (5, 5): kelp E, S, W; north (5, 4) is a ring tile."""
+    m = ring_board([(5, 4)])
+    h = m.idx(5, 5)
+    for d in (E, S, W):
+        m.set_edge(h, d, 2, -1)
+    if dragon_on_ring:
+        m.occ[m.idx(5, 4)] = pack_occ(0, 1, 0, 0)
+    return m, h, FakeCt(20, 20, head=(5, 5), length=length, dragon_id=5)
+
+
+def test_trapped_normal_steps_onto_the_ring_before_splitting():
+    m, h, ct = ring_boxed(6)
+    assert movement.trapped(ct, m, h, NOW, pol=NORMAL) == "ring"
+    assert ct.sent == ["MOVE N"]
+    m, h, ct = ring_boxed(6)
+    assert movement.step(ct, m, h, N, NOW, pol=NORMAL) == N     # step()'s safety net ends up there too
+    assert ct.sent == ["MOVE N"]
+
+
+def test_trapped_normal_never_steps_onto_a_ring_tile_holding_a_dragon():
+    m, h, ct = ring_boxed(6, dragon_on_ring=True)
+    assert movement.ring_step(m, h, NOW, pol=NORMAL) == -1
+    assert movement.trapped(ct, m, h, NOW, pol=NORMAL) == "split"
+    assert ct.sent == ["SPLIT 4"]
+
+
+def test_the_queen_never_takes_a_ring_step():
+    m, h, _ = ring_boxed(3)
+    ct = FakeCt(20, 20, head=(5, 5), length=3, dragon_id=0)
+    assert movement.trapped(ct, m, h, NOW, pol=QUEEN) == "none"
+    assert ct.sent == []
+
+
+def test_normal_first_turn_keeps_off_the_ring(monkeypatch):
+    monkeypatch.setattr(normal_turn, "_first", True)
+    ct, m, body = intel_update(RNOW, allies=[([(10, 8), (11, 8)], 0)])      # her head 2 north of ours
+    assert m.idx(10, 9) in m.reserved
+    assert normal_turn.execute_turn(ct, m, body, RNOW) == "first"
+    assert ct.sent == ["MOVE E"]
