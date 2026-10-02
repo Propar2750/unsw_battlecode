@@ -5,7 +5,9 @@ Everything here runs with policy.QUEEN, so every check is the strict one:
 75 tiles of room, no unknown way out, every enemy head that can reach feared,
 no portals at all (linked or unknown: never stepped across, planned through
 or counted as room; pol.cross_portals, spec
-docs/specs/2026-10-02-queen-bubble.md §2), no trades. Spec docs/specs/2026-10-02-queen.md §3;
+docs/specs/2026-10-02-queen-bubble.md §2), no trades, and no turn ending on a
+portal-side tile unless nothing else passes (pol.avoid_portal_tiles: her
+enemy check flags it; spec docs/specs/2026-10-02-queen-survival.md §1). Spec docs/specs/2026-10-02-queen.md §3;
 strategy docs/strategy/queen.md. Every sprint of hers through
 movement.sprint_steps (routes, pearls, explore, patrol) stays inside the 3x3
 bubble round the tile her head started the turn on (pol.sprint_radius,
@@ -43,10 +45,16 @@ Order (the first step that sends an action wins):
          legal move (_least_risky);
      4.3 no legal step: movement.trapped: split off the last
          QUEEN_FALLBACK_SPLIT segments, if legal;
-     4.4 nothing: the queen dies alone, never trading (movement.trapped
+     4.4 can't split: movement.trapped steps across a portal (linked exit
+         with a free landing tile first, then an unknown exit; user: "avoid
+         going into portal at all costs but if u have no remaining option
+         than u shd go into portal"; spec
+         docs/specs/2026-10-02-queen-survival.md §2) -> "portal";
+     4.5 nothing: the queen dies alone, never trading (movement.trapped
          never trades for her).
   4.2 and 4.3 log "QUEEN fallback <round> risky|split <dir> <length>" under
-  DEBUG, so a lab script can count how often the queen is this cornered.
+  DEBUG, so a lab script can count how often the queen is this cornered;
+  4.4 logs "QUEEN portal <round> <dir>" (movement.trapped).
 """
 import actions
 import config
@@ -70,14 +78,15 @@ _CODE_RANK = {safety.ROOM: 0, safety.UNKNOWN_NO_PATH: 1, safety.NO_WAY_BACK: 2}
 def execute_turn(ct, m, body, now: int) -> str:
     """Play the queen's turn. Returns what it did, for logs and tests:
     "defense", "route", "pearl", "explore", "patrol", "idle", "fallback", "split",
-    "risky" or "none".
+    "risky", "portal" or "none" (first turn: "first", "split", "portal" or "none").
 
     "split" is either step 1b (her strategic split; DEBUG log "QUEEN split")
     or 4.3 (her trapped split; DEBUG log "QUEEN fallback ... split").
 
     Edge cases: head unknown (-1) or no body tiles: steps 1b, 2-3 and 4.1
     are skipped (they need a head and a body), and so is 4.2; 4.3 still
-    splits if legal (movement.trapped needs no head), else "none". Her first
+    splits if legal (movement.trapped needs no head), else "none" (4.4 needs
+    her head). Her first
     turn (first_turn) and a turn defense acted on never reach step 1b.
     Step 1b wins over everything after it: when she is also trapped, she
     splits by the rules (no distress call this turn; that comes only from
@@ -135,7 +144,9 @@ def _split_safe(m, tiles, head: int, k: int, now: int) -> bool:
     tiles[k:-1] would be one tile short.) Safe = not flagged by her strict
     check (QUEEN: every enemy head in view that can reach the tile, unsure
     lengths + QUEEN_UNSURE_EXTRA, unknown ones assumed fast), sonar-reported
-    enemies included (reported_danger).
+    enemies included (reported_danger), and not portal-side (portal_side:
+    she stays on that tile for the turn, so the queen-survival spec §1 rule
+    applies; she moves off it first and splits on a later turn).
 
     Edge cases: head < 0 or no body tiles -> False (no split). -1
     placeholders in tiles[k:-1] are left out the same way. k >= len(tiles) - 1:
@@ -144,7 +155,7 @@ def _split_safe(m, tiles, head: int, k: int, now: int) -> bool:
     occupied tiles seen this round (m.occ), as in every enemy_check. The
     reported part can't fire in a real game: intel.board.reported keeps only
     heads outside her 7x7 view, and a head that could see her head tile is
-    inside it (Chebyshev radius 3 both ways); only in-view enemies stop the split.
+    inside it (Chebyshev radius 3 both ways); only in-view enemies (and a portal side) stop the split.
     """
     if head < 0 or not tiles:
         return False
@@ -214,7 +225,8 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
     left, back; movement.can_move under QUEEN), the first no enemy head can
     reach (safety.enemy_check, QUEEN), one onto a pearl if any; every legal
     step in reach: the first legal one (she runs); no legal step:
-    movement.trapped (split off QUEEN_FALLBACK_SPLIT if legal, else nothing).
+    movement.trapped (split off QUEEN_FALLBACK_SPLIT if legal, else a step
+    across a portal -> "portal", else nothing).
     Full planning from turn 2.
     """
     if head < 0:
@@ -233,7 +245,7 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
 
 
 def _fallback(ct, m, tiles, head: int, now: int, heading: int) -> str:
-    """Steps 4.1-4.4 of the module docstring: move before splitting (user, 2026-10-02)."""
+    """Steps 4.1-4.5 of the module docstring: move before splitting (user, 2026-10-02)."""
     d = fallback.fallback_dir(m, tiles, head, now, heading, pol=POL) if head >= 0 and tiles else -1
     if d >= 0:
         movement.step(ct, m, head, d, now, pol=POL)
@@ -245,7 +257,7 @@ def _fallback(ct, m, tiles, head: int, now: int, heading: int) -> str:
                 ct.output_log("QUEEN fallback", now, "risky", d, ct.get_length())
             movement.step(ct, m, head, d, now, pol=POL)
             return "risky"
-    what = movement.trapped(ct, m, head, now, pol=POL)     # 4.3 / 4.4: split if legal, else nothing
+    what = movement.trapped(ct, m, head, now, pol=POL)     # 4.3-4.5: split if legal, else a portal, else nothing
     if what == "split" and config.DEBUG:
         ct.output_log("QUEEN fallback", now, "split", hyperparameters.QUEEN_FALLBACK_SPLIT, ct.get_length())
     return what

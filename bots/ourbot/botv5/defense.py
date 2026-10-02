@@ -9,7 +9,8 @@ only enemy bots which enemy check will highlight for us." Defense acts when
 the strict enemy check (safety.enemy_check, policy.QUEEN) flags at least one
 tile she could end on this turn, counting enemies in her view only: an enemy
 reported by sonar alone never triggers it (sonar spec
-docs/specs/2026-10-02-sonar.md §6).
+docs/specs/2026-10-02-sonar.md §6), nor does a portal-side tile alone
+(docs/specs/2026-10-02-queen-survival.md §1).
 
 What defense does
 -----------------
@@ -19,8 +20,9 @@ distance will include enemy or queen's body as barriers ... if we are able to
 get to absolute safety, that is well and good ... if we aren't, we will choose
 the safest spot." Of every tile she can end on with a free-step sprint, she
 takes the best by:
-  1. absolute safety: the strict enemy check fails there, and no enemy
-     reported by sonar could see her there (safety.reported_danger);
+  1. absolute safety: the strict enemy check fails there, no enemy
+     reported by sonar could see her there (safety.reported_danger), and it
+     has no portal edge (safety.portal_side);
   2. her room check (safety.safe_check, QUEEN) is ROOM there;
   3. the most walking steps any threat needs to reach it (bodies and kelp as
      barriers);
@@ -65,6 +67,9 @@ def defend(ct, m, body, now: int) -> bool:
     if POL.avoid_reported_enemies:
         # a tile a sonar-reported enemy could see her on counts as flagged when choosing (sonar spec §6)
         flagged |= {e for e in ends if safety.reported_danger(m, e)}
+    if POL.avoid_portal_tiles:
+        # so does a portal-side tile: an enemy can come out next to her unseen (queen-survival spec §1)
+        flagged |= {e for e in ends if safety.portal_side(m, e)}
     threats = threat_heads(m, ends, now, reaches)
     dist = distances(m, threats, ends, tiles, now)
     e = choose(m, ends, flagged, dist, now)

@@ -16,6 +16,7 @@ def test_values():
     assert policy.QUEEN.unsure_enemy_extra == 4 and policy.NORMAL.unsure_enemy_extra == 0
     assert not policy.QUEEN.may_trade and policy.QUEEN.may_split and policy.NORMAL.may_split
     assert policy.QUEEN.avoid_reported_enemies and not policy.NORMAL.avoid_reported_enemies
+    assert policy.QUEEN.avoid_portal_tiles and not policy.NORMAL.avoid_portal_tiles
 
 
 def test_for_id_queens_are_0_and_1():

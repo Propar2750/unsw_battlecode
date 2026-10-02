@@ -9,6 +9,8 @@ Spec: docs/specs/2026-10-02-queen.md; strategy: docs/strategy/queen.md.
 The queen's 3x3 sprint bubble and no portals for her: docs/specs/2026-10-02-queen-bubble.md.
 The queen splits by the normal rules too (may_split True for both, queen_turn
 step 1b): docs/specs/2026-10-02-queen-split.md.
+The queen avoids portal-side tiles (avoid_portal_tiles):
+docs/specs/2026-10-02-queen-survival.md §1.
 """
 from typing import NamedTuple
 
@@ -30,12 +32,13 @@ class Policy(NamedTuple):
     avoid_reported_enemies: bool   # enemy_check also flags tiles a sonar-reported enemy head could see (safety.reported_danger)
     sprint_radius: int             # movement.sprint_steps never enters a tile farther than this (wrapped Chebyshev) from the turn's start head
     cross_portals: bool            # step across any portal, linked or not (False: why_not, sprints, path and room searches all refuse)
+    avoid_portal_tiles: bool       # enemy_check also flags a tile with a portal edge (safety.portal_side): an enemy can come out next to her unseen
 
 
 NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, 0, True, False, 0, False,
-                Constants.VISION_RADIUS, True)
+                Constants.VISION_RADIUS, True, False)
 QUEEN = Policy("QUEEN", True, False, hp.QUEEN_ROOM_TILES, False, False, hp.QUEEN_FOG_TILES, False, True,
-               hp.QUEEN_UNSURE_EXTRA, True, hp.QUEEN_SPRINT_RADIUS, False)
+               hp.QUEEN_UNSURE_EXTRA, True, hp.QUEEN_SPRINT_RADIUS, False, True)
 
 
 def for_id(dragon_id: int) -> Policy:

@@ -96,8 +96,44 @@ def last_resort(m, head: int, now: int, *, pol) -> int:
     return -1
 
 
+def portal_step(m, head: int, now: int) -> int:
+    """The queen's last-resort portal crossing: a direction across a portal edge from head, or -1.
+
+    Spec docs/specs/2026-10-02-queen-survival.md §2 (user: "avoid going into
+    portal at all costs but if u have no remaining option than u shd go into
+    portal"). A step across a portal edge (m.edge == 3) qualifies if:
+      - its exit is linked (m.nbr >= 0) and the landing tile can be entered
+        (pathfinding.can_enter at step 1: not our body, no dragon seen this
+        round; a linked exit is never kelp), or
+      - its exit is unknown (m.nbr == -2): nothing to check.
+    Linked exits first, then unknown ones, each in N, E, S, W order.
+
+    Cost: 4 edge lookups, at most 4 can_enter calls.
+
+    Edge cases: head unknown (< 0) -> -1. A linked portal whose exit tile
+    holds a dragon (or our body) is skipped. A portal edge whose nbr is -1
+    (can't happen: Map writes kelp only for kelp edges) is skipped.
+    """
+    if head < 0:
+        return -1
+    nbr, edge = m.nbr, m.edge
+    base = head * 4
+    unknown = -1
+    for d in range(4):
+        if edge[base + d] != 3:
+            continue
+        n = nbr[base + d]
+        if n >= 0:
+            if can_enter(m, n, 1, now):
+                return d
+        elif n == -2 and unknown < 0:
+            unknown = d
+    return unknown
+
+
 def trapped(ct, m, head: int, now: int, *, pol) -> str:
-    """With no legal step: split, else trade, else die. Returns "split", "trapped" or "none".
+    """With no legal step: split, else a portal (queen) or a trade, else die.
+    Returns "split", "portal", "trapped" or "none".
 
     User, 2026-10-02: "split is the last thing it tries before dying". Spec
     docs/specs/2026-10-02-distress.md §1. In order:
@@ -106,20 +142,28 @@ def trapped(ct, m, head: int, now: int, *, pol) -> str:
          (pol is policy.QUEEN) -> "split". The queen also calls distress on
          the friendly dragons touching her head (intel.board.call_distress;
          spec §2): her DISTRESS word goes out instead of QUEEN_POS this turn;
-      2. trade (pol.may_trade: normal dragons only): last_resort, a move into
+      2. the queen only: a step across a portal (portal_step: linked exits
+         whose landing tile is free first, then unknown exits; user: "below
+         splitting" ... "take any valid move if u can"; spec
+         docs/specs/2026-10-02-queen-survival.md §2) -> "portal", DEBUG log
+         "QUEEN portal <round> <d>";
+      3. trade (pol.may_trade: normal dragons only): last_resort, a move into
          an adjacent enemy head seen this round -> "trapped";
-      3. send nothing (the engine kills us) -> "none".
-    Never moves into a friendly dragon (last_resort only picks enemy heads).
+      4. send nothing (the engine kills us) -> "none".
+    Never moves into a friendly dragon (last_resort only picks enemy heads,
+    portal_step only free landing tiles).
 
     Edge cases: head unknown (< 0): the split needs no head, so step 1 still
-    splits if legal; last_resort answers -1 for it. The queen below
-    QUEEN_FALLBACK_SPLIT + 2 can't split and never trades: "none".
+    splits if legal; portal_step and last_resort answer -1 for it. The queen
+    below QUEEN_FALLBACK_SPLIT + 2 can't split and never trades: a portal
+    step if there is one, else "none". Normal dragons never get step 2 (they
+    cross portals as ordinary steps already).
     """
     return _trapped(ct, m, head, now, pol)[0]
 
 
 def _trapped(ct, m, head: int, now: int, pol):
-    """trapped(), plus the direction moved (-1 unless it traded), for step()."""
+    """trapped(), plus the direction moved (-1 unless it moved), for step()."""
     queen = pol is policy.QUEEN
     k = hyperparameters.QUEEN_FALLBACK_SPLIT if queen else ct.get_length() - 2
     if ct.can_split(k):
@@ -128,6 +172,13 @@ def _trapped(ct, m, head: int, now: int, pol):
             import intel                      # at call time: intel -> merge -> movement at import time
             intel.board.call_distress(ct, m, head, now)
         return "split", -1
+    if queen:
+        d = portal_step(m, head, now)
+        if d >= 0:
+            if config.DEBUG:
+                ct.output_log("QUEEN portal", now, d)
+            actions.move(ct, DIRS[d])
+            return "portal", d
     d = last_resort(m, head, now, pol=pol)
     if d >= 0:
         actions.move(ct, DIRS[d])
@@ -139,8 +190,9 @@ def step(ct, m, head: int, d: int, now: int, *, pol) -> int:
     """Send one step in direction d, or a safe replacement if d is unsafe.
 
     Replacements come from first_safe(). If none is safe, trapped(): split
-    if legal, else into an adjacent enemy head, else nothing is sent (we die
-    alone rather than risk taking a teammate with us).
+    if legal, else (the queen) across a portal, else into an adjacent enemy
+    head, else nothing is sent (we die alone rather than risk taking a
+    teammate with us).
     Returns the direction actually moved, or -1 if no move was sent (a
     split, or nothing).
 
