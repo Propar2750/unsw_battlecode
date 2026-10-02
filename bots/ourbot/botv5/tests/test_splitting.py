@@ -37,9 +37,22 @@ STRAIGHT4 = [(10, 10), (10, 11), (10, 12), (10, 13)]
 COIL5 = [(10, 10), (10, 11), (11, 11), (12, 11), (12, 10)]
 
 
-def test_queen_never_splits():
+def test_queen_splits_by_the_same_rules_as_a_normal_dragon():
+    # spec docs/specs/2026-10-02-queen-split.md: decide() gives the queen the same k as NORMAL
+    long7 = [(10, 10 + i) for i in range(7)]
+    long8 = [(10, 10 + i) for i in range(8)]
+    cases = [(STRAIGHT4, 10, ()), (STRAIGHT4[:3], 10, ()), (long7, 100, ()), (long7, 350, ()),
+             (COIL5, 100, ()), (COIL5, 100, {(13, 10)}), (long8, 10, {(10, 9), (10, 8)})]
+    for xys, now, pearls in cases:
+        got = []
+        for pol, dragon_id in ((NORMAL, 5), (QUEEN, 0)):
+            safety.clear_cache()
+            pathfinding.clear_cache()
+            ct, m, body = setup(xys, now, pearls, dragon_id=dragon_id)
+            got.append(splitting.decide(ct, m, body, now, pol=pol))
+        assert got[0] == got[1], (xys, now, pearls, got)
     ct, m, body = setup(STRAIGHT4, 10, dragon_id=0)
-    assert splitting.decide(ct, m, body, 10, pol=QUEEN) == 0
+    assert splitting.decide(ct, m, body, 10, pol=QUEEN) == 2         # rule 1 at length 4
 
 
 def test_rule1_early_split_at_length_4():

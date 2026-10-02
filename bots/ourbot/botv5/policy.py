@@ -7,6 +7,8 @@ a risky choice (safety, movement, pearls, explorer, routes, fallback). The
 functions stay the same for both; only these values differ.
 Spec: docs/specs/2026-10-02-queen.md; strategy: docs/strategy/queen.md.
 The queen's 3x3 sprint bubble and no portals for her: docs/specs/2026-10-02-queen-bubble.md.
+The queen splits by the normal rules too (may_split True for both, queen_turn
+step 1b): docs/specs/2026-10-02-queen-split.md.
 """
 from typing import NamedTuple
 
@@ -16,7 +18,7 @@ from helper import Constants
 
 class Policy(NamedTuple):
     name: str                      # "NORMAL" / "QUEEN", for logs
-    may_split: bool                # strategic splits (the queen's trapped fallback split is separate)
+    may_split: bool                # strategic splits, splitting.decide (True for both; the queen's trapped fallback split is separate)
     may_trade: bool                # trades: movement.last_resort into an enemy head, attacks, merges
     room_tiles: int                # tiles the safety room search must reach to call it room
     unseen_counts_as_room: bool    # safety.escape_check may count unseen tiles as room (ESCAPE_FOG_TILES)
@@ -32,7 +34,7 @@ class Policy(NamedTuple):
 
 NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, 0, True, False, 0, False,
                 Constants.VISION_RADIUS, True)
-QUEEN = Policy("QUEEN", False, False, hp.QUEEN_ROOM_TILES, False, False, hp.QUEEN_FOG_TILES, False, True,
+QUEEN = Policy("QUEEN", True, False, hp.QUEEN_ROOM_TILES, False, False, hp.QUEEN_FOG_TILES, False, True,
                hp.QUEEN_UNSURE_EXTRA, True, hp.QUEEN_SPRINT_RADIUS, False)
 
 
