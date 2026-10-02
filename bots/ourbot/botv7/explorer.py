@@ -13,11 +13,17 @@ unchanged (0). Cost: nothing with no ally head in view; else a couple of
 wrapped Chebyshev distances per candidate and ally head.
 Nothing here sends an action; callers pass the result to actions.py.
 """
+import config
 import hyperparameters
 import intel
 import movement
 import pathfinding
 import safety
+
+# DEBUG only: ("EXPLORE ally", round, "x,y", "->", "x,y") when the ally penalty
+# changed the first candidate tried (old target -> new), for normal_turn to log
+# (no controller here); empty and never filled outside DEBUG.
+ally_log: list = []
 
 
 def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
@@ -109,7 +115,7 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
             return len(cands) >= tries
 
         s.run(goal=collect, max_dist=hyperparameters.EXPLORE_RADIUS)
-    _sort(m, cands, head, heading, pol=pol)
+    _sort(m, cands, head, now, heading, pol=pol)
     rejected = set()
     for _, d, idx, cross in cands[:tries]:
         if d in rejected:
@@ -125,7 +131,7 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
     return None
 
 
-def _sort(m, cands, head: int, heading: int, *, pol) -> None:
+def _sort(m, cands, head: int, now: int, heading: int, *, pol) -> None:
     """Sort explore_dir's candidates in place by (distance + ally penalty, first step != heading), then BFS order.
 
     cands: (distance, first step, target tile, crossing dir or -1). The
@@ -142,6 +148,11 @@ def _sort(m, cands, head: int, heading: int, *, pol) -> None:
     Cost: with pol.explore_ally_penalty 0 or no ally head in view, today's
     key and no distance computed; else per candidate one distance from our
     head, then one per ally head (~2.3 in view) until one is closer.
+
+    DEBUG: when the penalty changed the first candidate (today's first by
+    the plain key vs the new first), adds ("EXPLORE ally", now, old target
+    "x,y", "->", new target "x,y") to ally_log; normal_turn logs and empties
+    it. At most one line per call, so one per turn.
 
     Edge cases:
       - pol.explore_ally_penalty 0 (the queen), m.ally_heads empty, or only
@@ -161,6 +172,7 @@ def _sort(m, cands, head: int, heading: int, *, pol) -> None:
         cands.sort(key=lambda c: (c[0], c[1] != heading))
         return
     cheb = intel._cheb
+    old = min(cands, key=lambda c: (c[0], c[1] != heading)) if config.DEBUG and cands else None   # today's first (min: the first of equals, as the stable sort)
 
     def key(c):
         t = c[2]
@@ -172,3 +184,7 @@ def _sort(m, cands, head: int, heading: int, *, pol) -> None:
         return (c[0], c[1] != heading)
 
     cands.sort(key=key)
+    if old is not None and cands[0] != old:
+        w = m.w
+        ally_log.append(("EXPLORE ally", now, "%d,%d" % (old[2] % w, old[2] // w), "->",
+                         "%d,%d" % (cands[0][2] % w, cands[0][2] // w)))

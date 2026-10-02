@@ -6,6 +6,7 @@ test_explore: 21x21, every tile seen except the ones a test marks, our head
 """
 import pytest
 
+import config
 import explorer
 import intel
 import pathfinding
@@ -146,7 +147,7 @@ def test_crossing_from_our_head_tile_is_never_penalised():
     cands = [(1, E, head, E), (3, N, m.idx(8, 7), -1)]
     m.ally_heads[:] = [head]
     m.occ[head] = pack_occ(0, 1, 0, 4)
-    explorer._sort(m, cands, head, N, pol=NORMAL)
+    explorer._sort(m, cands, head, NOW, N, pol=NORMAL)
     assert cands[0] == (1, E, head, E)
 
 
@@ -168,7 +169,7 @@ def test_queen_and_penalty_0_sort_exactly_as_today(pol, monkeypatch):
     monkeypatch.setattr(intel, "_cheb", lambda *a: pytest.fail("no distance with penalty 0"))
     for heading in range(4):
         cands = _many(m, head)
-        explorer._sort(m, cands, head, heading, pol=pol)
+        explorer._sort(m, cands, head, NOW, heading, pol=pol)
         assert cands == today(_many(m, head), heading)
 
 
@@ -185,7 +186,7 @@ def test_no_ally_head_sorts_as_today_without_distances(monkeypatch):
     m, body, head = start()
     monkeypatch.setattr(intel, "_cheb", lambda *a: pytest.fail("no distance without allies"))
     cands = _many(m, head)
-    explorer._sort(m, cands, head, N, pol=NORMAL)
+    explorer._sort(m, cands, head, NOW, N, pol=NORMAL)
     assert cands == today(_many(m, head), N)
 
 
@@ -208,3 +209,27 @@ def test_a_penalised_candidate_is_still_taken_when_the_others_are_rejected(monke
     ally(m, 8, 5)
     fake_safety(monkeypatch, bad={m.idx(9, 10)})               # B's first step east rejected
     assert first(m, body, head) == N
+
+
+# --- DEBUG log (spec §5) ---
+
+@pytest.mark.parametrize("debug", [False, True])
+def test_debug_logs_when_the_penalty_changes_the_first_candidate(debug, monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", debug)
+    explorer.ally_log.clear()
+    m, body, head = start([(8, 7), (12, 10)])                   # A 3 + 3 = 6, B 4
+    ally(m, 8, 5)
+    assert first(m, body, head) == E
+    assert explorer.ally_log == ([("EXPLORE ally", NOW, "8,7", "->", "12,10")] if debug else [])
+    explorer.ally_log.clear()
+
+
+def test_debug_no_log_when_the_first_candidate_is_unchanged(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
+    explorer.ally_log.clear()
+    m, body, head = start([(8, 7), (12, 10)])
+    ally(m, 13, 9)                                             # penalises B only: A stays first
+    assert first(m, body, head) == N
+    ally(m, 8, 4)                                              # a tie on A: still nothing
+    assert first(m, body, head) == N
+    assert explorer.ally_log == []
