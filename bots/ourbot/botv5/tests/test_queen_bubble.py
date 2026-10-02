@@ -104,7 +104,10 @@ def test_queen_sprint_stops_before_a_portal():
     portal_pair(m, a=(5, 6))                                       # east of (5, 6), the 1st step's tile
     body = column(m, 9)                                            # head (5, 7)
     assert movement.sprint_steps(m, body, body[-1], [N, E], NOW, pol=NORMAL) == [N, E]
-    assert movement.sprint_steps(m, body, body[-1], [N, E], NOW, pol=QUEEN) == [N]
+    no_side = QUEEN._replace(avoid_portal_tiles=False)
+    assert movement.sprint_steps(m, body, body[-1], [N, E], NOW, pol=no_side) == [N]
+    # (5, 6) has the portal edge: the queen won't end there either (queen-survival spec §1)
+    assert movement.sprint_steps(m, body, body[-1], [N, E], NOW, pol=QUEEN) == []
     m = open_board()
     portal_pair(m, a=(5, 7))                                       # the first step is the crossing
     assert movement.sprint_steps(m, body, body[-1], [E, N], NOW, pol=NORMAL) == [E, N]

@@ -5,7 +5,9 @@ Everything here runs with policy.QUEEN, so every check is the strict one:
 75 tiles of room, no unknown way out, every enemy head that can reach feared,
 no portals at all (linked or unknown: never stepped across, planned through
 or counted as room; pol.cross_portals, spec
-docs/specs/2026-10-02-queen-bubble.md §2), no trades. Spec docs/specs/2026-10-02-queen.md §3;
+docs/specs/2026-10-02-queen-bubble.md §2), no trades, and no turn ending on a
+portal-side tile unless nothing else passes (pol.avoid_portal_tiles: her
+enemy check flags it; spec docs/specs/2026-10-02-queen-survival.md §1). Spec docs/specs/2026-10-02-queen.md §3;
 strategy docs/strategy/queen.md. Every sprint of hers through
 movement.sprint_steps (routes, pearls, explore, patrol) stays inside the 3x3
 bubble round the tile her head started the turn on (pol.sprint_radius,
@@ -135,7 +137,9 @@ def _split_safe(m, tiles, head: int, k: int, now: int) -> bool:
     tiles[k:-1] would be one tile short.) Safe = not flagged by her strict
     check (QUEEN: every enemy head in view that can reach the tile, unsure
     lengths + QUEEN_UNSURE_EXTRA, unknown ones assumed fast), sonar-reported
-    enemies included (reported_danger).
+    enemies included (reported_danger), and not portal-side (portal_side:
+    she stays on that tile for the turn, so the queen-survival spec §1 rule
+    applies; she moves off it first and splits on a later turn).
 
     Edge cases: head < 0 or no body tiles -> False (no split). -1
     placeholders in tiles[k:-1] are left out the same way. k >= len(tiles) - 1:
@@ -144,7 +148,7 @@ def _split_safe(m, tiles, head: int, k: int, now: int) -> bool:
     occupied tiles seen this round (m.occ), as in every enemy_check. The
     reported part can't fire in a real game: intel.board.reported keeps only
     heads outside her 7x7 view, and a head that could see her head tile is
-    inside it (Chebyshev radius 3 both ways); only in-view enemies stop the split.
+    inside it (Chebyshev radius 3 both ways); only in-view enemies (and a portal side) stop the split.
     """
     if head < 0 or not tiles:
         return False

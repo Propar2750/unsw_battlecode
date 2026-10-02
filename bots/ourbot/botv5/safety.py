@@ -430,6 +430,25 @@ def reported_danger(m, idx: int) -> bool:
     return False
 
 
+def portal_side(m, idx: int) -> bool:
+    """True if tile idx has a portal edge on any of its 4 sides (m.edge == 3).
+
+    An enemy can come out of that portal next to the queen without ever
+    being in her view (spec docs/specs/2026-10-02-queen-survival.md §1).
+    Linked or not, the portal counts.
+
+    Cost: 4 edge lookups, no search; not cached.
+
+    Edge cases: idx < 0 -> False. An edge we haven't seen (edge 0) is not
+    treated as a portal.
+    """
+    if idx < 0:
+        return False
+    edge = m.edge
+    b = idx * 4
+    return edge[b] == 3 or edge[b + 1] == 3 or edge[b + 2] == 3 or edge[b + 3] == 3
+
+
 def enemy_check(m, idx: int, now: int, body_tiles, *, pol, ignore_heads=()) -> bool:
     """True if an enemy head seen this round would sprint into our head once it is on idx.
 
@@ -472,15 +491,24 @@ def enemy_check(m, idx: int, now: int, body_tiles, *, pol, ignore_heads=()) -> b
     chase ignores the enemy queen: her moving into us is the trade we want).
     Cached per (idx, body, policy, ignore_heads).
 
-    With pol.avoid_reported_enemies (the queen), idx is also flagged if a
-    sonar-reported enemy head could see her there (reported_danger, spec
-    docs/specs/2026-10-02-sonar.md §6). That test runs first, outside the
-    turn cache and before the no-enemy-in-view exit, so the cached in-view
-    answers are unchanged.
+    Extra non-sighting dangers (the queen), tested first, outside the turn
+    cache and before the no-enemy-in-view exit, so the cached in-view
+    answers are unchanged:
+      - pol.avoid_reported_enemies: idx is flagged if a sonar-reported enemy
+        head could see her there (reported_danger, spec
+        docs/specs/2026-10-02-sonar.md §6);
+      - pol.avoid_portal_tiles: idx is flagged if it is portal-side
+        (portal_side: a portal edge on any side; spec
+        docs/specs/2026-10-02-queen-survival.md §1). Every planner that asks
+        enemy_check about where she ends the turn then avoids it, and takes
+        it only when nothing else passes. The tile she stands on now doesn't
+        matter (only idx, the tile asked about).
     """
     if idx < 0:
         return False
     if pol.avoid_reported_enemies and reported_danger(m, idx):
+        return True
+    if pol.avoid_portal_tiles and portal_side(m, idx):
         return True
     enemy_view = m.enemy_view
     if not enemy_view:
@@ -553,17 +581,20 @@ def enemy_check_pre(m, idx: int, now: int, body_tiles, reaches, *, pol, reported
     Same answer as enemy_check, and the same turn cache (key with no
     ignore_heads: callers wanting ignore_heads use enemy_check).
 
-    reported: with pol.avoid_reported_enemies, also flag idx when
-    reported_danger (as enemy_check does, outside the cache); False gives
-    exactly the in-view test (defense's trigger: a reported enemy alone
-    doesn't make the queen hide).
+    reported: also flag idx for the extra non-sighting dangers, as
+    enemy_check does (outside the cache): reported enemies
+    (pol.avoid_reported_enemies, reported_danger) and portal sides
+    (pol.avoid_portal_tiles, portal_side). False leaves both out and gives
+    exactly the in-view test (defense's trigger: a reported enemy or a
+    portal side alone doesn't make the queen hide).
 
     Edge cases: as enemy_check (idx < 0 or no enemy in view -> False, unless
-    reported danger; a head on idx itself is skipped).
+    an extra danger with reported True; a head on idx itself is skipped).
     """
     if idx < 0:
         return False
-    if reported and pol.avoid_reported_enemies and reported_danger(m, idx):
+    if reported and ((pol.avoid_reported_enemies and reported_danger(m, idx))
+                     or (pol.avoid_portal_tiles and portal_side(m, idx))):
         return True
     if not m.enemy_view:
         return False
