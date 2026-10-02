@@ -157,6 +157,14 @@ def test_kills_the_enemy_queen_at_any_length():
     assert ct.sent == ["MOVE N"]
 
 
+def test_kills_the_enemy_queen_with_id_0_too():
+    # spec 2026-10-02-queen-id.md §5.3: we are team A, but on the ladder the enemy queen can hold id 0
+    queen = [(10, 9), (10, 8), (10, 7), (10, 6), (10, 5)]
+    ct, m, body = with_enemy(BODY3, queen, 0)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "attack-queen"
+    assert ct.sent == ["MOVE N"]
+
+
 def test_does_not_attack_an_ordinary_enemy_that_is_not_longer():
     ct, m, body = with_enemy(BODY3, [(10, 9), (10, 8)], 7)       # id 7, length 2: not the queen, not longer
     assert normal_turn.execute_turn(ct, m, body, NOW) not in ("attack", "attack-queen")
