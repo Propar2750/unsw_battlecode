@@ -3,7 +3,7 @@
 Date: 2026-10-02
 Branch: `feat/botv7-friendly-check` (worktree `../unsw_battlecode-friendly`), off main 26abe60.
 Issue: #16 (communication between bots so they don't block each other's path). Related, deferred: #24 (ally collisions through portals).
-Status: spec written, waiting for the user's review. No code yet.
+Status: spec + behaviour walkthrough (§5b) written, waiting for the user's review. No code yet.
 
 ## What the user said (verbatim)
 
@@ -64,6 +64,10 @@ Same shape as `enemy_check`, so callers add it in the same places: we step our h
 
 Returns True if the move boxes in **at least one** ally head (§1).
 
+**"Before" is always the start of our turn**: our real body from the self layer (`m.is_self`), not the body_tiles passed in. For a sprint, body_tiles is the simulated body after k−1 steps, which is used only to build the body after the move. So an ally boxed in by the first step of a 3-step sprint counts as boxed in by our move, not as "already boxed in".
+
+CPU: membership tests on our body after the move must use C-level operations (a slice, `in` on a list, or one `set()`), never a Python loop over the body. Long dragons (length 100+) call this up to ~20 times a turn.
+
 Order of work (cheap first):
 1. False if `not pol.avoid_boxing_allies` (QUEEN), if `not hyperparameters.FRIENDLY_CHECK`, or if `idx < 0`.
 2. False if no ally head is in view this round (`m.ally_heads` empty, §3).
@@ -123,6 +127,74 @@ Pocket routes (step 2c) go through `routes.candidates` and `_end_ok`, so they ar
 - **When every step of ours is flagged,** we still move (fallback, first_turn). Our own survival comes before the ally's.
 - **The check is on our body at the end of this turn only.** It never bans tiles in the map or in path searches beyond the first step, so long routes are not bent around allies who will have moved.
 
+## 5b. Behaviour walkthrough, module by module (user: "run by every behavior")
+
+**Attacking (`attacking.py`, normal_turn step 1): no change.**
+- `kill_queen` and `find_attack` send with `attacking.attack`, which never runs safety checks. A trade that boxes in an ally is still taken.
+- The chase passes `friendly=False`, so it sprints exactly as today.
+- Indirect: none. `enemy_check` and `enemy_length` are untouched.
+
+**Defending the queen (`defendqueen.py`, step 2): no change.**
+- The trade sprint goes through `attacking.attack`.
+- Which threats count, and in what order, is untouched.
+
+**Queen (`queen_turn.py`, `defense.py`, `patrol.py`, her sprints): no change.**
+- Her policy has `avoid_boxing_allies = False`. The shared code (`_end_ok`, `fallback`) checks the policy first, so every one of her decisions is byte for byte today's.
+- Indirect: normal dragons avoid boxing in other normals, so the dragons round her move a little differently. They still can't box her in (her ring is a wall to them), and the ring is untouched.
+
+**Exploring (`explorer.explore_dir` + its sprint, step 4): changes.**
+- A candidate whose first step boxes in an ally is rejected, and the next candidate with a different first direction is tried.
+- A rejected direction is not tried again (today's rule). Only the first `EXPLORE_TRIES` candidates are looked at.
+- When every tried candidate is rejected, `explore_dir` returns None and the turn goes to the **fallback**. This is the main way the change can raise the fallback rate (target ≤ ~1% of turns), so the regression measures it (§8).
+- The sprint along the explore path can stop earlier: `_end_ok` drops lengths whose end boxes in an ally. k = 1 (the first step) was already checked by the explorer, so a step is still sent.
+- Crossing a portal whose exit we've never seen is never checked (we can't simulate where we land). That stays the issue #24 problem.
+
+**Pearl finding (`find_nearest_pearl`, `find_remembered_pearl`, step 3): changes.**
+- A flagged first step is left out of the BFS. The search finds the same pearl by another first step (a longer path), or a different pearl, or none, in which case the turn goes to explore.
+- **CPU:** today the BFS is the turn's shared search, reused when no first step is avoided. Any avoided step forces a fresh BFS, just as an enemy flag does today. That happens on the ~1.4–2.4% of turns with a box event, at most once per planner.
+- **A pearl right next to us whose eating boxes in an ally** (eating keeps our tail where it is) is skipped this turn. An enemy, or the ally itself, may take it.
+- The sprint along the path can be cut shorter, so we may arrive a turn later.
+- Pacing (`targets`: don't stand on a spawn tile before it spawns) is unchanged.
+
+**Routes (`routes.candidates` → `plan`, step 3): changes.**
+- `candidates` uses the same avoid set, so every route starts with an unflagged first step. The routes' end-state checks (ROOM / POCKET / `escape_check`) are unchanged.
+- The route's sprint can be cut shorter by `_end_ok`.
+
+**Pocket routes (step 2c, `_in_pocket`): changes, and this is the one surprising edge case.**
+- A dragon inside a pocket re-plans with `routes.plan`. If the only routes start with a flagged step, no route is sent. Then, as today, if where we stand is not ROOM, **the planned split happens now** (all but 2 segments).
+- So an ally head next to us in a pocket can make us split a turn or more earlier than we would have. Proposed: accept it. The split moves our old tail out, which frees room for that ally too, and it is rare (an ally head right next to us inside a pocket).
+
+**Sprints in general (`movement.sprint_steps` / `_shorter` / `_end_ok`): changes.**
+- Length k is rejected if its end boxes in an ally, with the turn-start comparison of §2.
+- The longest unflagged k ≤ the free steps wins; k = 1 is the last try.
+- If no k passes, today's one-step net (`movement.step`) sends dirs[0] anyway. The planner already checked that step, so in practice it is unflagged.
+
+**First turn of a split child (`normal_turn.first_turn`, step 0): changes.**
+- A child is born at its parent's old tail, often next to the parent's head. It now prefers a first step that doesn't box in the parent or another ally, and still prefers a pearl among those.
+- If every enemy-clear step is flagged, it does what it does today.
+- CPU on the first turn, which is the tight one at ~71M: up to 4 calls, each over ~2 ally heads × 4 neighbours, with no BFS. `ally_heads` comes free with `Map.update`.
+
+**Fallback (`fallback.fallback_dir`, step 5): changes, survival first.**
+- It prefers an unflagged step only if that step is ROOM or UNKNOWN_NO_PATH. Otherwise it is today's choice.
+- It never chooses a split, or a NO_WAY_BACK step, because of the flag.
+
+**Endgame merge (`merge.walk`, `merge.suicide_now`): no change.**
+- The walk and the suicide ignore the flag.
+- In the endgame, a dragon that doesn't walk still runs pearls / explore, which use the flag.
+
+**Splitting (`splitting.decide`, the pocket split, `movement.trapped`): no change.**
+- `splitting.decide` uses no planner that changes.
+- A split never moves our head, so it can't box anyone in by itself.
+
+**Sonar / intel / distress: no change.**
+
+**Two of our dragons meeting head-on in a 1-wide corridor: new behaviour.**
+- Each one's step forward takes the other's last free tile, so both are flagged and both turn away or re-plan. Today the one that plays first steps in and the other dies.
+- If both are in a dead end (no unflagged ROOM / UNKNOWN step), the fallback takes the flagged step as today.
+- Risk: the two could dither, re-planning back towards each other every turn. The measurement saw 1,681 head-on stand-offs of 3+ rounds vs botv4 today. The regression counts them on the branch (§8).
+
+**Ally heads we can't see**, and allies boxed in by enemies or kelp alone: no change (not flagged, §2).
+
 ## 6. Debug and logs
 
 Under `config.DEBUG` only: `FRIENDLY <round> <idx> <ally head x,y>` each time a flag removes a step or a sprint length (from `friendly_check` when it returns True). Nothing is logged outside DEBUG.
@@ -156,12 +228,14 @@ All plain (no `--sandbox`), at most 3 games at once, one run at a time.
 1. **A/B:** branch vs botv7 main on all 16 maps × both colours × 2 repeats = 64 games.
 2. **vs botv5:** 16 maps × both colours = 32 games.
 3. **botv6:** skipped while botv7 main is identical to botv6 (today they differ only in `run_tests.sh` and test config). If botv7 main changes before this runs, also 32 games vs botv6.
-4. **Free readout:** `lab/allycomm/analyze.py` on the A/B replays (its replay-only metrics). Box events and ally-closed deaths per 1,000 turns, branch vs main.
+4. **Free readout:** `lab/allycomm/analyze.py` on the A/B replays (its replay-only metrics): box events, ally-closed deaths and head-on stand-offs per 1,000 turns, branch vs main.
+4b. **Fallback rate + mode mix:** a small logged run, 16 games each side, with the allycomm `ALLY` logging patch applied to a copy of main and of the branch (plain builds stay in the A/B). Report the share of normal turns per mode (fallback, explore, pearl, route, split), branch vs main. The fallback share must not rise noticeably (target ≤ ~1%).
 5. **Australia CPU test:** `lab/cpucheck/run.py` sandboxed, branch vs botv7 main, on `australia.map` (from the unswbc templates) and `help.map`, seed 1, both colours, jobs 3. It must show 0 hidden restarts and no turn over 100M; report max points per turn and first-turn max.
 
 **Success:**
 - the A/B is not worse than main (win rate ≥ 50% within noise);
 - box events and ally-closed deaths drop;
+- fallback share and head-on stand-offs don't rise noticeably;
 - CPU is clean.
 
 Merging is the user's call.
