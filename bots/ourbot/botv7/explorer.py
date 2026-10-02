@@ -6,9 +6,15 @@ pearl search already took are free), stopping once EXPLORE_TRIES candidates
 are found, plus at most one safety search per distinct first step. A first
 step that boxes in an ally (safety.friendly_check) is rejected like one in
 reach of an enemy head.
+Normal dragons prefer fog no ally head in view is closer to: such a
+candidate counts pol.explore_ally_penalty (3) steps farther (spec
+docs/specs/2026-10-02-explore-ally-penalty.md); the queen's order is
+unchanged (0). Cost: nothing with no ally head in view; else a couple of
+wrapped Chebyshev distances per candidate and ally head.
 Nothing here sends an action; callers pass the result to actions.py.
 """
 import hyperparameters
+import intel
 import movement
 import pathfinding
 import safety
@@ -34,8 +40,16 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
     BFS cross a linked one (pol.cross_portals False), so she never plans
     through a portal at all.
     The BFS stops once EXPLORE_TRIES candidates are collected. Candidates
-    are then sorted by distance, then first step == heading, then BFS
-    order, and the first EXPLORE_TRIES are tried in turn.
+    are then sorted by distance (plus the ally penalty below), then first
+    step == heading, then BFS order, and the first EXPLORE_TRIES are tried
+    in turn.
+
+    Ally penalty (_sort; spec docs/specs/2026-10-02-explore-ally-penalty.md
+    §1): a candidate whose target tile an ally head in view (not our queen)
+    is strictly closer to than our head counts pol.explore_ally_penalty
+    steps farther. It only re-orders: the same candidates are collected and
+    tried, and the same first steps rejected, so it never changes whether
+    explore returns None.
 
     A candidate's first step d is taken if movement.can_move allows it,
     safe_check (no eating) after it is not NO_WAY_BACK (UNKNOWN_NO_PATH is
@@ -54,6 +68,9 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
 
     Edge cases:
       - head < 0 or no body_tiles: None;
+      - more candidates than EXPLORE_TRIES (several portals at the last
+        depth): all are sorted (with the ally penalty), then cut, so a
+        penalised one can fall off the end where it would have made the cut;
       - nothing unseen and no unlinked portal within EXPLORE_RADIUS
         (e.g. the whole map seen): None;
       - every candidate's first step rejected (e.g. all in reach of an enemy
@@ -92,7 +109,7 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
             return len(cands) >= tries
 
         s.run(goal=collect, max_dist=hyperparameters.EXPLORE_RADIUS)
-    cands.sort(key=lambda c: (c[0], c[1] != heading))
+    _sort(m, cands, head, heading, pol=pol)
     rejected = set()
     for _, d, idx, cross in cands[:tries]:
         if d in rejected:
@@ -106,3 +123,52 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
             return path + [cross] if cross >= 0 else path
         rejected.add(d)
     return None
+
+
+def _sort(m, cands, head: int, heading: int, *, pol) -> None:
+    """Sort explore_dir's candidates in place by (distance + ally penalty, first step != heading), then BFS order.
+
+    cands: (distance, first step, target tile, crossing dir or -1). The
+    target tile is the never-seen tile; for an unlinked portal side, the
+    tile the portal is on; for a crossing from the head tile, our head.
+    Ally penalty (spec docs/specs/2026-10-02-explore-ally-penalty.md §1): a
+    candidate whose target tile is strictly closer (wrapped Chebyshev, dx
+    and dy each round the board) to an ally head in view (m.ally_heads,
+    built by Map.update this round, minus our queen: ally id 0 or 1 in
+    m.occ) than to our head adds pol.explore_ally_penalty to its distance,
+    once however many allies are closer. The sort is stable, so equal keys
+    keep BFS order.
+
+    Cost: with pol.explore_ally_penalty 0 or no ally head in view, today's
+    key and no distance computed; else per candidate one distance from our
+    head, then one per ally head (~2.3 in view) until one is closer.
+
+    Edge cases:
+      - pol.explore_ally_penalty 0 (the queen), m.ally_heads empty, or only
+        our queen in it: today's order exactly;
+      - an ally exactly as close as we are (a tie): not penalised;
+      - every candidate penalised: all +penalty, their order is today's;
+      - the crossing from our head tile: never penalised (distance 0 to us);
+      - an ally head on the target tile itself (only a portal tile can be:
+        a never-seen tile isn't in view): 0 < ours, penalised;
+      - an enemy head closer: not penalised, only allies count; an ally
+        head out of view isn't in m.ally_heads: no penalty for it.
+    """
+    pen = pol.explore_ally_penalty
+    occ = m.occ
+    allies = [a for a in m.ally_heads if occ[a] >> 5 > 1] if pen else ()   # not our queen (id 0/1): she stays in her bubble
+    if not allies:
+        cands.sort(key=lambda c: (c[0], c[1] != heading))
+        return
+    cheb = intel._cheb
+
+    def key(c):
+        t = c[2]
+        if t != head:                            # the crossing from the head tile: never penalised
+            mine = cheb(m, head, t)
+            for a in allies:
+                if cheb(m, a, t) < mine:         # strictly closer: a tie isn't penalised
+                    return (c[0] + pen, c[1] != heading)
+        return (c[0], c[1] != heading)
+
+    cands.sort(key=key)
