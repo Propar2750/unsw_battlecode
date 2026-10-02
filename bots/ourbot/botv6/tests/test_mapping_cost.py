@@ -7,7 +7,7 @@ from mapping import Map, N, E, S, W
 
 
 def reference_geo(w, h):
-    """The old per-tile loop that built _geo_nbr, kept as the reference."""
+    """The old per-tile loop that built the geometric-neighbour table, kept as the reference."""
     n = w * h
     geo = [0] * (4 * n)
     for idx in range(n):
@@ -23,11 +23,12 @@ def reference_geo(w, h):
 
 @pytest.mark.parametrize("w,h", [(32, 32), (54, 18), (25, 35), (1, 1), (1, 5),
                                  (5, 1), (2, 2), (3, 7)])
-def test_geo_nbr_matches_old_loop(w, h):
+def test_geo_matches_old_loop(w, h):
     m = Map(w, h)
-    assert m._geo_nbr == reference_geo(w, h)
-    # a fresh map's nbr is the geometric table
-    assert m.nbr == m._geo_nbr
+    ref = reference_geo(w, h)
+    assert [m.geo(slot) for slot in range(4 * m.n)] == ref
+    # a fresh (eager) map's nbr is the geometric table
+    assert m.nbr == ref
 
 
 # ---------------------------------------------------------------------------

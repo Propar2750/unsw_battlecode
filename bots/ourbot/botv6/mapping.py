@@ -102,6 +102,16 @@ class Map:
     there), and enemy_view, the enemy-segment tiles in view this turn. Only
     update writes it. reserved, the ring of tiles next to our queen's head
     this round (normal dragons only), is written by intel.board.update.
+
+    Lazy nbr (lazy=True, main.py only; spec docs/specs/2026-10-02-first-turn-cpu.md
+    §2): nbr starts all -1 (blocked) and is built a row at a time, so a fresh
+    process's first turn pays only for the rows round its head (build_rows);
+    build_all finishes it on the next turn. A row is built when its 4*w slots
+    hold their geometric neighbours with every edge set_edge wrote on top.
+    set_edge and portal linking build the rows they write into first, so
+    building a row never overwrites an edge. complete: every row is built
+    (True from the start for an eager Map). Until then a slot in an unbuilt
+    row reads -1, like kelp.
     """
 
     __slots__ = (
@@ -116,11 +126,13 @@ class Map:
         "my_id", "my_team",
         # self layer (written by SelfBody only — see selfbody.py)
         "self_seq", "head_seq", "my_length", "self_view",
+        # lazy nbr: True once every row is built (an eager Map starts True)
+        "complete",
         # internal
-        "_geo_nbr", "_portals",
+        "_portals", "_built", "_todo",
     )
 
-    def __init__(self, w: int, h: int) -> None:
+    def __init__(self, w: int, h: int, lazy: bool = False) -> None:
         self.w = w
         self.h = h
         n = w * h
@@ -159,14 +171,28 @@ class Map:
         # own-id parts seen this turn: idx -> facing int (head: heading; body: towards head)
         self.self_view: dict[int, int] = {}
 
-        # --- precompute geometric neighbours ---
-        # _geo_nbr[slot] = tile idx you reach stepping in direction d from tile idx
+        # portal_id → list of canonical slots (d in {N=0, W=3})
+        self._portals: dict[int, list[int]] = {}
+
+        if lazy:
+            # no row built: every slot reads -1 until build_rows / build_all
+            self.nbr: list[int] = [-1] * (4 * n)
+            self._built = bytearray(h)                   # per row: 1 = built
+            self._todo = h                               # rows not built yet
+            self.complete = False
+            return
+        self._built = bytearray(b"\x01") * h
+        self._todo = 0
+        self.complete = True
+
+        # --- nbr: every slot starts at its geometric neighbour (geo) ---
+        # nbr starts optimistic: every unknown edge is passable.
         # Built with slices rather than a per-tile loop: the loop cost ~29M judge
         # points on 32x32 (over 100M on 64x64) on round 0, the slices ~10x less.
-        geo = [0] * (4 * n)
+        nbr = [0] * (4 * n)
         # north/south: the whole board shifted by one row, wrapping top <-> bottom
-        geo[N::4] = list(range(n - w, n)) + list(range(n - w))
-        geo[S::4] = list(range(w, n)) + list(range(w))
+        nbr[N::4] = list(range(n - w, n)) + list(range(n - w))
+        nbr[S::4] = list(range(w, n)) + list(range(w))
         # east/west: each row shifted by one tile, wrapping within the row
         east: list[int] = []
         west: list[int] = []
@@ -176,15 +202,9 @@ class Map:
             east.append(y)
             west.append(y + w - 1)
             west += row[:-1]
-        geo[E::4] = east
-        geo[W::4] = west
-        self._geo_nbr: list[int] = geo
-
-        # nbr starts optimistic — every unknown edge is passable
-        self.nbr: list[int] = geo[:]
-
-        # portal_id → list of canonical slots (d in {N=0, W=3})
-        self._portals: dict[int, list[int]] = {}
+        nbr[E::4] = east
+        nbr[W::4] = west
+        self.nbr = nbr
 
     # -------------------------------------------------------------------
     # Index helpers
@@ -198,6 +218,90 @@ class Map:
         """Board coordinates from tile index."""
         return idx % self.w, idx // self.w
 
+    def geo(self, slot: int) -> int:
+        """The geometric neighbour of slot: the tile one step in direction slot & 3
+        from tile slot >> 2, wrapping round the board's edges.
+
+        Ignores edges and portals (that is nbr). Edge cases: a 1-wide board's
+        east/west step and a 1-high board's north/south step land on the tile itself.
+        """
+        idx = slot >> 2
+        d = slot & 3
+        w = self.w
+        if d & 1:                                        # E / W: wrap within the row
+            y0 = idx - idx % w
+            return y0 + (idx - y0 + (1 if d == E else -1)) % w
+        return (idx + (w if d == S else -w)) % self.n    # N / S: wrap top <-> bottom
+
+    # -------------------------------------------------------------------
+    # Lazy nbr: building rows
+    # -------------------------------------------------------------------
+
+    def build_rows(self, y: int, r: int) -> None:
+        """Build rows y-r .. y+r (wrapped round the board's top and bottom).
+
+        Rows already built are skipped (their edges stay). 2r+1 >= h: every
+        row (build_all). An eager or complete Map: nothing to do.
+        """
+        if self.complete:
+            return
+        h = self.h
+        if 2 * r + 1 >= h:
+            self.build_all()
+            return
+        built, ids = self._built, range(self.n)
+        for yy in range(y - r, y + r + 1):
+            yy %= h
+            if not built[yy]:
+                self._build_row(yy, ids)
+
+    def build_all(self) -> None:
+        """Build every row not built yet; complete is True afterwards.
+
+        The rows share the int objects of one list of tile indices (each
+        int made once, not once per slot): about 3M points less on 64x64.
+        """
+        if self.complete:
+            return
+        built, ids = self._built, list(range(self.n))
+        for y in range(self.h):
+            if not built[y]:
+                self._build_row(y, ids)
+
+    def _build_row(self, y: int, ids) -> None:
+        """Write row y's 4*w nbr slots with their geometric neighbours, mark it built.
+
+        ids: the tile indices 0..n-1, as range(n) (a few rows: no list to
+        make) or list(range(n)) (many rows: the slots share its ints).
+        Overwrites the whole row, so it must only run on an unbuilt row (no
+        edge is ever written into one: set_edge builds it first). Slices, no
+        per-tile loop. A 1-wide row's east/west slots point at the tile itself.
+        """
+        w, h, nbr = self.w, self.h, self.nbr
+        y0 = y * w
+        b = 4 * y0
+        e = b + 4 * w
+        up = ((y - 1) % h) * w
+        down = ((y + 1) % h) * w
+        nbr[b + N:e:4] = ids[up:up + w]
+        nbr[b + S:e:4] = ids[down:down + w]
+        nbr[b + E:e - 3:4] = ids[y0 + 1:y0 + w]          # x = 0 .. w-2: one east
+        nbr[e - 4 + E] = ids[y0]                         # x = w-1 wraps to x = 0
+        nbr[b + 4 + W:e:4] = ids[y0:y0 + w - 1]          # x = 1 .. w-1: one west
+        nbr[b + W] = ids[y0 + w - 1]                     # x = 0 wraps to x = w-1
+        self._built[y] = 1
+        self._todo -= 1
+        if not self._todo:
+            self.complete = True
+
+    def _build_rows_of(self, *tiles: int) -> None:
+        """Build the rows of the given tiles that aren't built yet (before writing their slots)."""
+        w, built = self.w, self._built
+        for t in tiles:
+            y = t // w
+            if not built[y]:
+                self._build_row(y, range(self.n))
+
     # -------------------------------------------------------------------
     # Static edge writing
     # -------------------------------------------------------------------
@@ -207,30 +311,38 @@ class Map:
 
         edge_type:  1=open  2=kelp  3=portal
         pid:        portal id, or -1
-        """
-        # Both slots for this physical edge
-        slot1 = idx * 4 + d
-        d2 = (d + 2) & 3
-        idx2 = self._geo_nbr[slot1]
-        slot2 = idx2 * 4 + d2
 
+        Lazy map: the rows of both tiles of the edge are built first, so the
+        edge sits on top of their geometric values (build_all never undoes it).
+        """
+        slot1 = idx * 4 + d
         edge = self.edge
         # Skip if already written with the same data
         if edge[slot1] == edge_type and self.portal_id[slot1] == pid:
             return
+
+        # Both slots for this physical edge
+        d2 = (d + 2) & 3
+        idx2 = self.geo(slot1)
+        slot2 = idx2 * 4 + d2
 
         edge[slot1] = edge_type
         edge[slot2] = edge_type
         self.portal_id[slot1] = pid
         self.portal_id[slot2] = pid
 
+        if not self.complete:                            # lazy map: rows before writes (inline: hot)
+            w, built = self.w, self._built
+            if not built[idx // w]:
+                self._build_row(idx // w, range(self.n))
+            if not built[idx2 // w]:
+                self._build_row(idx2 // w, range(self.n))
         nbr = self.nbr
-        geo = self._geo_nbr
 
         if edge_type == 1:
             # open — ensure nbr points to geometric neighbour
-            nbr[slot1] = geo[slot1]
-            nbr[slot2] = geo[slot2]
+            nbr[slot1] = idx2
+            nbr[slot2] = idx
 
         elif edge_type == 2:
             # kelp — blocked
@@ -291,20 +403,22 @@ class Map:
         # Canonical has d in {N, W}. The other slot is the geometric neighbour's opposite.
         d_opp = (d_a + 2) & 3
         idx_a_canon = canon_a >> 2
-        idx_a_other = self._geo_nbr[canon_a]
+        idx_a_other = self.geo(canon_a)
         slot_a_opp = idx_a_other * 4 + d_opp
 
         idx_b_canon = canon_b >> 2
-        idx_b_other = self._geo_nbr[canon_b]
+        idx_b_other = self.geo(canon_b)
         slot_b_opp = idx_b_other * 4 + d_opp
 
+        if not self.complete:                            # lazy map: rows before writes
+            self._build_rows_of(idx_a_canon, idx_a_other, idx_b_canon, idx_b_other)
         nbr = self.nbr
 
         if d_a == N:
             # Horizontal edge: canonical d=N (north side), partner d=S (south side)
             # Edge A: between idx_a_other (tile above, via N) and idx_a_canon (tile below)
             # Actually canonical d=N means: tile idx_a_canon has this edge on its North side
-            # The tile on the other side is idx_a_other (the tile to the north = geo_nbr[canon_a])
+            # The tile on the other side is idx_a_other (the tile to the north = geo(canon_a))
             # So: crossing North from idx_a_canon → should arrive at the OTHER portal's south-side tile
             # And: crossing South from idx_a_other → should arrive at the OTHER portal's north-side tile
             #
@@ -333,7 +447,7 @@ class Map:
 
         elif d_a == W:
             # Vertical edge: canonical d=W (west side), partner d=E (east side)
-            # Edge A: between idx_a_other (tile to the west = geo_nbr via W) and idx_a_canon
+            # Edge A: between idx_a_other (tile to the west = geo() via W) and idx_a_canon
             # idx_a_canon has this edge on its West side.
             # idx_a_other is the tile to the west (crossing W from idx_a_canon).
             #

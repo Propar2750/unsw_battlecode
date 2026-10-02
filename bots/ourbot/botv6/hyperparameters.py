@@ -65,3 +65,6 @@ ROUTE_LEG_SLACK = 4       # a leg may be this many steps longer than the Manhatt
 ROUTE_LEG_MAX_TILES = 40  # a leg search gives up (no leg) after reaching this many tiles: CPU cap on unreachable pearls
 POCKET_MIN_PEARLS = 3     # pearls a route ending in a trap needs outside a pocket (the tail half splits out after)
 ESCAPE_FOG_TILES = 8     # escape_check: a child room search that meets unseen tiles after at least this many tiles counts as room
+
+# First turn CPU (main.py; spec docs/specs/2026-10-02-first-turn-cpu.md §2.4)
+FIRST_TURN_ROWS = 5      # a process's first turn builds the map's nbr rows within this many rows of its head: vision radius 3 + 2 for an enemy head's sprint (its enemy_check); the rest next turn
