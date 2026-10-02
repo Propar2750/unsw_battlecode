@@ -3,7 +3,7 @@
 Date: 2026-10-02
 Branch: `feat/botv7-friendly-check` (worktree `../unsw_battlecode-friendly`), off main 26abe60.
 Issue: #16 (communication between bots so they don't block each other's path). Related, deferred: #24 (ally collisions through portals).
-Status: spec + behaviour walkthrough (§5b) written, waiting for the user's review. No code yet.
+Status: approved by the user ("implement it") with the pocket-tag exemption; implementing.
 
 ## What the user said (verbatim)
 
@@ -25,6 +25,7 @@ Answers to the questions asked before this spec:
 - **What a planner does with the flag:** "Like the enemy flag (Recommended)". Pearls and routes leave flagged first steps out of their search. Explore skips flagged directions. A sprint end that boxes an ally in is cut shorter. first_turn and fallback prefer unflagged moves but still take a flagged one if it is their only safe move.
 - **The queen:** "No, queen untouched (Recommended)".
 - **Regression:** "A/B + australia cpu test should be enough since it is not that big, and basically arena on botv7 unchanged(if it is not same as botv6) and botv6 and botv5 and yeah. also changes to be done in botv7."
+- **Review of the behaviour walkthrough:** "pocket routes - i do not approve,it should not early split because of this, it might not do it because of some reason but if pocket flag is on this check  does not matter  . 2. okay measure that. and implement it"
 
 ## Why (measurement, `lab/allycomm`, botv6 = botv7 today, 55 games, 2026-10-02)
 
@@ -119,7 +120,11 @@ A list of ally head tiles seen this round, our own excluded. It is built in `Map
 - `movement.trapped` / `last_resort`;
 - everything the queen does (`queen_turn`, `defense`, `patrol`).
 
-Pocket routes (step 2c) go through `routes.candidates` and `_end_ok`, so they are covered.
+**Pocket tag on: the check does not apply** (user: "if pocket flag is on this check does not matter"). `_in_pocket` (step 2c) re-plans with `routes.plan(..., in_pocket=True)`:
+- `routes.plan` passes `friendly=not in_pocket` to `routes.candidates`, so an in-pocket re-plan leaves no friendly-flagged first steps out;
+- `_send_route` gets a keyword `friendly: bool = True`, passed on to `movement.sprint`; `_in_pocket` passes `friendly=False`.
+
+So the friendly check can never make a tagged dragon miss its route and split early. Untagged turns (step 3, where pocket routes are planned) use the check as usual.
 
 **Behaviour to expect:**
 - **A dragon whose next step would box an ally in** takes another path to the same pearl if there is one, else another pearl, else explores, else the fallback. Next turn the ally has moved, and the old path is usually open again.
@@ -160,9 +165,10 @@ Pocket routes (step 2c) go through `routes.candidates` and `_end_ok`, so they ar
 - `candidates` uses the same avoid set, so every route starts with an unflagged first step. The routes' end-state checks (ROOM / POCKET / `escape_check`) are unchanged.
 - The route's sprint can be cut shorter by `_end_ok`.
 
-**Pocket routes (step 2c, `_in_pocket`): changes, and this is the one surprising edge case.**
-- A dragon inside a pocket re-plans with `routes.plan`. If the only routes start with a flagged step, no route is sent. Then, as today, if where we stand is not ROOM, **the planned split happens now** (all but 2 segments).
-- So an ally head next to us in a pocket can make us split a turn or more earlier than we would have. Proposed: accept it. The split moves our old tail out, which frees room for that ally too, and it is rare (an ally head right next to us inside a pocket).
+**Pocket routes (step 2c, `_in_pocket`): no change while the pocket tag is on** (user decision, see §5).
+- The in-pocket re-plan and its route sprint ignore the flag. A tagged dragon re-plans and splits exactly as today, so the check can never cause an early split.
+- If 2c clears the tag (ROOM where we stand), the rest of that turn runs untagged and uses the check.
+- Choosing a pocket route in the first place (step 3, untagged) uses the check like any route: its first step must be unflagged.
 
 **Sprints in general (`movement.sprint_steps` / `_shorter` / `_end_ok`): changes.**
 - Length k is rejected if its end boxes in an ally, with the turn-start comparison of §2.
@@ -188,7 +194,7 @@ Pocket routes (step 2c) go through `routes.candidates` and `_end_ok`, so they ar
 
 **Sonar / intel / distress: no change.**
 
-**Two of our dragons meeting head-on in a 1-wide corridor: new behaviour.**
+**Two of our dragons meeting head-on in a 1-wide corridor: new behaviour** (user: "okay measure that").
 - Each one's step forward takes the other's last free tile, so both are flagged and both turn away or re-plan. Today the one that plays first steps in and the other dies.
 - If both are in a dead end (no unflagged ROOM / UNKNOWN step), the fallback takes the flagged step as today.
 - Risk: the two could dither, re-planning back towards each other every turn. The measurement saw 1,681 head-on stand-offs of 3+ rounds vs botv4 today. The regression counts them on the branch (§8).
