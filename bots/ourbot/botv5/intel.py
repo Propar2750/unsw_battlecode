@@ -19,6 +19,12 @@ where she is re-sends it with its original round ("Re-send with age"). One
 word per turn, in all four directions; a normal dragon's priority is the
 user's "Merge > Enemies > queen relay".
 
+Amendment (spec, 2026-10-02), user: "alright remove one enemy pos and relay
+the queens pos instead with how old it is. 1. and it should not be more than
+2-3 rounds old. 2-3 rounds is considered no information about queen". An
+ENEMIES word holds the closest 3 enemy heads plus the sender's stored queen
+position with its round, so a report relays her position too.
+
 Distress (spec docs/specs/2026-10-02-distress.md §2), user, 2026-10-02: "if
 it is a friendly bot it should send a distress message to that bot and on
 recieving that distress message the bot should die. the distress message will
@@ -59,7 +65,8 @@ class Intel:
 
     merge_msgs  this turn's (x, y, length) for the endgame merge: every STATUS
                 not naming our own head, and every QUEEN_POS of age 0 as
-                (x, y, MAX_LENGTH) (normal dragons only).
+                (x, y, MAX_LENGTH) (normal dragons only; never an ENEMIES
+                word's queen part).
     queen       a normal dragon's (x, y, round) of our queen's head, or None.
     reported    the queen's enemy head tiles reported this turn (age <=
                 ENEMY_REPORT_MAX_AGE), each once, none inside her own 7x7 view.
@@ -92,9 +99,13 @@ class Intel:
             our own ray coming back);
           - QUEEN_POS (normal dragons): age 0 into merge_msgs as MAX_LENGTH;
             age <= QUEEN_POS_MAX_AGE offered as the queen's position;
-          - ENEMIES (the queen): age <= ENEMY_REPORT_MAX_AGE, union of every
-            report, each tile once, then minus every tile within VISION_RADIUS
-            (wrapped Chebyshev) of her head: she sees those herself;
+          - ENEMIES, the queen: the enemy slots, age (of the enemy r4) <=
+            ENEMY_REPORT_MAX_AGE, union of every report, each tile once, then
+            minus every tile within VISION_RADIUS (wrapped Chebyshev) of her
+            head: she sees those herself; the queen part is ignored;
+          - ENEMIES, a normal dragon: the enemy slots are ignored; the queen
+            part (queen x, y, queen r4) is offered like a heard QUEEN_POS
+            (age <= QUEEN_POS_MAX_AGE), but never goes into merge_msgs;
           - DISTRESS (normal dragons): doomed if its ids include ct.get_id();
           - a normal dragon also looks for the queen's head in its own view
             this round (ally head with dragon id m.my_team, last_seen == now):
@@ -103,11 +114,13 @@ class Intel:
         Last, m.reserved is refilled: the ring round the queen's head for a
         normal dragon (ring), always empty for the queen.
 
-        Edge cases: the queen ignores QUEEN_POS (her own relayed position); a
-        normal dragon ignores ENEMIES; reports are rebuilt from scratch each
-        turn, never carried over; age 3 (or any age past the limits) dropped;
-        a position off the map (x >= w or y >= h: a false-positive word) or a
-        round before 0 dropped; STATUS outside the endgame is harmless (only
+        Edge cases: the queen ignores QUEEN_POS (her own relayed position) and
+        an ENEMIES word's queen part; a normal dragon ignores an ENEMIES
+        word's enemy slots; reports are rebuilt from scratch each turn, never
+        carried over; age 3 (or any age past the limits) dropped; a position
+        off the map (x >= w or y >= h: a false-positive word) or a round
+        before 0 dropped, each part of an ENEMIES word on its own (an off-map
+        queen part leaves the enemy slots usable, an off-map slot the rest); STATUS outside the endgame is harmless (only
         merge_msgs); the queen ignores DISTRESS; several DISTRESS words naming
         us: doomed once; distress and doomed are cleared first, every turn.
         """
@@ -133,21 +146,26 @@ class Intel:
                 if (msg[1], msg[2]) != (pos.x, pos.y):
                     msgs.append(msg[1:])
                 continue
-            age = (now - msg[-1]) % 4
-            if age > now:
-                continue                                    # a round before 0: garbage
             if typ == communication.TYPE_QUEEN_POS:
                 x, y = msg[1], msg[2]
-                if is_queen or x >= w or y >= h:
+                age = (now - msg[3]) % 4
+                if is_queen or x >= w or y >= h or age > now:   # age > now: a round before 0, garbage
                     continue
                 if age == 0:
                     msgs.append((x, y, communication.MAX_LENGTH))
                 if age <= q_max:
                     self._offer(x, y, now - age)
-            elif is_queen and age <= e_max:                 # ENEMIES
-                for x, y in msg[1]:
-                    if x < w and y < h:
-                        reported[y * w + x] = None
+            elif is_queen:                                  # ENEMIES: the enemy slots
+                age = (now - msg[2]) % 4
+                if age <= e_max and age <= now:
+                    for x, y in msg[1]:
+                        if x < w and y < h:
+                            reported[y * w + x] = None
+            else:                                           # ENEMIES: the queen part, not a merge msg
+                x, y = msg[3], msg[4]
+                age = (now - msg[5]) % 4
+                if x < w and y < h and age <= now and age <= q_max:
+                    self._offer(x, y, now - age)
         if is_queen:
             head = m.idx(pos.x, pos.y)
             r = Constants.VISION_RADIUS
@@ -245,7 +263,7 @@ class Intel:
         return q[0], q[1]
 
     def enemies_near_queen(self, m, q, now: int) -> list:
-        """(x, y) of the enemy heads seen this round within ENEMY_REPORT_RADIUS of q = (x, y), closest 4 first.
+        """(x, y) of the enemy heads seen this round within ENEMY_REPORT_RADIUS of q = (x, y), closest MAX_REPORTED (3) first.
 
         Heads: m.enemy_view, occ bit 2, last_seen == now, each tile once.
         Closest: wrapped Chebyshev to q, then wrapped Manhattan, then tile index.
@@ -275,7 +293,9 @@ class Intel:
         A normal dragon, the first that applies (merge > enemies > relay):
           1. endgame (merge.merging) with our head known: STATUS(head, length);
           2. it knows the queen and sees enemy heads within
-             ENEMY_REPORT_RADIUS of her: ENEMIES (closest 4), r4 = now;
+             ENEMY_REPORT_RADIUS of her: ENEMIES (closest 3), r4 = now, with
+             her stored position and stored round as the queen part (the
+             position the box was measured from);
           3. it knows the queen: QUEEN_POS relay with her stored round;
           4. nothing.
 
@@ -303,7 +323,7 @@ class Intel:
             return
         xys = self.enemies_near_queen(m, q, now)
         if xys:
-            communication.send_all(ct, communication.encode_enemies(xys, now))
+            communication.send_all(ct, communication.encode_enemies(xys, now, q[0], q[1], self.queen[2]))
             return
         communication.send_all(ct, communication.encode_queen(q[0], q[1], self.queen[2]))
 
