@@ -19,14 +19,25 @@ has the maximum distance to reach from any of the enemy bot ... maximum
 distance will include enemy or queen's body as barriers ... if we are able to
 get to absolute safety, that is well and good ... if we aren't, we will choose
 the safest spot." Of every tile she can end on with a free-step sprint, she
-takes the best by:
-  1. absolute safety: the strict enemy check fails there, no enemy
+takes the best (choose; spec docs/specs/2026-10-02-queen-survival.md §4).
+User, 2026-10-02: "defense should also run safety_check and not just go the
+farther tile from enemy, safety check if definitely trapped that tile should
+never be chosen" ... "if some tiles had returned maybe trapped prioritize
+those tiles ... just take the best possible decision to maximize living
+chances." Each checked tile gets a trap class from the raw room search of
+the body she'd have there (safety.trap_class): ROOM, MAYBE (no room, but an
+unseen edge left out) or TRAPPED (no room, nothing unseen). Ranking:
+  1. trap class: ROOM, then MAYBE, then TRAPPED;
+  2. absolute safety: the strict enemy check fails there, no enemy
      reported by sonar could see her there (safety.reported_danger), and it
-     has no portal edge (safety.portal_side);
-  2. her room check (safety.safe_check, QUEEN) is ROOM there;
-  3. the most walking steps any threat needs to reach it (bodies and kelp as
+     has no portal edge (safety.portal_side) - unflagged before flagged;
+  3. more tiles reached by that room search (MAYBE and TRAPPED only: a
+     ROOM search stops as soon as it finds room, so its count says nothing);
+  4. the most walking steps any threat needs to reach it (bodies and kelp as
      barriers);
-  4. the fewest steps, then path order.
+  5. the fewest steps, then path order.
+Only the first DEFENSE_ROOM_CHECKS tiles by (unflagged first, distance,
+steps, path order) are checked, stopping at the first unflagged ROOM.
 """
 import actions
 import config
@@ -44,7 +55,8 @@ def defend(ct, m, body, now: int) -> bool:
 
     Edge cases: head unknown or no body, or no tile she can end on: False
     (the queen's fallback handles a queen with no legal step). Nothing flagged:
-    False, and the turn goes on to pearls.
+    False, and the turn goes on to pearls. Once triggered with end tiles it
+    always sends its pick, even a definitely trapped one (choose).
     """
     pos = ct.get_position()
     head = m.idx(pos.x, pos.y)
@@ -72,12 +84,11 @@ def defend(ct, m, body, now: int) -> bool:
         flagged |= {e for e in ends if safety.portal_side(m, e)}
     threats = threat_heads(m, ends, now, reaches)
     dist = distances(m, threats, ends, tiles, now)
-    e = choose(m, ends, flagged, dist, now)
+    e, code, reached, checked = choose(m, ends, flagged, dist, now)
     path = ends[e][0]
     if config.DEBUG:
-        ct.output_log("DEFENSE", now, e, f"safe={int(e not in flagged)}",
-                      f"room={int(safety.safe_check(m, ends[e][2], [], now, eat=False, pol=POL) == safety.ROOM)}",
-                      f"dist={dist[e]}", f"steps={len(path)}")
+        ct.output_log("DEFENSE", now, e, f"safe={int(e not in flagged)}", f"trap={TRAP_NAMES[code]}",
+                      f"reached={reached}", f"dist={dist[e]}", f"steps={len(path)}", f"checked={checked}")
     if len(path) == 1:
         movement.step(ct, m, head, path[0], now, pol=POL)
     else:
@@ -185,20 +196,38 @@ def distances(m, threats, ends: dict, tiles, now: int) -> dict:
     return dist
 
 
-def choose(m, ends: dict, flagged: set, dist: dict, now: int) -> int:
-    """The hiding tile: absolute safety, then room, then distance, then fewest steps (module docstring).
+def choose(m, ends: dict, flagged: set, dist: dict, now: int) -> tuple:
+    """(hiding tile, its trap class, tiles its room search reached, room searches run): the module docstring's ranking.
 
-    Room checks are searches, so only the best DEFENSE_ROOM_CHECKS of a class
-    (by distance) get one; if none of those has room, the class's best by
-    distance is taken. The safe class always beats the flagged one.
+    Candidates are sorted by (flagged, -dist, steps, path order): unflagged
+    first, farthest from threats first. They are checked in that order with
+    safety.trap_class (QUEEN: her room threshold, no portals, unknowns not
+    mapped to ROOM / NO_WAY_BACK), at most DEFENSE_ROOM_CHECKS of them,
+    stopping at the first unflagged ROOM (nothing can beat it). Of the
+    checked ones the best by: class (ROOM < MAYBE < TRAPPED), unflagged,
+    more tiles reached (MAYBE and TRAPPED only), larger dist, fewer steps,
+    path order.
+
+    Edge cases: every checked tile TRAPPED: the one whose search reached
+    the most tiles; no tile unflagged: the flagged one with the best class;
+    a tile past the first DEFENSE_ROOM_CHECKS is never picked. ends must
+    not be empty (defend returns before). Cost: at most DEFENSE_ROOM_CHECKS
+    room searches (~1-5M points each), cached for the turn.
     """
     order = {e: i for i, e in enumerate(ends)}
-    for cls in ([e for e in ends if e not in flagged], [e for e in ends if e in flagged]):
-        if not cls:
-            continue
-        cls.sort(key=lambda e: (-dist[e], len(ends[e][0]), order[e]))
-        for e in cls[:hp.DEFENSE_ROOM_CHECKS]:
-            if safety.safe_check(m, ends[e][2], [], now, eat=False, pol=POL) == safety.ROOM:
-                return e
-        return cls[0]
-    return next(iter(ends))
+    cands = sorted(ends, key=lambda e: (e in flagged, -dist[e], len(ends[e][0]), order[e]))
+    best, best_key, best_code, best_reached = -1, None, safety.NO_WAY_BACK, 0
+    checked = 0
+    for e in cands[:hp.DEFENSE_ROOM_CHECKS]:
+        code, reached = safety.trap_class(m, ends[e][2], now, pol=POL)
+        checked += 1
+        bad = e in flagged
+        key = (code, bad, 0 if code == safety.ROOM else -reached, -dist[e], len(ends[e][0]), order[e])
+        if best_key is None or key < best_key:
+            best, best_key, best_code, best_reached = e, key, code, reached
+        if code == safety.ROOM and not bad:
+            break
+    return best, best_code, best_reached, checked
+
+
+TRAP_NAMES = {safety.ROOM: "ROOM", safety.UNKNOWN_NO_PATH: "MAYBE", safety.NO_WAY_BACK: "TRAPPED"}

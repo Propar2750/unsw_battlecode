@@ -15,7 +15,7 @@ QUEEN_SPRINT_RADIUS = 1   # the queen's sprints stay within this wrapped Chebysh
 QUEEN_FALLBACK_SPLIT = 2  # segments the queen splits off when no step passes her checks (queen_turn fallback)
 DEFENSE_MAX_STEPS = 4     # defense.py: longest free-step sprint considered for hiding (path CPU)
 DEFENSE_DIST_CAP = 20     # defense.py: threat BFS depth; further counts as DEFENSE_DIST_CAP + 1
-DEFENSE_ROOM_CHECKS = 4   # defense.py: room checks per safety class (each is a search)
+DEFENSE_ROOM_CHECKS = 8   # defense.py: trap-class room searches per defense turn at most (each ~1-5M points; spec 2026-10-02-queen-survival.md §4)
 PATROL_RADIUS = 15        # patrol.py: walking steps the queen's pearl patrol looks within (was 40: CPU, spec 2026-10-02-queen-cpu.md)
 
 # Splitting (splitting.decide; strategy docs/strategy/splitting.md, spec docs/specs/2026-10-02-splitting.md)

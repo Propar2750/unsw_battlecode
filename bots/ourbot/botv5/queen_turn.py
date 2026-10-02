@@ -18,7 +18,8 @@ is not bound by it ("for defense she can").
 Order (the first step that sends an action wins):
   0. the process's first turn (round 0, or after a CPU restart): first_turn,
      cheap, no searches;
-  1. defense.defend (skeleton for now: never acts);
+  1. defense.defend: an enemy in view could reach a tile she might end on:
+     hide on the best end tile (trap class, safety, distance; defense.py);
   1b. split, by the normal dragons' rules (splitting.decide with QUEEN: rules
      1, 2, 3, E and ct.can_split), only if her head tile is safe to stand on
      after the split (_split_safe: a split turn doesn't move her); the child
