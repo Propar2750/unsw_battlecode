@@ -14,7 +14,7 @@ from conftest import FakeCt
 from mapping import Map
 from selfbody import SelfBody
 
-NOW = 150                                      # past SPLIT_FREE_UNTIL_ROUND (125): split rule 1 is off
+NOW = 350                                      # SPLIT_UNTIL_ROUND (350): split rule 1 is off
 
 
 @pytest.fixture(autouse=True)
@@ -67,7 +67,7 @@ def test_split_when_splitting_says_so(monkeypatch):
 
 
 def test_pearl_when_no_split():
-    ct, m, body = setup(BODY3, pearls={(10, 8)})            # length 3, round 150: no split rule
+    ct, m, body = setup(BODY3, pearls={(10, 8)})            # length 3, round 350: no split rule
     assert normal_turn.execute_turn(ct, m, body, NOW) in ("route", "pearl")
     assert ct.sent == ["MOVE N"]
 
@@ -194,7 +194,7 @@ import routes  # noqa: E402
 
 DEAD_END = [(10, 9), (10, 8), (10, 7)]
 DEAD_END_KELP = {(x, y, d) for x, y in DEAD_END for d in (1, 3)} | {(10, 7, 0)}
-EARLY = 20                                     # round < SPLIT_FREE_UNTIL_ROUND: split rule 1 is on
+EARLY = 20                                     # round < SPLIT_UNTIL_ROUND: split rule 1 is on
 
 
 @pytest.fixture(autouse=True)
@@ -253,7 +253,7 @@ def test_pocket_of_two_is_not_taken():
 
 
 def test_tagged_takes_the_last_pearl_without_asking_splitting(monkeypatch):
-    # control: untagged, the same board splits by rule 1 (length 4, round < 50)
+    # control: untagged, the same board splits by rule 1 (length 4, round < 350)
     ct, m, body = pocket_setup(IN_4, [(10, 7)])
     assert normal_turn.execute_turn(ct, m, body, EARLY) == "split"
     assert ct.sent == ["SPLIT 2"]
@@ -284,7 +284,7 @@ def test_tagged_trapped_with_no_pearl_left_does_the_planned_split(monkeypatch):
 
 def test_tagged_not_trapped_clears_the_tag_and_runs_the_ordinary_turn(monkeypatch):
     # no pearls, open ground: no route, safe_check is ROOM -> untagged turn, where split
-    # rule 1 (round < 50) gives 2 segments, not the planned split's L - 2 = 3
+    # rule 1 (round < 350) gives 2 segments, not the planned split's L - 2 = 3
     body5 = [(10, 10), (10, 11), (10, 12), (10, 13), (10, 14)]
     calls = spy_decide(monkeypatch)
     normal_turn.pocket_left = 3
