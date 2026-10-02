@@ -1,8 +1,7 @@
-"""splitting.decide: rules 0/1/2/3, rule E, child size (spec docs/specs/2026-10-02-splitting.md)."""
+"""splitting.decide: rules 0/1, rule E, legality (specs docs/specs/2026-10-02-splitting.md, 2026-10-03-split-rule-v2.md)."""
 import pytest
 
 import enemy_length
-import hyperparameters
 import pathfinding
 import safety
 import splitting
@@ -38,11 +37,13 @@ COIL5 = [(10, 10), (10, 11), (11, 11), (12, 11), (12, 10)]
 
 
 def test_queen_splits_by_the_same_rules_as_a_normal_dragon():
-    # spec docs/specs/2026-10-02-queen-split.md: decide() gives the queen the same k as NORMAL
+    # spec docs/specs/2026-10-02-queen-split.md: decide() gives the queen the same k as NORMAL;
+    # spec 2026-10-03-split-rule-v2.md: at any round (her round-75 cutoff lives in queen_turn)
     long7 = [(10, 10 + i) for i in range(7)]
     long8 = [(10, 10 + i) for i in range(8)]
     cases = [(STRAIGHT4, 10, ()), (STRAIGHT4[:3], 10, ()), (long7, 100, ()), (long7, 350, ()),
-             (COIL5, 100, ()), (COIL5, 100, {(13, 10)}), (long8, 10, {(10, 9), (10, 8)})]
+             (COIL5, 100, ()), (COIL5, 100, {(13, 10)}), (long8, 10, {(10, 9), (10, 8)}),
+             (STRAIGHT4, 75, ()), (STRAIGHT4, 200, ()), (STRAIGHT4, 349, ())]
     for xys, now, pearls in cases:
         got = []
         for pol, dragon_id in ((NORMAL, 5), (QUEEN, 0)):
@@ -55,41 +56,32 @@ def test_queen_splits_by_the_same_rules_as_a_normal_dragon():
     assert splitting.decide(ct, m, body, 10, pol=QUEEN) == 2         # rule 1 at length 4
 
 
-def test_rule1_early_split_at_length_4():
-    ct, m, body = setup(STRAIGHT4, 10)
-    assert splitting.decide(ct, m, body, 10, pol=NORMAL) == 2
+def test_rule1_split_at_length_4_until_round_350():
+    for now in (10, 124, 125, 200, 349):                           # no band at 125 any more (v2)
+        safety.clear_cache()
+        pathfinding.clear_cache()
+        ct, m, body = setup(STRAIGHT4, now)
+        assert splitting.decide(ct, m, body, now, pol=NORMAL) == 2, now
+    ct, m, body = setup(STRAIGHT4, 350)                            # no splits from round 350
+    assert splitting.decide(ct, m, body, 350, pol=NORMAL) == 0
     ct, m, body = setup(STRAIGHT4[:3], 10)                         # length 3: nothing
     assert splitting.decide(ct, m, body, 10, pol=NORMAL) == 0
-    ct, m, body = setup(STRAIGHT4, 124)                            # last round of rule 1 (issue #18)
-    assert splitting.decide(ct, m, body, 124, pol=NORMAL) == 2
-    ct, m, body = setup(STRAIGHT4, 125)                            # rule 1 off: length 4, no tail pearl
-    assert splitting.decide(ct, m, body, 125, pol=NORMAL) == 0
+    ct, m, body = setup(STRAIGHT4[:3], 200)
+    assert splitting.decide(ct, m, body, 200, pol=NORMAL) == 0
 
 
-def test_rule2_from_length_7_until_round_350():
+def test_long_dragon_splits_off_only_2():
+    # rule 2 (>= 7) is gone; a long dragon gets rule 1's child of 2 (no tail pearl needed)
     long7 = [(10, 10 + i) for i in range(7)]
-    ct, m, body = setup(long7, 150)
-    assert splitting.decide(ct, m, body, 150, pol=NORMAL) == 2
-    ct, m, body = setup(long7, 350)                                 # no splits from round 350
-    assert splitting.decide(ct, m, body, 350, pol=NORMAL) == 0
-
-
-def test_rule3_needs_a_tail_pearl():
-    ct, m, body = setup(COIL5, 150)                                 # length 5, round 150, no pearl
-    assert splitting.decide(ct, m, body, 150, pol=NORMAL) == 0
-
-
-def test_rule3_tail_wins_the_race():
-    # pearl east of the tail: the child eats it this round; the head needs 5 steps (2 free a turn)
-    ct, m, body = setup(COIL5, 150, pearls={(13, 10)})
+    ct, m, body = setup(long7, 200)
+    assert splitting.decide(ct, m, body, 200, pol=NORMAL) == 2
+    ct, m, body = setup(COIL5, 150)                                # length 5, no pearl: splits now
     assert splitting.decide(ct, m, body, 150, pol=NORMAL) == 2
 
 
-def test_rule3_tie_goes_to_the_head():
-    # pearl next to both the head and the tail: both eat it this round
-    body5 = [(11, 10), (11, 11), (12, 11), (13, 11), (13, 10)]      # head (11,10), tail (13,10)
-    ct, m, body = setup(body5, 100, pearls={(12, 10)})
-    assert splitting.race_child(m, body.tiles, m.idx(11, 10), 100, 5) == 0
+def test_rule3_helpers_are_gone():
+    for name in ("race_child", "tail_nearest", "head_round"):
+        assert not hasattr(splitting, name), name
 
 
 def test_rule_e_eat_first_blocks_the_split():
@@ -106,11 +98,13 @@ def test_illegal_split_is_not_sent():
     assert splitting.decide(ct, m, body, 10, pol=NORMAL) == 0
 
 
-def test_unknown_tail_gives_no_rule3_split():
+def test_unknown_tail_still_splits_by_rule1():
+    # rule 1 needs no tail; rule E's T is 0 with an unknown tail
     ct, m, body = setup(COIL5, 100, pearls={(13, 10)})
     tiles = [-1] + body.tiles[1:]
-    assert splitting.race_child(m, tiles, m.idx(10, 10), 100, 5) == 0
     assert splitting.tail_pearls(m, tiles, 100, 2) == 0
+    body.tiles = tiles
+    assert splitting.decide(ct, m, body, 100, pol=NORMAL) == 2
 
 
 def test_candidate_sources():
@@ -126,16 +120,6 @@ def test_candidate_sources():
     assert not splitting.is_candidate(m, i, 100, 101)
     m.next_spawn[i], m.last_seen[i] = 99, 90                        # came due while out of view
     assert splitting.is_candidate(m, i, 100, 100)
-
-
-def test_longer_child_when_only_a_sprint_wins(monkeypatch):
-    # SPLIT_MIN_LEN raised to 9: length 8 is in rule 3's band. The pearl is 2 steps from the tail;
-    # a child of 2-4 (1 free step) eats it next round, a tie with the head; 5 (2 free steps) wins.
-    monkeypatch.setattr(hyperparameters, "SPLIT_MIN_LEN", 9)
-    body8 = [(10, 10), (10, 11), (10, 12), (11, 12), (12, 12), (12, 11), (12, 10), (12, 9)]
-    ct, m, body = setup(body8, 100, pearls={(12, 7)})
-    monkeypatch.setattr(splitting, "head_round", lambda m_, head, c, now, length: now + 1)
-    assert splitting.race_child(m, body.tiles, m.idx(10, 10), 100, 8) == 5
 
 
 def test_tail_pearls_blocked_by_the_parent():

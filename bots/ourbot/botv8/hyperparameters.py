@@ -14,20 +14,18 @@ QUEEN_UNSURE_EXTRA = 4    # the queen takes an unsure enemy length ("at least n"
 QUEEN_FOG_TILES = 25      # the queen's room search counts as room if it reached this many tiles before unseen edges stopped it
 QUEEN_SPRINT_RADIUS = 1   # the queen's sprints stay within this wrapped Chebyshev distance of her start head: the 3x3 bubble (policy.QUEEN; spec docs/specs/2026-10-02-queen-bubble.md)
 QUEEN_FALLBACK_SPLIT = 2  # segments the queen splits off when no step passes her checks (queen_turn fallback)
+QUEEN_SPLIT_UNTIL_ROUND = 75  # queen_turn step 1b (her strategic split) only before this round; her trapped split (4.3) is not bound by it (spec docs/specs/2026-10-03-split-rule-v2.md §2)
 DEFENSE_MAX_STEPS = 4     # defense.py: longest free-step sprint considered for hiding (path CPU)
 DEFENSE_DIST_CAP = 20     # defense.py: threat BFS depth; further counts as DEFENSE_DIST_CAP + 1
 DEFENSE_ROOM_CHECKS = 8   # defense.py: trap-class room searches per defense turn at most (each ~1-5M points; spec 2026-10-02-queen-survival.md §4)
 PATROL_RADIUS = 15        # patrol.py: walking steps the queen's pearl patrol looks within (was 40: CPU, spec 2026-10-02-queen-cpu.md)
 
-# Splitting (splitting.decide; strategy docs/strategy/splitting.md, spec docs/specs/2026-10-02-splitting.md)
-SPLIT_FREE_UNTIL_ROUND = 125 # rule 1: before this round, split as soon as length >= SPLIT_MIN_LEN_EARLY
-SPLIT_MIN_LEN_EARLY = 4      # the smallest length that splits (4 = 2 + 2, the smallest legal split)
-SPLIT_UNTIL_ROUND = 350      # no strategy splits from this round on
-SPLIT_MIN_LEN = 7            # rule 2: split at this length or more (rounds SPLIT_FREE_UNTIL_ROUND..SPLIT_UNTIL_ROUND)
-SPLIT_CHILD_LEN = 2          # segments the child gets by default; rule 3 may give more when a sprint is required
+# Splitting (splitting.decide; strategy docs/strategy/splitting.md, specs docs/specs/2026-10-02-splitting.md, 2026-10-03-split-rule-v2.md)
+SPLIT_UNTIL_ROUND = 350      # rule 1: before this round, split as soon as length >= SPLIT_MIN_LEN; no strategy splits from this round on
+SPLIT_MIN_LEN = 4            # rule 1: the smallest length that splits (4 = 2 + 2, the smallest legal split)
+SPLIT_CHILD_LEN = 2          # segments the child gets (the rear SPLIT_CHILD_LEN of our body)
 EAT_FIRST_MARGIN = 1         # rule E: no split this turn if the head would eat more than this many pearls more than the child
 PAST_FEW_ROUNDS = 3          # a pearl seen at most this many rounds ago still counts for the tail
-TAIL_PEARL_RADIUS = 3        # rule 3: walking steps the tail's pearl search looks
 EAT_FIRST_MAX_STEPS = 4      # rule E: path length cap for counting pearls eaten this turn (CPU)
 TRAIL_GAP = 1      # spare steps when following our own trail; absorbs one surprise pearl
 IDLE_SPLIT = True  # early on, split the tail half off when long, before chasing any pearl (main.py)

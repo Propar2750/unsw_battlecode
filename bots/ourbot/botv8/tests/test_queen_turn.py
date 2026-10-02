@@ -31,10 +31,10 @@ def fresh():
     yield
 
 
-def setup(w, h, body_xys, box=None, kelp=()):
-    """A queen (id 0) with body_xys (head first), no spawn tiles. box: tiles walled in by kelp;
-    kelp: extra (x, y, d) kelp edges. Both must be set before the first Map.update, which
-    never re-reads an edge it already knows (edges don't change in a game)."""
+def setup(w, h, body_xys, box=None, kelp=(), now=NOW):
+    """A queen (id 0) with body_xys (head first), no spawn tiles, seen in round now. box: tiles
+    walled in by kelp; kelp: extra (x, y, d) kelp edges. Both must be set before the first
+    Map.update, which never re-reads an edge it already knows (edges don't change in a game)."""
     ct = FakeCt(w, h, head=body_xys[0], pearl_time=-1)
     ct.set_body(body_xys)
     ct.kelp.update(kelp)
@@ -46,7 +46,7 @@ def setup(w, h, body_xys, box=None, kelp=()):
                     ct.kelp.add((x, y, d))
     m = Map(w, h)
     body = SelfBody()
-    m.update(ct, NOW)
+    m.update(ct, now)
     body.update(ct, m)
     enemy_length.enemies.update(ct, m)
     return ct, m, body
@@ -360,6 +360,48 @@ def test_defense_acting_wins_over_the_split(monkeypatch):
     ct, m, body = setup(20, 20, QUEEN4)
     assert queen_turn.execute_turn(ct, m, body, NOW) == "defense"
     assert ct.sent == []
+
+
+# --- step 1b's round cutoff (spec docs/specs/2026-10-03-split-rule-v2.md §2) ---
+
+def test_strategic_split_until_round_74(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
+    last = hyperparameters.QUEEN_SPLIT_UNTIL_ROUND - 1
+    ct, m, body = setup(20, 20, QUEEN4, now=last)
+    assert queen_turn.execute_turn(ct, m, body, last) == "split"
+    assert ct.sent == ["SPLIT 2"]
+    assert ct.logs[-1] == f"QUEEN split {last} 2 4"
+
+
+def test_no_strategic_split_from_round_75(monkeypatch):
+    calls = []
+    real = splitting.decide
+
+    def spy(*a, **k):
+        calls.append(1)
+        return real(*a, **k)
+    monkeypatch.setattr(splitting, "decide", spy)
+    cutoff = hyperparameters.QUEEN_SPLIT_UNTIL_ROUND
+    for now in (cutoff, 200):
+        actions.take()
+        ct, m, body = setup(20, 20, QUEEN4, now=now)
+        assert queen_turn.execute_turn(ct, m, body, now) != "split", now
+        assert not any(c.startswith("SPLIT") for c in ct.sent)
+    assert calls == []                                             # step 1b never asks decide
+    # a normal dragon at the same round still gets k = 2 from decide (the cutoff is the queen's)
+    from policy import NORMAL
+    ct, m, body = setup(20, 20, QUEEN4, now=cutoff)
+    assert real(ct, m, body, cutoff, pol=NORMAL) == 2
+
+
+def test_trapped_queen_still_splits_from_round_75(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
+    cutoff = hyperparameters.QUEEN_SPLIT_UNTIL_ROUND
+    box = {(10, 10, N), (10, 10, E), (10, 10, W)}                  # kelp on three sides, neck south
+    ct, m, body = setup(20, 20, QUEEN4, kelp=box, now=cutoff)
+    assert queen_turn.execute_turn(ct, m, body, cutoff) == "split"
+    assert ct.sent == ["SPLIT 2"]
+    assert ct.logs[-1] == f"QUEEN fallback {cutoff} split 2 4"     # 4.3, not step 1b
 
 
 def test_first_turn_never_takes_the_split_step():

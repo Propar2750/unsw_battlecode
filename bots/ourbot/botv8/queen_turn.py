@@ -20,14 +20,18 @@ Order (the first step that sends an action wins):
      cheap, no searches;
   1. defense.defend: an enemy in view could reach a tile she might end on:
      hide on the best end tile (trap class, safety, distance; defense.py);
-  1b. split, by the normal dragons' rules (splitting.decide with QUEEN: rules
-     1, 2, 3, E and ct.can_split), only if her head tile is safe to stand on
+  1b. split, only before round QUEEN_SPLIT_UNTIL_ROUND (75; spec
+     docs/specs/2026-10-03-split-rule-v2.md §2: from round 75 on the step is
+     skipped entirely and she keeps all her length), by the normal dragons'
+     rules (splitting.decide with QUEEN: rules 1 (length >= 4 before round
+     350), E and ct.can_split), only if her head tile is safe to stand on
      after the split (_split_safe: a split turn doesn't move her); the child
      is the rear k segments, a new process playing normal_turn. Spec
      docs/specs/2026-10-02-queen-split.md (user: "the queen should also be
      using the same splitting rule as normal turn so that we populate the
      map with enough bots"). Logs "QUEEN split <round> <k> <length>" under
-     DEBUG, so it can be told from her trapped split (4.3);
+     DEBUG, so it can be told from her trapped split (4.3), which the
+     round-75 cutoff does not touch;
   2. pearls: routes.plan with room routes only (can_split_later False, so
      never a pocket), else find_nearest_pearl, else find_remembered_pearl;
      sent with movement.sprint (free steps, paced onto the pearl tiles);
@@ -96,17 +100,20 @@ def execute_turn(ct, m, body, now: int) -> str:
     "defense", "route", "pearl", "explore", "patrol", "idle", "fallback", "split",
     "risky", "portal" or "none" (first turn: "first", "split", "portal" or "none").
 
-    "split" is either step 1b (her strategic split; DEBUG log "QUEEN split")
-    or 4.3 (her trapped split; DEBUG log "QUEEN fallback ... split").
+    "split" is either step 1b (her strategic split, rounds < QUEEN_SPLIT_UNTIL_ROUND
+    only; DEBUG log "QUEEN split") or 4.3 (her trapped split, any round; DEBUG
+    log "QUEEN fallback ... split").
 
     Edge cases: head unknown (-1) or no body tiles: steps 1b, 2-3 and 4.1
     are skipped (they need a head and a body), and so is 4.2; 4.3 still
     splits if legal (movement.trapped needs no head), else "none" (4.4 needs
     her head). Her first
     turn (first_turn) and a turn defense acted on never reach step 1b.
-    Step 1b wins over everything after it: when she is also trapped, she
-    splits by the rules (no distress call this turn; that comes only from
-    movement.trapped in 4.3).
+    Round >= QUEEN_SPLIT_UNTIL_ROUND: step 1b is skipped (splitting.decide
+    isn't even called) and the turn goes on at step 2; a trapped queen still
+    splits in 4.3. Step 1b wins over everything after it: when she is also
+    trapped before round 75, she splits by the rules (no distress call this
+    turn; that comes only from movement.trapped in 4.3).
     """
     global _first
     fresh = _first
@@ -122,12 +129,13 @@ def execute_turn(ct, m, body, now: int) -> str:
     if defense.defend(ct, m, body, now):
         return "defense"
     if head >= 0 and tiles:
-        k = splitting.decide(ct, m, body, now, pol=POL)
-        if k and _split_safe(m, tiles, head, k, now):
-            if config.DEBUG:
-                ct.output_log("QUEEN split", now, k, ct.get_length())
-            actions.split(ct, k)
-            return "split"
+        if now < hyperparameters.QUEEN_SPLIT_UNTIL_ROUND:
+            k = splitting.decide(ct, m, body, now, pol=POL)
+            if k and _split_safe(m, tiles, head, k, now):
+                if config.DEBUG:
+                    ct.output_log("QUEEN split", now, k, ct.get_length())
+                actions.split(ct, k)
+                return "split"
         if hyperparameters.ROUTES:
             r = routes.plan(m, head, now, tiles, False, False, pol=POL)
             if r is not None and movement.sprint(ct, m, tiles, head, r.path, now,
