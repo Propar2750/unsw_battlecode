@@ -300,7 +300,6 @@ def test_can_enter_and_why_not_treat_the_ring_as_a_wall():
     assert not pathfinding.can_enter(m, ring, 5, NOW, body=VirtualBody([m.idx(5, 6), head]))
     assert pathfinding.can_enter(m, m.idx(6, 5), 1, NOW)
     assert movement.why_not(m, head, N, NOW, pol=NORMAL) == "queen"
-    assert movement.why_not(m, head, N, NOW, pol=NORMAL, ring=False) == ""
     assert movement.why_not(m, head, E, NOW, pol=NORMAL) == ""
     m.occ[ring] = pack_occ(0, 0, 0, 7)                         # a dragon on the ring tile: "dragon" first
     assert movement.why_not(m, head, N, NOW, pol=NORMAL) == "dragon"
@@ -341,31 +340,52 @@ def test_room_search_counts_the_ring_as_a_wall():
     assert safety._safety(m, body, [], NOW, eat=False, pol=NORMAL)[1] == 1
 
 
-def ring_boxed(length, dragon_on_ring=False):
-    """A normal dragon (id 5) at (5, 5): kelp E, S, W; north (5, 4) is a ring tile."""
+def ring_boxed(length, on_ring=None):
+    """A normal dragon (id 5) at (5, 5): kelp E, S, W; north (5, 4) is a ring tile.
+    on_ring: "friend" or "enemy" puts that dragon's head (seen this round) on the ring tile."""
     m = ring_board([(5, 4)])
     h = m.idx(5, 5)
     for d in (E, S, W):
         m.set_edge(h, d, 2, -1)
-    if dragon_on_ring:
+    if on_ring == "friend":
         m.occ[m.idx(5, 4)] = pack_occ(0, 1, 0, 0)
+    elif on_ring == "enemy":
+        m.occ[m.idx(5, 4)] = pack_occ(1, 1, 0, 9)
     return m, h, FakeCt(20, 20, head=(5, 5), length=length, dragon_id=5)
 
 
-def test_trapped_normal_steps_onto_the_ring_before_splitting():
+def test_trapped_normal_splits_rather_than_step_onto_the_ring():
+    # §3 amendment (user: "an normal bot shd rather die then go to our queen adjacent tile")
     m, h, ct = ring_boxed(6)
-    assert movement.trapped(ct, m, h, NOW, pol=NORMAL) == "ring"
-    assert ct.sent == ["MOVE N"]
-    m, h, ct = ring_boxed(6)
-    assert movement.step(ct, m, h, N, NOW, pol=NORMAL) == N     # step()'s safety net ends up there too
-    assert ct.sent == ["MOVE N"]
-
-
-def test_trapped_normal_never_steps_onto_a_ring_tile_holding_a_dragon():
-    m, h, ct = ring_boxed(6, dragon_on_ring=True)
-    assert movement.ring_step(m, h, NOW, pol=NORMAL) == -1
     assert movement.trapped(ct, m, h, NOW, pol=NORMAL) == "split"
     assert ct.sent == ["SPLIT 4"]
+    m, h, ct = ring_boxed(6)
+    assert movement.step(ct, m, h, N, NOW, pol=NORMAL) == -1    # step()'s safety net splits too
+    assert ct.sent == ["SPLIT 4"]
+
+
+def test_trapped_normal_that_cannot_split_dies_rather_than_step_onto_the_ring():
+    m, h, ct = ring_boxed(2)
+    assert movement.trapped(ct, m, h, NOW, pol=NORMAL) == "none"
+    assert ct.sent == []
+    m, h, ct = ring_boxed(2)
+    assert movement.step(ct, m, h, N, NOW, pol=NORMAL) == -1
+    assert ct.sent == []
+
+
+def test_trapped_normal_trades_into_an_enemy_head_on_the_ring():
+    m, h, ct = ring_boxed(2, on_ring="enemy")
+    assert movement.trapped(ct, m, h, NOW, pol=NORMAL) == "trapped"
+    assert ct.sent == ["MOVE N"]
+
+
+def test_trapped_normal_never_steps_onto_a_ring_tile_holding_a_friend():
+    m, h, ct = ring_boxed(6, on_ring="friend")
+    assert movement.trapped(ct, m, h, NOW, pol=NORMAL) == "split"
+    assert ct.sent == ["SPLIT 4"]
+    m, h, ct = ring_boxed(2, on_ring="friend")
+    assert movement.trapped(ct, m, h, NOW, pol=NORMAL) == "none"
+    assert ct.sent == []
 
 
 def test_the_queen_never_takes_a_ring_step():

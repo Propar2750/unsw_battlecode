@@ -12,7 +12,7 @@ Status: approved by the user (the four changes and the answers below); implement
 
 Answers to the questions asked:
 - **Portal-side tiles when every option is one:** "Allowed when nothing else (Recommended)".
-- **A normal dragon whose only legal move is next to the queen's head:** "Step next to her".
+- **A normal dragon whose only legal move is next to the queen's head:** "Step next to her". (Superseded by the §3 amendment: "an normal bot shd rather die then go to our queen adjacent tile".)
 - **Defense when no checked tile passes "not definitely trapped":** "then if some tiles had returned maybe trapped prioritize those tiles. and yeah we generally wont be able to ensure safety so just take the best possible decision to maximize living chances."
 
 Why (replay study of 23 queen deaths vs botv4, 2026-10-02): defense picked room=0 tiles (safe class always beat the flagged one, the fallback pick was the tile farthest from threats, usually a kelp dead end) in 8 deaths; with the queen splitting, she is often length 2-3 and got boxed in by our own small dragons (stronghold r233: friendlies on 3 sides, can't split, distress needs a split).
@@ -63,6 +63,21 @@ Edge cases:
 - the queen's own split child born next to her head (coiled): it is a normal dragon and avoids the ring from its first turn (first_turn uses can_move);
 - the queen dead / unknown this round: no ring;
 - the enemy queen: no ring (ours only).
+
+### Amendment (2026-10-02): no ring step, not even as a last resort
+
+The user changed their mind (verbatim):
+
+> an normal bot shd rather die then go to our queen adjacent tile
+
+This supersedes the earlier answer "Step next to her" and the **Last resort** list above. A normal dragon never steps onto a ring tile (`m.reserved`), not even when trapped. `movement.trapped` for a normal dragon is now:
+1. split all but 2 if legal (unchanged);
+2. trade into an adjacent enemy head seen this round (unchanged; it trades even when that enemy head stands on a ring tile, since that tile holds the enemy head, not a free ring tile);
+3. send nothing (the engine kills it).
+
+`movement.ring_step` and `why_not`'s `ring=` keyword are removed (nothing else used them); `trapped` no longer returns `"ring"`, and neither does `normal_turn.execute_turn`.
+
+Edge cases: a dragon boxed in by kelp/bodies whose only otherwise-legal step is a ring tile, too short to split and with no enemy head next to it, sends nothing and dies; one that can split splits; a friendly head on the ring tile is never a trade target (unchanged).
 
 ## §4. Defense never knowingly hides in a trap (branch `feat/botv5-defense-traps`)
 
