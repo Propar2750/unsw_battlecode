@@ -31,14 +31,15 @@ def enemies(xys, rnd, q=(25, 2), qrnd=None):
     return comm.encode_enemies(xys, rnd, q[0], q[1], rnd if qrnd is None else qrnd)
 
 
-def setup(now, dragon_id=5, body_xys=BODY3, sonar=(), allies=(), enemies=()):
-    """A dragon of team A; allies / enemies: [(xys head first, id)]."""
-    ct = FakeCt(W, H, head=body_xys[0], pearl_time=-1, dragon_id=dragon_id)
+def setup(now, dragon_id=5, body_xys=BODY3, sonar=(), allies=(), enemies=(), team=Team.A):
+    """A dragon of team `team` (A unless given); allies / enemies: [(xys head first, id)]."""
+    other = Team.B if team == Team.A else Team.A
+    ct = FakeCt(W, H, head=body_xys[0], pearl_time=-1, dragon_id=dragon_id, team=team)
     ct.set_body(body_xys)
     for xys, did in allies:
-        ct.place(xys, did, Team.A)
+        ct.place(xys, did, team)
     for xys, did in enemies:
-        ct.place(xys, did, Team.B)
+        ct.place(xys, did, other)
     ct.sonar_in = list(sonar)
     m = Map(W, H)
     body = SelfBody()
@@ -115,6 +116,21 @@ def test_seen_queen_wins_a_tie_with_a_heard_one():
 def test_an_ally_that_is_not_the_queen_is_not_taken_for_her():
     update(100, allies=[([(12, 9), (12, 10)], 6)])
     assert intel.board.queen is None
+
+
+def test_team_b_sees_its_queen_with_id_0():
+    """Ladder: team B can hold id 0 (spec 2026-10-02-queen-id.md §5.1)."""
+    ct, m, body = update(100, team=Team.B, allies=[([(12, 8), (12, 9)], 0)])
+    assert intel.board.queen == (12, 8, 100)
+    assert m.reserved == {m.idx(12, 7), m.idx(13, 8), m.idx(12, 9), m.idx(11, 8)}
+
+
+@pytest.mark.parametrize("eid", [0, 1])
+def test_an_enemy_queen_head_is_not_taken_for_ours(eid):
+    """Spec 2026-10-02-queen-id.md §5.2: an enemy head with id 0 or 1 is never our queen."""
+    ct, m, body = update(100, enemies=[([(12, 8), (12, 9)], eid)])
+    assert intel.board.queen is None
+    assert m.reserved == set()
 
 
 def test_newest_heard_round_wins_and_the_stored_one_counts():
