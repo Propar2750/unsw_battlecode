@@ -183,3 +183,142 @@ def test_no_chase_with_only_her_body_in_view():
     queen = [(10, 5), (10, 6), (10, 7)]
     ct, m, body = with_enemy(BODY3, queen, 1)
     assert normal_turn.execute_turn(ct, m, body, NOW) not in ("chase", "attack-queen")
+
+
+# --- pocket routes (spec docs/specs/2026-10-02-pocket-routes.md §5)
+#
+# A 1-wide dead end north of the mouth (10, 10): (10, 9), (10, 8), (10, 7), kelp on
+# both sides and north of (10, 7). Open ground round the mouth.
+
+import routes  # noqa: E402
+
+DEAD_END = [(10, 9), (10, 8), (10, 7)]
+DEAD_END_KELP = {(x, y, d) for x, y in DEAD_END for d in (1, 3)} | {(10, 7, 0)}
+EARLY = 20                                     # round < SPLIT_FREE_UNTIL_ROUND: split rule 1 is on
+
+
+@pytest.fixture(autouse=True)
+def no_pocket(monkeypatch):
+    # every test starts untagged, below the unit limit as main.py would set it (FakeCt's 10)
+    monkeypatch.setattr(normal_turn, "pocket_left", 0)
+    monkeypatch.setattr(normal_turn, "unit_limit", 10)
+
+
+def pocket_setup(body_xys, pearls=(), now=EARLY, kelp=DEAD_END_KELP):
+    """Our dragon on the board; the open ground south of the mouth was seen last round
+    (from (10, 13), as on the way in), so the child's way out isn't fog."""
+    ct = FakeCt(20, 20, head=body_xys[0], pearl_time=-1, dragon_id=5)
+    ct.set_body(body_xys)
+    ct.pearls.update(pearls)
+    ct.kelp.update(kelp)
+    m = Map(20, 20)
+    ct.head_xy = (10, 13)
+    m.update(ct, now - 1)
+    ct.head_xy = tuple(body_xys[0])
+    body = SelfBody()
+    m.update(ct, now)
+    body.update(ct, m)
+    enemy_length.enemies.update(ct, m)
+    return ct, m, body
+
+
+AT_MOUTH = [(10, 10), (10, 11)]                # length 2, head on the mouth facing north
+IN_4 = [(10, 8), (10, 9), (10, 10), (10, 11)]  # length 4: 2 of 3 pearls eaten, (10, 7) left
+AT_END_5 = [(10, 7), (10, 8), (10, 9), (10, 10), (10, 11)]   # length 5: all 3 eaten
+
+
+def spy_decide(monkeypatch):
+    calls = []
+    real = splitting.decide
+
+    def spy(*a, **k):
+        calls.append(1)
+        return real(*a, **k)
+    monkeypatch.setattr(splitting, "decide", spy)
+    return calls
+
+
+def test_pocket_of_three_from_the_mouth_is_a_route_and_tags():
+    ct, m, body = pocket_setup(AT_MOUTH, DEAD_END)
+    assert normal_turn.execute_turn(ct, m, body, EARLY) == "route"
+    assert ct.sent == ["MOVE N"]
+    assert normal_turn.pocket_left == 4        # 3 steps + the split turn
+
+
+def test_pocket_of_two_is_not_taken():
+    ct, m, body = pocket_setup(AT_MOUTH, DEAD_END[:2])
+    assert normal_turn.execute_turn(ct, m, body, EARLY) in ("explore", "pearl", "fallback")
+    assert ct.sent and ct.sent[0] != "MOVE N"  # never into the corridor
+    assert normal_turn.pocket_left == 0
+
+
+def test_tagged_takes_the_last_pearl_without_asking_splitting(monkeypatch):
+    # control: untagged, the same board splits by rule 1 (length 4, round < 50)
+    ct, m, body = pocket_setup(IN_4, [(10, 7)])
+    assert normal_turn.execute_turn(ct, m, body, EARLY) == "split"
+    assert ct.sent == ["SPLIT 2"]
+    assert safety.safe_check(m, body.tiles, [], EARLY, eat=False, pol=normal_turn.POL) != safety.ROOM
+    # tagged: the gate skips decide; the in-pocket re-plan takes the 1-pearl route
+    actions.take()
+    safety.clear_cache()
+    pathfinding.clear_cache()
+    calls = spy_decide(monkeypatch)
+    normal_turn.pocket_left = 2
+    ct, m, body = pocket_setup(IN_4, [(10, 7)])
+    assert normal_turn.execute_turn(ct, m, body, EARLY) == "route"
+    assert ct.sent == ["MOVE N"]
+    assert calls == []
+    assert normal_turn.pocket_left == 2        # refreshed: 1 step + 1
+
+
+def test_tagged_trapped_with_no_pearl_left_does_the_planned_split(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    normal_turn.pocket_left = 1
+    ct, m, body = pocket_setup(AT_END_5)
+    assert normal_turn.execute_turn(ct, m, body, EARLY) == "split"
+    assert ct.sent == ["SPLIT 3"]              # the old tail (3 segments) walks out, 2 stay
+    assert normal_turn.pocket_left == 0
+    assert f"POCKET split {EARLY} 3" in ct.logs
+
+
+def test_tagged_not_trapped_clears_the_tag_and_runs_the_ordinary_turn(monkeypatch):
+    # no pearls, open ground: no route, safe_check is ROOM -> untagged turn, where split
+    # rule 1 (round < 50) gives 2 segments, not the planned split's L - 2 = 3
+    body5 = [(10, 10), (10, 11), (10, 12), (10, 13), (10, 14)]
+    calls = spy_decide(monkeypatch)
+    normal_turn.pocket_left = 3
+    ct, m, body = pocket_setup(body5, kelp=())
+    assert safety.safe_check(m, body.tiles, [], EARLY, eat=False, pol=normal_turn.POL) == safety.ROOM
+    assert normal_turn.execute_turn(ct, m, body, EARLY) == "split"
+    assert ct.sent == ["SPLIT 2"]
+    assert calls == [1]
+    assert normal_turn.pocket_left == 0
+
+
+def test_tagged_trapped_split_blocked_clears_the_tag(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    normal_turn.pocket_left = 1
+    ct, m, body = pocket_setup(AT_END_5)
+    ct.unit_count = ct.unit_limit                  # the team is full
+    assert normal_turn.execute_turn(ct, m, body, EARLY) != "split"
+    assert not any(s.startswith("SPLIT") for s in ct.sent)
+    assert normal_turn.pocket_left == 0
+    assert f"POCKET split blocked {EARLY} 3" in ct.logs
+
+
+def test_no_pocket_route_at_the_unit_limit():
+    ct, m, body = pocket_setup(AT_MOUTH, DEAD_END)
+    ct.unit_count = ct.unit_limit
+    assert normal_turn.execute_turn(ct, m, body, EARLY) != "route"
+    assert ct.sent and ct.sent[0] != "MOVE N"
+    assert normal_turn.pocket_left == 0
+
+
+def test_pocket_routes_off_gives_room_routes_only(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "POCKET_ROUTES", False)
+    ct, m, body = pocket_setup(AT_MOUTH, DEAD_END)
+    assert normal_turn.execute_turn(ct, m, body, EARLY) != "route"
+    assert ct.sent and ct.sent[0] != "MOVE N"
+    assert normal_turn.pocket_left == 0

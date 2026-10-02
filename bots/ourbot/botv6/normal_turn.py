@@ -22,11 +22,20 @@ Order (the first step that sends an action wins):
      ignoring her as a threat); her body is never used;
   2. defend the queen: defendqueen.defend (a trade into an enemy head that
      sees the queen and can or might reach her; her position from sonar);
+  2c. in a pocket (tagged: pocket_left was > 0 at the start of the turn;
+     spec docs/specs/2026-10-02-pocket-routes.md §2.3): routes.plan with
+     in_pocket=True (1 pearl is enough for a pocket route) -> sent as a
+     route. No route sent: safe_check of where we stand is ROOM (still on
+     the way in, or the pocket's pearls went) -> the tag is cleared and the
+     turn goes on at 2b; anything else -> the planned split, all but 2
+     segments ("POCKET split"), or, if that isn't legal, "POCKET split
+     blocked", the tag cleared and the turn goes on at 2b;
   2b. endgame: walk towards the longer ally heard lately, the queen first (merge.walk);
   3. pearl or split: splitting.decide (rule E inside it decides between
-     eating and splitting); with no split, routes.plan (room routes only,
-     no pockets), else find_nearest_pearl, else find_remembered_pearl, sent
-     with movement.sprint (free steps, paced);
+     eating and splitting); with no split, routes.plan (room routes, and
+     pocket routes if POCKET_ROUTES and our team is below the unit limit),
+     else find_nearest_pearl, else find_remembered_pearl, sent with
+     movement.sprint (free steps, paced);
   4. explore: explorer.explore_dir, sent with movement.sprint(room_check=True);
   5. fallback (botv4's): fallback.fallback_dir; its SPLIT answer (every step
      worth taking is in reach of an enemy head) splits off all but 2 if
@@ -34,6 +43,15 @@ Order (the first step that sends an action wins):
      movement.trapped (split off all but 2 if legal, else a trade into an
      adjacent enemy head, else nothing; never into a friendly, and never
      onto the ring next to our queen's head: it rather dies).
+
+The pocket tag (pocket_left, per process; a split child starts at 0): a
+sent POCKET route sets it to the route's steps + 1, a sent ROOM route, the
+planned split and step 2c's ROOM answer clear it. Every tagged turn takes
+1 off before step 1, so a tag that stops being refreshed (attack, chase or
+defendqueen sent the action) runs out by itself. The gate: steps 2b and
+3's splitting.decide never run while tagged, since step 2c either sends
+an action or clears the tag first (without it, split rule 1 would cut the
+body after the 2nd pearl of a 3-pearl pocket).
 
 Every step above treats the ring next to our queen's head this round
 (m.reserved, filled by intel.board.update) as a wall: can_move, the path
@@ -58,6 +76,8 @@ import safety
 POL = policy.NORMAL
 _first = True      # this process hasn't played a turn yet
 _rest = False      # _load_rest has run
+pocket_left = 0    # turns left on a pocket route, the split turn included; 0 = not in a pocket
+unit_limit = 0     # the most dragons our team may have; main.py sets it once (game.get_unit_limit()); 0 = no pocket routes
 
 
 def _load_rest() -> None:
@@ -81,12 +101,27 @@ def execute_turn(ct, m, body, now: int) -> str:
     "first", "attack", "defendqueen", "split", "route", "pearl", "explore",
     "fallback", "trapped", "none", "merge-suicide" or "distress-die".
 
+    Pocket routes (module docstring, steps 2c and 3): a tagged turn
+    (pocket_left > 0 at its start) takes 1 off the tag before step 1, then,
+    if steps 1-2 sent nothing, runs step 2c: a route sent -> "route"; else
+    the planned split -> "split"; else (not trapped, or the split blocked)
+    the tag is cleared and the rest of the turn runs untagged. "Below the
+    unit limit" is ct.get_unit_count() < unit_limit.
+
     Edge cases: the first-turn flag is used up first, even by a turn that
     ends in distress or merge-suicide; every later turn loads the planning
     modules (_load_rest) before anything else, so a second turn that dies
-    by distress has loaded them too.
+    by distress has loaded them too. Distress, merge-suicide and first
+    turns leave the tag as it is (a fresh process's is 0). Tagged with an
+    unknown head or no body: the tag is cleared and the turn runs untagged
+    (no planned split on a body we can't see). The team reaching the unit
+    limit after the pocket was planned: the in-pocket re-plan takes room
+    routes only, and once trapped the planned split is blocked; the whole
+    dragon stays in the pocket (botv4's gap, accepted by the spec §4).
+    unit_limit 0 (main.py hasn't set it, e.g. in a test): never below it,
+    so no pocket route is planned and no tag is ever set.
     """
-    global _first
+    global _first, pocket_left
     fresh = _first                                 # every new process, round 0 included: imports cost ~50M
     _first = False
     if not fresh:
@@ -103,6 +138,9 @@ def execute_turn(ct, m, body, now: int) -> str:
     heading = movement.DIR_INT[ct.get_dir()]
     if fresh:
         return first_turn(ct, m, tiles, head, now, heading)
+    tagged = pocket_left > 0
+    if tagged:
+        pocket_left -= 1                           # before attack etc.: a tag nobody refreshes runs out
     dirs = attacking.kill_queen(m, tiles, head, now)
     if dirs:
         if config.DEBUG:
@@ -126,6 +164,11 @@ def execute_turn(ct, m, body, now: int) -> str:
             return "chase"
     if defendqueen.defend(ct, m, body, now):
         return "defendqueen"
+    if tagged:
+        what = _in_pocket(ct, m, tiles, head, now)
+        if what:
+            return what
+    # Not tagged from here on: _in_pocket sent an action or cleared the tag.
     if merge.merging(now) and head >= 0 and merge.walk(ct, m, tiles, head, now):
         return "merge-walk"
     k = splitting.decide(ct, m, body, now, pol=POL)
@@ -134,9 +177,9 @@ def execute_turn(ct, m, body, now: int) -> str:
         return "split"
     if head >= 0 and tiles:
         if hyperparameters.ROUTES:
-            r = routes.plan(m, head, now, tiles, False, False, pol=POL)
-            if r is not None and movement.sprint(ct, m, tiles, head, r.path, now,
-                                                 targets=set(r.targets), pol=POL):
+            r = routes.plan(m, head, now, tiles, False,
+                            hyperparameters.POCKET_ROUTES and _below_limit(ct), pol=POL)
+            if _send_route(ct, m, tiles, head, now, r):
                 return "route"
         t = (pearls.find_nearest_pearl(m, head, now, tiles, pol=POL)
              or pearls.find_remembered_pearl(m, head, now, tiles, pol=POL))
@@ -182,6 +225,81 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
         movement.step(ct, m, head, movement.first_safe(m, head, heading, now, pol=POL), now, pol=POL)
         return "first"
     return _trapped(ct, m, head, now)
+
+
+def _in_pocket(ct, m, tiles, head: int, now: int) -> str:
+    """Step 2c of the module docstring: "route", "split", or "" with the tag cleared (the turn goes on).
+
+    Re-plans with in_pocket=True (1 pearl is enough for a pocket route;
+    can_split_later is our team below the unit limit). A route sent ->
+    "route", the tag set from its kind (_send_route). Else safe_check of
+    where we stand now: ROOM (not trapped) -> ""; anything else,
+    UNKNOWN_NO_PATH included -> the planned split, all but 2 segments
+    (DEBUG log "POCKET split <round> <child>") -> "split"; that split not
+    legal (length 3, or the team at the unit limit) -> DEBUG log "POCKET
+    split blocked <round> <child>" -> "". The tag is 0 whenever this
+    returns something other than "route".
+
+    Edge cases: head < 0 or no body -> "" (no planned split on a body we
+    can't see). A route sprint can't send (the board changed since plan
+    ran) counts as no route. With pearls in reach but every pocket end
+    state rejected only by escape_check (routes.escape_fails), DEBUG logs
+    "ESCAPE fail pocket <round> <fails>" before the planned split: we
+    split early. A 1-pearl route scores below 0 but is still taken when
+    it is the only one (routes.plan picks the best, not a positive one).
+    """
+    global pocket_left
+    if head < 0 or not tiles:
+        pocket_left = 0
+        return ""
+    r = routes.plan(m, head, now, tiles, True, _below_limit(ct), pol=POL)
+    if _send_route(ct, m, tiles, head, now, r):
+        return "route"
+    pocket_left = 0
+    if safety.safe_check(m, tiles, [], now, eat=False, pol=POL) == safety.ROOM:
+        return ""                                  # not trapped: still on the way in, or the pearls went
+    if config.DEBUG and routes.escape_fails:
+        ct.output_log("ESCAPE fail pocket", now, routes.escape_fails)
+    child = ct.get_length() - 2
+    if ct.can_split(child):
+        if config.DEBUG:
+            ct.output_log("POCKET split", now, child)
+        actions.split(ct, child)                   # the old tail walks out; 2 segments stay in the pocket
+        return "split"
+    if config.DEBUG:
+        ct.output_log("POCKET split blocked", now, child)
+    return ""
+
+
+def _send_route(ct, m, tiles, head: int, now: int, r) -> bool:
+    """Send route r with movement.sprint (no room check); True if sent. Sets the pocket tag from r.kind.
+
+    A POCKET route sets pocket_left to r.steps + 1 (DEBUG log "ROUTE pocket
+    <round> <pearls> <steps> <score> <checks>"); a ROOM route clears it.
+
+    Edge cases: r None, or sprint sends nothing (the board changed since
+    plan ran) -> False, and the tag is left as it is. sprint's one-step
+    safety net may send a replacement direction instead of r's first step:
+    that still counts as sent and tags as above (the next turn re-plans).
+    """
+    global pocket_left
+    if r is None or not movement.sprint(ct, m, tiles, head, r.path, now, targets=set(r.targets), pol=POL):
+        return False
+    if r.kind == routes.POCKET:
+        pocket_left = r.steps + 1
+        if config.DEBUG:
+            ct.output_log("ROUTE pocket", now, r.pearls, r.steps, f"{r.score:.3f}", routes.checks)
+    else:
+        pocket_left = 0
+    return True
+
+
+def _below_limit(ct) -> bool:
+    """Our team has fewer dragons than the unit limit (botv4's test), so a later split is legal team-wise.
+
+    Edge case: unit_limit 0 (main.py hasn't set it) -> False: no pocket routes.
+    """
+    return ct.get_unit_count() < unit_limit
 
 
 def _fallback(ct, m, tiles, head: int, now: int, heading: int) -> str:
