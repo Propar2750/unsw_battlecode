@@ -60,6 +60,10 @@ def test_rule1_early_split_at_length_4():
     assert splitting.decide(ct, m, body, 10, pol=NORMAL) == 2
     ct, m, body = setup(STRAIGHT4[:3], 10)                         # length 3: nothing
     assert splitting.decide(ct, m, body, 10, pol=NORMAL) == 0
+    ct, m, body = setup(STRAIGHT4, 124)                            # last round of rule 1 (issue #18)
+    assert splitting.decide(ct, m, body, 124, pol=NORMAL) == 2
+    ct, m, body = setup(STRAIGHT4, 125)                            # rule 1 off: length 4, no tail pearl
+    assert splitting.decide(ct, m, body, 125, pol=NORMAL) == 0
 
 
 def test_rule2_from_length_7_until_round_350():
