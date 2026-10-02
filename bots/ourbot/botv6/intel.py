@@ -108,7 +108,7 @@ class Intel:
             (age <= QUEEN_POS_MAX_AGE), but never goes into merge_msgs;
           - DISTRESS (normal dragons): doomed if its ids include ct.get_id();
           - a normal dragon also looks for the queen's head in its own view
-            this round (ally head with dragon id m.my_team, last_seen == now):
+            this round (ally head with dragon id 0 or 1, last_seen == now):
             round = now, and it wins a tie with a heard one.
         Newest round wins for the queen's position, the stored one included.
         Last, m.reserved is refilled: the ring round the queen's head for a
@@ -205,14 +205,20 @@ class Intel:
             self.queen = (x, y, rnd)
 
     def _look(self, m, pos, now: int) -> None:
-        """Offer the queen's head if it is in our 7x7 view this round (an ally head with id m.my_team).
+        """Offer the queen's head if it is in our 7x7 view this round (an ally head with id 0 or 1).
 
-        Our queen is the lowest id on our team: 0 for team A (my_team 0), 1 for
-        team B (my_team 1). occ: bit 0 occupied, bit 1 team, bit 2 head, bits
-        3-4 direction (ignored here), bits 5+ id. Cost: 49 tiles.
+        Ids 0 and 1 are the two queens, one per team, but which team holds id 0
+        isn't fixed (the ladder gives it to team B in about half the games), so
+        our queen is our dragon with id 0 or 1. occ: bit 0 occupied, bit 1
+        team, bit 2 head, bits 3-4 direction, bits 5+ id; masking bits 3-5
+        (~0x38) ignores the direction and the id's low bit, so the compare
+        passes for an occupied ally head whose id is 0 or 1. Cost: 49 tiles.
+
+        Edge cases: an enemy head with id 0 or 1 never matches (team bit);
+        our own head never matches (normal dragons have id >= 2); several
+        matches (can't happen): the first scanned wins.
         """
-        team = m.my_team
-        want = (team << 5) | (team << 1) | 5
+        want = (m.my_team << 1) | 5                  # occupied, our team, head
         occ, last_seen = m.occ, m.last_seen
         w, h = m.w, m.h
         r = Constants.VISION_RADIUS
@@ -220,7 +226,7 @@ class Intel:
             row = ((pos.y + dy) % h) * w
             for dx in range(-r, r + 1):
                 t = row + (pos.x + dx) % w
-                if occ[t] & ~0x18 == want and last_seen[t] == now:
+                if occ[t] & ~0x38 == want and last_seen[t] == now:
                     self._offer(t % w, t // w, now)
                     return
 
