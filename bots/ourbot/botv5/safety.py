@@ -123,7 +123,21 @@ def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True, *, pol):
     """
     if not body_tiles:
         return NO_WAY_BACK, 0
-    final = final_body(body_tiles, path_tiles, eat)
+    res = _raw(m, final_body(body_tiles, path_tiles, eat), now, pol)
+    if res[0] == UNKNOWN_NO_PATH and not pol.allow_unknown_no_path:
+        return (ROOM if res[1] >= pol.fog_room_tiles else NO_WAY_BACK), res[1]
+    return res
+
+
+def _raw(m, final, now: int, pol):
+    """(code, tiles reached) of the room search from the body `final` (tail first), unmapped, cached for the turn.
+
+    Shared by _safety (which then maps UNKNOWN_NO_PATH for the queen) and
+    trap_class (which doesn't): the cache key is the body, pol.room_tiles
+    and pol.cross_portals. Empty final or an unknown head -> (NO_WAY_BACK, 0).
+    """
+    if not final:
+        return NO_WAY_BACK, 0
     head = final[-1]
     if head < 0:
         return NO_WAY_BACK, 0
@@ -133,9 +147,25 @@ def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True, *, pol):
     if res is None:
         res = cache[key] = _room_search(m, pathfinding.VirtualBody(final), head, now, 0, pol.room_tiles,
                                         pol.cross_portals)
-    if res[0] == UNKNOWN_NO_PATH and not pol.allow_unknown_no_path:
-        return (ROOM if res[1] >= pol.fog_room_tiles else NO_WAY_BACK), res[1]
     return res
+
+
+def trap_class(m, body_tiles, now: int, *, pol):
+    """(code, tiles reached) for the body body_tiles (tail first, head last) as it stands: how trapped it is.
+
+    The raw room search of safe_check (pol.room_tiles, pol.cross_portals),
+    without mapping the queen's UNKNOWN_NO_PATH to ROOM or NO_WAY_BACK
+    (spec docs/specs/2026-10-02-queen-survival.md §4):
+      ROOM            room found (a trail tile, or pol.room_tiles reached);
+      UNKNOWN_NO_PATH no room, but an unseen edge was left out: maybe trapped;
+      NO_WAY_BACK     no room and nothing unseen: definitely trapped.
+    tiles reached: how many tiles the search reached (more = a bigger
+    pocket, for ranking traps against each other). Cached for the turn with
+    safe_check's searches (same key: a body already checked costs nothing).
+
+    Edge cases: empty body_tiles or an unknown head (-1) -> (NO_WAY_BACK, 0).
+    """
+    return _raw(m, list(body_tiles), now, pol)
 
 
 def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True, *, pol) -> int:

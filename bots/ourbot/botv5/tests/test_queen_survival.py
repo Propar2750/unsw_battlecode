@@ -1,5 +1,5 @@
 """Queen survival (spec docs/specs/2026-10-02-queen-survival.md): §1 portal-side tiles, §2 portals as her last resort,
-§3 the ring round her head."""
+§3 the ring round her head, §4 defense never knowingly hides in a trap."""
 import pytest
 
 import actions
@@ -401,3 +401,43 @@ def test_normal_first_turn_keeps_off_the_ring(monkeypatch):
     assert m.idx(10, 9) in m.reserved
     assert normal_turn.execute_turn(ct, m, body, RNOW) == "first"
     assert ct.sent == ["MOVE E"]
+
+
+# --- §4 trap_class --------------------------------------------------------------
+
+from trapboard import carve, tiles  # noqa: E402
+
+
+def test_trap_class_room_maybe_trapped():
+    m = see_all(blank(now=NOW))
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    assert safety.trap_class(m, body, NOW, pol=QUEEN)[0] == safety.ROOM
+    # a dead end whose far edge is unseen: maybe trapped (the queen's safe_check calls it NO_WAY_BACK)
+    m = blank(now=NOW)
+    carve(m, [(x, 5) for x in range(2, 9)] + [(8, 6), (8, 7)], unseen=[(8, 7, S)])
+    body = tiles(m, [(5, 5), (6, 5), (7, 5)])
+    code, reached = safety.trap_class(m, body, NOW, pol=QUEEN)
+    assert code == safety.UNKNOWN_NO_PATH and reached > 0
+    assert safety.safe_check(m, body, [], NOW, eat=False, pol=QUEEN) == safety.NO_WAY_BACK
+    # the same dead end, every edge seen: definitely trapped
+    m = blank(now=NOW)
+    carve(m, [(x, 5) for x in range(2, 9)] + [(8, 6), (8, 7)])
+    assert safety.trap_class(m, body, NOW, pol=QUEEN)[0] == safety.NO_WAY_BACK
+
+
+def test_trap_class_reached_ranks_pockets():
+    # head (6, 5) facing west in a 1-wide corridor closed at both ends: 2 tiles ahead, then 5
+    m = blank(now=NOW)
+    carve(m, [(x, 5) for x in range(4, 9)])
+    small = safety.trap_class(m, tiles(m, [(8, 5), (7, 5), (6, 5)]), NOW, pol=QUEEN)
+    m2 = blank(now=NOW)
+    carve(m2, [(x, 5) for x in range(1, 9)])
+    big = safety.trap_class(m2, tiles(m2, [(8, 5), (7, 5), (6, 5)]), NOW, pol=QUEEN)
+    assert small[0] == big[0] == safety.NO_WAY_BACK
+    assert big[1] > small[1]
+
+
+def test_trap_class_empty_body_or_unknown_head():
+    m = see_all(blank(now=NOW))
+    assert safety.trap_class(m, [], NOW, pol=QUEEN) == (safety.NO_WAY_BACK, 0)
+    assert safety.trap_class(m, [m.idx(2, 2), -1], NOW, pol=QUEEN) == (safety.NO_WAY_BACK, 0)
