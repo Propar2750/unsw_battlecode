@@ -117,7 +117,7 @@ class Map:
         # self layer (written by SelfBody only — see selfbody.py)
         "self_seq", "head_seq", "my_length", "self_view",
         # internal
-        "_geo_nbr", "_portals",
+        "_portals",
     )
 
     def __init__(self, w: int, h: int) -> None:
@@ -159,14 +159,14 @@ class Map:
         # own-id parts seen this turn: idx -> facing int (head: heading; body: towards head)
         self.self_view: dict[int, int] = {}
 
-        # --- precompute geometric neighbours ---
-        # _geo_nbr[slot] = tile idx you reach stepping in direction d from tile idx
+        # --- nbr: every slot starts at its geometric neighbour (geo) ---
+        # nbr starts optimistic: every unknown edge is passable.
         # Built with slices rather than a per-tile loop: the loop cost ~29M judge
         # points on 32x32 (over 100M on 64x64) on round 0, the slices ~10x less.
-        geo = [0] * (4 * n)
+        nbr = [0] * (4 * n)
         # north/south: the whole board shifted by one row, wrapping top <-> bottom
-        geo[N::4] = list(range(n - w, n)) + list(range(n - w))
-        geo[S::4] = list(range(w, n)) + list(range(w))
+        nbr[N::4] = list(range(n - w, n)) + list(range(n - w))
+        nbr[S::4] = list(range(w, n)) + list(range(w))
         # east/west: each row shifted by one tile, wrapping within the row
         east: list[int] = []
         west: list[int] = []
@@ -176,12 +176,9 @@ class Map:
             east.append(y)
             west.append(y + w - 1)
             west += row[:-1]
-        geo[E::4] = east
-        geo[W::4] = west
-        self._geo_nbr: list[int] = geo
-
-        # nbr starts optimistic — every unknown edge is passable
-        self.nbr: list[int] = geo[:]
+        nbr[E::4] = east
+        nbr[W::4] = west
+        self.nbr: list[int] = nbr
 
         # portal_id → list of canonical slots (d in {N=0, W=3})
         self._portals: dict[int, list[int]] = {}
@@ -198,6 +195,21 @@ class Map:
         """Board coordinates from tile index."""
         return idx % self.w, idx // self.w
 
+    def geo(self, slot: int) -> int:
+        """The geometric neighbour of slot: the tile one step in direction slot & 3
+        from tile slot >> 2, wrapping round the board's edges.
+
+        Ignores edges and portals (that is nbr). Edge cases: a 1-wide board's
+        east/west step and a 1-high board's north/south step land on the tile itself.
+        """
+        idx = slot >> 2
+        d = slot & 3
+        w = self.w
+        if d & 1:                                        # E / W: wrap within the row
+            y0 = idx - idx % w
+            return y0 + (idx - y0 + (1 if d == E else -1)) % w
+        return (idx + (w if d == S else -w)) % self.n    # N / S: wrap top <-> bottom
+
     # -------------------------------------------------------------------
     # Static edge writing
     # -------------------------------------------------------------------
@@ -208,16 +220,16 @@ class Map:
         edge_type:  1=open  2=kelp  3=portal
         pid:        portal id, or -1
         """
-        # Both slots for this physical edge
         slot1 = idx * 4 + d
-        d2 = (d + 2) & 3
-        idx2 = self._geo_nbr[slot1]
-        slot2 = idx2 * 4 + d2
-
         edge = self.edge
         # Skip if already written with the same data
         if edge[slot1] == edge_type and self.portal_id[slot1] == pid:
             return
+
+        # Both slots for this physical edge
+        d2 = (d + 2) & 3
+        idx2 = self.geo(slot1)
+        slot2 = idx2 * 4 + d2
 
         edge[slot1] = edge_type
         edge[slot2] = edge_type
@@ -225,12 +237,11 @@ class Map:
         self.portal_id[slot2] = pid
 
         nbr = self.nbr
-        geo = self._geo_nbr
 
         if edge_type == 1:
             # open — ensure nbr points to geometric neighbour
-            nbr[slot1] = geo[slot1]
-            nbr[slot2] = geo[slot2]
+            nbr[slot1] = idx2
+            nbr[slot2] = idx
 
         elif edge_type == 2:
             # kelp — blocked
@@ -291,11 +302,11 @@ class Map:
         # Canonical has d in {N, W}. The other slot is the geometric neighbour's opposite.
         d_opp = (d_a + 2) & 3
         idx_a_canon = canon_a >> 2
-        idx_a_other = self._geo_nbr[canon_a]
+        idx_a_other = self.geo(canon_a)
         slot_a_opp = idx_a_other * 4 + d_opp
 
         idx_b_canon = canon_b >> 2
-        idx_b_other = self._geo_nbr[canon_b]
+        idx_b_other = self.geo(canon_b)
         slot_b_opp = idx_b_other * 4 + d_opp
 
         nbr = self.nbr
@@ -304,7 +315,7 @@ class Map:
             # Horizontal edge: canonical d=N (north side), partner d=S (south side)
             # Edge A: between idx_a_other (tile above, via N) and idx_a_canon (tile below)
             # Actually canonical d=N means: tile idx_a_canon has this edge on its North side
-            # The tile on the other side is idx_a_other (the tile to the north = geo_nbr[canon_a])
+            # The tile on the other side is idx_a_other (the tile to the north = geo(canon_a))
             # So: crossing North from idx_a_canon → should arrive at the OTHER portal's south-side tile
             # And: crossing South from idx_a_other → should arrive at the OTHER portal's north-side tile
             #
@@ -333,7 +344,7 @@ class Map:
 
         elif d_a == W:
             # Vertical edge: canonical d=W (west side), partner d=E (east side)
-            # Edge A: between idx_a_other (tile to the west = geo_nbr via W) and idx_a_canon
+            # Edge A: between idx_a_other (tile to the west = geo() via W) and idx_a_canon
             # idx_a_canon has this edge on its West side.
             # idx_a_other is the tile to the west (crossing W from idx_a_canon).
             #

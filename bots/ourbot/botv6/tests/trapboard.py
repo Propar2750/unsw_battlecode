@@ -30,7 +30,7 @@ def carve(m, open_xy, unseen=()):
         for d in range(4):
             if (idx, d) in skip:
                 continue
-            nb = m._geo_nbr[idx * 4 + d]
+            nb = m.geo(idx * 4 + d)
             m.set_edge(idx, d, 1 if nb in open_idx else 2, -1)
     return m
 

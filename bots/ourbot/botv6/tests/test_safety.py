@@ -152,7 +152,7 @@ def test_pocket_of_kelp_and_friendly_body_is_no_way_back():
     dragon_box(m, 5, AROUND[:4], team=0)                    # friendly on the left and top
     for x, y in AROUND[4:]:                                  # kelp between the line and the rest
         for d in range(4):
-            if m._geo_nbr[m.idx(x, y) * 4 + d] in {m.idx(*p) for p in LINE}:
+            if m.geo(m.idx(x, y) * 4 + d) in {m.idx(*p) for p in LINE}:
                 m.set_edge(m.idx(x, y), d, 2, -1)
     body = tiles(m, LINE[:2])
     path = tiles(m, LINE[2:])
@@ -262,10 +262,10 @@ def test_cached_results_match_uncached_on_random_states():
             m.last_seen[i] = 1
         body = [rng.randrange(m.n)]
         for _ in range(rng.randrange(1, 8)):
-            body.insert(0, m._geo_nbr[body[0] * 4 + rng.randrange(4)])
+            body.insert(0, m.geo(body[0] * 4 + rng.randrange(4)))
         queries = []
         for _ in range(12):
-            path = [m._geo_nbr[body[-1] * 4 + rng.randrange(4)]]
+            path = [m.geo(body[-1] * 4 + rng.randrange(4))]
             queries.append((path, rng.random() < 0.5))
         queries += queries                                   # every state asked twice
         rng.shuffle(queries)
@@ -318,7 +318,7 @@ def corridor_board(free, w=150, seen=True):
     for x in xs:
         idx = m.idx(x, 1)
         for d in range(4):
-            nb = m._geo_nbr[idx * 4 + d]
+            nb = m.geo(idx * 4 + d)
             if nb in open_idx:
                 beyond = (d == E and x >= 5) or (d == W and x >= 6)   # one physical edge
                 if seen or not beyond:
@@ -882,8 +882,8 @@ def test_enemy_check_cached_matches_uncached_on_random_states():
             known_length(rng.randrange(1, 8), did=k)
         body = [rng.randrange(m.n)]
         for _ in range(rng.randrange(1, 8)):
-            body.insert(0, m._geo_nbr[body[0] * 4 + rng.randrange(4)])
-        queries = [m._geo_nbr[body[-1] * 4 + d] for d in range(4)] * 2
+            body.insert(0, m.geo(body[0] * 4 + rng.randrange(4)))
+        queries = [m.geo(body[-1] * 4 + d) for d in range(4)] * 2
         rng.shuffle(queries)
         safety.clear_cache()
         cached = [safety.enemy_check(m, q, 5, body, pol=NORMAL) for q in queries]

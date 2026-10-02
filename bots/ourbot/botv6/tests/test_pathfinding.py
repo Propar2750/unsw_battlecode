@@ -505,7 +505,7 @@ def random_board(rng):
     # our body: a random walk (it may cross itself, like a stale self layer can)
     tiles = [rng.randrange(m.n)]
     for _ in range(rng.randrange(1, 12)):
-        tiles.append(m._geo_nbr[tiles[-1] * 4 + rng.randrange(4)])
+        tiles.append(m.geo(tiles[-1] * 4 + rng.randrange(4)))
     L = len(tiles)
     for k, idx in enumerate(tiles):                # head first
         m.self_seq[idx] = L - 1 - k + 3
