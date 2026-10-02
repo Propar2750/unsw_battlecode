@@ -7,6 +7,13 @@ room to keep moving. safe_check answers with one of three codes:
 A snake trapped after all can still split its way out (main.py), so the check
 only asks for a little room, not room for the whole body. Tunable numbers
 live in hyperparameters.py.
+
+Two flags on a single move (our head onto idx), asked by the planners:
+  enemy_check     an enemy head that sees us as longer could sprint into us there;
+  friendly_check  the move takes an ally head's last free neighbour (Level 1,
+                  spec docs/specs/2026-10-02-friendly-check.md): NORMAL only,
+                  switched by hyperparameters.FRIENDLY_CHECK.
+Both are cached for the turn; clear_cache forgets every cache here.
 """
 import config
 import enemy_length

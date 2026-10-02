@@ -13,6 +13,10 @@ pearls / steps. One whose end is a trap (a pocket) scores
 (pearls - 2) / (steps + 1): the planned split leaves 2 segments behind and takes
 a turn. It is allowed only with enough pearls, below the unit limit, and if
 safety.escape_check passes.
+
+Every route's first step is one safety.enemy_check and safety.friendly_check
+don't flag (candidates), except that the in-pocket re-plan ignores the
+friendly flag (spec docs/specs/2026-10-02-friendly-check.md §5).
 """
 from itertools import permutations
 

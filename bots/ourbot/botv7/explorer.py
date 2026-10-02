@@ -3,7 +3,9 @@ portal whose exit we haven't seen, for turns with no pearl target.
 
 Cost: at most EXPLORE_RADIUS steps of this turn's shared BFS (the steps the
 pearl search already took are free), stopping once EXPLORE_TRIES candidates
-are found, plus at most one safety search per distinct first step.
+are found, plus at most one safety search per distinct first step. A first
+step that boxes in an ally (safety.friendly_check) is rejected like one in
+reach of an enemy head.
 Nothing here sends an action; callers pass the result to actions.py.
 """
 import hyperparameters

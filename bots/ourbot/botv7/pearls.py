@@ -1,5 +1,8 @@
 """Pearls: picks the nearest pearl worth walking to.
 
+The first step never goes where safety.enemy_check or safety.friendly_check
+(taking an ally head's last free neighbour) flags it: the search goes round.
+
 Nothing here sends an action; callers pass the result to actions.py.
 """
 import hyperparameters

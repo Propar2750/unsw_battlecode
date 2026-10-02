@@ -1,5 +1,9 @@
 """Fallback: picks a direction to step in when there is no pearl target and no exploring step.
 
+fallback_dir prefers a step that doesn't box in an ally (safety.friendly_check)
+when that step is ROOM or UNKNOWN_NO_PATH; else it answers as without the
+check (spec docs/specs/2026-10-02-friendly-check.md §5).
+
 Nothing here sends an action; callers pass the result to actions.py.
 """
 import movement

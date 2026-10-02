@@ -19,7 +19,8 @@ Order (the first step that sends an action wins):
      (any length); else a trade into an enemy head definitely longer than us
      (attacking.find_attack); else, with her head in view, chase it
      (attacking.chase_path, sent as a free-step sprint with our normal checks,
-     ignoring her as a threat); her body is never used;
+     ignoring her as a threat and ignoring the friendly check); her body is
+     never used;
   2. defend the queen: defendqueen.defend (a trade into an enemy head that
      sees the queen and can or might reach her; her position from sonar);
   2c. in a pocket (tagged: pocket_left was > 0 at the start of the turn;
@@ -52,6 +53,17 @@ defendqueen sent the action) runs out by itself. The gate: steps 2b and
 3's splitting.decide never run while tagged, since step 2c either sends
 an action or clears the tag first (without it, split rule 1 would cut the
 body after the 2nd pearl of a 3-pearl pocket).
+
+Allies (spec docs/specs/2026-10-02-friendly-check.md §5): a move that takes
+an ally head's last free neighbour (safety.friendly_check, Level 1) is
+avoided by steps 0, 3, 4 and 5: pearls and routes leave such first steps
+out of their search, the explorer rejects them, every sprint end that does
+it is cut shorter, and first_turn and the fallback prefer an unflagged step
+but still take a flagged one when it is their only safe move (our survival
+first). Distress, the endgame merge (E, 2b), attacks, the chase, defending
+the queen and splits ignore it, and so does step 2c: while the pocket tag
+is on the check does not apply (its re-plan and route sprint pass
+friendly=False), so it can never make a tagged dragon split early.
 
 Every step above treats the ring next to our queen's head this round
 (m.reserved, filled by intel.board.update) as a wall: can_move, the path
