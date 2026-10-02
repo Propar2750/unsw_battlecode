@@ -3,7 +3,7 @@
 Date: 2026-10-02
 Branch: `feat/botv7-pearl-claims` (worktree `../unsw_battlecode-claims`), off main 435e756 (friendly_check + pearl veto merged). Phase 2 (explore ally penalty, `feat/botv7-explore-ally-penalty`) is not merged yet. It touches `explorer.py`, `policy.py`, `hyperparameters.py` and `normal_turn.py`. Expect a small conflict in `hyperparameters.py` / `normal_turn.py`; whichever merges second keeps both.
 Issue: #16. Earlier parts: docs/specs/2026-10-02-friendly-check.md (merged), 2026-10-02-explore-ally-penalty.md.
-Status: approved by the user ("yes go ahead and implement."), including §6's first-heard-not-closest behaviour and the pocket exemption; implementing.
+Status: approved by the user ("yes go ahead and implement."), including §6's first-heard-not-closest behaviour and the pocket exemption; implemented on the branch (§10, commits 2-6 of §9). The regression (§8) has not been run yet. Merging is the user's call.
 
 ## What the user said (verbatim)
 
@@ -198,3 +198,20 @@ Merging is the user's call.
 5. `normal_turn` claim/last_claim + `intel.send` priority + tests;
 6. docstrings (communication module, intel, normal_turn order note);
 7. results + spec status.
+
+## 10. Implementation notes (2026-10-02)
+
+Commits on `feat/botv7-pearl-claims`: e0a3ae4 (packets), 6618441 (hyperparameters, `pearls.claimed`, the three searches, the pocket exemption), 52f30b8 (`intel` hear), 0f0e561 (`normal_turn` claim, `intel.send` priority), d298eef (docstrings). Tests: 746 → 795 passed (`pytest bots/ourbot/botv7/tests`). No arena games or cpucheck were run (another regression was using the machine), so §8 is still to do.
+
+Where the code differs from the text above, or fills a gap:
+- **Where the blacklist dict lives.** It is created in `intel.py` as the module-level `intel.claimed`, and `pearls.claimed` is the same dict object (`claimed = intel.claimed`). `intel` is loaded on a process's first turn but `pearls` only on its second (lazy imports, first-turn-cpu spec §4), so `board.update` can write it without importing `pearls` early. Tests clear it with conftest's autouse fixture `fresh_pearl_claims` (clears `intel.claimed`, so `test_lazy_imports` still sees `pearls` unloaded). `routes` now imports `pearls` for `pearls.claimed`; both are lazy, so the lazy lists don't change.
+- **Where the claim is reset.** `intel.board.update` rolls it over at its start (`last_claim, claim = claim, -1`), since update runs every turn before planning and needs `last_claim` for "first claim heard wins". `normal_turn._claim` sets it only after `movement.sprint` sent the route or pearl move. `board.reset()` clears both.
+- **The switch.** `PEARL_CLAIMS = False`: `normal_turn` never sets a claim, and `update` drops type 5 and type 6 words whole, including type 6's queen part. Today's decoder rejected those types, so this keeps today's behaviour exactly, false-positive words included. `decode` itself accepts types 5 and 6 either way. The searches always do the dict lookup, but the dict stays empty.
+- **Pocket exemption.** `routes.candidates` takes `claims=True`, and `routes.plan` passes `claims=not in_pocket`. `find_nearest_pearl` and `find_remembered_pearl` take no flag, because a tagged turn never reaches them: step 2c either sends an action or clears the tag first.
+- **Search details.** A claimed pearl doesn't use up one of the `ROUTE_CANDIDATES` slots; the next pearl in BFS order takes it. `find_nearest_pearl` never judges a claimed candidate, so it can't be vetoed while claimed. This can delay a veto by up to 2 rounds.
+- **The send fallback.** `_send_route`'s one-step safety net may send a different first direction. That still counts as sent, so `targets[0]` is still claimed.
+
+Risks seen while implementing (not changed):
+- `last_claim` is the claim the dragon *set* last turn, whether or not a claim word went out. On a turn it sent `ENEMIES` or `STATUS`, its claim wasn't broadcast, but it still keeps its pearl against others' claims next turn. Allies didn't hear that claim, so both may keep heading for the same pearl, as today.
+- First heard, not closest (§6): a far ally can turn us away from a pearl right next to us for 2 rounds. The user accepted this.
+- An enemy that copies our format could blacklist tiles. It would need our checksum and types, and each fake claim costs us at most 2 rounds per tile.
