@@ -5,7 +5,9 @@ sits on (5, 5) unless a test says otherwise; we are team 0, the round is 5.
 """
 import pytest
 
+import enemy_length
 import explorer
+import fallback
 import hyperparameters
 import movement
 import pathfinding
@@ -426,3 +428,52 @@ def test_end_ok_checks_the_body_from_before_the_last_step():
     assert movement._end_ok(m, body, bodies, 1, NOW, (), False, NORMAL)
     assert not movement._end_ok(m, body, bodies, 2, NOW, (), False, NORMAL)
     assert movement._end_ok(m, body, bodies, 2, NOW, (), False, NORMAL, (), False)
+
+
+# --- callers: the fallback prefers an unflagged ROOM / UNKNOWN_NO_PATH step, survival first ---
+
+def fb(m, body, avoid_heads=True, pol=NORMAL):
+    safety.clear_cache()
+    return fallback.fallback_dir(m, body, m.idx(5, 7), NOW, N, avoid_heads, pol=pol)
+
+
+def test_fallback_prefers_an_unflagged_step(monkeypatch):
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    assert fb(m, body) == E                                  # N (first in order) boxes the ally in
+    assert fb(m, body, avoid_heads=False) == E
+    assert fb(m, body, pol=QUEEN) == N                       # the queen: today's answer
+    monkeypatch.setattr(hyperparameters, "FRIENDLY_CHECK", False)
+    assert fb(m, body) == N
+
+
+def test_fallback_takes_the_flagged_step_when_it_is_the_only_legal_one():
+    m = board()
+    cornered(m)
+    kelp(m, 5, 7, E)
+    kelp(m, 5, 7, W)
+    body = ours(m, SOUTH)
+    assert fb(m, body) == N
+
+
+def test_fallback_takes_a_flagged_room_step_over_unflagged_dead_ends():
+    m = board()
+    cornered(m)
+    for x, sides in ((6, (N, E, S)), (4, (N, W, S))):        # (6, 7) and (4, 7): 1-tile dead ends
+        for d in sides:
+            kelp(m, x, 7, d)
+    body = ours(m, SOUTH)
+    assert safety.safe_check(m, body, [m.idx(6, 7)], NOW, eat=False, pol=NORMAL) == safety.NO_WAY_BACK
+    assert fb(m, body) == N
+
+
+def test_fallback_never_turns_a_room_step_into_a_split_because_of_the_flag():
+    m = board()
+    cornered(m)
+    put(m, 7, 7, team=1, did=9)                              # enemy heads next to our E and W steps,
+    put(m, 3, 7, team=1, did=10)                             # 2 long: they see us as longer
+    enemy_length.enemies.table[9] = (NOW, True, 2)
+    enemy_length.enemies.table[10] = (NOW, True, 2)
+    body = ours(m, SOUTH)
+    assert fb(m, body) == N                                  # unflagged E, W are both in reach: not SPLIT

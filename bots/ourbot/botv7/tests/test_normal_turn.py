@@ -388,3 +388,43 @@ def test_send_route_cuts_the_sprint_unless_told_not_to():
     ct.sent.clear()
     assert normal_turn._send_route(ct, m, body.tiles, head, NOW, r, friendly=False)
     assert ct.sent == ["MOVE NN"]
+
+
+# A split child's first turn: an ally head on (10, 8) (body (10, 7), kelp east and west of
+# it) has (10, 9), our step north, as its last way out.
+
+def ally_north(pearls=(), kelp=()):
+    normal_turn._first = True
+    ct = FakeCt(20, 20, head=BODY3[0], pearl_time=-1, dragon_id=5)
+    ct.set_body(BODY3)
+    ct.place([(10, 8), (10, 7)], 4, Team.A)
+    ct.pearls.update(pearls)
+    ct.kelp.update({(10, 8, 1), (10, 8, 3)} | set(kelp))
+    m = Map(20, 20)
+    body = SelfBody()
+    m.update(ct, NOW)
+    body.update(ct, m)
+    enemy_length.enemies.update(ct, m)
+    return ct, m, body
+
+
+def test_first_turn_prefers_a_step_that_does_not_box_in_an_ally():
+    ct, m, body = ally_north()
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "first"
+    assert ct.sent == ["MOVE E"]                        # N, its heading, boxes the ally in
+
+
+def test_first_turn_takes_a_pearl_among_the_unflagged_steps_only():
+    ct, m, body = ally_north(pearls={(9, 10)})
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "first"
+    assert ct.sent == ["MOVE W"]
+    actions.take()
+    ct, m, body = ally_north(pearls={(10, 9)})          # the pearl is on the flagged step
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "first"
+    assert ct.sent == ["MOVE E"]
+
+
+def test_first_turn_takes_the_flagged_step_when_it_is_the_only_one():
+    ct, m, body = ally_north(kelp={(10, 10, 1), (10, 10, 3)})
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "first"
+    assert ct.sent == ["MOVE N"]

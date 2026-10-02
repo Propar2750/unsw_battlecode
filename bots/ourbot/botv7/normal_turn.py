@@ -197,9 +197,15 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
     """A split child's first turn: cheap, but it takes a pearl next to it if it safely can.
 
     Of the legal steps (heading, right, left, back; movement.can_move) that
-    safety.enemy_check doesn't flag, one onto a pearl (m.pearl) if any, so a
-    child split off for a pearl next to our old tail eats it; else the first.
-    Every legal step flagged: split off all but 2 if legal, else
+    safety.enemy_check doesn't flag (clear), only those safety.friendly_check
+    doesn't flag either (they don't take an ally head's last free neighbour,
+    often the parent's, born next to us) if at least one is left; then one
+    onto a pearl (m.pearl) if any, so a child split off for a pearl next to
+    our old tail eats it; else the first. Every clear step friendly-flagged:
+    clear as it is (our survival first; spec
+    docs/specs/2026-10-02-friendly-check.md §5). CPU: at most 4
+    friendly_checks over the ~2 ally heads in view, no search.
+    Every legal step flagged by enemy_check: split off all but 2 if legal, else
     movement.first_safe. No legal step: movement.trapped (split, else
     trade, else nothing; never onto her ring). A child born next to the queen's
     head (her split) avoids her ring from this first turn: can_move refuses
@@ -212,6 +218,9 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
     legal = [d for d in order if movement.can_move(m, head, d, now, pol=POL)]
     clear = [d for d in legal if not safety.enemy_check(m, m.nbr[base + d], now, tiles, pol=POL)]
     if clear:
+        unboxed = [d for d in clear if not safety.friendly_check(m, m.nbr[base + d], now, tiles, pol=POL)]
+        if unboxed:
+            clear = unboxed                        # else every clear step boxes an ally in: take one anyway
         pearl = m.pearl
         d = next((d for d in clear if m.nbr[base + d] >= 0 and pearl[m.nbr[base + d]]), clear[0])
         movement.step(ct, m, head, d, now, pol=POL)
