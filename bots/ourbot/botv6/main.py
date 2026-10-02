@@ -1,6 +1,7 @@
 import config
 import enemy_length
 import helper as unswbc
+import hyperparameters
 import intel
 import policy
 from mapping import Map
@@ -17,10 +18,16 @@ def main() -> None:
     The queen (our dragon with id 0 or 1) plays queen_turn, every other dragon
     normal_turn; each process imports only its own (the first turn pays for
     imports). Specs docs/specs/2026-10-02-queen.md §5, 2026-10-02-splitting.md §6.
+
+    The map's nbr is lazy (spec docs/specs/2026-10-02-first-turn-cpu.md §2.4):
+    the process's first turn builds only the rows within FIRST_TURN_ROWS of
+    the head's row (wrapped; a map at most 2*FIRST_TURN_ROWS+1 high gets every
+    row), the next turn every other row, both before m.update. On that first
+    turn a slot in an unbuilt row reads -1 (blocked, like kelp).
     """
     global ct, game, m, body
     ct, game = unswbc.init()
-    m = Map(*game.get_map_size())
+    m = Map(*game.get_map_size(), lazy=True)
     body = SelfBody()
     pol = policy.for_id(ct.get_id())
     role = pol.name
@@ -29,8 +36,15 @@ def main() -> None:
     else:
         import normal_turn as planner
 
+    first = True
     while unswbc.update(ct, game):
         now = game.get_round_num()
+        if not m.complete:                   # lazy nbr: the band round the head first, the rest next turn
+            if first:
+                m.build_rows(ct.get_position().y, hyperparameters.FIRST_TURN_ROWS)
+            else:
+                m.build_all()
+        first = False
         m.update(ct, now)                    # vision -> map (pearls, edges, other dragons)
         body.update(ct, m)                   # last turn's prediction, checked -> self layer
         enemy_length.enemies.update(ct, m)   # enemy segments in view -> length estimates
