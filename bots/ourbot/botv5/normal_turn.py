@@ -5,6 +5,9 @@ with policy.NORMAL. Spec docs/specs/2026-10-02-splitting.md §5; the order is
 the user's (2026-10-02).
 
 Order (the first step that sends an action wins):
+  D. distress (docs/specs/2026-10-02-distress.md §2): the queen, trapped by
+     us, named our id this round (intel.board.doomed) -> send nothing, so we
+     die and free her a tile;
   E. endgame (merge.merging): a longer ally's head within vision range ->
      send nothing, so it eats our pearls (merge.suicide_now); the queen
      always counts as longest (her QUEEN_POS word counts as the max length);
@@ -38,6 +41,7 @@ import defendqueen
 import explorer
 import fallback
 import hyperparameters
+import intel
 import merge
 import movement
 import pearls
@@ -53,9 +57,13 @@ _first = True      # this process hasn't played a turn yet
 def execute_turn(ct, m, body, now: int) -> str:
     """Play a normal dragon's turn. Returns what it did, for logs and tests:
     "first", "attack", "defendqueen", "split", "route", "pearl", "explore",
-    "fallback", "trapped" or "none".
+    "fallback", "trapped", "none", "merge-suicide" or "distress-die".
     """
     global _first
+    if intel.board.doomed:
+        if config.DEBUG:
+            ct.output_log("DISTRESS die", now, ct.get_id())
+        return "distress-die"                      # no action: we die and the queen gets room
     fresh = _first                                 # every new process, round 0 included: imports cost ~50M
     _first = False
     if merge.merging(now) and merge.suicide_now(ct, m, now):

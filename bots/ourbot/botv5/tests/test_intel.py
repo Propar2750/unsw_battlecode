@@ -222,3 +222,59 @@ def test_endgame_with_unknown_head_falls_through_to_the_relay():
     body.predicted = None
     intel.board.send(ct, m, body, END, NORMAL)
     assert sent_words(ct) == (comm.TYPE_QUEEN_POS, 20, 21, END % 4)
+
+
+# --- distress (spec docs/specs/2026-10-02-distress.md §2) ---
+
+def test_named_normal_dragon_is_doomed():
+    update(100, sonar=[comm.encode_distress([7, 5])])            # we are id 5
+    assert intel.board.doomed
+
+
+def test_a_distress_naming_others_dooms_nobody():
+    update(100, sonar=[comm.encode_distress([7, 9])])
+    assert not intel.board.doomed
+
+
+def test_the_queen_ignores_distress():
+    update(100, pol=QUEEN, sonar=[comm.encode_distress([0])])     # even one naming her id
+    assert not intel.board.doomed
+
+
+def test_doomed_and_distress_are_cleared_each_turn():
+    update(100, sonar=[comm.encode_distress([5]), comm.encode_distress([5])])
+    assert intel.board.doomed
+    intel.board.distress = [9]
+    update(101)
+    assert not intel.board.doomed and intel.board.distress == []
+
+
+def test_queen_sends_distress_instead_of_queen_pos():
+    ct, m, body = update(100, pol=QUEEN)
+    intel.board.distress = [7, 9]
+    assert send(ct, m, body, 100, QUEEN) == (comm.TYPE_DISTRESS, [7, 9])
+
+
+def test_call_distress_names_friendly_neighbours_seen_now_in_nesw_order():
+    # queen (id 0) head (10, 10) facing north, neck south; ally 9 west, ally 7 north, enemy 11 east
+    ct, m, body = update(100, pol=QUEEN, allies=[([(9, 10), (8, 10)], 9), ([(10, 9), (10, 8)], 7)],
+                         enemies=[([(11, 10), (12, 10)], 11)])
+    intel.board.call_distress(ct, m, m.idx(10, 10), 100)
+    assert intel.board.distress == [7, 9]
+
+
+def test_call_distress_skips_enemies_her_own_body_and_old_sightings():
+    ct, m, body = update(100, pol=QUEEN, allies=[([(9, 10), (8, 10)], 9)],
+                         enemies=[([(11, 10), (12, 10)], 11)])
+    m.last_seen[m.idx(9, 10)] = 99                               # the ally was seen last round
+    intel.board.call_distress(ct, m, m.idx(10, 10), 100)
+    assert intel.board.distress == []
+    intel.board.call_distress(ct, m, -1, 100)                    # head unknown
+    assert intel.board.distress == []
+
+
+def test_call_distress_names_a_dragon_once():
+    # one ally wrapped round her head: its body on two of her neighbours
+    ct, m, body = update(100, pol=QUEEN, allies=[([(11, 9), (10, 9), (9, 9), (9, 10)], 9)])
+    intel.board.call_distress(ct, m, m.idx(10, 10), 100)
+    assert intel.board.distress == [9]

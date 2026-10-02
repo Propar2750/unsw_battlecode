@@ -93,7 +93,9 @@ def trapped(ct, m, head: int, now: int, *, pol) -> str:
     docs/specs/2026-10-02-distress.md §1. In order:
       1. split, if legal (ct.can_split): a normal dragon splits off all but 2
          (ct.get_length() - 2), the queen hyperparameters.QUEEN_FALLBACK_SPLIT
-         (pol is policy.QUEEN) -> "split";
+         (pol is policy.QUEEN) -> "split". The queen also calls distress on
+         the friendly dragons touching her head (intel.board.call_distress;
+         spec §2): her DISTRESS word goes out instead of QUEEN_POS this turn;
       2. trade (pol.may_trade: normal dragons only): last_resort, a move into
          an adjacent enemy head seen this round -> "trapped";
       3. send nothing (the engine kills us) -> "none".
@@ -108,9 +110,13 @@ def trapped(ct, m, head: int, now: int, *, pol) -> str:
 
 def _trapped(ct, m, head: int, now: int, pol):
     """trapped(), plus the direction moved (-1 unless it traded), for step()."""
-    k = hyperparameters.QUEEN_FALLBACK_SPLIT if pol is policy.QUEEN else ct.get_length() - 2
+    queen = pol is policy.QUEEN
+    k = hyperparameters.QUEEN_FALLBACK_SPLIT if queen else ct.get_length() - 2
     if ct.can_split(k):
         actions.split(ct, k)
+        if queen:
+            import intel                      # at call time: intel -> merge -> movement at import time
+            intel.board.call_distress(ct, m, head, now)
         return "split", -1
     d = last_resort(m, head, now, pol=pol)
     if d >= 0:

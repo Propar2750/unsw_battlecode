@@ -116,6 +116,20 @@ def test_first_turn_with_no_legal_step_splits():
     assert ct.sent == ["SPLIT 2"]
 
 
+def test_doomed_by_the_queens_distress_sends_nothing(monkeypatch):
+    import communication
+    import config
+    import intel
+    monkeypatch.setattr(config, "DEBUG", True)
+    normal_turn._first = True                                    # before the first-turn step too
+    ct, m, body = setup(BODY3, pearls={(10, 9)})
+    ct.sonar_in = [communication.encode_distress([5])]           # setup's dragon is id 5
+    intel.board.update(ct, m, NOW, normal_turn.POL)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "distress-die"
+    assert ct.sent == []
+    assert ct.logs[-1] == f"DISTRESS die {NOW} 5"
+
+
 # --- attack: the enemy queen (head only), then a definitely-longer enemy, then the chase
 
 from helper import Team  # noqa: E402
