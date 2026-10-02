@@ -5,6 +5,7 @@ sits on (5, 5) unless a test says otherwise; we are team 0, the round is 5.
 """
 import pytest
 
+import explorer
 import hyperparameters
 import pathfinding
 import pearls
@@ -359,3 +360,28 @@ def test_route_plan_ignores_the_flag_in_a_pocket_only():
     safety.clear_cache()
     r = routes.plan(m, head, NOW, body, True, False, pol=NORMAL)     # tagged: the check does not matter
     assert r is not None and r.first_dir == N and r.steps == 1
+
+
+# --- callers: the explorer rejects a flagged first step ---
+
+def test_explore_rejects_a_flagged_direction(monkeypatch):
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    m.last_seen[m.idx(4, 5)] = -1                            # 3 steps: N, W, N (or W, N, N)
+    m.last_seen[m.idx(8, 7)] = -1                            # 3 steps east
+    head = m.idx(5, 7)
+    path = explorer.explore_dir(m, body, head, NOW, N, pol=NORMAL)
+    assert path is not None and path[0] == E                 # N (onto (5, 6)) boxes the ally in
+    monkeypatch.setattr(hyperparameters, "FRIENDLY_CHECK", False)
+    pathfinding.clear_cache()
+    safety.clear_cache()
+    assert explorer.explore_dir(m, body, head, NOW, N, pol=NORMAL)[0] == N
+
+
+def test_explore_gives_up_when_every_candidate_is_flagged():
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    m.last_seen[m.idx(5, 6)] = -1                            # the only candidate: H's last way out (unseen: still free)
+    assert explorer.explore_dir(m, body, m.idx(5, 7), NOW, N, pol=NORMAL) is None   # the turn goes to the fallback
