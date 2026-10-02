@@ -36,15 +36,35 @@ def test_status_round_trips_and_caps_length():
     assert comm.decode(comm.encode_status(7, 9, 5000)) == (comm.TYPE_STATUS, 7, 9, 1023)
 
 
-def test_enemies_round_trip_one_to_four():
-    xys = [(0, 0), (63, 63), (12, 34), (63, 0)]
-    for n in range(1, 5):
-        assert comm.decode(comm.encode_enemies(xys[:n], 102)) == (comm.TYPE_ENEMIES, xys[:n], 2)
+def test_enemies_round_trip_one_to_three_with_the_queen_part():
+    xys = [(0, 0), (63, 63), (12, 34)]
+    queens = [(0, 0), (63, 63), (63, 0), (0, 63), (17, 40)]
+    for n in range(1, 4):
+        for qx, qy in queens:
+            for r in range(4):                               # every enemy r4 and every queen r4
+                for qr in range(4):
+                    w = comm.encode_enemies(xys[:n], 100 + r, qx, qy, 200 + qr)
+                    assert comm.decode(w) == (comm.TYPE_ENEMIES, xys[:n], r, qx, qy, qr)
 
 
-def test_enemies_more_than_four_packs_the_first_four():
+def test_enemies_more_than_three_packs_the_first_three():
     xys = [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)]
-    assert comm.decode(comm.encode_enemies(xys, 0)) == (comm.TYPE_ENEMIES, xys[:4], 0)
+    assert comm.MAX_REPORTED == 3
+    assert comm.decode(comm.encode_enemies(xys, 0, 9, 8, 1)) == (comm.TYPE_ENEMIES, xys[:3], 0, 9, 8, 1)
+
+
+def test_enemies_with_four_entries_is_rejected():
+    w = (comm.TYPE_ENEMIES << 61) | (3 << 59) | (1 << 53)       # n-1 = 3: only 3 slots exist
+    assert comm.decode(w | comm.checksum(w)) is None
+    w = comm.encode_enemies([(1, 2)], 0, 3, 4, 0) | (3 << 59)   # a real word with n-1 forced to 3
+    w = (w & ~0x3F) | comm.checksum(w)
+    assert comm.decode(w) is None
+
+
+def test_enemies_queen_part_does_not_spill_into_the_enemy_part():
+    a = comm.decode(comm.encode_enemies([(5, 6), (7, 8)], 1, 0, 0, 0))
+    b = comm.decode(comm.encode_enemies([(5, 6), (7, 8)], 1, 63, 63, 3))
+    assert a[1:3] == b[1:3] == ([(5, 6), (7, 8)], 1)
 
 
 def test_distress_round_trips_one_to_three_ids():
@@ -64,7 +84,7 @@ def test_distress_with_four_ids_is_rejected():
 
 
 def test_words_fit_u64_type_on_top_check_at_the_bottom():
-    for w, typ in [(comm.encode_queen(63, 63, 3), 1), (comm.encode_enemies([(63, 63)] * 4, 3), 2),
+    for w, typ in [(comm.encode_queen(63, 63, 3), 1), (comm.encode_enemies([(63, 63)] * 3, 3, 63, 63, 3), 2),
                    (comm.encode_status(63, 63, 5000), 3), (comm.encode_distress([65535] * 3), 4)]:
         assert 0 <= w < 1 << 64
         assert w >> 61 == typ
@@ -73,13 +93,13 @@ def test_words_fit_u64_type_on_top_check_at_the_bottom():
 
 def test_unused_low_payload_bits_are_zero():
     assert comm.encode_queen(63, 63, 3) & ((1 << 47) - 1) & ~0x3F == 0
-    assert comm.encode_enemies([(63, 63)] * 4, 3) & ((1 << 9) - 1) & ~0x3F == 0
+    assert comm.encode_enemies([(63, 63)] * 3, 3, 63, 63, 3) & ((1 << 7) - 1) & ~0x3F == 0
     assert comm.encode_status(63, 63, 1023) & ((1 << 39) - 1) & ~0x3F == 0
     assert comm.encode_distress([65535] * 3) & ((1 << 11) - 1) & ~0x3F == 0
 
 
 def test_a_flipped_bit_fails_the_check():
-    for w in (comm.encode_queen(10, 20, 1), comm.encode_enemies([(3, 4), (5, 6)], 2),
+    for w in (comm.encode_queen(10, 20, 1), comm.encode_enemies([(3, 4), (5, 6)], 2, 7, 8, 1),
               comm.encode_status(1, 2, 3), comm.encode_distress([7, 300])):
         for bit in range(64):
             assert comm.decode(w ^ (1 << bit)) is None, bit

@@ -26,6 +26,11 @@ def fresh():
     yield
 
 
+def enemies(xys, rnd, q=(25, 2), qrnd=None):
+    """An ENEMIES word: enemy heads xys seen in round rnd, queen part q true in round qrnd (default rnd)."""
+    return comm.encode_enemies(xys, rnd, q[0], q[1], rnd if qrnd is None else qrnd)
+
+
 def setup(now, dragon_id=5, body_xys=BODY3, sonar=(), allies=(), enemies=()):
     """A dragon of team A; allies / enemies: [(xys head first, id)]."""
     ct = FakeCt(W, H, head=body_xys[0], pearl_time=-1, dragon_id=dragon_id)
@@ -122,7 +127,7 @@ def test_newest_heard_round_wins_and_the_stored_one_counts():
 def test_the_queen_ignores_queen_pos_and_a_normal_dragon_ignores_enemies():
     update(100, pol=QUEEN, sonar=[comm.encode_queen(20, 21, 100)])
     assert intel.board.queen is None and intel.board.merge_msgs == []
-    update(100, sonar=[comm.encode_enemies([(20, 20)], 100)])
+    update(100, sonar=[enemies([(20, 20)], 100)])
     assert intel.board.reported == []
 
 
@@ -131,23 +136,69 @@ def test_positions_off_the_map_are_dropped():
     assert intel.board.queen is None
 
 
+def test_normal_adopts_the_queen_part_of_enemies_up_to_age_2():
+    for qrnd in (100, 99, 98):                                   # ages 0, 1, 2
+        intel.board.reset()
+        update(100, sonar=[enemies([(3, 3)], 100, q=(20, 21), qrnd=qrnd)])
+        assert intel.board.queen == (20, 21, qrnd)
+        assert intel.board.reported == []                        # the enemy slots stay ignored
+    intel.board.reset()
+    update(100, sonar=[enemies([(3, 3)], 100, q=(20, 21), qrnd=97)])   # age 3: no information
+    assert intel.board.queen is None
+
+
+def test_enemies_queen_part_and_queen_pos_newest_round_wins():
+    update(100, sonar=[comm.encode_queen(1, 1, 99), enemies([(3, 3)], 100, q=(2, 2), qrnd=100)])
+    assert intel.board.queen == (2, 2, 100)
+    intel.board.reset()
+    update(100, sonar=[enemies([(3, 3)], 100, q=(2, 2), qrnd=98), comm.encode_queen(1, 1, 99)])
+    assert intel.board.queen == (1, 1, 99)
+    update(101, sonar=[enemies([(3, 3)], 101, q=(4, 4), qrnd=98)])    # older than the stored one: kept
+    assert intel.board.queen == (1, 1, 99)
+
+
+def test_enemies_queen_part_never_goes_into_merge_msgs():
+    update(END, sonar=[enemies([(3, 3)], END, q=(20, 21), qrnd=END)])
+    assert intel.board.merge_msgs == []
+    assert intel.board.queen == (20, 21, END)
+
+
+def test_off_map_queen_part_is_dropped_and_off_map_slots_alone_are_dropped():
+    update(100, sonar=[enemies([(3, 3)], 100, q=(40, 2))])        # queen x >= W
+    assert intel.board.queen is None
+    update(100, sonar=[enemies([(40, 3)], 100, q=(20, 21))])      # an off-map slot: queen part still used
+    assert intel.board.queen == (20, 21, 100)
+
+
 # --- receiving: enemy reports (the queen) ---
 
+def test_the_queen_ignores_the_queen_part_and_uses_the_enemy_slots():
+    update(100, pol=QUEEN, sonar=[enemies([(20, 20), (22, 22)], 100, q=(25, 25), qrnd=100)])
+    assert intel.board.queen is None and intel.board.merge_msgs == []
+    assert intel.board.reported == [20 * W + 20, 22 * W + 22]
+    update(100, pol=QUEEN, sonar=[enemies([(20, 20)], 100, q=(25, 25), qrnd=97)])   # queen part age 3: slots still used
+    assert intel.board.reported == [20 * W + 20]
+
+
+def test_the_queen_uses_enemy_slots_when_the_queen_part_is_off_map():
+    update(100, pol=QUEEN, sonar=[enemies([(20, 20), (40, 1)], 100, q=(63, 63))])
+    assert intel.board.reported == [20 * W + 20]
+
 def test_queen_keeps_reports_up_to_age_1_each_tile_once():
-    words = [comm.encode_enemies([(20, 20), (21, 20)], 100), comm.encode_enemies([(21, 20), (1, 25)], 99),
-             comm.encode_enemies([(5, 25)], 98)]                 # age 2: dropped
+    words = [enemies([(20, 20), (21, 20)], 100), enemies([(21, 20), (1, 25)], 99),
+             enemies([(5, 25)], 98)]                             # age 2: dropped
     update(100, pol=QUEEN, sonar=words)
     assert intel.board.reported == [20 * W + 20, 20 * W + 21, 25 * W + 1]
 
 
 def test_reports_inside_the_queens_view_are_dropped():
-    words = [comm.encode_enemies([(13, 13), (14, 10), (7, 7), (10, 6)], 100)]
+    words = [enemies([(13, 13), (14, 10), (7, 7)], 100), enemies([(10, 6)], 100)]
     update(100, pol=QUEEN, sonar=words)                          # her head (10, 10)
     assert intel.board.reported == [10 * W + 14, 6 * W + 10]
 
 
 def test_reports_are_rebuilt_each_turn():
-    update(100, pol=QUEEN, sonar=[comm.encode_enemies([(20, 20)], 100)])
+    update(100, pol=QUEEN, sonar=[enemies([(20, 20)], 100)])
     assert intel.board.reported
     update(101, pol=QUEEN)
     assert intel.board.reported == []
@@ -188,7 +239,7 @@ def test_normal_sends_status_in_the_endgame_even_with_enemies_near_the_queen():
     assert send(ct, m, body, END) == (comm.TYPE_STATUS, 10, 9, 3)
 
 
-def test_normal_sends_the_closest_4_enemy_heads_over_a_relay():
+def test_normal_sends_the_closest_3_enemy_heads_and_the_queen_over_a_relay():
     queen = comm.encode_queen(10, 7, 100)
     enemies = [([(13, 13), (13, 14)], 9),          # cheb 6 from the queen: outside the box
                ([(12, 7), (12, 8)], 11),           # cheb 2, manh 2
@@ -197,7 +248,12 @@ def test_normal_sends_the_closest_4_enemy_heads_over_a_relay():
                ([(11, 8), (11, 9)], 17),           # cheb 1, manh 2: same as (9, 8), higher tile index
                ([(13, 10), (13, 11)], 19)]         # cheb 3, manh 6: fifth, left out
     ct, m, body = update(100, sonar=[queen], enemies=enemies)
-    assert send(ct, m, body, 100) == (comm.TYPE_ENEMIES, [(9, 8), (11, 8), (12, 7), (7, 9)], 0)
+    assert send(ct, m, body, 100) == (comm.TYPE_ENEMIES, [(9, 8), (11, 8), (12, 7)], 0, 10, 7, 0)
+
+
+def test_enemies_word_carries_the_stored_queen_position_and_its_round():
+    ct, m, body = update(101, sonar=[comm.encode_queen(10, 7, 99)], enemies=[([(12, 7), (12, 8)], 11)])
+    assert send(ct, m, body, 101) == (comm.TYPE_ENEMIES, [(12, 7)], 101 % 4, 10, 7, 99 % 4)
 
 
 def test_enemy_bodies_are_not_reported():

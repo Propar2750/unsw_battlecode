@@ -49,7 +49,7 @@ MERGE_ROUNDS = 75      # in the last this-many rounds, broadcast (head, length) 
 MERGE_TARGET_MAX_AGE = 7  # rounds a heard longer ally's sonar stays worth walking towards (communication.MergeTarget)
 MERGE_WALK_MAX_NODES = 200  # nodes the merge-walk A* (pathfinding.astar_toward) expands per turn; ~400 points per bytecode, ~300 bytecodes per node: at most ~25M points (aim ~10M)
 
-# Sonar v2 (intel.py; spec docs/specs/2026-10-02-sonar.md). 4 positions per ENEMIES report is fixed by the packet (communication.MAX_REPORTED)
+# Sonar v2 (intel.py; spec docs/specs/2026-10-02-sonar.md). 3 positions per ENEMIES report (plus the queen's position) is fixed by the packet (communication.MAX_REPORTED)
 QUEEN_POS_MAX_AGE = 2      # rounds a queen position (seen or heard) stays usable (intel.py)
 ENEMY_REPORT_MAX_AGE = 1   # rounds an enemy report stays usable by the queen (intel.py)
 ENEMY_REPORT_RADIUS = 5    # Chebyshev radius round the queen of the box normal dragons report enemy heads in (11x11)
