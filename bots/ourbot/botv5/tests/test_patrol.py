@@ -51,12 +51,27 @@ def test_pearl_on_the_board_beats_a_spawn_due_later():
     assert t == i
 
 
-def test_no_pearl_tile_goes_to_the_oldest_seen_tile():
+def test_no_pearl_tile_is_none():
+    # the oldest-seen target is gone (spec 2026-10-02-queen-cpu.md §2a): she idles instead
     m, body = board()
-    old = m.idx(13, 10)
-    m.last_seen[old] = NOW - 40
-    t, _ = patrol.target(m, body, m.idx(10, 10), NOW, 3)
-    assert t == old
+    m.last_seen[m.idx(13, 10)] = NOW - 40
+    assert patrol.target(m, body, m.idx(10, 10), NOW, 3) is None
+
+
+def test_pearl_tile_beyond_the_radius_is_ignored(monkeypatch):
+    import hyperparameters
+    monkeypatch.setattr(hyperparameters, "PATROL_RADIUS", 5)
+    m, body = board()
+    spawn(m, 10, 3, NOW + 1)                               # 7 steps
+    assert patrol.target(m, body, m.idx(10, 10), NOW, 3) is None
+    near = spawn(m, 13, 10, NOW + 9)                       # 3 steps
+    assert patrol.target(m, body, m.idx(10, 10), NOW, 3)[0] == near
+
+
+def test_tile_that_never_spawns_is_skipped():
+    m, body = board()
+    spawn(m, 10, 8, -1)
+    assert patrol.target(m, body, m.idx(10, 10), NOW, 3) is None
 
 
 def test_unknown_head_is_none():

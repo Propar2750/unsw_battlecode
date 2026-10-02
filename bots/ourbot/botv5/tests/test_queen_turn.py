@@ -81,11 +81,57 @@ def test_explores_when_no_pearl():
     assert len(ct.sent) == 1
 
 
+def spawn_tile(m, x, y, rnd):
+    i = m.idx(x, y)
+    m.pearl_tiles.add(i)
+    m.next_spawn[i] = rnd
+    return i
+
+
 def test_patrol_when_nothing_to_explore(monkeypatch):
     monkeypatch.setattr(hyperparameters, "EXPLORE", False)
     ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)])
+    spawn_tile(m, 13, 10, NOW + 5)                               # 3 steps east
     assert queen_turn.execute_turn(ct, m, body, NOW) == "patrol"
-    assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
+    assert ct.sent == ["MOVE E"]
+
+
+def test_idle_with_nothing_to_do_takes_a_safe_step(monkeypatch):
+    # no pearl, nothing to explore, no pearl tile: she just keeps moving, heading first
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)])
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "idle"
+    assert ct.sent == ["MOVE N"]
+    assert ct.logs[-1] == f"IDLE {NOW} {N}"
+
+
+def test_idle_never_takes_a_self_trapping_step(monkeypatch):
+    # north is a one-tile pocket (kelp all round it): a dead end, so she turns right instead
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)
+    pocket = {(10, 9, N), (10, 9, E), (10, 9, W)}
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)], kelp=pocket)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "idle"
+    assert ct.sent == ["MOVE E"]
+
+
+def test_idle_keeps_off_a_pearl_tile_before_its_spawn(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)
+    monkeypatch.setattr(hyperparameters, "PATROL_RADIUS", 0)    # no patrol target: straight to idle
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)])
+    spawn_tile(m, 10, 9, NOW + 10)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "idle"
+    assert ct.sent == ["MOVE E"]
+
+
+def test_idle_takes_the_pearl_tile_when_it_is_the_only_safe_step(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)
+    monkeypatch.setattr(hyperparameters, "PATROL_RADIUS", 0)
+    sides = {(10, 10, E), (10, 10, W)}                           # only north is legal
+    ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12)], kelp=sides)
+    spawn_tile(m, 10, 9, NOW + 10)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "idle"
+    assert ct.sent == ["MOVE N"]
 
 
 DEAD_END = [(x, 9) for x in range(8, 13)]                      # 1-wide corridor x=8..12, closed at both ends
