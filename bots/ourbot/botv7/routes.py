@@ -43,16 +43,23 @@ class Route:
         self.score = score
 
 
-def candidates(m, head: int, now: int, body_tiles, *, pol):
+def candidates(m, head: int, now: int, body_tiles, *, pol, friendly: bool = True):
     """(head search, pearls): up to ROUTE_CANDIDATES pearl tiles within PEARL_RADIUS, BFS order.
 
     The search is find_nearest_pearl's: first steps that safety.enemy_check
-    flags are left out, and a tile at distance t counts if it has a pearl, or
-    one is due by our t-th step (m.probable_pearl(idx, now + t - 1)).
+    flags are left out, and so are those safety.friendly_check flags (taking
+    an ally head's last free neighbour) if friendly; a tile at distance t
+    counts if it has a pearl, or one is due by our t-th step
+    (m.probable_pearl(idx, now + t - 1)).
     Without pol.cross_portals (the queen) it never crosses a portal.
+
+    Edge cases: friendly False (plan's in-pocket re-plan) leaves the friendly
+    flag out, so the first steps are enemy_check's only, as before the check
+    existed. The queen's policy never flags a friendly step either.
     """
     hb = head * 4
-    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)}
+    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)
+             or (friendly and safety.friendly_check(m, n, now, body_tiles, pol=pol))}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
     pearl_tiles, probable, base = m.pearl_tiles, m.probable_pearl, now - 1
     cap = hyperparameters.ROUTE_CANDIDATES
@@ -216,12 +223,17 @@ def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: b
     stop is a heuristic: a portal can make a real route shorter than its
     estimate. Without pol.cross_portals (the queen) the head search and every
     leg search never cross a portal, so a pearl behind one is no candidate.
+    Every route's first step is one safety.friendly_check doesn't flag
+    (candidates), except in_pocket: a tagged dragon's re-plan ignores the
+    friendly flag, so it can never miss its route and split early because
+    of it (spec docs/specs/2026-10-02-friendly-check.md §5, user: "if pocket
+    flag is on this check does not matter").
     """
     global checks, escape_fails
     checks = escape_fails = 0
     if head < 0 or not body_tiles or not m.pearl_tiles:
         return None
-    s, cands = candidates(m, head, now, body_tiles, pol=pol)
+    s, cands = candidates(m, head, now, body_tiles, pol=pol, friendly=not in_pocket)
     if not cands:
         return None
     need = 1 if in_pocket else hyperparameters.POCKET_MIN_PEARLS

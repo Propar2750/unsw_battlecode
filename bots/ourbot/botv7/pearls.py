@@ -29,7 +29,10 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
     The first step never enters a tile an enemy head would sprint into
     (safety.enemy_check: it sees us as longer than itself and can reach the
     tile this turn): the BFS leaves those first steps out, so a pearl is
-    reached another way round, or skipped.
+    reached another way round, or skipped. The same goes for a first step
+    safety.friendly_check flags (it takes an ally head's last free
+    neighbour; NORMAL only): another first step to the pearl, another
+    pearl, or None (spec docs/specs/2026-10-02-friendly-check.md §5).
 
     body_tiles: our body, tail first, head last (SelfBody.tiles).
 
@@ -46,7 +49,10 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
       - an UNKNOWN_NO_PATH pearl one step away is never taken: its first step is the eat;
       - other dragons block only if seen this round (older sightings have moved);
       - spawns can fail on an occupied tile; that is ignored;
-      - every first step flagged by enemy_check: None (main falls back to the explorer / fallback_dir);
+      - every first step flagged by enemy_check or friendly_check: None
+        (main falls back to the explorer / fallback_dir);
+      - a pearl next to us whose eating boxes an ally in (eating keeps our
+        tail) is skipped this turn, unless another first step reaches it;
       - the queen (pol.cross_portals False): the BFS never crosses a portal,
         so a pearl reachable only through one is never found.
     """
@@ -56,7 +62,8 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
     if not pearl_tiles:
         return None
     hb = head * 4
-    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)}
+    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)
+             or safety.friendly_check(m, n, now, body_tiles, pol=pol)}
     # no danger: this turn's shared search (no new work yet); else a fresh one without those first steps
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
     cands = []
@@ -98,7 +105,8 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
     sprint the free steps (unswbc 1.2.3), so at lengths 2-4 turns = steps.
 
     Only the first step is checked, like the explorer: not flagged by
-    safety.enemy_check (left out of the BFS, as in find_nearest_pearl), and
+    safety.enemy_check or safety.friendly_check (left out of the BFS, as in
+    find_nearest_pearl), and
     safe_check after it is not NO_WAY_BACK. We re-plan every turn, and once the pearl is within
     PEARL_RADIUS find_nearest_pearl takes over with its full-path check.
     Each first direction is checked at most once, so at most 4 safe_checks.
@@ -119,7 +127,8 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
     budget = hyperparameters.MEMORY_PEARL_BUDGET - now
     free = pathfinding.free_steps(len(body_tiles))
     hb = head * 4
-    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)}
+    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)
+             or safety.friendly_check(m, n, now, body_tiles, pol=pol)}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
     cands = []
 

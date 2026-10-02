@@ -6,6 +6,9 @@ sits on (5, 5) unless a test says otherwise; we are team 0, the round is 5.
 import pytest
 
 import hyperparameters
+import pathfinding
+import pearls
+import routes
 import safety
 from mapping import pack_occ
 from policy import NORMAL, QUEEN
@@ -13,6 +16,15 @@ from trapboard import blank, carve, stamp_self, tiles
 
 N, E, S, W = 0, 1, 2, 3
 NOW = 5
+
+
+@pytest.fixture(autouse=True)
+def fresh_caches():
+    pathfinding.clear_cache()
+    safety.clear_cache()
+    yield
+    pathfinding.clear_cache()
+    safety.clear_cache()
 
 
 def board(w=16, h=16, now=NOW):
@@ -259,3 +271,91 @@ def test_debug_log_only_under_debug(monkeypatch, debug):
     assert check(m, (5, 6), body)
     assert safety.friendly_log == ([("FRIENDLY", NOW, m.idx(5, 6), "5,5")] if debug else [])
     safety.friendly_log.clear()
+
+
+# --- callers: pearls and routes leave flagged first steps out of the search ---
+
+def pearl(m, x, y):
+    i = m.idx(x, y)
+    m.pearl[i] = 1
+    m.pearl_tiles.add(i)
+    return i
+
+
+def first_dir(got):
+    return None if got is None else (got[0], got[2][0])
+
+
+def test_pearl_search_takes_another_first_step(monkeypatch):
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    p = pearl(m, 4, 6)                                       # N then W, or W then N
+    head = m.idx(5, 7)
+    assert first_dir(pearls.find_nearest_pearl(m, head, NOW, body, pol=NORMAL)) == (p, W)
+    monkeypatch.setattr(hyperparameters, "FRIENDLY_CHECK", False)
+    pathfinding.clear_cache()
+    safety.clear_cache()
+    assert first_dir(pearls.find_nearest_pearl(m, head, NOW, body, pol=NORMAL)) == (p, N)
+
+
+def test_pearl_search_takes_another_pearl_when_eating_next_to_us_boxes_the_ally_in(monkeypatch):
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    near = pearl(m, 5, 6)                                    # H's last way out, one step N of us
+    other = pearl(m, 7, 7)                                   # 2 east
+    head = m.idx(5, 7)
+    got = pearls.find_nearest_pearl(m, head, NOW, body, pol=NORMAL)
+    assert first_dir(got) == (other, E)
+    monkeypatch.setattr(hyperparameters, "FRIENDLY_CHECK", False)
+    pathfinding.clear_cache()
+    safety.clear_cache()
+    assert first_dir(pearls.find_nearest_pearl(m, head, NOW, body, pol=NORMAL)) == (near, N)
+
+
+def test_queen_pearl_search_ignores_the_flag():
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    p = pearl(m, 4, 6)
+    assert first_dir(pearls.find_nearest_pearl(m, m.idx(5, 7), NOW, body, pol=QUEEN)) == (p, N)
+
+
+def test_remembered_pearl_search_takes_another_first_step(monkeypatch):
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    p = pearl(m, 11, 5)                                      # 8 steps: beyond PEARL_RADIUS
+    head = m.idx(5, 7)
+    assert first_dir(pearls.find_remembered_pearl(m, head, NOW, body, pol=NORMAL)) == (p, E)
+    monkeypatch.setattr(hyperparameters, "FRIENDLY_CHECK", False)
+    pathfinding.clear_cache()
+    safety.clear_cache()
+    assert first_dir(pearls.find_remembered_pearl(m, head, NOW, body, pol=NORMAL)) == (p, N)
+
+
+def test_route_candidates_leave_the_flagged_first_step_out_unless_told_not_to():
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    p = pearl(m, 5, 6)
+    head = m.idx(5, 7)
+    s, cands = routes.candidates(m, head, NOW, body, pol=NORMAL)
+    assert cands == [p] and s.dist[p] == 3 and s.first[p] != N   # round by (6, 7) or (4, 7)
+    s, cands = routes.candidates(m, head, NOW, body, pol=NORMAL, friendly=False)
+    assert cands == [p] and s.dist[p] == 1 and s.first[p] == N
+
+
+def test_route_plan_ignores_the_flag_in_a_pocket_only():
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    pearl(m, 5, 6)
+    head = m.idx(5, 7)
+    r = routes.plan(m, head, NOW, body, False, False, pol=NORMAL)
+    assert r is not None and r.first_dir != N and r.steps == 3
+    pathfinding.clear_cache()
+    safety.clear_cache()
+    r = routes.plan(m, head, NOW, body, True, False, pol=NORMAL)     # tagged: the check does not matter
+    assert r is not None and r.first_dir == N and r.steps == 1
