@@ -56,24 +56,39 @@ Order (the first step that sends an action wins):
   4.2 and 4.3 log "QUEEN fallback <round> risky|split <dir> <length>" under
   DEBUG, so a lab script can count how often the queen is this cornered;
   4.4 logs "QUEEN portal <round> <dir>" (movement.trapped).
+
+Lazy imports (spec docs/specs/2026-10-02-first-turn-cpu.md §4): defense,
+explorer, fallback, patrol, pearls, routes and splitting are imported by
+_load_rest on the process's second turn, since step 0 never uses them; a
+fresh process's first turn doesn't pay for them.
 """
 import actions
 import config
-import defense
-import explorer
-import fallback
 import hyperparameters
 import movement
-import patrol
-import pearls
 import policy
-import routes
 import safety
-import splitting
 
 POL = policy.QUEEN
 _first = True      # this process hasn't played a turn yet
+_rest = False      # _load_rest has run
 _CODE_RANK = {safety.ROOM: 0, safety.UNKNOWN_NO_PATH: 1, safety.NO_WAY_BACK: 2}
+
+
+def _load_rest() -> None:
+    """Import the modules only full planning uses, as this module's globals. Once:
+    later calls return at once. execute_turn calls it on every turn but the first."""
+    global _rest, defense, explorer, fallback, patrol, pearls, routes, splitting
+    if _rest:
+        return
+    _rest = True
+    import defense
+    import explorer
+    import fallback
+    import patrol
+    import pearls
+    import routes
+    import splitting
 
 
 def execute_turn(ct, m, body, now: int) -> str:
@@ -94,12 +109,15 @@ def execute_turn(ct, m, body, now: int) -> str:
     movement.trapped in 4.3).
     """
     global _first
+    fresh = _first
+    _first = False
+    if not fresh:
+        _load_rest()                               # every turn but the first: planning modules
     pos = ct.get_position()
     head = m.idx(pos.x, pos.y)
     tiles = body.tiles
     heading = movement.DIR_INT[ct.get_dir()]
-    if _first:
-        _first = False
+    if fresh:
         return first_turn(ct, m, tiles, head, now, heading)
     if defense.defend(ct, m, body, now):
         return "defense"

@@ -24,6 +24,7 @@ def fresh():
     pathfinding.clear_cache()
     enemy_length.enemies.table.clear()
     normal_turn._first = False                 # an ongoing process unless a test says otherwise
+    normal_turn._load_rest()                     # its planning modules, as on any turn but the first
     yield
 
 

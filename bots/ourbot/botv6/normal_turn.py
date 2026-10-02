@@ -40,39 +40,61 @@ Every step above treats the ring next to our queen's head this round
 and room searches and sprints all refuse it (spec
 docs/specs/2026-10-02-queen-survival.md §3; user: "basically never go
 adjacent to queens head"). A dragon already next to her may move away.
+
+Lazy imports (spec docs/specs/2026-10-02-first-turn-cpu.md §4): attacking,
+defendqueen, explorer, fallback, pearls, routes and splitting are imported by
+_load_rest on the process's second turn, since steps D, E and 0 never use
+them; a fresh process's first turn doesn't pay for them.
 """
 import actions
-import attacking
 import config
-import defendqueen
-import explorer
-import fallback
 import hyperparameters
 import intel
 import merge
 import movement
-import pearls
 import policy
-import routes
 import safety
-import splitting
 
 POL = policy.NORMAL
 _first = True      # this process hasn't played a turn yet
+_rest = False      # _load_rest has run
+
+
+def _load_rest() -> None:
+    """Import the modules only full planning uses, as this module's globals. Once:
+    later calls return at once. execute_turn calls it on every turn but the first."""
+    global _rest, attacking, defendqueen, explorer, fallback, pearls, routes, splitting
+    if _rest:
+        return
+    _rest = True
+    import attacking
+    import defendqueen
+    import explorer
+    import fallback
+    import pearls
+    import routes
+    import splitting
 
 
 def execute_turn(ct, m, body, now: int) -> str:
     """Play a normal dragon's turn. Returns what it did, for logs and tests:
     "first", "attack", "defendqueen", "split", "route", "pearl", "explore",
     "fallback", "trapped", "none", "merge-suicide" or "distress-die".
+
+    Edge cases: the first-turn flag is used up first, even by a turn that
+    ends in distress or merge-suicide; every later turn loads the planning
+    modules (_load_rest) before anything else, so a second turn that dies
+    by distress has loaded them too.
     """
     global _first
+    fresh = _first                                 # every new process, round 0 included: imports cost ~50M
+    _first = False
+    if not fresh:
+        _load_rest()
     if intel.board.doomed:
         if config.DEBUG:
             ct.output_log("DISTRESS die", now, ct.get_id())
         return "distress-die"                      # no action: we die and the queen gets room
-    fresh = _first                                 # every new process, round 0 included: imports cost ~50M
-    _first = False
     if merge.merging(now) and merge.suicide_now(ct, m, now):
         return "merge-suicide"                     # no action: we die and a longer ally (the queen first) eats us
     pos = ct.get_position()
