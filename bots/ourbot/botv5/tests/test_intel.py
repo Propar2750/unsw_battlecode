@@ -1,0 +1,224 @@
+"""intel.board: what a dragon remembers from sonar and what it sends (spec docs/specs/2026-10-02-sonar.md §2, §3)."""
+import pytest
+
+import actions
+import communication as comm
+import hyperparameters as hp
+import intel
+import pathfinding
+import safety
+from conftest import FakeCt
+from helper import Direction, Team
+from mapping import Map
+from policy import NORMAL, QUEEN
+from selfbody import SelfBody
+
+W = H = 30
+BODY3 = [(10, 10), (10, 11), (10, 12)]       # head (10, 10) facing north
+END = 450                                    # inside the last MERGE_ROUNDS rounds
+
+
+@pytest.fixture(autouse=True)
+def fresh():
+    actions.take()
+    safety.clear_cache()
+    pathfinding.clear_cache()
+    yield
+
+
+def setup(now, dragon_id=5, body_xys=BODY3, sonar=(), allies=(), enemies=()):
+    """A dragon of team A; allies / enemies: [(xys head first, id)]."""
+    ct = FakeCt(W, H, head=body_xys[0], pearl_time=-1, dragon_id=dragon_id)
+    ct.set_body(body_xys)
+    for xys, did in allies:
+        ct.place(xys, did, Team.A)
+    for xys, did in enemies:
+        ct.place(xys, did, Team.B)
+    ct.sonar_in = list(sonar)
+    m = Map(W, H)
+    body = SelfBody()
+    m.update(ct, now)
+    body.update(ct, m)
+    return ct, m, body
+
+
+def update(now, pol=NORMAL, **kw):
+    ct, m, body = setup(now, dragon_id=0 if pol is QUEEN else 5, **kw)
+    intel.board.update(ct, m, now, pol)
+    return ct, m, body
+
+
+def sent_words(ct):
+    """The decoded words sent this turn, checking each went out in all four directions."""
+    words = [(s.split()[1], int(s.split()[2])) for s in ct.sent if s.startswith("SONAR")]
+    if not words:
+        return None
+    assert [d for d, _ in words] == ["N", "E", "S", "W"]
+    assert len({w for _, w in words}) == 1
+    return comm.decode(words[0][1])
+
+
+def send(ct, m, body, now, pol=NORMAL):
+    actions.move(ct, Direction.NORTH)          # head after the move: (10, 9)
+    body.predict(ct, m)
+    ct.sent.clear()
+    intel.board.send(ct, m, body, now, pol)
+    return sent_words(ct)
+
+
+# --- receiving: the queen's position ---
+
+def test_heard_queen_pos_is_stored_with_its_round():
+    update(100, sonar=[comm.encode_queen(20, 21, 99)])
+    assert intel.board.queen == (20, 21, 99)
+    assert intel.board.queen_xy(100) == (20, 21)
+
+
+def test_age_wraps_round_mod_4():
+    update(4, sonar=[comm.encode_queen(1, 2, 3)])                # r4 3 heard at round 4: age 1
+    assert intel.board.queen == (1, 2, 3)
+    intel.board.reset()
+    update(5, sonar=[comm.encode_queen(1, 2, 3)])                # age 2: still usable
+    assert intel.board.queen == (1, 2, 3)
+    intel.board.reset()
+    update(102, sonar=[comm.encode_queen(1, 2, 99)])             # r4 3 at round 102 (r4 2): age 3
+    assert intel.board.queen is None
+
+
+def test_a_round_before_0_is_dropped():
+    update(1, sonar=[comm.encode_queen(1, 2, 3)])                # age 2 would be round -1
+    assert intel.board.queen is None
+
+
+def test_heard_position_expires_after_queen_pos_max_age():
+    update(100, sonar=[comm.encode_queen(20, 21, 100)])
+    assert intel.board.queen_xy(100 + hp.QUEEN_POS_MAX_AGE) == (20, 21)
+    assert intel.board.queen_xy(101 + hp.QUEEN_POS_MAX_AGE) is None
+    assert intel.board.queen is None
+
+
+def test_queen_seen_in_view_beats_an_older_heard_one():
+    update(100, sonar=[comm.encode_queen(20, 21, 99)], allies=[([(12, 9), (12, 10)], 0)])
+    assert intel.board.queen == (12, 9, 100)
+
+
+def test_seen_queen_wins_a_tie_with_a_heard_one():
+    update(100, sonar=[comm.encode_queen(20, 21, 100)], allies=[([(12, 9), (12, 10)], 0)])
+    assert intel.board.queen == (12, 9, 100)
+
+
+def test_an_ally_that_is_not_the_queen_is_not_taken_for_her():
+    update(100, allies=[([(12, 9), (12, 10)], 6)])
+    assert intel.board.queen is None
+
+
+def test_newest_heard_round_wins_and_the_stored_one_counts():
+    update(100, sonar=[comm.encode_queen(1, 1, 98), comm.encode_queen(2, 2, 100), comm.encode_queen(3, 3, 99)])
+    assert intel.board.queen == (2, 2, 100)
+    update(101, sonar=[comm.encode_queen(4, 4, 99)])            # older than the stored one: kept
+    assert intel.board.queen == (2, 2, 100)
+
+
+def test_the_queen_ignores_queen_pos_and_a_normal_dragon_ignores_enemies():
+    update(100, pol=QUEEN, sonar=[comm.encode_queen(20, 21, 100)])
+    assert intel.board.queen is None and intel.board.merge_msgs == []
+    update(100, sonar=[comm.encode_enemies([(20, 20)], 100)])
+    assert intel.board.reported == []
+
+
+def test_positions_off_the_map_are_dropped():
+    update(100, sonar=[comm.encode_queen(40, 2, 100)])           # x >= W
+    assert intel.board.queen is None
+
+
+# --- receiving: enemy reports (the queen) ---
+
+def test_queen_keeps_reports_up_to_age_1_each_tile_once():
+    words = [comm.encode_enemies([(20, 20), (21, 20)], 100), comm.encode_enemies([(21, 20), (1, 25)], 99),
+             comm.encode_enemies([(5, 25)], 98)]                 # age 2: dropped
+    update(100, pol=QUEEN, sonar=words)
+    assert intel.board.reported == [20 * W + 20, 20 * W + 21, 25 * W + 1]
+
+
+def test_reports_inside_the_queens_view_are_dropped():
+    words = [comm.encode_enemies([(13, 13), (14, 10), (7, 7), (10, 6)], 100)]
+    update(100, pol=QUEEN, sonar=words)                          # her head (10, 10)
+    assert intel.board.reported == [10 * W + 14, 6 * W + 10]
+
+
+def test_reports_are_rebuilt_each_turn():
+    update(100, pol=QUEEN, sonar=[comm.encode_enemies([(20, 20)], 100)])
+    assert intel.board.reported
+    update(101, pol=QUEEN)
+    assert intel.board.reported == []
+
+
+# --- receiving: merge messages ---
+
+def test_own_status_echo_is_dropped_from_merge_msgs():
+    update(END, sonar=[comm.encode_status(10, 10, 3), comm.encode_status(15, 15, 9)])
+    assert intel.board.merge_msgs == [(15, 15, 9)]
+
+
+def test_queen_pos_of_age_0_is_a_max_length_merge_msg():
+    update(END, sonar=[comm.encode_queen(20, 21, END), comm.encode_queen(5, 5, END - 1),
+                       comm.encode_status(15, 15, 9)])
+    assert intel.board.merge_msgs == [(20, 21, comm.MAX_LENGTH), (15, 15, 9)]
+
+
+def test_garbage_words_are_ignored():
+    update(100, sonar=[0, 12345, (1 << 64) - 1])
+    assert intel.board.merge_msgs == [] and intel.board.queen is None
+
+
+# --- sending ---
+
+def test_queen_sends_her_head_after_the_move_with_round_now():
+    ct, m, body = update(100, pol=QUEEN)
+    assert send(ct, m, body, 100, QUEEN) == (comm.TYPE_QUEEN_POS, 10, 9, 100 % 4)
+
+
+def test_queen_sends_queen_pos_in_the_endgame_too():
+    ct, m, body = update(END, pol=QUEEN)
+    assert send(ct, m, body, END, QUEEN) == (comm.TYPE_QUEEN_POS, 10, 9, END % 4)
+
+
+def test_normal_sends_status_in_the_endgame_even_with_enemies_near_the_queen():
+    ct, m, body = update(END, sonar=[comm.encode_queen(12, 12, END)], enemies=[([(13, 13), (14, 13)], 9)])
+    assert send(ct, m, body, END) == (comm.TYPE_STATUS, 10, 9, 3)
+
+
+def test_normal_sends_the_closest_4_enemy_heads_over_a_relay():
+    queen = comm.encode_queen(10, 7, 100)
+    enemies = [([(13, 13), (13, 14)], 9),          # cheb 6 from the queen: outside the box
+               ([(12, 7), (12, 8)], 11),           # cheb 2, manh 2
+               ([(7, 9), (6, 9)], 13),             # cheb 3, manh 5
+               ([(9, 8), (8, 8)], 15),             # cheb 1, manh 2
+               ([(11, 8), (11, 9)], 17),           # cheb 1, manh 2: same as (9, 8), higher tile index
+               ([(13, 10), (13, 11)], 19)]         # cheb 3, manh 6: fifth, left out
+    ct, m, body = update(100, sonar=[queen], enemies=enemies)
+    assert send(ct, m, body, 100) == (comm.TYPE_ENEMIES, [(9, 8), (11, 8), (12, 7), (7, 9)], 0)
+
+
+def test_enemy_bodies_are_not_reported():
+    ct, m, body = update(100, sonar=[comm.encode_queen(10, 7, 100)])
+    ct.place([(25, 25), (12, 7)], 9, Team.B, facings={(25, 25): Direction.NORTH, (12, 7): Direction.NORTH})
+    m.update(ct, 100)
+    assert intel.board.enemies_near_queen(m, (10, 7), 100) == []
+
+
+def test_relay_carries_the_stored_round():
+    ct, m, body = update(101, sonar=[comm.encode_queen(20, 21, 99)])
+    assert send(ct, m, body, 101) == (comm.TYPE_QUEEN_POS, 20, 21, 99 % 4)
+
+
+def test_nothing_sent_when_nothing_is_known():
+    ct, m, body = update(100)
+    assert send(ct, m, body, 100) is None
+
+
+def test_endgame_with_unknown_head_falls_through_to_the_relay():
+    ct, m, body = update(END, sonar=[comm.encode_queen(20, 21, END)])
+    body.predicted = None
+    intel.board.send(ct, m, body, END, NORMAL)
+    assert sent_words(ct) == (comm.TYPE_QUEEN_POS, 20, 21, END % 4)
