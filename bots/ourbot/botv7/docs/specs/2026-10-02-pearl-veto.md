@@ -1,7 +1,7 @@
 # Spec: pearl veto, so the two pearl finders agree (issue #21)
 
 Date: 2026-10-02
-Status: approved (option 2), branch `feat/botv7-pearl-veto`
+Status: implemented, merged into main 377834a (branch `feat/botv7-pearl-veto`)
 
 ## What the user said (verbatim)
 
@@ -87,3 +87,14 @@ One branch `feat/botv7-pearl-veto` (worktree `../unsw_battlecode-i21`), atomic c
 Regression before merging: A/B vs botv7 main on Stripes + the usual map set, and a loop count with
 `lab/issue21/loopfind.py`. Merge into main afterwards. `feat/botv7-friendly-check` also edits `pearls.py`; whichever
 branch merges second resolves the conflict, keeping both changes.
+
+## Regression results (2026-10-02)
+
+- A/B vs botv7 main **26abe60** (before friendly_check), 17 maps (Stripes + the usual 16) x 2 repeats x both colours:
+  veto 33-35 (48.5%, CI 37-60%). Neutral. No errors or timeouts. `lab/issue21/ab/`, `arena/results/20261002-223603-i21-ab.md`.
+- Circling (`lab/issue21/loopfind.py`: a non-queen head back on the same tile every 4 rounds for >= 12 rounds), same 68
+  games: veto 68 runs / 1290 rounds, main 128 / 2180. The issue's Stripes square (18..19, 7..8) no longer shows up
+  for the veto bot.
+- The circles that are left on Stripes are `route` + `chase` turns, with no remembered-pearl turns: a different cause,
+  not covered here.
+- After the merge with friendly_check (691f4e6): 746 tests pass.
