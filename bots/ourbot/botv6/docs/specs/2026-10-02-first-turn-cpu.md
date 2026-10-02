@@ -1,7 +1,7 @@
 # Spec: a cheaper first turn — lazy map, cheaper edge reads, lazy imports (botv6)
 
 Date: 2026-10-02
-Status: approved by the user, implementing on branch `feat/botv6-lazy-map`
+Status: implemented on branch `feat/botv6-lazy-map` (§2 and §4; §3 measured and dropped, see §8)
 
 ## What the user said (verbatim)
 
@@ -159,3 +159,35 @@ One branch, `feat/botv6-lazy-map`, atomic commits:
 3. `main`: lazy Map + `FIRST_TURN_ROWS`;
 4. `mapping`: edge reads without Enum hashing (+ test);
 5. `normal_turn`/`queen_turn`: lazy imports (+ test fixture updates).
+
+## 8. Results (local sandbox, uncapped; the judge charges ~4.5M more)
+
+Deviations from §2-§4:
+- §3 (edge reads without Enum hashing) is not committed. It saved 0.9M, below the 3M rule.
+  Most of the "edges 8.9M" was a cyclic-GC pass of ~10M that happened to run inside the first
+  `m.update`. With fewer imports on turn 1 that pass now runs on turn 2 (inside `_load_rest`).
+  With `gc.disable()` (probe only) turn 2 drops by ~10M and turn 1 is unchanged.
+- `build_all` shares one `list(range(n))` across rows (7.7M instead of 10.8M on 64x64). The
+  11-row band costs 2.2-2.5M on 64x64 (~0.2M a row).
+- `normal_turn` uses up its first-turn flag before the distress check.
+
+help.map, seed 1, botv6 vs botv4, the same game turn for turn (b2d4a86 vs this branch):
+
+| | main | branch |
+|---|---|---|
+| first turns (2397): median / max | 98.6 / 104.0M | 72.1 / 77.6M |
+| first turns over 100M | 221 | 0 |
+| second turns (2265): median / p99 / max | 26.8 / 88.1 / 190.5M | 53.9 / 115.2 / 217.3M |
+| second turns over 100M | 16 | 45 |
+| later turns over 100M | 47 | 47 |
+| hidden restarts | 0 | 0 |
+
+The other 64x64 maps on this branch (big_empty, and Australia and Around UNSW taken from the
+ladder replays): first turn max 74.1 / 70.7 / 71.3M, second turn max 77.6 / 65.8 / 62.4M,
+no turn over 100M, no hidden restarts. Round 0 on help: 97.3M -> 70.5M (normal), 97.8M ->
+71.0M (queen).
+
+Open: the second turn now carries ~27M of overhead (`build_all` 7.7M, imports 9M, the GC
+pass 10M), so on help a second turn whose planning is heavy goes over 100M more often (16 ->
+45). Options for a follow-up: `gc.freeze()` after imports, or one more cheap turn before
+full planning.
