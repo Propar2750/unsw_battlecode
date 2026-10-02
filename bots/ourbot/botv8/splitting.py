@@ -3,9 +3,11 @@
 Strategy docs/strategy/splitting.md; specs docs/specs/2026-10-02-splitting.md
 and docs/specs/2026-10-03-split-rule-v2.md (rule v2: rules 2 and 3 removed).
 decide() is called once per turn by normal_turn, before the pearl search, and
-by queen_turn (step 1b, which adds her own guard: her head tile must be safe
-to stand on; spec docs/specs/2026-10-02-queen-split.md); it sends nothing
-itself. The rules are the same for both policies. Rules, first match wins (L = our length):
+by queen_turn (step 1b, which adds her own round cutoff
+QUEEN_SPLIT_UNTIL_ROUND and her own guard: her head tile must be safe to stand
+on; spec docs/specs/2026-10-02-queen-split.md); it sends nothing itself. The
+rules are the same for both policies; decide() knows nothing about the queen's
+cutoff. Rules, first match wins (L = our length):
   0. not pol.may_split: no split (both NORMAL and QUEEN set it now);
   1. now < SPLIT_UNTIL_ROUND and L >= SPLIT_MIN_LEN: child SPLIT_CHILD_LEN.
 Then rule E (eat first): no split if the head would eat more than
@@ -28,7 +30,8 @@ def decide(ct, m, body, now: int, *, pol) -> int:
     """Segments to split off as a child this turn, or 0 for no split. Logs under DEBUG.
 
     The queen gets the same answer as a normal dragon on the same board at
-    any round (pol is only read for may_split, True for both).
+    any round (pol is only read for may_split, True for both); her round-75
+    cutoff lives in queen_turn, not here.
 
     Edge cases: a policy with may_split False -> 0. Length 2-3 -> 0. Round
     >= SPLIT_UNTIL_ROUND -> 0. Unknown tail (or empty body): rule 1 needs no

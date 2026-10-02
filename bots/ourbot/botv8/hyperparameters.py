@@ -14,6 +14,7 @@ QUEEN_UNSURE_EXTRA = 4    # the queen takes an unsure enemy length ("at least n"
 QUEEN_FOG_TILES = 25      # the queen's room search counts as room if it reached this many tiles before unseen edges stopped it
 QUEEN_SPRINT_RADIUS = 1   # the queen's sprints stay within this wrapped Chebyshev distance of her start head: the 3x3 bubble (policy.QUEEN; spec docs/specs/2026-10-02-queen-bubble.md)
 QUEEN_FALLBACK_SPLIT = 2  # segments the queen splits off when no step passes her checks (queen_turn fallback)
+QUEEN_SPLIT_UNTIL_ROUND = 75  # queen_turn step 1b (her strategic split) only before this round; her trapped split (4.3) is not bound by it (spec docs/specs/2026-10-03-split-rule-v2.md §2)
 DEFENSE_MAX_STEPS = 4     # defense.py: longest free-step sprint considered for hiding (path CPU)
 DEFENSE_DIST_CAP = 20     # defense.py: threat BFS depth; further counts as DEFENSE_DIST_CAP + 1
 DEFENSE_ROOM_CHECKS = 8   # defense.py: trap-class room searches per defense turn at most (each ~1-5M points; spec 2026-10-02-queen-survival.md §4)

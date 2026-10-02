@@ -38,7 +38,7 @@ COIL5 = [(10, 10), (10, 11), (11, 11), (12, 11), (12, 10)]
 
 def test_queen_splits_by_the_same_rules_as_a_normal_dragon():
     # spec docs/specs/2026-10-02-queen-split.md: decide() gives the queen the same k as NORMAL;
-    # spec 2026-10-03-split-rule-v2.md: at any round
+    # spec 2026-10-03-split-rule-v2.md: at any round (her round-75 cutoff lives in queen_turn)
     long7 = [(10, 10 + i) for i in range(7)]
     long8 = [(10, 10 + i) for i in range(8)]
     cases = [(STRAIGHT4, 10, ()), (STRAIGHT4[:3], 10, ()), (long7, 100, ()), (long7, 350, ()),
