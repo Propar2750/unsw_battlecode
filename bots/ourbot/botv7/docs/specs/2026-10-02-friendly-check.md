@@ -3,7 +3,7 @@
 Date: 2026-10-02
 Branch: `feat/botv7-friendly-check` (worktree `../unsw_battlecode-friendly`), off main 26abe60.
 Issue: #16 (communication between bots so they don't block each other's path). Related, deferred: #24 (ally collisions through portals).
-Status: approved by the user ("implement it") with the pocket-tag exemption; implementing.
+Status: implemented and merged as is (user, 2026-10-02); results and open follow-ups in §10.
 
 ## What the user said (verbatim)
 
@@ -259,3 +259,31 @@ Merging is the user's call.
 9. results file + spec status.
 
 Each commit keeps the suite passing.
+
+## 10. Results (2026-10-02) and decision
+
+Regression run by spec §8 on 42a540e vs botv7 main 26abe60. Results: `arena/results/20261002-214659-fc-ab.md`, `20261002-215618-fc-v5.md`, `20261002-220159-fc-log.md`, CPU `lab/cpucheck/out/fc-australia/summary.md`, analysis `lab/fc/` (lab is local only).
+
+| | branch | main |
+|---|---|---|
+| A/B, 64 games | 32-0-32 (50%, CI 38–62%) | |
+| vs botv5, 32 games | 17-15 (53%, CI 36–69%) | – |
+| deaths per 1k dragon-turns | 38.4 | 43.7 |
+| boxed-death share | 74.7% | 77.3% |
+| ally-closed deaths per 1k | 6.54 | 8.90 |
+| box events per 1k | 10.52 | 14.23 |
+| head-on stand-offs ≥3 rounds per 1k (≥6 rounds) | 5.24 (408) | 4.89 (319) |
+| ally portal collisions per 1k | 1.38 | 1.22 |
+| fallback share of normal turns (16 logged games) | 10.54% | 9.13% |
+| hidden restarts (australia + help, sandboxed) | 472 (australia 1) | 355 (australia 0) |
+| first-turn max | 78.6M | 79.9M |
+
+What it means:
+- **Met:** box events, ally-closed deaths and deaths overall all fell, and the A/B is even.
+- **Not met:**
+  - CPU: hidden restarts on help went up by about a third, and australia had 1. Main isn't clean on help either.
+  - Fallback share rose by 1.4 points, most of it on stronghold (11.6% vs 7.6%). Main's baseline is already about 9% on these maps.
+  - Stand-offs rose by about 7%, and those of 6 or more rounds by 28%.
+- **Bug seen:** split children die on their first turn by stepping across a portal onto their own tail (hit_self). That happened 37 times on the branch vs 18 on main, mostly on portals. Main has the bug too; the changed first-turn step order probably hits it more often. Related: #24.
+
+Decision (user, verbatim): "start writing the phase 2 explore penalty spec and merge as is." Merged as is. The CPU restarts, the stand-offs and the first-turn portal hit_self are open follow-ups.
