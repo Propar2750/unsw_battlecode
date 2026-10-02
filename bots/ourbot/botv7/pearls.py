@@ -6,6 +6,8 @@ import hyperparameters
 import pathfinding
 import safety
 
+veto: dict[int, int] = {}   # tile idx -> last round find_remembered_pearl skips it (find_nearest_pearl rated it NO_WAY_BACK; issue #21)
+
 """Human: it will firstly find the nearest pearl, and it will also take into account if the snake can reach a pearl that is about to spawn before it reaches there ( assuming the snake doesnt sprint) . """
 def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
     """Closest pearl we can walk to without sprinting, one step per turn, with room after eating.
@@ -24,7 +26,10 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
     UNKNOWN_NO_PATH pearl is returned only if its *first step* is ROOM: we
     re-plan every turn, so this approaches it one step at a time and backs
     off once the next step would leave no known room (e.g. a corridor whose
-    end we can't see yet). NO_WAY_BACK pearls are never taken.
+    end we can't see yet). NO_WAY_BACK pearls are never taken, and each is
+    written to `veto` until round now + PEARL_VETO_ROUNDS (overwriting an
+    older entry), so find_remembered_pearl doesn't take it once it is 6+
+    steps away (issue #21, spec docs/specs/2026-10-02-pearl-veto.md).
 
     The first step never enters a tile an enemy head would sprint into
     (safety.enemy_check: it sees us as longer than itself and can reach the
@@ -48,7 +53,12 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
       - spawns can fail on an occupied tile; that is ignored;
       - every first step flagged by enemy_check: None (main falls back to the explorer / fallback_dir);
       - the queen (pol.cross_portals False): the BFS never crosses a portal,
-        so a pearl reachable only through one is never found.
+        so a pearl reachable only through one is never found;
+      - only candidates whose full path was checked are vetoed: those after the
+        first ROOM aren't judged, and the UNKNOWN_NO_PATH first-step check never vetoes;
+        ROOM / UNKNOWN_NO_PATH verdicts write and remove nothing;
+      - the veto is ignored here: every candidate is re-judged each turn, so a pocket
+        that opens up is taken as soon as it is ROOM.
     """
     if head < 0 or not body_tiles:
         return None
@@ -70,12 +80,15 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
 
     s.run(goal=is_candidate, max_dist=hyperparameters.PEARL_RADIUS)
     unknown = None
+    vetoed, until = veto, now + hyperparameters.PEARL_VETO_ROUNDS
     for idx in cands:
         path = s.path_tiles(idx)
         code = safety.safe_check(m, body_tiles, path, now, pol=pol)
         if code == safety.ROOM:
             return idx, s.dist[idx], s.path(idx)
-        if code == safety.UNKNOWN_NO_PATH and unknown is None:
+        if code == safety.NO_WAY_BACK:
+            vetoed[idx] = until
+        elif code == safety.UNKNOWN_NO_PATH and unknown is None:
             unknown = idx, path
     if unknown is not None:
         idx, path = unknown
@@ -102,6 +115,8 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
     safe_check after it is not NO_WAY_BACK. We re-plan every turn, and once the pearl is within
     PEARL_RADIUS find_nearest_pearl takes over with its full-path check.
     Each first direction is checked at most once, so at most 4 safe_checks.
+    A tile in `veto` (find_nearest_pearl rated it NO_WAY_BACK) is not a
+    candidate through its expiry round, so the BFS goes on to the next pearl.
 
     Returns (idx, dist, path) like find_nearest_pearl, or None.
 
@@ -110,7 +125,11 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
       - pearls within PEARL_RADIUS are skipped: find_nearest_pearl already
         judged them (a failed full check must not be walked into here);
       - a pearl we saw gone is cleared by Map.update, so it never counts;
-      - the queen (pol.cross_portals False): no path through a portal.
+      - the queen (pol.cross_portals False): no path through a portal;
+        she gets the same veto (queen_turn calls both finders);
+      - a veto holds while now <= expiry; stale entries are never pruned
+        (bounded by the map's pearl tiles);
+      - veto is per process: no sharing between allies, a split child starts empty.
     """
     if head < 0 or not body_tiles:
         return None
@@ -122,9 +141,11 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
     avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
     cands = []
+    vetoed = veto.get
 
     def is_candidate(idx, t):
-        if pearl[idx] and t > near and -(-t // free) - last_seen[idx] <= budget:   # ceil(t / free) turns
+        if (pearl[idx] and t > near and -(-t // free) - last_seen[idx] <= budget   # ceil(t / free) turns
+                and vetoed(idx, -1) < now):
             cands.append(idx)
         return False
 
