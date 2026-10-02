@@ -150,9 +150,17 @@ def with_enemy(body_xys, enemy_xys, enemy_id, pearls=()):
 
 
 def test_kills_the_enemy_queen_at_any_length():
-    # we are team A, so the enemy queen is id 1; her head is right in front of ours, and she is longer
+    # we are team A and the enemy queen is id 1 (the local id order); her head is right in front of ours, and she is longer
     queen = [(10, 9), (10, 8), (10, 7), (10, 6), (10, 5)]
     ct, m, body = with_enemy(BODY3, queen, 1)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "attack-queen"
+    assert ct.sent == ["MOVE N"]
+
+
+def test_kills_the_enemy_queen_with_id_0_too():
+    # spec 2026-10-02-queen-id.md §5.3: we are team A, but on the ladder the enemy queen can hold id 0
+    queen = [(10, 9), (10, 8), (10, 7), (10, 6), (10, 5)]
+    ct, m, body = with_enemy(BODY3, queen, 0)
     assert normal_turn.execute_turn(ct, m, body, NOW) == "attack-queen"
     assert ct.sent == ["MOVE N"]
 

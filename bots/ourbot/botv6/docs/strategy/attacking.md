@@ -47,7 +47,7 @@ botv4's `simulate` charges a segment for every step after the first. The new rul
 
 ## 3. Enemy queen
 
-The enemy queen is the enemy dragon with id 0 or 1: id 1 if we are team A, id 0 if we are team B. Killing it sets its length to 0 for the first tiebreak at round 500, which wins us the game unless our own queen also dies. So for a normal dragon, the enemy queen comes first.
+The enemy queen is the enemy dragon with id 0 or 1. Which team holds id 0 varies: locally team A always does, but the ladder gives id 0 to team B in about half the games, so both ids are checked. Killing it sets its length to 0 for the first tiebreak at round 500, which wins us the game unless our own queen also dies. So for a normal dragon, the enemy queen comes first.
 
 **3a. Kill it if we can.** If the enemy queen's head is in view and a sprint can reach it this turn, attack. This needs **no length condition**: any normal dragon of ours is worth trading for their queen.
 - It goes first in the turn, before the normal attack, pearls and exploring.

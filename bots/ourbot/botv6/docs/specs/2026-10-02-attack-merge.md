@@ -10,7 +10,7 @@ Status: implemented on branch `feat/botv5-attack-merge`
 
 ## 1. Attack (normal dragons, step 1 of `normal_turn`)
 
-The enemy queen is the enemy dragon with id 0 or 1: id 1 if we are team A (`m.my_team == 0`), else id 0. Only her **head** counts. It must be seen this round, in `m.enemy_view`, with the head bit set. Her body is never used.
+The enemy queen is the enemy dragon with id 0 or 1. Which team holds id 0 isn't fixed (the ladder gives it to team B in about half the games), so both ids are checked and `m.my_team` doesn't pick one (spec 2026-10-02-queen-id.md). Only her **head** counts. It must be seen this round, in `m.enemy_view`, with the head bit set. Her body is never used.
 
 In order, the first one that sends an action wins:
 
