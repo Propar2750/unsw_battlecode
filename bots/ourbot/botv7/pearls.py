@@ -9,7 +9,7 @@ import hyperparameters
 import pathfinding
 import safety
 
-veto: dict[int, int] = {}   # tile idx -> last round find_remembered_pearl skips it (find_nearest_pearl rated it NO_WAY_BACK; issue #21)
+veto: dict[int, int] = {}   # tile idx -> last round find_remembered_pearl skips it (find_nearest_pearl rated it NO_WAY_BACK, issue #21; or find_remembered_pearl refused its first step)
 
 """Human: it will firstly find the nearest pearl, and it will also take into account if the snake can reach a pearl that is about to spawn before it reaches there ( assuming the snake doesnt sprint) . """
 def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
@@ -128,6 +128,10 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
     Each first direction is checked at most once, so at most 4 safe_checks.
     A tile in `veto` (find_nearest_pearl rated it NO_WAY_BACK) is not a
     candidate through its expiry round, so the BFS goes on to the next pearl.
+    A candidate refused here (first step NO_WAY_BACK) is written to `veto`
+    until now + PEARL_VETO_ROUNDS as well, so we don't circle back for it next
+    turn from a tile where its first step passes (Portals circling, spec
+    docs/specs/2026-10-02-pearl-veto-mem.md).
 
     Returns (idx, dist, path) like find_nearest_pearl, or None.
 
@@ -140,7 +144,15 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
         she gets the same veto (queen_turn calls both finders);
       - a veto holds while now <= expiry; stale entries are never pruned
         (bounded by the map's pearl tiles);
-      - veto is per process: no sharing between allies, a split child starts empty.
+      - veto is per process: no sharing between allies, a split child starts empty;
+      - only candidates looked at are vetoed: those before the returned one whose first
+        direction failed (also when ok[d] is cached False), none after it; all of them if None;
+      - only NO_WAY_BACK vetoes: a pearl behind an enemy_check / friendly_check first step
+        is not a candidate this turn (left out of the BFS), so it isn't vetoed;
+      - refusing it again moves the expiry to now + PEARL_VETO_ROUNDS;
+      - accepted downside: a refused pearl reachable another way later (e.g. once our body
+        moved) stays skipped here up to PEARL_VETO_ROUNDS; find_nearest_pearl ignores the
+        veto, so within PEARL_RADIUS it is judged fresh.
     """
     if head < 0 or not body_tiles:
         return None
@@ -163,7 +175,7 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
 
     s.run(goal=is_candidate, max_dist=hyperparameters.MEMORY_PEARL_RADIUS)
     ok = {}                                     # first dir -> first step passes
-    nbr = m.nbr
+    nbr, until = m.nbr, now + hyperparameters.PEARL_VETO_ROUNDS
     for idx in cands:
         d = s.first[idx]
         if d not in ok:
@@ -172,4 +184,5 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
                                       eat=bool(pearl[step]), pol=pol) != safety.NO_WAY_BACK
         if ok[d]:
             return idx, s.dist[idx], s.path(idx)
+        veto[idx] = until                        # refused: don't circle back for it next turn
     return None
