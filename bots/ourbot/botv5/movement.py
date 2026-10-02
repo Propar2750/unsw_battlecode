@@ -25,6 +25,7 @@ import actions
 import config
 import hyperparameters
 import pathfinding
+import policy
 import safety
 from helper import Direction
 from pathfinding import can_enter
@@ -85,13 +86,50 @@ def last_resort(m, head: int, now: int, *, pol) -> int:
     return -1
 
 
+def trapped(ct, m, head: int, now: int, *, pol) -> str:
+    """With no legal step: split, else trade, else die. Returns "split", "trapped" or "none".
+
+    User, 2026-10-02: "split is the last thing it tries before dying". Spec
+    docs/specs/2026-10-02-distress.md §1. In order:
+      1. split, if legal (ct.can_split): a normal dragon splits off all but 2
+         (ct.get_length() - 2), the queen hyperparameters.QUEEN_FALLBACK_SPLIT
+         (pol is policy.QUEEN) -> "split";
+      2. trade (pol.may_trade: normal dragons only): last_resort, a move into
+         an adjacent enemy head seen this round -> "trapped";
+      3. send nothing (the engine kills us) -> "none".
+    Never moves into a friendly dragon (last_resort only picks enemy heads).
+
+    Edge cases: head unknown (< 0): the split needs no head, so step 1 still
+    splits if legal; last_resort answers -1 for it. The queen below
+    QUEEN_FALLBACK_SPLIT + 2 can't split and never trades: "none".
+    """
+    return _trapped(ct, m, head, now, pol)[0]
+
+
+def _trapped(ct, m, head: int, now: int, pol):
+    """trapped(), plus the direction moved (-1 unless it traded), for step()."""
+    k = hyperparameters.QUEEN_FALLBACK_SPLIT if pol is policy.QUEEN else ct.get_length() - 2
+    if ct.can_split(k):
+        actions.split(ct, k)
+        return "split", -1
+    d = last_resort(m, head, now, pol=pol)
+    if d >= 0:
+        actions.move(ct, DIRS[d])
+        return "trapped", d
+    return "none", -1
+
+
 def step(ct, m, head: int, d: int, now: int, *, pol) -> int:
     """Send one step in direction d, or a safe replacement if d is unsafe.
 
-    Replacements come from first_safe(). If none is safe, last_resort():
-    into an adjacent enemy head, else nothing is sent (we die alone rather
-    than risk taking a teammate with us).
-    Returns the direction actually sent, or -1 if nothing was sent.
+    Replacements come from first_safe(). If none is safe, trapped(): split
+    if legal, else into an adjacent enemy head, else nothing is sent (we die
+    alone rather than risk taking a teammate with us).
+    Returns the direction actually moved, or -1 if no move was sent (a
+    split, or nothing).
+
+    Edge case: a planner asking for a bad direction while we are boxed in
+    now makes us split rather than die (DEBUG log "MOVE trapped <round> <what>").
     """
     reason = why_not(m, head, d, now, pol=pol)
     if reason:
@@ -99,11 +137,10 @@ def step(ct, m, head: int, d: int, now: int, *, pol) -> int:
             ct.output_log("MOVE bad", now, "dir", d, reason, pol.name)
         alt = first_safe(m, head, d, now, pol=pol)
         if alt < 0:
-            alt = last_resort(m, head, now, pol=pol)
+            what, alt = _trapped(ct, m, head, now, pol)
             if config.DEBUG:
-                ct.output_log("MOVE trapped", now, "last resort", alt)
-            if alt < 0:
-                return -1
+                ct.output_log("MOVE trapped", now, what, alt)
+            return alt
         d = alt
     actions.move(ct, DIRS[d])
     return d

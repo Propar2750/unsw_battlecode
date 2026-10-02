@@ -84,7 +84,18 @@ def test_step_trapped_sends_nothing(monkeypatch):
         m.set_edge(m.idx(5, 5), d, 2, -1)
     assert movement.step(ct, m, m.idx(5, 5), N, 1, pol=NORMAL) == -1
     assert ct.sent == []
-    assert ct.logs == ["MOVE bad 1 dir 0 kelp NORMAL", "MOVE trapped 1 last resort -1"]
+    assert ct.logs == ["MOVE bad 1 dir 0 kelp NORMAL", "MOVE trapped 1 none -1"]
+
+
+def test_step_trapped_splits_first_when_it_can(monkeypatch):
+    # boxed in on all four sides, length 5: split off all but 2 instead of dying
+    monkeypatch.setattr(config, "DEBUG", True)
+    m, ct = make(), FakeCt(10, 10, head=(5, 5), length=5, dragon_id=5)
+    for d in range(4):
+        m.set_edge(m.idx(5, 5), d, 2, -1)
+    assert movement.step(ct, m, m.idx(5, 5), N, 1, pol=NORMAL) == -1
+    assert ct.sent == ["SPLIT 3"]
+    assert ct.logs[-1] == "MOVE trapped 1 split -1"
 
 
 def _boxed_with_head(team):
@@ -118,6 +129,56 @@ def test_step_trapped_trades_into_enemy_head_not_teammate():
     m, h = _boxed_with_head(0)
     ct = FakeCt(10, 10, head=(5, 5))
     assert movement.step(ct, m, h, N, 1, pol=NORMAL) == -1
+    assert ct.sent == []
+
+
+# --- trapped: split, else trade into an enemy head, else nothing ---------------
+
+from policy import QUEEN  # noqa: E402
+
+
+def test_trapped_splits_before_trading():
+    m, h = _boxed_with_head(1)
+    ct = FakeCt(10, 10, head=(5, 5), length=6, dragon_id=5)
+    assert movement.trapped(ct, m, h, 1, pol=NORMAL) == "split"
+    assert ct.sent == ["SPLIT 4"]
+
+
+def test_trapped_trades_when_it_cannot_split():
+    m, h = _boxed_with_head(1)
+    ct = FakeCt(10, 10, head=(5, 5), length=3, dragon_id=5)       # child 1: no split
+    assert movement.trapped(ct, m, h, 1, pol=NORMAL) == "trapped"
+    assert ct.sent == ["MOVE N"]
+    ct = FakeCt(10, 10, head=(5, 5), length=6, dragon_id=5)
+    ct.unit_count = ct.unit_limit                                  # team full: no split either
+    assert movement.trapped(ct, m, h, 1, pol=NORMAL) == "trapped"
+    assert ct.sent == ["MOVE N"]
+
+
+def test_trapped_never_moves_into_a_friendly():
+    m, h = _boxed_with_head(0)
+    ct = FakeCt(10, 10, head=(5, 5), length=3, dragon_id=5)
+    assert movement.trapped(ct, m, h, 1, pol=NORMAL) == "none"
+    assert ct.sent == []
+
+
+def test_queen_trapped_splits_her_fallback_split_and_never_trades():
+    m, h = _boxed_with_head(1)
+    ct = FakeCt(10, 10, head=(5, 5), length=6, dragon_id=0)
+    assert movement.trapped(ct, m, h, 1, pol=QUEEN) == "split"
+    assert ct.sent == ["SPLIT 2"]                                  # QUEEN_FALLBACK_SPLIT, not all but 2
+    ct = FakeCt(10, 10, head=(5, 5), length=3, dragon_id=0)
+    assert movement.trapped(ct, m, h, 1, pol=QUEEN) == "none"     # can't split: dies, even next to an enemy head
+    assert ct.sent == []
+
+
+def test_trapped_with_head_unknown_still_splits():
+    m = make()
+    ct = FakeCt(10, 10, head=(5, 5), length=4, dragon_id=5)
+    assert movement.trapped(ct, m, -1, 1, pol=NORMAL) == "split"
+    assert ct.sent == ["SPLIT 2"]
+    ct = FakeCt(10, 10, head=(5, 5), length=3, dragon_id=5)
+    assert movement.trapped(ct, m, -1, 1, pol=NORMAL) == "none"
     assert ct.sent == []
 
 

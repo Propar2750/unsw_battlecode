@@ -101,6 +101,21 @@ def test_trapped_without_a_split_sends_nothing():
     assert ct.sent == []
 
 
+def test_trapped_splits_off_all_but_2_before_dying():
+    body5 = [(10, 10), (10, 11), (10, 12), (10, 13), (10, 14)]
+    ct, m, body = setup(body5, kelp={(10, 10, 0), (10, 10, 1), (10, 10, 3)})
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "split"
+    assert ct.sent == ["SPLIT 3"]
+
+
+def test_first_turn_with_no_legal_step_splits():
+    normal_turn._first = True
+    body4 = [(10, 10), (10, 11), (10, 12), (10, 13)]
+    ct, m, body = setup(body4, kelp={(10, 10, 0), (10, 10, 1), (10, 10, 3)})
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "split"
+    assert ct.sent == ["SPLIT 2"]
+
+
 # --- attack: the enemy queen (head only), then a definitely-longer enemy, then the chase
 
 from helper import Team  # noqa: E402
