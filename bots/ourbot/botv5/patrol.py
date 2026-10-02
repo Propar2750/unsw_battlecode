@@ -10,9 +10,10 @@ enemy and room checks); with no target, or no step of it passing, she idles
 """
 import hyperparameters as hp
 import pathfinding
+import policy
 
 
-def target(m, tiles, head: int, now: int, length: int):
+def target(m, tiles, head: int, now: int, length: int, *, pol=policy.QUEEN):
     """(pearl tile, path) to patrol towards this turn, or None.
 
     Only known pearl tiles (m.pearl_tiles) within PATROL_RADIUS walking steps
@@ -20,7 +21,9 @@ def target(m, tiles, head: int, now: int, length: int):
     max(arrival round, spawn round), with arrival = now + ceil(d / free) - 1
     and spawn = now for a pearl on it, else m.next_spawn if above 0 (else the
     tile is skipped). The earliest eat wins; ties: nearer, then the lower
-    tile index.
+    tile index. The BFS crosses portals only with pol.cross_portals (the
+    queen's patrol, the only caller: never), so a pearl tile behind a
+    portal is out of reach.
 
     Cost: the turn's head BFS is usually already EXPLORE_RADIUS (20) deep by
     now, so extending it to PATROL_RADIUS (15) adds nothing; the loop is over
@@ -32,7 +35,7 @@ def target(m, tiles, head: int, now: int, length: int):
     if head < 0 or not tiles:
         return None
     radius = hp.PATROL_RADIUS
-    s = pathfinding.bfs(m, head, now, max_dist=0)
+    s = pathfinding.bfs(m, head, now, max_dist=0, portals=pol.cross_portals)
     s.run(max_dist=radius)
     dist = s.dist
     free = pathfinding.free_steps(length)

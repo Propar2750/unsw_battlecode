@@ -85,9 +85,12 @@ def end_tiles(m, tiles, head: int, now: int, length: int) -> dict:
 
     Breadth-first over paths of 1..min(free_steps(length), DEFENSE_MAX_STEPS)
     steps, N, E, S, W order; each tile keeps its first (shortest) path. The
-    sprint rules under QUEEN: no kelp or unknown portal (nbr < 0), no unseen
-    edge after the first step, only tiles seen this round, not our simulated
-    body (a pearl keeps the tail), no dragon (in view, so occ is this round's).
+    sprint rules under QUEEN: no kelp or unknown portal (nbr < 0), no portal
+    at all (edge == 3, linked too: the queen never crosses one; spec
+    docs/specs/2026-10-02-queen-bubble.md §2), no unseen edge after the first
+    step, only tiles seen this round, not our simulated body (a pearl keeps
+    the tail), no dragon (in view, so occ is this round's). Not bound by the
+    3x3 bubble (user: "for defense she can").
     Bodies are tail first.
     """
     nbr, edge, occ, last_seen, pearl = m.nbr, m.edge, m.occ, m.last_seen, m.pearl
@@ -100,7 +103,8 @@ def end_tiles(m, tiles, head: int, now: int, length: int) -> dict:
             b = cur * 4
             for d in range(4):
                 n = nbr[b + d]
-                if (n < 0 or n == head or n in ends or (step and edge[b + d] == 0)
+                e = edge[b + d]
+                if (n < 0 or e == 3 or n == head or n in ends or (step and e == 0)
                         or last_seen[n] != now or n in bd or occ[n]):
                     continue
                 nb = bd + [n]
