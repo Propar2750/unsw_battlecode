@@ -3,7 +3,7 @@
 Date: 2026-10-02
 Branch: `feat/botv7-explore-ally-penalty` (worktree `../unsw_battlecode-explore`), off main 435e756 (friendly_check + pearl veto merged).
 Issue: #16. Phase 1 (friendly_check) is merged: docs/specs/2026-10-02-friendly-check.md.
-Status: spec written, waiting for the user's review. No code yet.
+Status: approved by the user ("implement it"); implementing.
 
 ## What the user said (verbatim)
 
