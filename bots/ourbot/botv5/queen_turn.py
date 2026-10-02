@@ -15,9 +15,11 @@ Order (the first step that sends an action wins):
      sent with movement.sprint (free steps, paced onto the pearl tiles);
   3. explore: explorer.explore_dir, sent with movement.sprint(room_check=True);
   3b. patrol: with no pearl target and nothing left to explore, head for the
-     known pearl tile she'd eat at soonest in her own area, else the tile she
-     saw longest ago (patrol.target), paced and with her enemy and room checks
-     (movement.sprint_steps); spec docs/specs/2026-10-02-queen-patrol.md;
+     known pearl tile she'd eat at soonest within PATROL_RADIUS (patrol.target),
+     paced and with her enemy and room checks (movement.sprint_steps); spec
+     docs/specs/2026-10-02-queen-patrol.md, revamped 2026-10-02-queen-cpu.md §2;
+  3c. idle: no patrol target, or no step of it passing: one step that passes
+     her enemy check and her room check, never a self-trapping one (_idle);
   4. fallback, moving before splitting (user, 2026-10-02):
      4.1 fallback.fallback_dir's step (QUEEN): the general fallback moves even
          when her room check fails;
@@ -49,7 +51,8 @@ _CODE_RANK = {safety.ROOM: 0, safety.UNKNOWN_NO_PATH: 1, safety.NO_WAY_BACK: 2}
 
 def execute_turn(ct, m, body, now: int) -> str:
     """Play the queen's turn. Returns what it did, for logs and tests:
-    "defense", "route", "pearl", "explore", "fallback", "split", "risky" or "none".
+    "defense", "route", "pearl", "explore", "patrol", "idle", "fallback", "split",
+    "risky" or "none".
 
     Edge cases: head unknown (-1) or no body tiles: steps 2-3 and 4.1 are
     skipped (they need a head and a body); 4.2 still splits if legal; 4.3
@@ -81,6 +84,8 @@ def execute_turn(ct, m, body, now: int) -> str:
                 return "explore"
         if _patrol(ct, m, tiles, head, now):
             return "patrol"
+        if _idle(ct, m, tiles, head, now, heading):
+            return "idle"
     return _fallback(ct, m, tiles, head, now, heading)
 
 
@@ -90,17 +95,52 @@ def _patrol(ct, m, tiles, head: int, now: int) -> bool:
     if pt is None:
         return False
     t, path = pt
-    pace = {t} if t in m.pearl_tiles else ()       # pacing is for pearl tiles only, not the oldest-seen tile
-    k = movement.sprint_steps(m, tiles, head, path, now, targets=pace, room_check=True, pol=POL)
+    k = movement.sprint_steps(m, tiles, head, path, now, targets={t}, room_check=True, pol=POL)
     if not k:
         return False
     if config.DEBUG:
-        how = f"eat={max(now, m.next_spawn[t])}" if t in m.pearl_tiles else f"oldest={m.last_seen[t]}"
-        ct.output_log("PATROL", now, t, how, f"d={len(path)}")
+        ct.output_log("PATROL", now, t, f"eat={max(now, m.next_spawn[t])}", f"d={len(path)}")
     if len(k) == 1:
         movement.step(ct, m, head, k[0], now, pol=POL)
     else:
         actions.moves(ct, [movement.DIRS[d] for d in k])
+    return True
+
+
+def _idle(ct, m, tiles, head: int, now: int, heading: int) -> bool:
+    """Step 3c: "just chill out" (user, 2026-10-02). One safe step, or False for the fallback.
+
+    The first of heading, turn right, turn left that is legal for her
+    (movement.can_move, QUEEN), not flagged by her enemy check, and whose
+    room check is ROOM (never a self-trapping step). A known pearl tile with
+    no pearl on it now is taken only if no other step passes (standing there
+    would block its spawn). Spec docs/specs/2026-10-02-queen-cpu.md §2b.
+
+    Cost: at most 3 enemy checks and 3 room checks, cached for the turn.
+    Edge cases: reverse is never tried (her neck is there). Nothing passes:
+    False, and the queen's fallback decides.
+    """
+    nbr, pearl, pearl_tiles = m.nbr, m.pearl, m.pearl_tiles
+    spare = -1
+    for d in (heading, (heading + 1) & 3, (heading + 3) & 3):
+        if not movement.can_move(m, head, d, now, pol=POL):
+            continue
+        n = nbr[head * 4 + d]
+        if safety.enemy_check(m, n, now, tiles, pol=POL):
+            continue
+        if safety.safe_check(m, tiles, [n], now, eat=bool(pearl[n]), pol=POL) != safety.ROOM:
+            continue
+        if n in pearl_tiles and not pearl[n]:
+            if spare < 0:
+                spare = d
+            continue
+        spare = d
+        break
+    if spare < 0:
+        return False
+    if config.DEBUG:
+        ct.output_log("IDLE", now, spare)
+    movement.step(ct, m, head, spare, now, pol=POL)
     return True
 
 

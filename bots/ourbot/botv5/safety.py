@@ -326,6 +326,51 @@ def _can_reach(m, h: int, idx: int, length: int, post_set, now: int) -> bool:
     return False
 
 
+def reach_set(m, h: int, length: int, blocked, now: int) -> set:
+    """Every tile the dragon with its head on h, `length` long, can sprint onto this turn.
+
+    The same search as _can_reach (same steps, paying, pearls, barriers and
+    length pruning), with no target: every tile a step could enter is
+    recorded, so reach_set(...) contains idx iff _can_reach(m, h, idx,
+    length, blocked, now). h itself is never in it (_can_reach(h, h) is
+    False). blocked plays post_set's part: tiles that can't be passed
+    through (they can still be the last step).
+
+    Blocking fewer tiles only ever reaches more, so with blocked a subset of
+    our body after any move we might make, the set is a superset of what the
+    head can reach whichever move we make (spec 2026-10-02-queen-cpu.md §1a).
+    """
+    nbr, occ, last_seen, pearl = m.nbr, m.occ, m.last_seen, m.pearl
+    max_steps = hyperparameters.SPRINT_ATTACK_MAX_STEPS
+    free = max(1, (length + 3) // 4)
+    layer = {h: length}
+    best = {}
+    out = set()
+    for j in range(1, max_steps + 1):
+        nxt = {}
+        cost = 1 if j > free else 0
+        for t, ln in layer.items():
+            if cost and ln <= 2:
+                continue
+            b = t * 4
+            for d in range(4):
+                n = nbr[b + d]
+                if n < 0:
+                    continue
+                out.add(n)
+                if j == max_steps or n in blocked or (occ[n] and last_seen[n] == now):
+                    continue
+                nl = ln + (1 if pearl[n] else 0) - cost
+                if nl > best.get(n, -1):
+                    best[n] = nl
+                    nxt[n] = nl
+        if not nxt:
+            break
+        layer = nxt
+    out.discard(h)
+    return out
+
+
 def reach_length(m, h: int, pol):
     """The length to assume for the enemy head on h when asking how far it can sprint, or None to skip it.
 
@@ -421,5 +466,71 @@ def enemy_check(m, idx: int, now: int, body_tiles, *, pol, ignore_heads=()) -> b
         if _can_reach(m, h, idx, length, post_set, now):
             res = True
             break
+    _enemy_cache[key] = res
+    return res
+
+
+def enemy_reaches(m, now: int, blocked, *, pol, ignore_heads=()) -> list:
+    """[(h, length, reach_set)] for every enemy head enemy_check would test this turn.
+
+    The heads: in m.enemy_view, head bit set, seen this round, each tile
+    once, not in ignore_heads, reach_length not None (enemy_check's filter).
+    blocked: tiles of our body that stay put whatever move we make (see
+    reach_set); -1 entries must be left out. One search per head, for
+    enemy_check_pre to test many tiles against.
+    """
+    occ, last_seen = m.occ, m.last_seen
+    out, done = [], set()
+    for h in m.enemy_view:
+        if not occ[h] & 4 or h in done or last_seen[h] != now or h in ignore_heads:   # bit 2: is_head
+            continue
+        done.add(h)
+        length = reach_length(m, h, pol)
+        if length is None:
+            continue
+        out.append((h, length, reach_set(m, h, length, blocked, now)))
+    return out
+
+
+def enemy_check_pre(m, idx: int, now: int, body_tiles, reaches, *, pol) -> bool:
+    """enemy_check(m, idx, now, body_tiles, pol=pol), skipping heads whose reach set lacks idx.
+
+    reaches: enemy_reaches(m, now, blocked, pol=pol) for this turn, with
+    blocked a subset of our body after the move to idx. Then each reach set
+    is a superset of what its head can really reach, so a head without idx
+    in it can't reach idx; the others get enemy_check's exact test (the
+    length test for NORMAL, then _can_reach with the body after the move).
+    Same answer as enemy_check, and the same turn cache (key with no
+    ignore_heads: callers wanting ignore_heads use enemy_check).
+
+    Edge cases: as enemy_check (idx < 0 or no enemy in view -> False; a
+    head on idx itself is skipped).
+    """
+    if idx < 0 or not m.enemy_view:
+        return False
+    global _enemy_m, _enemy_now
+    if _enemy_m is not m or _enemy_now != now:
+        _enemy_cache.clear()
+        _enemy_m = m
+        _enemy_now = now
+    key = (idx, tuple(body_tiles), pol.name, ())
+    hit = _enemy_cache.get(key)
+    if hit is not None:
+        return hit
+    cands = [(h, length) for h, length, reach in reaches if idx in reach]
+    res = False
+    if cands:
+        if body_tiles:
+            post = final_body(body_tiles, [idx], eat=bool(m.pearl[idx]))
+            post_set = {t for t in post if t >= 0}
+        else:
+            post_set = {idx}
+        fear_all = pol.fear_all_enemy_heads
+        for h, length in cands:
+            if not fear_all and _seen_length(m, post_set, h) <= length:
+                continue
+            if _can_reach(m, h, idx, length, post_set, now):
+                res = True
+                break
     _enemy_cache[key] = res
     return res

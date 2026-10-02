@@ -3,6 +3,8 @@
 Date: 2026-10-02
 Status: implemented on branch `feat/botv5-queen-patrol`
 
+> **Revamped by [2026-10-02-queen-cpu.md](2026-10-02-queen-cpu.md) §2:** `PATROL_RADIUS` is now 15, there are pearl tiles only (no oldest-seen target), and with nothing to patrol to the queen idles: one step that passes her enemy and room checks.
+
 ## What the user said (verbatim)
 
 > for the queen dont consider portals as validate candidates so that they are not chosen and hence it doesnt fallback and just chooses an unexplored edge.
