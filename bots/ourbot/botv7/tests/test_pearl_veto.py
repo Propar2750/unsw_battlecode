@@ -1,8 +1,12 @@
 """Pearl veto (issue #21, spec docs/specs/2026-10-02-pearl-veto.md): find_nearest_pearl
 writes pearls.veto for NO_WAY_BACK candidates; find_remembered_pearl skips them until
-their expiry. conftest's autouse fixture empties pearls.veto around every test."""
+their expiry. find_remembered_pearl also vetoes candidates whose first step it refuses
+(Portals circling, spec docs/specs/2026-10-02-pearl-veto-mem.md). conftest's autouse
+fixture empties pearls.veto around every test."""
 from policy import NORMAL
+import enemy_length
 import hyperparameters
+from mapping import pack_occ
 import pearls
 from trapboard import blank, carve, put_pearl, see_all, stamp_self, tiles
 
@@ -162,3 +166,89 @@ def test_issue21_remembered_picks_outside_pearl_not_the_vetoed_pocket():
     # without the veto it would walk back into the pocket (the circling in match 870468)
     pearls.veto.clear()
     assert remembered(m, head, 11, body)[0] == trap
+
+
+# --- find_remembered_pearl refuses (spec docs/specs/2026-10-02-pearl-veto-mem.md) ---
+
+CORRIDOR = [(10, y) for y in range(10, 18)]       # 1-wide dead end like Portals' x=15, entrance (10, 10)
+AT_MOUTH = [(8, 9), (9, 9), (10, 9)]              # head (10, 9) facing east: first step S enters the corridor
+ONE_BACK = [(7, 9), (8, 9), (9, 9)]               # head (9, 9): first step E to the mouth passes
+
+
+def corridor_board(now=10):
+    """30x30 open board, all seen in round `now`, with CORRIDOR walled by kelp on both
+    sides and at its far end; it opens north only, onto (10, 9)."""
+    m = see_all(blank(30, 30, now=now))
+    for x, y in CORRIDOR:
+        m.set_edge(m.idx(x, y), E, 2, -1)
+        m.set_edge(m.idx(x, y), W, 2, -1)
+    m.set_edge(m.idx(10, 17), S, 2, -1)
+    return m
+
+
+def test_remembered_refuses_and_vetoes_every_no_way_back_candidate():
+    m = corridor_board()
+    a = put_pearl(m, 10, 15)                      # 6 in from the mouth
+    b = put_pearl(m, 10, 17)                      # 8 in: same first direction (cached ok[S] False)
+    assert remembered(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH)) is None
+    assert pearls.veto == {a: 10 + R, b: 10 + R}
+    assert remembered(m, m.idx(10, 9), 13, body_at(m, AT_MOUTH)) is None    # vetoed: not judged again
+    pearls.veto.clear()
+    assert remembered(m, m.idx(10, 9), 13, body_at(m, AT_MOUTH)) is None    # refused again: new expiry
+    assert pearls.veto == {a: 13 + R, b: 13 + R}
+
+
+def test_portals_circling_refused_pearl_is_skipped_one_step_back():
+    # turn 1: at the mouth the first step S into the corridor is NO_WAY_BACK
+    m = corridor_board()
+    trap = put_pearl(m, 10, 15)
+    assert near(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH)) is None           # 6 away: never judged there
+    assert remembered(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH)) is None
+    assert pearls.veto == {trap: 10 + R}
+    # turn 2: one step back, head (9, 9): the first step E passes, but the pearl is vetoed
+    m = corridor_board()
+    trap = put_pearl(m, 10, 15)
+    body = body_at(m, ONE_BACK)
+    head = m.idx(9, 9)
+    assert remembered(m, head, 11, body) is None
+    # without the veto it walks back to the mouth (the Portals circle)
+    pearls.veto.clear()
+    got = remembered(m, head, 11, body)
+    assert got is not None and got[0] == trap and got[1] == 7 and got[2][0] == E
+
+
+def test_refused_candidate_vetoed_passing_one_returned_later_ones_untouched():
+    m = corridor_board()
+    trap = put_pearl(m, 10, 15)                   # 6 away, first step S: refused
+    good = put_pearl(m, 10, 2)                    # 7 away, first step N: passes
+    put_pearl(m, 10, 17)                          # 8 away, in the corridor, but never looked at
+    got = remembered(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH))
+    assert got is not None and got[0] == good and got[1] == 7 and got[2][0] == N
+    assert pearls.veto == {trap: 10 + R}
+
+
+def ring_with_enemy_pocket(now=10, enemy=True):
+    """30x30 kelp board: column x=5 open all round (wraps, a 30-tile loop), plus a side
+    tile (4, 4) open only to (5, 4). If `enemy`, a 2-long enemy head stands on (4, 4)."""
+    m = blank(30, 30, now=now)
+    carve(m, [(5, y) for y in range(30)] + [(4, 4)])
+    m.my_team = 0
+    if enemy:
+        i = m.idx(4, 4)
+        m.occ[i] = pack_occ(1, 1, 0, 9)           # team 1 head, as in test_pearls.enemy_head
+        m.enemy_view.append(i)
+        enemy_length.enemies.table[9] = (now, False, 2)
+    return m
+
+
+def test_enemy_flagged_first_step_vetoes_nothing():
+    # head (5, 5) facing north on the loop; the pearl 8 north is reached only by N (S is our body),
+    # and the enemy head next to (5, 4) flags N: the pearl isn't a candidate, so nothing is vetoed
+    m = ring_with_enemy_pocket()
+    i = put_pearl(m, 5, 27)
+    assert remembered(m, m.idx(5, 5), 10, body_at(m, SOUTH_TAIL)) is None
+    assert pearls.veto == {}
+    m = ring_with_enemy_pocket(enemy=False)       # same board, no enemy: N passes, the pearl is taken
+    put_pearl(m, 5, 27)
+    got = remembered(m, m.idx(5, 5), 10, body_at(m, SOUTH_TAIL))
+    assert got is not None and got[0] == i and got[2][0] == N
