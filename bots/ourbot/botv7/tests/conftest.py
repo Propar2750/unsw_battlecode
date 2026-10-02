@@ -3,8 +3,8 @@
 Puts the bot directory on sys.path (modules import flat: `import helper`) and
 provides FakeCt, a stand-in for helper.Controller that builds the 7x7 window
 from a dict board and doubles as a tiny "engine" for multi-turn tests. Autouse
-fixtures empty the shared enemy table (enemy_length.enemies) and the sonar memory
-(intel.board) around every test.
+fixtures empty the shared enemy table (enemy_length.enemies), the sonar memory
+(intel.board) and the pearl veto (pearls.veto) around every test.
 """
 import os
 import sys
@@ -41,6 +41,17 @@ def fresh_intel():
     intel.board.reset()
     yield
     intel.board.reset()
+
+
+@pytest.fixture(autouse=True)
+def fresh_pearl_veto():
+    """Every test starts with an empty pearl veto (pearls.veto): any test that runs
+    find_nearest_pearl (directly or via normal_turn / queen_turn) may write it, and a
+    later find_remembered_pearl would skip those tiles."""
+    import pearls   # not at the top: test_lazy_imports imports conftest and checks pearls stays unloaded
+    pearls.veto.clear()
+    yield
+    pearls.veto.clear()
 
 
 def dir_between(a, b, w, h):
