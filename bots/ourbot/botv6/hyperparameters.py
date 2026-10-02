@@ -63,6 +63,7 @@ ROUTE_CHECKS = 4          # distinct end states room-checked per turn (a room ch
 ROUTE_WALKS = 12          # routes walked with the simulated body per turn
 ROUTE_LEG_SLACK = 4       # a leg may be this many steps longer than the Manhattan distance between its pearls
 ROUTE_LEG_MAX_TILES = 40  # a leg search gives up (no leg) after reaching this many tiles: CPU cap on unreachable pearls
+POCKET_ROUTES = True      # normal dragons may plan pocket routes (normal_turn; spec docs/specs/2026-10-02-pocket-routes.md); False = room routes only
 POCKET_MIN_PEARLS = 3     # pearls a route ending in a trap needs outside a pocket (the tail half splits out after)
 ESCAPE_FOG_TILES = 8     # escape_check: a child room search that meets unseen tiles after at least this many tiles counts as room
 
