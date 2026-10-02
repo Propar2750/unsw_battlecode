@@ -17,7 +17,8 @@ Order (the first step that sends an action wins):
      (attacking.find_attack); else, with her head in view, chase it
      (attacking.chase_path, sent as a free-step sprint with our normal checks,
      ignoring her as a threat); her body is never used;
-  2. defend the queen: defendqueen.defend (skeleton: never acts);
+  2. defend the queen: defendqueen.defend (a trade into an enemy head that
+     sees the queen and can or might reach her; her position from sonar);
   2b. endgame: walk towards the longer ally heard lately, the queen first (merge.walk);
   3. pearl or split: splitting.decide (rule E inside it decides between
      eating and splitting); with no split, routes.plan (room routes only,
