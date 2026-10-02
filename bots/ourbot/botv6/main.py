@@ -35,6 +35,7 @@ def main() -> None:
         import queen_turn as planner         # only the queen's process pays for this import
     else:
         import normal_turn as planner
+        planner.unit_limit = game.get_unit_limit()   # pocket routes: "team below the unit limit"
 
     first = True
     while unswbc.update(ct, game):
