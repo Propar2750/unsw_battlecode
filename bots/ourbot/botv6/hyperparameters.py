@@ -19,7 +19,7 @@ DEFENSE_ROOM_CHECKS = 8   # defense.py: trap-class room searches per defense tur
 PATROL_RADIUS = 15        # patrol.py: walking steps the queen's pearl patrol looks within (was 40: CPU, spec 2026-10-02-queen-cpu.md)
 
 # Splitting (splitting.decide; strategy docs/strategy/splitting.md, spec docs/specs/2026-10-02-splitting.md)
-SPLIT_FREE_UNTIL_ROUND = 50  # rule 1: before this round, split as soon as length >= SPLIT_MIN_LEN_EARLY
+SPLIT_FREE_UNTIL_ROUND = 125 # rule 1: before this round, split as soon as length >= SPLIT_MIN_LEN_EARLY
 SPLIT_MIN_LEN_EARLY = 4      # the smallest length that splits (4 = 2 + 2, the smallest legal split)
 SPLIT_UNTIL_ROUND = 350      # no strategy splits from this round on
 SPLIT_MIN_LEN = 7            # rule 2: split at this length or more (rounds SPLIT_FREE_UNTIL_ROUND..SPLIT_UNTIL_ROUND)

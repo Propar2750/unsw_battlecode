@@ -22,7 +22,7 @@ This returns the number of segments to split off as a child this turn, or 0 for 
 | # | Rule | Child size |
 |---|---|---|
 | 0 | `not pol.may_split` (the queen) | 0 |
-| 1 | `now < SPLIT_FREE_UNTIL_ROUND` (50) and `L >= SPLIT_MIN_LEN_EARLY` (4) | `SPLIT_CHILD_LEN` (2) |
+| 1 | `now < SPLIT_FREE_UNTIL_ROUND` (125) and `L >= SPLIT_MIN_LEN_EARLY` (4) | `SPLIT_CHILD_LEN` (2) |
 | 2 | `now < SPLIT_UNTIL_ROUND` (350) and `L >= SPLIT_MIN_LEN` (7) | `SPLIT_CHILD_LEN` |
 | 3 | `now < SPLIT_UNTIL_ROUND`, `SPLIT_MIN_LEN_EARLY <= L < SPLIT_MIN_LEN`, and the tail wins a pearl race (§2) | the smallest `k` in `SPLIT_CHILD_LEN .. L-2` that wins |
 | – | anything else | 0 |
@@ -104,7 +104,7 @@ The queen is unchanged.
 
 | Name | Default |
 |---|---|
-| `SPLIT_FREE_UNTIL_ROUND` | 50 |
+| `SPLIT_FREE_UNTIL_ROUND` | 125 (was 50, issue #18) |
 | `SPLIT_MIN_LEN_EARLY` | 4 |
 | `SPLIT_UNTIL_ROUND` | 350 |
 | `SPLIT_MIN_LEN` | 7 |

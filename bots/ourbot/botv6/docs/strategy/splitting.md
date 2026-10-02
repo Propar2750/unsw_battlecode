@@ -49,7 +49,7 @@ Checked once per turn, before choosing a move. `L` is our length this turn (`ct.
 |---|---|---|
 | 0 | We are the queen (`ct.get_id()` is 0 or 1) | **Never** (only exception: the queen's trapped fallback, see [queen.md](queen.md)) |
 | E | **Eat first:** `H - T > EAT_FIRST_MARGIN` (1), see below | **Not this turn**; eat, and the rules are checked again next turn |
-| 1 | `now < SPLIT_FREE_UNTIL_ROUND` (50) and `L >= SPLIT_MIN_LEN_EARLY` (4) | Yes, unconditionally |
+| 1 | `now < SPLIT_FREE_UNTIL_ROUND` (125) and `L >= SPLIT_MIN_LEN_EARLY` (4) | Yes, unconditionally |
 | 2 | `now < SPLIT_UNTIL_ROUND` (350) and `L >= SPLIT_MIN_LEN` (7) | Yes |
 | 3 | `now < SPLIT_UNTIL_ROUND` (350), `SPLIT_MIN_LEN_EARLY <= L < SPLIT_MIN_LEN`, and the **tail wins a pearl** (below) | Yes |
 | – | Anything else, including every round from 350 on | No |
@@ -117,10 +117,10 @@ A tie goes to the head, and we don't split.
 
 | Name | Default | Meaning |
 |---|---|---|
-| `SPLIT_FREE_UNTIL_ROUND` | 50 | Before this round, split as soon as `L >= SPLIT_MIN_LEN_EARLY` |
+| `SPLIT_FREE_UNTIL_ROUND` | 125 (was 50, issue #18) | Before this round, split as soon as `L >= SPLIT_MIN_LEN_EARLY` |
 | `SPLIT_MIN_LEN_EARLY` | 4 | Smallest length that splits (4 is also the smallest legal: 2 + 2) |
 | `SPLIT_UNTIL_ROUND` | 350 | No splits from this round on |
-| `SPLIT_MIN_LEN` | 7 | Length that splits without a tail pearl (rounds 50–349) |
+| `SPLIT_MIN_LEN` | 7 | Length that splits without a tail pearl (rounds 125–349) |
 | `EAT_FIRST_MARGIN` | 1 | Don't split this turn if the head would eat more than this many pearls more than the tail |
 | `SPLIT_CHILD_LEN` | 2 | Default segments for the child; longer (smallest length that wins, 5) only when a sprint is required |
 | `PAST_FEW_ROUNDS` | 3 | How old a pearl sighting can be and still count |
@@ -131,7 +131,7 @@ For reference, botv4's head search (`find_nearest_pearl`) used `PEARL_RADIUS = 5
 ## Edge cases
 
 - **Queen:** dragons 0 and 1 are the two queens (one per team), so our queen is whichever of them is ours. A dead queen counts as length 0 and loses the game's first tiebreak, so the queen never gives away length. Children always get new ids of 2 or higher, so they are never queens.
-- **Lengths 5–6 before round 50:** rule 1 still splits off 2, so we keep 3–4 and may split again the next time we reach 4.
+- **Lengths 5–6 before round 125:** rule 1 still splits off 2, so we keep 3–4 and may split again the next time we reach 4.
 - **Length 2–3:** never splits. The child and the parent both need at least 2 segments, so 4 is the minimum.
 - **64-dragon cap:** `ct.can_split` returns false when the team already has 64 dragons. Then no split is sent and we just move as normal.
 - **The parent doesn't move on the turn it splits.** Splitting is the whole action for that turn, so the parent can't eat the pearl before the child does. The head's turn count in the comparison describes what would happen if we moved instead.
