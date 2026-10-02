@@ -1,9 +1,12 @@
-"""When a normal dragon splits, and how big the child is.
+"""When a dragon (normal or the queen) splits, and how big the child is.
 
 Strategy docs/strategy/splitting.md; spec docs/specs/2026-10-02-splitting.md.
-decide() is called once per turn by normal_turn, before the pearl search; it
-sends nothing itself. Rules, first match wins (L = our length):
-  0. not pol.may_split (the queen): no split;
+decide() is called once per turn by normal_turn, before the pearl search, and
+by queen_turn (step 1b, which adds her own guard: her head tile must be safe
+to stand on; spec docs/specs/2026-10-02-queen-split.md); it sends nothing
+itself. The rules are the same for both policies. Rules, first match wins
+(L = our length):
+  0. not pol.may_split: no split (both NORMAL and QUEEN set it now);
   1. now < SPLIT_FREE_UNTIL_ROUND and L >= SPLIT_MIN_LEN_EARLY: child SPLIT_CHILD_LEN;
   2. now < SPLIT_UNTIL_ROUND and L >= SPLIT_MIN_LEN: child SPLIT_CHILD_LEN;
   3. now < SPLIT_UNTIL_ROUND and SPLIT_MIN_LEN_EARLY <= L < SPLIT_MIN_LEN and our
@@ -24,7 +27,10 @@ import pathfinding
 def decide(ct, m, body, now: int, *, pol) -> int:
     """Segments to split off as a child this turn, or 0 for no split. Logs under DEBUG.
 
-    Edge cases: the queen -> 0. Length 2-3 -> 0. Unknown tail (or empty body):
+    The queen gets the same answer as a normal dragon on the same board (pol
+    is only read for may_split, True for both).
+
+    Edge cases: a policy with may_split False -> 0. Length 2-3 -> 0. Unknown tail (or empty body):
     rule 3 can't be checked (no split by it); rules 1 and 2 still apply, with
     T = 0. A split the engine wouldn't allow (ct.can_split false, e.g. 64
     dragons) -> 0.

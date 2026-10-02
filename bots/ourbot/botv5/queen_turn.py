@@ -1,4 +1,4 @@
-"""The queen's turn: defense, then pearls, then exploring, then the queen's fallback.
+"""The queen's turn: defense, then a split, then pearls, then exploring, then the queen's fallback.
 
 Only the queen's process imports this (main.py: our dragon with id 0 or 1).
 Everything here runs with policy.QUEEN, so every check is the strict one:
@@ -17,6 +17,14 @@ Order (the first step that sends an action wins):
   0. the process's first turn (round 0, or after a CPU restart): first_turn,
      cheap, no searches;
   1. defense.defend (skeleton for now: never acts);
+  1b. split, by the normal dragons' rules (splitting.decide with QUEEN: rules
+     1, 2, 3, E and ct.can_split), only if her head tile is safe to stand on
+     after the split (_split_safe: a split turn doesn't move her); the child
+     is the rear k segments, a new process playing normal_turn. Spec
+     docs/specs/2026-10-02-queen-split.md (user: "the queen should also be
+     using the same splitting rule as normal turn so that we populate the
+     map with enough bots"). Logs "QUEEN split <round> <k> <length>" under
+     DEBUG, so it can be told from her trapped split (4.3);
   2. pearls: routes.plan with room routes only (can_split_later False, so
      never a pocket), else find_nearest_pearl, else find_remembered_pearl;
      sent with movement.sprint (free steps, paced onto the pearl tiles);
@@ -52,6 +60,7 @@ import pearls
 import policy
 import routes
 import safety
+import splitting
 
 POL = policy.QUEEN
 _first = True      # this process hasn't played a turn yet
@@ -63,9 +72,16 @@ def execute_turn(ct, m, body, now: int) -> str:
     "defense", "route", "pearl", "explore", "patrol", "idle", "fallback", "split",
     "risky" or "none".
 
-    Edge cases: head unknown (-1) or no body tiles: steps 2-3 and 4.1 are
-    skipped (they need a head and a body), and so is 4.2; 4.3 still splits
-    if legal (movement.trapped needs no head), else "none".
+    "split" is either step 1b (her strategic split; DEBUG log "QUEEN split")
+    or 4.3 (her trapped split; DEBUG log "QUEEN fallback ... split").
+
+    Edge cases: head unknown (-1) or no body tiles: steps 1b, 2-3 and 4.1
+    are skipped (they need a head and a body), and so is 4.2; 4.3 still
+    splits if legal (movement.trapped needs no head), else "none". Her first
+    turn (first_turn) and a turn defense acted on never reach step 1b.
+    Step 1b wins over everything after it: when she is also trapped, she
+    splits by the rules (no distress call this turn; that comes only from
+    movement.trapped in 4.3).
     """
     global _first
     pos = ct.get_position()
@@ -78,6 +94,12 @@ def execute_turn(ct, m, body, now: int) -> str:
     if defense.defend(ct, m, body, now):
         return "defense"
     if head >= 0 and tiles:
+        k = splitting.decide(ct, m, body, now, pol=POL)
+        if k and _split_safe(m, tiles, head, k, now):
+            if config.DEBUG:
+                ct.output_log("QUEEN split", now, k, ct.get_length())
+            actions.split(ct, k)
+            return "split"
         if hyperparameters.ROUTES:
             r = routes.plan(m, head, now, tiles, False, False, pol=POL)
             if r is not None and movement.sprint(ct, m, tiles, head, r.path, now,
@@ -96,6 +118,37 @@ def execute_turn(ct, m, body, now: int) -> str:
         if _idle(ct, m, tiles, head, now, heading):
             return "idle"
     return _fallback(ct, m, tiles, head, now, heading)
+
+
+def _split_safe(m, tiles, head: int, k: int, now: int) -> bool:
+    """Step 1b's guard: True if her head tile is safe to stand on once the rear k segments leave.
+
+    A split turn means she doesn't move, so her body after it is tiles[k:]
+    (tail first, head last; the k rear segments become the child).
+    safety.enemy_check simulates our head stepping onto idx: final_body
+    appends idx to the body it is given and, without eating, drops its first
+    tile. So it gets idx = head and the body [-1] + tiles[k:-1]: the
+    simulated body is [-1] + tiles[k:-1] + [head] less its first tile, which
+    is exactly tiles[k:-1] + [head], her real body after the split. If
+    m.pearl[head] were set (eat), final_body keeps the -1 too, and
+    enemy_check leaves -1 placeholders out: the same tiles. (Passing just
+    tiles[k:-1] would be one tile short.) Safe = not flagged by her strict
+    check (QUEEN: every enemy head in view that can reach the tile, unsure
+    lengths + QUEEN_UNSURE_EXTRA, unknown ones assumed fast), sonar-reported
+    enemies included (reported_danger).
+
+    Edge cases: head < 0 or no body tiles -> False (no split). -1
+    placeholders in tiles[k:-1] are left out the same way. k >= len(tiles) - 1:
+    the body is just [head] (splitting.decide never asks for that: the
+    parent keeps at least 2). The child's tiles block an enemy's path only as
+    occupied tiles seen this round (m.occ), as in every enemy_check. The
+    reported part can't fire in a real game: intel.board.reported keeps only
+    heads outside her 7x7 view, and a head that could see her head tile is
+    inside it (Chebyshev radius 3 both ways); only in-view enemies stop the split.
+    """
+    if head < 0 or not tiles:
+        return False
+    return not safety.enemy_check(m, head, now, [-1] + tiles[k:-1], pol=POL)
 
 
 def _patrol(ct, m, tiles, head: int, now: int) -> bool:

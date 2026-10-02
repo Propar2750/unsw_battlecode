@@ -9,6 +9,7 @@ import hyperparameters
 import pathfinding
 import queen_turn
 import safety
+import splitting
 from conftest import FakeCt
 from helper import Team
 from mapping import Map
@@ -48,6 +49,12 @@ def setup(w, h, body_xys, box=None, kelp=()):
     body.update(ct, m)
     enemy_length.enemies.update(ct, m)
     return ct, m, body
+
+
+def no_rule_split(monkeypatch):
+    """Turn off her strategic split (step 1b): for tests about the steps after it at length 4+,
+    which rule 1 would otherwise split at (docs/specs/2026-10-02-queen-split.md)."""
+    monkeypatch.setattr(splitting, "decide", lambda *a, **k: 0)
 
 
 def test_defense_goes_first(monkeypatch):
@@ -141,6 +148,7 @@ def test_general_fallback_moves_rather_than_splits(monkeypatch):
     # length 4 facing east into a dead end: her room check fails, but with no enemy around
     # the general fallback moves (user 2026-10-02: move before splitting)
     monkeypatch.setattr(config, "DEBUG", True)
+    no_rule_split(monkeypatch)
     ct, m, body = setup(20, 20, [(11, 9), (10, 9), (9, 9), (8, 9)], box=DEAD_END)
     assert queen_turn.execute_turn(ct, m, body, NOW) == "fallback"
     assert ct.sent == ["MOVE E"]
@@ -157,6 +165,7 @@ def test_runs_with_the_least_risky_move_when_every_step_is_in_enemy_reach(monkey
 
 def test_splits_only_when_no_step_is_legal(monkeypatch):
     monkeypatch.setattr(config, "DEBUG", True)
+    no_rule_split(monkeypatch)
     box = {(10, 10, N), (10, 10, E), (10, 10, W)}            # kelp on three sides, neck south
     ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12), (10, 13)], kelp=box)
     assert queen_turn.execute_turn(ct, m, body, NOW) == "split"
@@ -216,7 +225,8 @@ import intel  # noqa: E402
 import policy  # noqa: E402
 
 
-def test_trapped_by_a_friendly_splits_and_calls_distress_on_it():
+def test_trapped_by_a_friendly_splits_and_calls_distress_on_it(monkeypatch):
+    no_rule_split(monkeypatch)
     # head (10, 10): kelp N and W, neck south, our dragon 7's body east
     kelp = {(10, 10, N), (10, 10, W)}
     ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12), (10, 13)], kelp=kelp)
@@ -234,7 +244,8 @@ def test_trapped_by_a_friendly_splits_and_calls_distress_on_it():
     assert communication.decode(words.pop()) == (communication.TYPE_DISTRESS, [7])
 
 
-def test_trapped_by_enemies_only_splits_without_distress():
+def test_trapped_by_enemies_only_splits_without_distress(monkeypatch):
+    no_rule_split(monkeypatch)
     kelp = {(10, 10, N), (10, 10, W)}
     ct, m, body = setup(20, 20, [(10, 10), (10, 11), (10, 12), (10, 13)], kelp=kelp)
     ct.place([(11, 10), (12, 10)], 9, Team.B)
@@ -262,3 +273,96 @@ def test_no_split_possible_means_no_distress():
     m.update(ct, NOW)
     assert queen_turn.execute_turn(ct, m, body, NOW) == "none"
     assert ct.sent == [] and intel.board.distress == []
+
+
+# --- step 1b: she splits by the normal rules (spec docs/specs/2026-10-02-queen-split.md) ---
+
+QUEEN4 = [(10, 10), (10, 11), (10, 12), (10, 13)]               # length 4 at round 5: rule 1 splits 2
+
+
+def test_splits_by_the_normal_rules_when_her_tile_is_safe(monkeypatch):
+    monkeypatch.setattr(config, "DEBUG", True)
+    ct, m, body = setup(20, 20, QUEEN4)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "split"
+    assert ct.sent == ["SPLIT 2"]
+    assert ct.logs[-1] == f"QUEEN split {NOW} 2 4"
+
+
+def test_no_split_when_decide_says_no():
+    ct, m, body = setup(20, 20, QUEEN4[:3])                        # length 3: no rule splits
+    assert queen_turn.execute_turn(ct, m, body, NOW) != "split"
+    assert not any(c.startswith("SPLIT") for c in ct.sent)
+
+
+def test_no_split_when_an_enemy_in_view_can_reach_her_tile(monkeypatch):
+    monkeypatch.setattr(defense, "defend", lambda ct, m, body, now: False)   # the guard alone
+    ct, m, body = setup(20, 20, QUEEN4)
+    ct.place([(12, 10), (13, 10)], 9, Team.B)                      # enemy head 2 east of hers
+    m.update(ct, NOW)
+    enemy_length.enemies.update(ct, m)
+    enemy_length.enemies.table[9] = (NOW, True, 6)                 # 2 free steps: reaches (10, 10)
+    assert not queen_turn._split_safe(m, body.tiles, m.idx(10, 10), 2, NOW)
+    assert queen_turn.execute_turn(ct, m, body, NOW) != "split"
+    assert not any(c.startswith("SPLIT") for c in ct.sent)
+
+
+def test_split_when_the_enemy_in_view_cannot_reach_her_tile(monkeypatch):
+    monkeypatch.setattr(defense, "defend", lambda ct, m, body, now: False)
+    ct, m, body = setup(20, 20, QUEEN4)
+    ct.place([(13, 10), (13, 9)], 9, Team.B)                       # enemy head 3 east of hers
+    m.update(ct, NOW)
+    enemy_length.enemies.update(ct, m)
+    enemy_length.enemies.table[9] = (NOW, True, 2)                 # 1 free step, can't pay more
+    assert queen_turn._split_safe(m, body.tiles, m.idx(10, 10), 2, NOW)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "split"
+    assert ct.sent == ["SPLIT 2"]
+
+
+def test_no_split_when_a_reported_enemy_could_see_her_tile(monkeypatch):
+    import intel
+    ct, m, body = setup(20, 20, QUEEN4)
+    # injected 3 east: a real report never lies inside her 7x7 view (intel drops those), so
+    # this only pins the guard's wiring to reported_danger
+    intel.board.reported = [m.idx(13, 10)]
+    assert not queen_turn._split_safe(m, body.tiles, m.idx(10, 10), 2, NOW)
+    assert queen_turn.execute_turn(ct, m, body, NOW) != "split"
+    assert not any(c.startswith("SPLIT") for c in ct.sent)
+
+
+def test_split_guard_checks_her_body_after_the_split():
+    # the body enemy_check simulates (final_body of what it is given, plus idx = head) is
+    # exactly her body after the split, tiles[k:]
+    ct, m, body = setup(20, 20, QUEEN4)
+    seen = []
+    real = safety.enemy_check
+
+    def spy(m_, idx, now, body_tiles, *, pol, ignore_heads=()):
+        seen.append(safety.final_body(body_tiles, [idx], eat=bool(m_.pearl[idx])))
+        return real(m_, idx, now, body_tiles, pol=pol, ignore_heads=ignore_heads)
+
+    safety.enemy_check = spy
+    try:
+        assert queen_turn._split_safe(m, body.tiles, m.idx(10, 10), 2, NOW)
+    finally:
+        safety.enemy_check = real
+    assert [[t for t in b if t >= 0] for b in seen] == [body.tiles[2:]]
+
+
+def test_split_guard_without_head_or_body_is_false():
+    m = Map(20, 20)
+    assert not queen_turn._split_safe(m, [], m.idx(10, 10), 2, NOW)
+    assert not queen_turn._split_safe(m, [1, 2, 3, 4], -1, 2, NOW)
+
+
+def test_defense_acting_wins_over_the_split(monkeypatch):
+    monkeypatch.setattr(defense, "defend", lambda ct, m, body, now: True)
+    ct, m, body = setup(20, 20, QUEEN4)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "defense"
+    assert ct.sent == []
+
+
+def test_first_turn_never_takes_the_split_step():
+    queen_turn._first = True
+    ct, m, body = setup(20, 20, QUEEN4)
+    assert queen_turn.execute_turn(ct, m, body, NOW) == "first"
+    assert ct.sent == ["MOVE N"]
