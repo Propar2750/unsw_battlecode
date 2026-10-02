@@ -64,21 +64,21 @@ def test_rule1_early_split_at_length_4():
 
 def test_rule2_from_length_7_until_round_350():
     long7 = [(10, 10 + i) for i in range(7)]
-    ct, m, body = setup(long7, 100)
-    assert splitting.decide(ct, m, body, 100, pol=NORMAL) == 2
+    ct, m, body = setup(long7, 150)
+    assert splitting.decide(ct, m, body, 150, pol=NORMAL) == 2
     ct, m, body = setup(long7, 350)                                 # no splits from round 350
     assert splitting.decide(ct, m, body, 350, pol=NORMAL) == 0
 
 
 def test_rule3_needs_a_tail_pearl():
-    ct, m, body = setup(COIL5, 100)                                 # length 5, round 100, no pearl
-    assert splitting.decide(ct, m, body, 100, pol=NORMAL) == 0
+    ct, m, body = setup(COIL5, 150)                                 # length 5, round 150, no pearl
+    assert splitting.decide(ct, m, body, 150, pol=NORMAL) == 0
 
 
 def test_rule3_tail_wins_the_race():
     # pearl east of the tail: the child eats it this round; the head needs 5 steps (2 free a turn)
-    ct, m, body = setup(COIL5, 100, pearls={(13, 10)})
-    assert splitting.decide(ct, m, body, 100, pol=NORMAL) == 2
+    ct, m, body = setup(COIL5, 150, pearls={(13, 10)})
+    assert splitting.decide(ct, m, body, 150, pol=NORMAL) == 2
 
 
 def test_rule3_tie_goes_to_the_head():

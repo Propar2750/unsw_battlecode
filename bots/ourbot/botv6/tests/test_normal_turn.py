@@ -14,7 +14,7 @@ from conftest import FakeCt
 from mapping import Map
 from selfbody import SelfBody
 
-NOW = 100
+NOW = 150                                      # past SPLIT_FREE_UNTIL_ROUND (125): split rule 1 is off
 
 
 @pytest.fixture(autouse=True)
@@ -67,7 +67,7 @@ def test_split_when_splitting_says_so(monkeypatch):
 
 
 def test_pearl_when_no_split():
-    ct, m, body = setup(BODY3, pearls={(10, 8)})            # length 3, round 100: no split rule
+    ct, m, body = setup(BODY3, pearls={(10, 8)})            # length 3, round 150: no split rule
     assert normal_turn.execute_turn(ct, m, body, NOW) in ("route", "pearl")
     assert ct.sent == ["MOVE N"]
 
