@@ -112,3 +112,26 @@ def test_enemy_view_is_rebuilt_each_update():
     ct.parts = {k: v for k, v in ct.parts.items() if v[0] != 9}
     m.update(ct, 3)
     assert m.enemy_view == []
+
+
+# --- ally_heads (spec docs/specs/2026-10-02-friendly-check.md §3) ---
+
+def test_ally_heads_lists_ally_heads_in_view_only():
+    ct = FakeCt(10, 10, head=(5, 5), dragon_id=7, team=Team.A)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.place([(2, 2), (3, 2)], dragon_id=3, team=Team.A)      # ally: head (2, 2), body (3, 2)
+    ct.place([(8, 8), (8, 7)], dragon_id=9, team=Team.B)      # enemy head: not an ally
+    m = make(ct, now=4)
+    assert m.ally_heads == [m.idx(2, 2)]                       # not our head, not the ally's body
+    assert m.enemy_view == [m.idx(8, 7), m.idx(8, 8)]
+
+
+def test_ally_heads_is_rebuilt_each_update():
+    ct = FakeCt(10, 10, head=(5, 5), dragon_id=7, team=Team.B)
+    ct.set_body([(5, 5), (5, 6), (5, 7)])
+    ct.place([(3, 3), (3, 4)], dragon_id=4, team=Team.B)
+    m = make(ct)
+    assert m.ally_heads == [m.idx(3, 3)]
+    ct.parts = {k: v for k, v in ct.parts.items() if v[0] != 4}
+    m.update(ct, 2)
+    assert m.ally_heads == []
