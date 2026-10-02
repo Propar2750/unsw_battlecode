@@ -3,6 +3,8 @@
 Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the six follow-ups below)
 Status: implemented in `splitting.py` (decide) and used by `normal_turn.py`; spec [../specs/2026-10-02-splitting.md](../specs/2026-10-02-splitting.md).
 
+**Superseded in part (2026-10-03, botv8):** split rule v2, spec [../specs/2026-10-03-split-rule-v2.md](../specs/2026-10-03-split-rule-v2.md). Split at length >= 4 until round 350, the >= 7 rule and the tail-pearl race are removed, rule E stays, and the queen's strategic split stops at round 75. The rules below are the botv5-botv7 history.
+
 ## What the user said (verbatim)
 
 > If I can figure out that my length is even though below the split in length but my offspring snake then go out and let a pearl in this round then I can split this fact of knowing whether my snake then let my child snake then let a pearl could be through vision, vision pearls and also probable pearls from memory. Create a strategy file and add this and that. So, the overall idea regarding splitting is that, we will split unconditionally till round 50, this is a hyperparameter. So, as soon as our snake's length is 4, we will split till round 50. After that, till round 350, we will only split when our snake's length is equal to or greater than 7. But even before that, between 4 and 7, if it is ever that our tail is near about to spawn pearl, then we will split. About to spawn pearl or already spawned pearl. Queen snake obviously will not split.
