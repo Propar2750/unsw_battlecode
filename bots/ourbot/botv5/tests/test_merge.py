@@ -43,7 +43,7 @@ def setup(now, dragon_id=5, body_xys=BODY3, sonar=()):
 
 
 def sent_lengths(ct):
-    return [communication.decode(int(s.split()[2]))[2] for s in ct.sent if s.startswith("SONAR")]
+    return [communication.decode(int(s.split()[2]))[3] for s in ct.sent if s.startswith("SONAR")]
 
 
 def after_a_move(ct, m, body):
@@ -74,29 +74,29 @@ def test_normal_dragon_broadcasts_its_real_length():
 
 
 def test_normal_dragon_suicides_next_to_the_queen():
-    word = communication.encode(12, 9, communication.MAX_LENGTH)     # the queen, 2 tiles away
+    word = communication.encode_status(12, 9, communication.MAX_LENGTH)     # the queen, 2 tiles away
     ct, m, body = setup(END, sonar=[word])
     assert normal_turn.execute_turn(ct, m, body, END) == "merge-suicide"
     assert ct.sent == []
 
 
 def test_normal_dragon_walks_towards_the_queen_out_of_range():
-    word = communication.encode(10, 20, communication.MAX_LENGTH)    # 10 tiles south, out of vision
+    word = communication.encode_status(10, 20, communication.MAX_LENGTH)    # 10 tiles south, out of vision
     ct, m, body = setup(END, sonar=[word])
     assert normal_turn.execute_turn(ct, m, body, END) == "merge-walk"
     assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE")
 
 
 def test_the_queen_is_the_merge_target_over_a_longer_normal_ally():
-    near_normal = communication.encode(10, 22, 50)
-    queen = communication.encode(20, 10, communication.MAX_LENGTH)
+    near_normal = communication.encode_status(10, 22, 50)
+    queen = communication.encode_status(20, 10, communication.MAX_LENGTH)
     ct, m, body = setup(END, sonar=[queen, near_normal])
     merge.suicide_now(ct, m, END)
     assert communication.merge_target.get(END, 3) == (20, 10)
 
 
 def test_queen_never_merges():
-    word = communication.encode(12, 9, communication.MAX_LENGTH)     # even a "longer" message next to her
+    word = communication.encode_status(12, 9, communication.MAX_LENGTH)     # even a "longer" message next to her
     ct, m, body = setup(END, dragon_id=0, sonar=[word])
     assert queen_turn.execute_turn(ct, m, body, END) not in ("merge-suicide", "merge-walk", "none")
     assert ct.sent and ct.sent[0].startswith("MOVE")

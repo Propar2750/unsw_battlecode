@@ -39,7 +39,7 @@ def send_status(ct, m, body, now: int, pol) -> None:
         return
     x, y = m.xy(tiles[-1])
     length = communication.MAX_LENGTH if pol is policy.QUEEN else len(tiles)
-    communication.send_all(ct, x, y, length)
+    communication.send_all(ct, communication.encode_status(x, y, length))
 
 
 def suicide_now(ct, m, now: int) -> bool:
@@ -49,10 +49,14 @@ def suicide_now(ct, m, now: int) -> bool:
     us (communication.merge_target), and returns True if a longer ally's head
     is within vision range of ours: the caller then sends no action.
     """
-    msgs = communication.read(ct)
+    pos = ct.get_position()
+    msgs = []
+    for word in ct.get_sonar_messages():
+        msg = communication.decode(word)
+        if msg is not None and msg[0] == communication.TYPE_STATUS and (msg[1], msg[2]) != (pos.x, pos.y):
+            msgs.append(msg[1:])                   # our own ray coming back names our head: left out
     length = ct.get_length()
     communication.merge_target.hear(msgs, now, length)
-    pos = ct.get_position()
     if communication.should_suicide(msgs, pos.x, pos.y, length, m.w, m.h):
         if config.DEBUG:
             ct.output_log("MERGE suicide", now, length)

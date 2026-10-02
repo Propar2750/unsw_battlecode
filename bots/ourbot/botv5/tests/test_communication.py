@@ -1,65 +1,93 @@
+"""Typed sonar packets with a checksum (spec docs/specs/2026-10-02-sonar.md §1), plus the merge helpers."""
 import communication as comm
 from helper import Direction as D
-from helper import Position
 
 
 class SonarCt:
-    """Just the sonar part of helper.Controller."""
+    """Just the sonar-sending part of helper.Controller."""
 
-    def __init__(self, head=(0, 0), messages=()):
-        self.head = Position(*head)
-        self.messages = list(messages)
+    def __init__(self):
         self.sent = []
-
-    def get_position(self):
-        return self.head
-
-    def get_sonar_messages(self):
-        return list(self.messages)
 
     def send_sonar(self, d, word):
         self.sent.append((d, word))
         return True
 
 
-def test_round_trip_edges():
+OLD_TAG_WORD = (0xB07A << 48) | (5 << 42) | (6 << 36) | (7 << 26)    # the old TEAM_TAG format's (5, 6, 7)
+
+
+def test_checksum_is_the_popcount_of_bits_63_to_6():
+    assert comm.checksum(0) == 0
+    assert comm.checksum(0x3F) == 0                       # the check bits themselves don't count
+    assert comm.checksum(1 << 6) == 1
+    assert comm.checksum((1 << 64) - 1) == 58
+
+
+def test_queen_pos_round_trips():
+    for x, y, rnd in [(0, 0, 0), (63, 63, 3), (17, 40, 401), (5, 0, 498)]:
+        assert comm.decode(comm.encode_queen(x, y, rnd)) == (comm.TYPE_QUEEN_POS, x, y, rnd % 4)
+
+
+def test_status_round_trips_and_caps_length():
     for x, y, n in [(0, 0, 0), (63, 63, 1023), (17, 40, 3), (5, 0, 512)]:
-        assert comm.decode(comm.encode(x, y, n)) == (x, y, n)
+        assert comm.decode(comm.encode_status(x, y, n)) == (comm.TYPE_STATUS, x, y, n)
+    assert comm.decode(comm.encode_status(7, 9, 1024)) == (comm.TYPE_STATUS, 7, 9, 1023)
+    assert comm.decode(comm.encode_status(7, 9, 5000)) == (comm.TYPE_STATUS, 7, 9, 1023)
 
 
-def test_word_fits_u64_and_unused_bits_are_zero():
-    w = comm.encode(63, 63, 1023)
-    assert 0 <= w < 1 << 64
-    assert w & ((1 << 26) - 1) == 0
+def test_enemies_round_trip_one_to_four():
+    xys = [(0, 0), (63, 63), (12, 34), (63, 0)]
+    for n in range(1, 5):
+        assert comm.decode(comm.encode_enemies(xys[:n], 102)) == (comm.TYPE_ENEMIES, xys[:n], 2)
 
 
-def test_length_is_capped_not_spilled_into_y():
-    assert comm.decode(comm.encode(7, 9, 1024)) == (7, 9, 1023)
-    assert comm.decode(comm.encode(7, 9, 5000)) == (7, 9, 1023)
+def test_enemies_more_than_four_packs_the_first_four():
+    xys = [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)]
+    assert comm.decode(comm.encode_enemies(xys, 0)) == (comm.TYPE_ENEMIES, xys[:4], 0)
 
 
-def test_foreign_words_are_dropped():
+def test_words_fit_u64_type_on_top_check_at_the_bottom():
+    for w, typ in [(comm.encode_queen(63, 63, 3), 1), (comm.encode_enemies([(63, 63)] * 4, 3), 2),
+                   (comm.encode_status(63, 63, 5000), 3)]:
+        assert 0 <= w < 1 << 64
+        assert w >> 61 == typ
+        assert w & 0x3F == comm.checksum(w)
+
+
+def test_unused_low_payload_bits_are_zero():
+    assert comm.encode_queen(63, 63, 3) & ((1 << 47) - 1) & ~0x3F == 0
+    assert comm.encode_enemies([(63, 63)] * 4, 3) & ((1 << 9) - 1) & ~0x3F == 0
+    assert comm.encode_status(63, 63, 1023) & ((1 << 39) - 1) & ~0x3F == 0
+
+
+def test_a_flipped_bit_fails_the_check():
+    for w in (comm.encode_queen(10, 20, 1), comm.encode_enemies([(3, 4), (5, 6)], 2),
+              comm.encode_status(1, 2, 3)):
+        for bit in range(64):
+            assert comm.decode(w ^ (1 << bit)) is None, bit
+
+
+def test_type_zero_and_the_zero_word_are_rejected():
     assert comm.decode(0) is None
+    w = (1 << 40) | (1 << 30)
+    assert comm.decode(w | comm.checksum(w)) is None      # type 0 with a matching check
+    w = 7 << 61
+    assert comm.decode(w | comm.checksum(w)) is None      # type 7 isn't ours either
+
+
+def test_foreign_words_are_rejected():
+    assert comm.decode(OLD_TAG_WORD) is None
     assert comm.decode(1806) is None
     assert comm.decode((1 << 64) - 1) is None
-    assert comm.decode(comm.encode(1, 2, 3) ^ (1 << 48)) is None
+    assert comm.decode(-1) is None
 
 
 def test_send_all_sends_same_word_in_four_directions():
     ct = SonarCt()
-    comm.send_all(ct, 4, 5, 6)
-    w = comm.encode(4, 5, 6)
+    w = comm.encode_status(4, 5, 6)
+    comm.send_all(ct, w)
     assert ct.sent == [(D.NORTH, w), (D.EAST, w), (D.SOUTH, w), (D.WEST, w)]
-
-
-def test_read_keeps_order_drops_foreign_and_own():
-    msgs = [comm.encode(1, 1, 3), 12345, comm.encode(8, 8, 10), comm.encode(2, 2, 4)]
-    ct = SonarCt(head=(8, 8), messages=msgs)
-    assert comm.read(ct) == [(1, 1, 3), (2, 2, 4)]
-
-
-def test_read_with_no_messages():
-    assert comm.read(SonarCt()) == []
 
 
 def test_suicide_next_to_longer_ally():
