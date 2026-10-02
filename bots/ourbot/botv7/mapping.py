@@ -20,6 +20,8 @@ Conventions (from the design spec):
 
     enemy_view lists the enemy-segment tiles in view this turn (rebuilt by
     Map.update), so per-turn enemy logic needn't rescan the window.
+    ally_heads lists the ally head tiles in view this turn, our own never
+    included (rebuilt by Map.update, for safety.friendly_check).
 """
 
 from __future__ import annotations
@@ -99,8 +101,9 @@ class Map:
 
     Dynamic layer: last_seen, pearl, next_spawn, occ, plus pearl_tiles, the
     set of tiles that can ever hold a pearl (probable_pearl is only true
-    there), and enemy_view, the enemy-segment tiles in view this turn. Only
-    update writes it. reserved, the ring of tiles next to our queen's head
+    there), enemy_view, the enemy-segment tiles in view this turn, and
+    ally_heads, the ally head tiles in view this turn (ours never: our own
+    segments are not in occ). Only update writes it. reserved, the ring of tiles next to our queen's head
     this round (normal dragons only), is written by intel.board.update.
 
     Lazy nbr (lazy=True, main.py only; spec docs/specs/2026-10-02-first-turn-cpu.md
@@ -119,7 +122,7 @@ class Map:
         # static layer
         "edge", "portal_id", "nbr", "spawns",
         # dynamic layer
-        "last_seen", "pearl", "next_spawn", "occ", "pearl_tiles", "enemy_view",
+        "last_seen", "pearl", "next_spawn", "occ", "pearl_tiles", "enemy_view", "ally_heads",
         # the ring round our queen's head this round (filled by intel.board, not by update)
         "reserved",
         # identity
@@ -152,6 +155,9 @@ class Map:
         self.pearl_tiles: set[int] = set()
         # enemy-segment tiles in view this turn (rebuilt by update)
         self.enemy_view: list[int] = []
+        # ally head tiles in view this turn, ours excluded (rebuilt by update;
+        # safety.friendly_check, spec docs/specs/2026-10-02-friendly-check.md §3)
+        self.ally_heads: list[int] = []
         # tiles next to our queen's head this round, blocked for normal dragons
         # (pathfinding.can_enter); refilled every turn by intel.board.update, never
         # filled in the queen's own process. Spec docs/specs/2026-10-02-queen-survival.md §3
@@ -511,6 +517,10 @@ class Map:
 
         ct: a helper.Controller (or any object with .get_tiles() returning Tile objects)
         round_num: the current round number
+
+        Also rebuilds enemy_view (every enemy segment in view) and ally_heads
+        (every ally head in view: our team, not our id, is_head), one append
+        per tile found, in the same loop.
         """
         global _DIR_MAP, _TEAM_MAP, _EDGE_MAP, _DIR_LIST
         if _DIR_MAP is None:
@@ -534,6 +544,7 @@ class Map:
         my_team = self.my_team = team_map[ct.get_team()]
         self_view = self.self_view = {}
         enemy_view = self.enemy_view = []
+        ally_heads = self.ally_heads = []
 
         tiles = ct.get_tiles()
         for tile in tiles:
@@ -572,14 +583,17 @@ class Map:
                 self_view[idx] = dir_map[dragon.get_dir()]
             else:
                 team = team_map[dragon.get_team()]
+                is_head = 1 if dragon.is_head() else 0
                 occ_arr[idx] = pack_occ(
                     team,
-                    1 if dragon.is_head() else 0,
+                    is_head,
                     dir_map[dragon.get_dir()],
                     dragon.get_id(),
                 )
                 if team != my_team:
                     enemy_view.append(idx)
+                elif is_head:
+                    ally_heads.append(idx)          # an ally's head (ours is never here: own id above)
 
             # --- static layer: edges ---
             # Edges never change, and set_edge ignores a known edge re-seen with the

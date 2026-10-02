@@ -3,7 +3,9 @@ portal whose exit we haven't seen, for turns with no pearl target.
 
 Cost: at most EXPLORE_RADIUS steps of this turn's shared BFS (the steps the
 pearl search already took are free), stopping once EXPLORE_TRIES candidates
-are found, plus at most one safety search per distinct first step.
+are found, plus at most one safety search per distinct first step. A first
+step that boxes in an ally (safety.friendly_check) is rejected like one in
+reach of an enemy head.
 Nothing here sends an action; callers pass the result to actions.py.
 """
 import hyperparameters
@@ -40,9 +42,13 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
     fine, since exploring means stepping towards edges we haven't seen), and
     safety.enemy_check doesn't flag the tile (an enemy head that sees us as
     longer than itself and can sprint onto it this turn; fallback_dir decides
-    between such a step and a split). Crossing an unlinked portal from the
-    head tile only needs can_move: where we land can't be simulated, so it is
-    never flagged as in reach of an enemy head either. A rejected d is not checked again.
+    between such a step and a split), and safety.friendly_check doesn't flag
+    it (the step takes an ally head's last free neighbour; spec
+    docs/specs/2026-10-02-friendly-check.md §5). Order: can_move,
+    enemy_check, friendly_check, safe_check (cheap first). Crossing an
+    unlinked portal from the head tile only needs can_move: where we land
+    can't be simulated, so it is never flagged as in reach of an enemy head,
+    nor as boxing in an ally, either. A rejected d is not checked again.
 
     body_tiles: our body, tail first, head last (SelfBody.tiles).
 
@@ -51,8 +57,8 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
       - nothing unseen and no unlinked portal within EXPLORE_RADIUS
         (e.g. the whole map seen): None;
       - every candidate's first step rejected (e.g. all in reach of an enemy
-        head): None, even if a candidate beyond the first EXPLORE_TRIES
-        would pass;
+        head, or all boxing in an ally): None, even if a candidate beyond
+        the first EXPLORE_TRIES would pass; the turn goes to the fallback;
       - stopping at EXPLORE_TRIES collected is an approximation: a portal
         collected at depth t counts as t + 1, so it can beat an unseen tile
         at depth t that the BFS hadn't reached yet, and a tie at the last
@@ -94,6 +100,7 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
         nxt = nbr[base + d]
         if movement.can_move(m, head, d, now, pol=pol) and (
                 nxt == -2 or (not safety.enemy_check(m, nxt, now, body_tiles, pol=pol)     # cheaper than safe_check, so first
+                              and not safety.friendly_check(m, nxt, now, body_tiles, pol=pol)
                               and safety.safe_check(m, body_tiles, [nxt], now, eat=False, pol=pol) != safety.NO_WAY_BACK)):
             path = [] if idx == head else s.path(idx)
             return path + [cross] if cross >= 0 else path

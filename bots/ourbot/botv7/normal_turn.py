@@ -19,7 +19,8 @@ Order (the first step that sends an action wins):
      (any length); else a trade into an enemy head definitely longer than us
      (attacking.find_attack); else, with her head in view, chase it
      (attacking.chase_path, sent as a free-step sprint with our normal checks,
-     ignoring her as a threat); her body is never used;
+     ignoring her as a threat and ignoring the friendly check); her body is
+     never used;
   2. defend the queen: defendqueen.defend (a trade into an enemy head that
      sees the queen and can or might reach her; her position from sonar);
   2c. in a pocket (tagged: pocket_left was > 0 at the start of the turn;
@@ -52,6 +53,17 @@ defendqueen sent the action) runs out by itself. The gate: steps 2b and
 3's splitting.decide never run while tagged, since step 2c either sends
 an action or clears the tag first (without it, split rule 1 would cut the
 body after the 2nd pearl of a 3-pearl pocket).
+
+Allies (spec docs/specs/2026-10-02-friendly-check.md §5): a move that takes
+an ally head's last free neighbour (safety.friendly_check, Level 1) is
+avoided by steps 0, 3, 4 and 5: pearls and routes leave such first steps
+out of their search, the explorer rejects them, every sprint end that does
+it is cut shorter, and first_turn and the fallback prefer an unflagged step
+but still take a flagged one when it is their only safe move (our survival
+first). Distress, the endgame merge (E, 2b), attacks, the chase, defending
+the queen and splits ignore it, and so does step 2c: while the pocket tag
+is on the check does not apply (its re-plan and route sprint pass
+friendly=False), so it can never make a tagged dragon split early.
 
 Every step above treats the ring next to our queen's head this round
 (m.reserved, filled by intel.board.update) as a wall: can_move, the path
@@ -157,10 +169,11 @@ def execute_turn(ct, m, body, now: int) -> str:
     if q >= 0 and tiles:
         path = attacking.chase_path(m, head, now, q)
         if path and movement.sprint_steps(m, tiles, head, path, now, room_check=True, pol=POL,
-                                          ignore_heads={q}):
+                                          ignore_heads={q}, friendly=False):   # the attack ignores the friendly flag
             if config.DEBUG:
                 ct.output_log("CHASE queen", now, q, len(path))
-            movement.sprint(ct, m, tiles, head, path, now, room_check=True, pol=POL, ignore_heads={q})
+            movement.sprint(ct, m, tiles, head, path, now, room_check=True, pol=POL, ignore_heads={q},
+                            friendly=False)
             return "chase"
     if defendqueen.defend(ct, m, body, now):
         return "defendqueen"
@@ -196,9 +209,15 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
     """A split child's first turn: cheap, but it takes a pearl next to it if it safely can.
 
     Of the legal steps (heading, right, left, back; movement.can_move) that
-    safety.enemy_check doesn't flag, one onto a pearl (m.pearl) if any, so a
-    child split off for a pearl next to our old tail eats it; else the first.
-    Every legal step flagged: split off all but 2 if legal, else
+    safety.enemy_check doesn't flag (clear), only those safety.friendly_check
+    doesn't flag either (they don't take an ally head's last free neighbour,
+    often the parent's, born next to us) if at least one is left; then one
+    onto a pearl (m.pearl) if any, so a child split off for a pearl next to
+    our old tail eats it; else the first. Every clear step friendly-flagged:
+    clear as it is (our survival first; spec
+    docs/specs/2026-10-02-friendly-check.md §5). CPU: at most 4
+    friendly_checks over the ~2 ally heads in view, no search.
+    Every legal step flagged by enemy_check: split off all but 2 if legal, else
     movement.first_safe. No legal step: movement.trapped (split, else
     trade, else nothing; never onto her ring). A child born next to the queen's
     head (her split) avoids her ring from this first turn: can_move refuses
@@ -211,6 +230,9 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
     legal = [d for d in order if movement.can_move(m, head, d, now, pol=POL)]
     clear = [d for d in legal if not safety.enemy_check(m, m.nbr[base + d], now, tiles, pol=POL)]
     if clear:
+        unboxed = [d for d in clear if not safety.friendly_check(m, m.nbr[base + d], now, tiles, pol=POL)]
+        if unboxed:
+            clear = unboxed                        # else every clear step boxes an ally in: take one anyway
         pearl = m.pearl
         d = next((d for d in clear if m.nbr[base + d] >= 0 and pearl[m.nbr[base + d]]), clear[0])
         movement.step(ct, m, head, d, now, pol=POL)
@@ -247,13 +269,18 @@ def _in_pocket(ct, m, tiles, head: int, now: int) -> str:
     "ESCAPE fail pocket <round> <fails>" before the planned split: we
     split early. A 1-pearl route scores below 0 but is still taken when
     it is the only one (routes.plan picks the best, not a positive one).
+    The friendly check doesn't apply while tagged (spec
+    docs/specs/2026-10-02-friendly-check.md §5, user: "if pocket flag is on
+    this check does not matter"): plan's in-pocket re-plan and the route's
+    sprint (friendly=False) both ignore it, so it can never make us miss
+    the route and split early.
     """
     global pocket_left
     if head < 0 or not tiles:
         pocket_left = 0
         return ""
-    r = routes.plan(m, head, now, tiles, True, _below_limit(ct), pol=POL)
-    if _send_route(ct, m, tiles, head, now, r):
+    r = routes.plan(m, head, now, tiles, True, _below_limit(ct), pol=POL)     # in_pocket: no friendly flag
+    if _send_route(ct, m, tiles, head, now, r, friendly=False):
         return "route"
     pocket_left = 0
     if safety.safe_check(m, tiles, [], now, eat=False, pol=POL) == safety.ROOM:
@@ -271,8 +298,11 @@ def _in_pocket(ct, m, tiles, head: int, now: int) -> str:
     return ""
 
 
-def _send_route(ct, m, tiles, head: int, now: int, r) -> bool:
+def _send_route(ct, m, tiles, head: int, now: int, r, friendly: bool = True) -> bool:
     """Send route r with movement.sprint (no room check); True if sent. Sets the pocket tag from r.kind.
+
+    friendly: passed to movement.sprint (False from _in_pocket: a sprint end
+    that boxes in an ally isn't cut shorter while tagged).
 
     A POCKET route sets pocket_left to r.steps + 1 (DEBUG log "ROUTE pocket
     <round> <pearls> <steps> <score> <checks>"); a ROOM route clears it.
@@ -283,7 +313,8 @@ def _send_route(ct, m, tiles, head: int, now: int, r) -> bool:
     that still counts as sent and tags as above (the next turn re-plans).
     """
     global pocket_left
-    if r is None or not movement.sprint(ct, m, tiles, head, r.path, now, targets=set(r.targets), pol=POL):
+    if r is None or not movement.sprint(ct, m, tiles, head, r.path, now, targets=set(r.targets), pol=POL,
+                                        friendly=friendly):
         return False
     if r.kind == routes.POCKET:
         pocket_left = r.steps + 1

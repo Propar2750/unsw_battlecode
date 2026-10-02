@@ -52,6 +52,10 @@ def main() -> None:
         intel.board.update(ct, m, now, pol)  # sonar inbox -> queen position, enemy reports, merge messages
         did = planner.execute_turn(ct, m, body, now)
         if config.DEBUG:
+            import safety                    # DEBUG only: friendly_check's flags this turn (safety has no ct)
+            for line in safety.friendly_log:
+                ct.output_log(*line)         # FRIENDLY <round> <idx> <ally head x,y>
+            safety.friendly_log.clear()
             ct.output_log("TURN", now, role, did)   # what the turn did: pearl, explore, fallback, split, ...
         body.predict(ct, m)                  # replay this turn's action for next turn
         intel.board.send(ct, m, body, now, pol)   # one sonar word: queen position, merge status, enemies or relay

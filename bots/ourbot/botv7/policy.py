@@ -11,6 +11,8 @@ The queen splits by the normal rules too (may_split True for both, queen_turn
 step 1b): docs/specs/2026-10-02-queen-split.md.
 The queen avoids portal-side tiles (avoid_portal_tiles):
 docs/specs/2026-10-02-queen-survival.md §1.
+Normal dragons don't box in an ally (avoid_boxing_allies, safety.friendly_check);
+the queen never runs that check: docs/specs/2026-10-02-friendly-check.md §4.
 """
 from typing import NamedTuple
 
@@ -33,12 +35,13 @@ class Policy(NamedTuple):
     sprint_radius: int             # movement.sprint_steps never enters a tile farther than this (wrapped Chebyshev) from the turn's start head
     cross_portals: bool            # step across any portal, linked or not (False: why_not, sprints, path and room searches all refuse)
     avoid_portal_tiles: bool       # enemy_check also flags a tile with a portal edge (safety.portal_side): an enemy can come out next to her unseen
+    avoid_boxing_allies: bool      # safety.friendly_check runs: planners avoid a move that takes an ally head's last free neighbour
 
 
 NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, 0, True, False, 0, False,
-                Constants.VISION_RADIUS, True, False)
+                Constants.VISION_RADIUS, True, False, True)
 QUEEN = Policy("QUEEN", True, False, hp.QUEEN_ROOM_TILES, False, False, hp.QUEEN_FOG_TILES, False, True,
-               hp.QUEEN_UNSURE_EXTRA, True, hp.QUEEN_SPRINT_RADIUS, False, True)
+               hp.QUEEN_UNSURE_EXTRA, True, hp.QUEEN_SPRINT_RADIUS, False, True, False)
 
 
 def for_id(dragon_id: int) -> Policy:
