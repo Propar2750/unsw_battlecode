@@ -157,10 +157,11 @@ def execute_turn(ct, m, body, now: int) -> str:
     if q >= 0 and tiles:
         path = attacking.chase_path(m, head, now, q)
         if path and movement.sprint_steps(m, tiles, head, path, now, room_check=True, pol=POL,
-                                          ignore_heads={q}):
+                                          ignore_heads={q}, friendly=False):   # the attack ignores the friendly flag
             if config.DEBUG:
                 ct.output_log("CHASE queen", now, q, len(path))
-            movement.sprint(ct, m, tiles, head, path, now, room_check=True, pol=POL, ignore_heads={q})
+            movement.sprint(ct, m, tiles, head, path, now, room_check=True, pol=POL, ignore_heads={q},
+                            friendly=False)
             return "chase"
     if defendqueen.defend(ct, m, body, now):
         return "defendqueen"
@@ -247,13 +248,18 @@ def _in_pocket(ct, m, tiles, head: int, now: int) -> str:
     "ESCAPE fail pocket <round> <fails>" before the planned split: we
     split early. A 1-pearl route scores below 0 but is still taken when
     it is the only one (routes.plan picks the best, not a positive one).
+    The friendly check doesn't apply while tagged (spec
+    docs/specs/2026-10-02-friendly-check.md §5, user: "if pocket flag is on
+    this check does not matter"): plan's in-pocket re-plan and the route's
+    sprint (friendly=False) both ignore it, so it can never make us miss
+    the route and split early.
     """
     global pocket_left
     if head < 0 or not tiles:
         pocket_left = 0
         return ""
-    r = routes.plan(m, head, now, tiles, True, _below_limit(ct), pol=POL)
-    if _send_route(ct, m, tiles, head, now, r):
+    r = routes.plan(m, head, now, tiles, True, _below_limit(ct), pol=POL)     # in_pocket: no friendly flag
+    if _send_route(ct, m, tiles, head, now, r, friendly=False):
         return "route"
     pocket_left = 0
     if safety.safe_check(m, tiles, [], now, eat=False, pol=POL) == safety.ROOM:
@@ -271,8 +277,11 @@ def _in_pocket(ct, m, tiles, head: int, now: int) -> str:
     return ""
 
 
-def _send_route(ct, m, tiles, head: int, now: int, r) -> bool:
+def _send_route(ct, m, tiles, head: int, now: int, r, friendly: bool = True) -> bool:
     """Send route r with movement.sprint (no room check); True if sent. Sets the pocket tag from r.kind.
+
+    friendly: passed to movement.sprint (False from _in_pocket: a sprint end
+    that boxes in an ally isn't cut shorter while tagged).
 
     A POCKET route sets pocket_left to r.steps + 1 (DEBUG log "ROUTE pocket
     <round> <pearls> <steps> <score> <checks>"); a ROOM route clears it.
@@ -283,7 +292,8 @@ def _send_route(ct, m, tiles, head: int, now: int, r) -> bool:
     that still counts as sent and tags as above (the next turn re-plans).
     """
     global pocket_left
-    if r is None or not movement.sprint(ct, m, tiles, head, r.path, now, targets=set(r.targets), pol=POL):
+    if r is None or not movement.sprint(ct, m, tiles, head, r.path, now, targets=set(r.targets), pol=POL,
+                                        friendly=friendly):
         return False
     if r.kind == routes.POCKET:
         pocket_left = r.steps + 1

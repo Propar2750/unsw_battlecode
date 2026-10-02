@@ -7,6 +7,7 @@ import pytest
 
 import explorer
 import hyperparameters
+import movement
 import pathfinding
 import pearls
 import routes
@@ -385,3 +386,43 @@ def test_explore_gives_up_when_every_candidate_is_flagged():
     body = ours(m, SOUTH)
     m.last_seen[m.idx(5, 6)] = -1                            # the only candidate: H's last way out (unseen: still free)
     assert explorer.explore_dir(m, body, m.idx(5, 7), NOW, N, pol=NORMAL) is None   # the turn goes to the fallback
+
+
+# --- callers: a sprint whose end boxes in an ally is cut shorter (movement._end_ok) ---
+
+SOUTH5 = [(5, 11), (5, 10), (5, 9), (5, 8), (5, 7)]     # length 5: 2 free steps, head (5, 7)
+
+
+def east_ally(m):
+    """Ally head on (6, 5), its body on (6, 4), kelp east and west: (6, 6) is its last way out."""
+    put(m, 6, 5)
+    put(m, 6, 4, is_head=0)
+    kelp(m, 6, 5, E)
+    kelp(m, 6, 5, W)
+
+
+def test_sprint_end_that_boxes_in_an_ally_is_cut_shorter():
+    m = board()
+    east_ally(m)
+    body = ours(m, SOUTH5)
+    head = m.idx(5, 7)
+    assert movement.sprint_steps(m, body, head, [N, E], NOW, pol=NORMAL) == [N]      # (6, 6) is its last way out
+    assert movement.sprint_steps(m, body, head, [N, E], NOW, pol=NORMAL, friendly=False) == [N, E]
+    assert movement.sprint_steps(m, body, head, [N, E], NOW, pol=QUEEN) == [N, E]    # the queen never checks
+
+
+def test_sprint_with_every_end_flagged_sends_nothing_here():
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH5)
+    assert movement.sprint_steps(m, body, m.idx(5, 7), [N], NOW, pol=NORMAL) == []   # sprint's one-step net decides
+
+
+def test_end_ok_checks_the_body_from_before_the_last_step():
+    m = board()
+    east_ally(m)
+    body = ours(m, SOUTH5)
+    bodies = [tiles(m, SOUTH5[1:] + [(5, 6)]), tiles(m, SOUTH5[2:] + [(5, 6), (6, 6)])]
+    assert movement._end_ok(m, body, bodies, 1, NOW, (), False, NORMAL)
+    assert not movement._end_ok(m, body, bodies, 2, NOW, (), False, NORMAL)
+    assert movement._end_ok(m, body, bodies, 2, NOW, (), False, NORMAL, (), False)

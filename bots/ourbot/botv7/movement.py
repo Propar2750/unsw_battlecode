@@ -25,8 +25,9 @@ assumed open, like everywhere else.
 
 sprint_steps / sprint walk several steps of a planned path in one turn, using
 only the free steps (unswbc 1.2.3: the first ceil(L/4) are free), with the
-same checks per step plus enemy / room / pacing checks on where the turn
-ends. Spec: docs/specs/2026-10-01-free-step-sprint.md.
+same checks per step plus enemy / friendly / room / pacing checks on where
+the turn ends. Spec: docs/specs/2026-10-01-free-step-sprint.md; the friendly
+check: docs/specs/2026-10-02-friendly-check.md §5.
 """
 import actions
 import config
@@ -233,7 +234,7 @@ def step(ct, m, head: int, d: int, now: int, *, pol) -> int:
 
 
 def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False, *, pol,
-                 ignore_heads=()) -> list:
+                 ignore_heads=(), friendly: bool = True) -> list:
     """The prefix of dirs to send this turn: the longest that passes every check, [] if none.
 
     At most pathfinding.free_steps(len(body_tiles)) steps, so a sprint never
@@ -277,6 +278,13 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
         (standing there at the next round start would block its spawn);
       - safety.enemy_check on the last tile, with the simulated body from
         before the last step (enemy_check adds that step itself);
+      - friendly: safety.friendly_check on the last tile, the same way: a
+        sprint whose end takes an ally head's last free neighbour is cut
+        shorter ("before" is the turn start, so an ally closed in by an
+        earlier step counts too; the tiles in between don't matter: the
+        ally moves only after our whole move). The chase passes False (it is
+        part of the attack, which ignores the flag), as does a tagged
+        dragon's pocket route; the queen's policy never flags;
       - room_check: safety.safe_check of the simulated final body is not
         NO_WAY_BACK.
 
@@ -284,7 +292,9 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
     never collide. dirs: ints N=0 E=1 S=2 W=3.
 
     Edge cases: head < 0, empty dirs or empty body_tiles -> []. Lengths 2-4
-    have 1 free step, so the answer is at most dirs[:1]. A first step out of
+    have 1 free step, so the answer is at most dirs[:1]. No length passing
+    (every end flagged, say) -> [], and sprint's one-step net sends dirs[0]
+    anyway. A first step out of
     the bubble (possible only through a portal, which the queen never
     crosses) -> []. Boards narrower than the
     bubble wrap: every tile is then inside it along that axis.
@@ -323,10 +333,12 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
             del body[0]
         bodies.append(body)
         cur = nxt
-    return _shorter(m, body_tiles, bodies, len(bodies), dirs, now, targets, room_check, pol, ignore_heads)
+    return _shorter(m, body_tiles, bodies, len(bodies), dirs, now, targets, room_check, pol, ignore_heads,
+                    friendly)
 
 
-def _shorter(m, body_tiles, bodies, top: int, dirs, now: int, targets, room_check, pol, ignore_heads=()) -> list:
+def _shorter(m, body_tiles, bodies, top: int, dirs, now: int, targets, room_check, pol, ignore_heads=(),
+             friendly: bool = True) -> list:
     """dirs[:k] for the longest k <= top whose end passes _end_ok (SPRINT_MAX_CHECKS tries, then k = 1), or []."""
     if top < 1:
         return []
@@ -334,13 +346,20 @@ def _shorter(m, body_tiles, bodies, top: int, dirs, now: int, targets, room_chec
     if ks[-1] != 1:
         ks.append(1)
     for k in ks:
-        if _end_ok(m, body_tiles, bodies, k, now, targets, room_check, pol, ignore_heads):
+        if _end_ok(m, body_tiles, bodies, k, now, targets, room_check, pol, ignore_heads, friendly):
             return dirs[:k]
     return []
 
 
-def _end_ok(m, body_tiles, bodies, k: int, now: int, targets, room_check, pol, ignore_heads=()) -> bool:
-    """Whether a sprint of k steps (bodies[k - 1] after it) may end the turn there."""
+def _end_ok(m, body_tiles, bodies, k: int, now: int, targets, room_check, pol, ignore_heads=(),
+            friendly: bool = True) -> bool:
+    """Whether a sprint of k steps (bodies[k - 1] after it) may end the turn there.
+
+    In order: pacing, safety.enemy_check, then (if friendly)
+    safety.friendly_check, then (if room_check) safe_check; each enemy /
+    friendly check gets the body from before the last step (bodies[k - 2],
+    or body_tiles for k = 1).
+    """
     final = bodies[k - 1]
     end = final[-1]
     if end in targets and not m.pearl[end]:
@@ -348,21 +367,25 @@ def _end_ok(m, body_tiles, bodies, k: int, now: int, targets, room_check, pol, i
     before = bodies[k - 2] if k >= 2 else body_tiles
     if safety.enemy_check(m, end, now, before, pol=pol, ignore_heads=ignore_heads):
         return False
+    if friendly and safety.friendly_check(m, end, now, before, pol=pol):
+        return False                             # the end boxes in an ally
     if room_check and safety.safe_check(m, final, [], now, eat=False, pol=pol) == safety.NO_WAY_BACK:
         return False
     return True
 
 
 def sprint(ct, m, body_tiles, head: int, dirs, now: int, targets=(), room_check: bool = False, *, pol,
-           ignore_heads=()) -> list:
+           ignore_heads=(), friendly: bool = True) -> list:
     """Send this turn's part of a planned path; returns the directions sent ([] if nothing was).
 
     sprint_steps picks the prefix. Two or more steps go out as one sprint
     (actions.moves, so SelfBody.predict replays it). One step, or none
     passing (the board changed since the planner ran), goes through step()
     with dirs[0], which keeps the one-step safety net and its replacement.
+    friendly: passed to sprint_steps (False: the end may box in an ally).
     """
-    k = sprint_steps(m, body_tiles, head, dirs, now, targets, room_check, pol=pol, ignore_heads=ignore_heads)
+    k = sprint_steps(m, body_tiles, head, dirs, now, targets, room_check, pol=pol, ignore_heads=ignore_heads,
+                     friendly=friendly)
     if len(k) >= 2:
         if config.DEBUG:
             ct.output_log("SPRINT", now, k)

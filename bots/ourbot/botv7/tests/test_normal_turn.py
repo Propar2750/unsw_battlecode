@@ -322,3 +322,69 @@ def test_pocket_routes_off_gives_room_routes_only(monkeypatch):
     assert normal_turn.execute_turn(ct, m, body, EARLY) != "route"
     assert ct.sent and ct.sent[0] != "MOVE N"
     assert normal_turn.pocket_left == 0
+
+
+# --- friendly_check (spec docs/specs/2026-10-02-friendly-check.md §5): the chase and a
+# tagged dragon's pocket route ignore it
+
+def test_chase_ignores_the_friendly_flag():
+    # the chase's step east onto (11, 10) takes the last way out of an ally head on (11, 9)
+    ct = FakeCt(20, 20, head=BODY3[0], pearl_time=-1, dragon_id=5)
+    ct.set_body(BODY3)
+    ct.place([(13, 10), (14, 10), (15, 10)], 1, Team.B)       # the enemy queen, 3 east
+    ct.place([(11, 9), (11, 8)], 4, Team.A)
+    ct.kelp.update({(11, 9, 1), (11, 9, 3)})
+    m = Map(20, 20)
+    body = SelfBody()
+    m.update(ct, NOW)
+    body.update(ct, m)
+    enemy_length.enemies.update(ct, m)
+    assert m.ally_heads == [m.idx(11, 9)]
+    assert safety.friendly_check(m, m.idx(11, 10), NOW, body.tiles, pol=normal_turn.POL)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "chase"
+    assert ct.sent == ["MOVE E"]
+
+
+# The dead end (10, 9), (10, 8), (10, 7), open north into an ally head on (10, 6) (body
+# (11, 6), kelp north and west of it; its neighbours are all in our view). We are 5 long (2 free steps), head on (10, 9), pearls
+# on (10, 8) and (10, 7): the 2-step sprint ends on (10, 7), the ally's last way out.
+ALLY_END_KELP = (DEAD_END_KELP - {(10, 7, 0)}) | {(10, 6, 0), (10, 6, 3)}
+IN_5 = [(10, 9), (10, 10), (10, 11), (10, 12), (11, 12)]   # all in view of the head
+
+
+def ally_pocket():
+    """pocket_setup's board (seen last round from (10, 13) too) with the ally on it."""
+    ct = FakeCt(20, 20, head=(10, 13), pearl_time=-1, dragon_id=5)
+    ct.set_body(IN_5)
+    ct.place([(10, 6), (11, 6)], 4, Team.A)
+    ct.pearls.update([(10, 8), (10, 7)])
+    ct.kelp.update(ALLY_END_KELP)
+    m = Map(20, 20)
+    ct.head_xy = (10, 13)
+    m.update(ct, NOW - 1)
+    ct.head_xy = IN_5[0]
+    body = SelfBody()
+    m.update(ct, NOW)
+    body.update(ct, m)
+    enemy_length.enemies.update(ct, m)
+    assert m.ally_heads == [m.idx(10, 6)] and -1 not in body.tiles
+    return ct, m, body
+
+
+def test_tagged_pocket_route_sprint_ignores_the_friendly_flag():
+    normal_turn.pocket_left = 2
+    ct, m, body = ally_pocket()
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "route"
+    assert ct.sent == ["MOVE NN"]                       # the end on (10, 7) isn't cut shorter
+
+
+def test_send_route_cuts_the_sprint_unless_told_not_to():
+    ct, m, body = ally_pocket()
+    head = m.idx(10, 9)
+    r = routes.plan(m, head, NOW, body.tiles, True, True, pol=normal_turn.POL)
+    assert r is not None and r.path[:2] == [0, 0]
+    assert normal_turn._send_route(ct, m, body.tiles, head, NOW, r)
+    assert ct.sent == ["MOVE N"]                        # untagged default: the end boxing the ally in is cut
+    ct.sent.clear()
+    assert normal_turn._send_route(ct, m, body.tiles, head, NOW, r, friendly=False)
+    assert ct.sent == ["MOVE NN"]
