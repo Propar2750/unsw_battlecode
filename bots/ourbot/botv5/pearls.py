@@ -46,7 +46,9 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
       - an UNKNOWN_NO_PATH pearl one step away is never taken: its first step is the eat;
       - other dragons block only if seen this round (older sightings have moved);
       - spawns can fail on an occupied tile; that is ignored;
-      - every first step flagged by enemy_check: None (main falls back to the explorer / fallback_dir).
+      - every first step flagged by enemy_check: None (main falls back to the explorer / fallback_dir);
+      - the queen (pol.cross_portals False): the BFS never crosses a portal,
+        so a pearl reachable only through one is never found.
     """
     if head < 0 or not body_tiles:
         return None
@@ -56,7 +58,7 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
     hb = head * 4
     avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)}
     # no danger: this turn's shared search (no new work yet); else a fresh one without those first steps
-    s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
+    s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
     cands = []
     probable = m.probable_pearl
     base = now - 1
@@ -107,7 +109,8 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
       - head < 0 or no body_tiles: None;
       - pearls within PEARL_RADIUS are skipped: find_nearest_pearl already
         judged them (a failed full check must not be walked into here);
-      - a pearl we saw gone is cleared by Map.update, so it never counts.
+      - a pearl we saw gone is cleared by Map.update, so it never counts;
+      - the queen (pol.cross_portals False): no path through a portal.
     """
     if head < 0 or not body_tiles:
         return None
@@ -117,7 +120,7 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
     free = pathfinding.free_steps(len(body_tiles))
     hb = head * 4
     avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)}
-    s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
+    s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
     cands = []
 
     def is_candidate(idx, t):

@@ -28,7 +28,9 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
         the walk to the tile, then the crossing. BFS never crosses these;
       - an unlinked portal side on the head tile itself, at 1.
     The queen (pol.cross_unknown_portals False) never crosses an unlinked
-    portal, so the two portal kinds aren't candidates for her.
+    portal, so the two portal kinds aren't candidates for her; nor does her
+    BFS cross a linked one (pol.cross_portals False), so she never plans
+    through a portal at all.
     The BFS stops once EXPLORE_TRIES candidates are collected. Candidates
     are then sorted by distance, then first step == heading, then BFS
     order, and the first EXPLORE_TRIES are tried in turn.
@@ -69,7 +71,7 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
     s = None
     if len(cands) < tries:
         last_seen = m.last_seen
-        s = pathfinding.bfs(m, head, now, max_dist=0)   # this turn's search, no new work yet
+        s = pathfinding.bfs(m, head, now, max_dist=0, portals=pol.cross_portals)   # this turn's search, no new work yet
         first = s.first
 
         def collect(idx, t):

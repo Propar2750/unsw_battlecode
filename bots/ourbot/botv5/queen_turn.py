@@ -3,7 +3,9 @@
 Only the queen's process imports this (main.py: our dragon with id 0 or 1).
 Everything here runs with policy.QUEEN, so every check is the strict one:
 75 tiles of room, no unknown way out, every enemy head that can reach feared,
-no unknown portals, no trades. Spec docs/specs/2026-10-02-queen.md §3;
+no portals at all (linked or unknown: never stepped across, planned through
+or counted as room; pol.cross_portals, spec
+docs/specs/2026-10-02-queen-bubble.md §2), no trades. Spec docs/specs/2026-10-02-queen.md §3;
 strategy docs/strategy/queen.md. Every sprint of hers through
 movement.sprint_steps (routes, pearls, explore, patrol) stays inside the 3x3
 bubble round the tile her head started the turn on (pol.sprint_radius,
@@ -98,7 +100,7 @@ def execute_turn(ct, m, body, now: int) -> str:
 
 def _patrol(ct, m, tiles, head: int, now: int) -> bool:
     """Step 3b: move towards patrol.target if a prefix of its path passes her checks."""
-    pt = patrol.target(m, tiles, head, now, ct.get_length())
+    pt = patrol.target(m, tiles, head, now, ct.get_length(), pol=POL)
     if pt is None:
         return False
     t, path = pt
@@ -200,7 +202,7 @@ def _least_risky(m, tiles, head: int, now: int) -> int:
     """The legal step most likely to keep the queen alive this round, or -1.
 
     Legal: movement.why_not (QUEEN) has nothing against it: no kelp, no body
-    or head seen this round, no unknown portal. Ranked, best first:
+    or head seen this round, no portal (linked or not). Ranked, best first:
       1. no enemy head can reach it (safety.enemy_check, QUEEN);
       2. the best safe_check code, scored with the NORMAL policy since every
          option is a gamble here: ROOM, then UNKNOWN_NO_PATH, then NO_WAY_BACK;

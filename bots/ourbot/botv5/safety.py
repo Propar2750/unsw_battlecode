@@ -72,10 +72,12 @@ def _turn_cache(m, now: int) -> dict:
     return _safety_cache
 
 
-def _room_search(m, vb, head: int, now: int, max_age: int, room: int):
+def _room_search(m, vb, head: int, now: int, max_age: int, room: int, portals: bool = True):
     """(code, tiles reached) of the room search from head for the body vb (see safe_check).
 
-    Seen edges only. ROOM at the first trail tile or at `room` tiles (the
+    Seen edges only; with portals False (the queen, pol.cross_portals) no
+    portal edge either, linked or not, so room is only space she can use
+    (an unlinked portal then counts as kelp, not as an unseen way out). ROOM at the first trail tile or at `room` tiles (the
     policy's room_tiles: ROOM_TILES, or QUEEN_ROOM_TILES for the queen); else
     UNKNOWN_NO_PATH if an unseen edge was left out, else NO_WAY_BACK. Other
     dragons block a tile if seen within max_age rounds (0: this round, as
@@ -97,7 +99,7 @@ def _room_search(m, vb, head: int, now: int, max_age: int, room: int):
             return True
         return count >= room
 
-    search = pathfinding.Search(m, head, now, max_age, vb, True)
+    search = pathfinding.Search(m, head, now, max_age, vb, True, portals=portals)
     search.run(goal=trail)
     if search.found >= 0:
         code = ROOM
@@ -111,9 +113,10 @@ def _room_search(m, vb, head: int, now: int, max_age: int, room: int):
 def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True, *, pol):
     """(code, tiles reached) for the state after walking path_tiles. See safe_check.
 
-    Cached for the turn by final body and pol.room_tiles: asking again about
-    the same state gives the stored answer without searching, and a queen
-    check never reuses a normal one. Without pol.allow_unknown_no_path (the
+    Cached for the turn by final body, pol.room_tiles and pol.cross_portals:
+    asking again about the same state gives the stored answer without
+    searching, and a queen check never reuses a normal one. Without
+    pol.cross_portals the room search doesn't cross portals. Without pol.allow_unknown_no_path (the
     queen), UNKNOWN_NO_PATH comes back as ROOM if the search reached
     pol.fog_room_tiles tiles before unseen edges stopped it (wide fog counts
     as room), else as NO_WAY_BACK.
@@ -125,10 +128,11 @@ def _safety(m, body_tiles, path_tiles, now: int, eat: bool = True, *, pol):
     if head < 0:
         return NO_WAY_BACK, 0
     cache = _turn_cache(m, now)
-    key = (tuple(final), pol.room_tiles)
+    key = (tuple(final), pol.room_tiles, pol.cross_portals)
     res = cache.get(key)
     if res is None:
-        res = cache[key] = _room_search(m, pathfinding.VirtualBody(final), head, now, 0, pol.room_tiles)
+        res = cache[key] = _room_search(m, pathfinding.VirtualBody(final), head, now, 0, pol.room_tiles,
+                                        pol.cross_portals)
     if res[0] == UNKNOWN_NO_PATH and not pol.allow_unknown_no_path:
         return (ROOM if res[1] >= pol.fog_room_tiles else NO_WAY_BACK), res[1]
     return res
@@ -150,7 +154,10 @@ def safe_check(m, body_tiles, path_tiles, now: int, eat: bool = True, *, pol) ->
     an unseen edge, else NO_WAY_BACK. The queen (pol.allow_unknown_no_path
     False) never gets UNKNOWN_NO_PATH: fog the search reached after at least
     pol.fog_room_tiles (QUEEN_FOG_TILES) tiles counts as ROOM, narrower fog
-    as NO_WAY_BACK. Blocked tiles include other dragons
+    as NO_WAY_BACK. Without pol.cross_portals (the queen) the search never
+    crosses a portal, linked or not (spec docs/specs/2026-10-02-queen-bubble.md
+    §2), and an unlinked one is kelp to it, not an unseen edge.
+    Blocked tiles include other dragons
     seen this round, so a space closed off by other dragons is a trap, the
     same as kelp. Cost: at most ROOM_TILES tiles per check.
 
@@ -182,14 +189,16 @@ def escape_check(m, final_tiles, now: int, *, pol) -> bool:
     ROOM, or on UNKNOWN_NO_PATH once it has reached ESCAPE_FOG_TILES tiles
     (the child walks out over tiles we have seen; fog that far out is taken
     as a way on) if pol.unseen_counts_as_room. The room needed is
-    pol.room_tiles.
+    pol.room_tiles; without pol.cross_portals the room search doesn't cross
+    portals (only the queen's policy has that, and she never plans pockets,
+    so in play this always crosses them).
 
     Other dragons are ignored everywhere here, teammates and enemies alike
     (no occupancy, no enemy_check, max_age=-1 in the room search): the split
     comes turns after the plan, and by then they have moved (user, 2026-09-30).
     So only kelp, unlinked portals, the child's own body and the parent count.
 
-    Cached for the turn by final body, like _safety.
+    Cached for the turn by final body and policy, like _safety.
 
     Edge cases: fewer than 4 tiles (a half would be under 2) -> False; the
     child's head unknown (-1) -> False; no step that isn't kelp, own body or
@@ -201,7 +210,7 @@ def escape_check(m, final_tiles, now: int, *, pol) -> bool:
     if L < 4 or final_tiles[0] < 0:
         return False
     cache = _turn_cache(m, now)
-    key = ("escape", tuple(final_tiles), pol.room_tiles, pol.unseen_counts_as_room)
+    key = ("escape", tuple(final_tiles), pol.room_tiles, pol.unseen_counts_as_room, pol.cross_portals)
     hit = cache.get(key)
     if hit is not None:
         return hit
@@ -231,7 +240,7 @@ def escape_check(m, final_tiles, now: int, *, pol) -> bool:
         vb = pathfinding.VirtualBody(after)
         for p in parent:
             vb.seg[p] = BLOCKED
-        code, count = _room_search(m, vb, nxt, now, -1, pol.room_tiles)
+        code, count = _room_search(m, vb, nxt, now, -1, pol.room_tiles, pol.cross_portals)
         res = code == ROOM or (pol.unseen_counts_as_room and code == UNKNOWN_NO_PATH
                                and count >= hyperparameters.ESCAPE_FOG_TILES)
         break

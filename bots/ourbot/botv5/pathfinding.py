@@ -14,7 +14,10 @@ Every search here uses can_enter(), so all planners share one set of rules:
     my_length - k <= t - 1. That also rules out reversing into the neck;
   - another dragon's segment blocks its tile if it was seen within max_age
     rounds. Older sightings are treated as gone because dragons move;
-  - the start tile is never a target, and a path never revisits a tile.
+  - the start tile is never a target, and a path never revisits a tile;
+  - with portals=False (the queen: policy.cross_portals; spec
+    docs/specs/2026-10-02-queen-bubble.md §2) no portal edge (m.edge == 3) is
+    followed either, linked or not. Default True: linked portals are steps.
 
 Not modelled (callers should allow some slack):
   - eating a pearl on the way stops the tail for a turn, so our body frees one
@@ -108,19 +111,29 @@ class Search:
     state (which only differs by crossing those edges) would reach the same
     tiles in the same order and meet the same loop edges, so a caller can
     reuse this search's answer for it (safety._safety does, for failed checks).
+    With portals=False an unlinked portal is never crossed by either search,
+    so it doesn't set unseen_skipped.
+
+    portals=False: portal edges (m.edge == 3, linked or not) are not followed.
+    The test shares the known_only edge lookup (one lookup per edge, against
+    the codes in _SKIP), so a search with portals and without known_only
+    reads no edge at all: ~18 bytecodes more per run() call, none per tile
+    with a goal (measured 2026-10-02; with no goal, one EXTENDED_ARG per tile
+    reached, ~0.5%). Without portals, every edge gets the lookup (~+17%).
     """
 
-    __slots__ = ("m", "start", "now", "max_age", "body", "known_only", "dist", "parent",
+    __slots__ = ("m", "start", "now", "max_age", "body", "known_only", "portals", "dist", "parent",
                  "first", "order", "queue", "found", "unseen_skipped")
 
     def __init__(self, m, start: int, now: int, max_age: int = 0, body=None,
-                 known_only: bool = False, avoid_first=None) -> None:
+                 known_only: bool = False, avoid_first=None, portals: bool = True) -> None:
         self.m = m
         self.start = start
         self.now = now
         self.max_age = max_age
         self.body = body                # VirtualBody, or None for our real body
         self.known_only = known_only    # True: edges we haven't seen count as kelp
+        self.portals = portals          # False: portal edges (linked or not) count as kelp
         self.dist = {start: 0}          # idx -> steps from start
         self.parent = {start: (-1, -1)}  # idx -> (previous idx, direction taken from it)
         self.first = {start: -1}         # idx -> first direction of the path to it
@@ -139,17 +152,20 @@ class Search:
         """
         m, start, dist = self.m, self.start, self.dist
         nbr = m.nbr
-        edge = m.edge if self.known_only else None
+        skip = _SKIP[self.known_only, self.portals]
+        edge = m.edge if skip else None
+        unlinked_unseen = self.known_only and self.portals    # without portals an unlinked portal is kelp
         base = start * 4
         self.queue.popleft()
         for d in range(4):
             nxt = nbr[base + d]
             if nxt < 0:
-                if nxt == -2 and edge is not None:
+                if nxt == -2 and unlinked_unseen:
                     self.unseen_skipped = True
                 continue
-            if edge is not None and edge[base + d] == 0:
-                self.unseen_skipped = True
+            if edge is not None and edge[base + d] in skip:
+                if not edge[base + d]:
+                    self.unseen_skipped = True      # only known_only skips code 0
                 continue
             if nxt in avoid or nxt in dist or not can_enter(m, nxt, 1, self.now, self.max_age, self.body):
                 continue
@@ -227,7 +243,11 @@ class Search:
                     return self
         m, now, max_age, body = self.m, self.now, self.max_age, self.body
         nbr = m.nbr
-        edge = m.edge if self.known_only else None
+        # edge codes not followed: 0 (unseen) for known_only, 3 (portal) without portals;
+        # with neither, no edge is read at all
+        skip = _SKIP[self.known_only, self.portals]
+        edge = m.edge if skip else None
+        unlinked_unseen = self.known_only and self.portals    # without portals an unlinked portal is kelp
         parent, first, order, q = self.parent, self.first, self.order, self.queue
         # can_enter is inlined below (this loop is the bot's hottest code, and the
         # call plus its attribute reads cost more than the checks themselves), so
@@ -254,12 +274,13 @@ class Search:
             for d in range(4):
                 nxt = nbr[base + d]
                 if nxt < 0:
-                    if nxt == -2 and edge is not None:
+                    if nxt == -2 and unlinked_unseen:
                         self.unseen_skipped = True  # known_only: an unlinked portal leads somewhere unseen
                     continue
-                if edge is not None and edge[base + d] == 0:
-                    self.unseen_skipped = True      # known_only: an unseen edge was left out
-                    continue
+                if edge is not None and edge[base + d] in skip:
+                    if not edge[base + d]:
+                        self.unseen_skipped = True  # known_only: an unseen edge was left out
+                    continue                        # (or, without portals, a portal edge)
                 if nxt in dist:
                     if cross is not None and self.found < 0 and cross(cur, nxt):
                         self.found = nxt
@@ -286,7 +307,10 @@ class Search:
         return self
 
 
-# One turn's searches, keyed by (start, max_age). Reset whenever the Map or
+# Edge codes Search does not follow, by (known_only, portals); None: read no edge.
+_SKIP = {(False, True): None, (True, True): (0,), (False, False): (3,), (True, False): (0, 3)}
+
+# One turn's searches, keyed by (start, max_age, portals). Reset whenever the Map or
 # the round changes: the board and our body move between turns.
 _cache: dict = {}
 _cache_m = None
@@ -302,7 +326,7 @@ def clear_cache() -> None:
 
 
 def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0,
-        body=None, known_only: bool = False, cross=None, avoid_first=None) -> Search:
+        body=None, known_only: bool = False, cross=None, avoid_first=None, portals: bool = True) -> Search:
     """Breadth-first search from start, following m.nbr, cached for the rest of this turn.
 
     goal(idx, t) -> bool: stop at the first tile where it's true (at the
@@ -310,7 +334,7 @@ def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0
     Without a goal, the search runs until everything reachable is found, or
     until max_dist steps if max_dist >= 0.
 
-    Repeat calls with the same m, now, start and max_age share one Search:
+    Repeat calls with the same m, now, start, max_age and portals share one Search:
     tiles already reached aren't searched again, and a search that stopped
     early carries on from where it stopped. So .dist may reach further than
     this call's max_dist, and .found is only valid until the next call.
@@ -320,21 +344,24 @@ def bfs(m, start: int, now: int, goal=None, max_dist: int = -1, max_age: int = 0
     avoid_first (tiles the first step may not enter; later steps may) also
     gives a fresh, uncached Search.
     cross: see Search.run.
+    portals: False never follows a portal edge (m.edge == 3), linked or not
+    (the queen: callers pass pol.cross_portals). It is part of the cache key,
+    so a no-portal search and a normal one never share a Search.
 
     Edge cases: start < 0 (head unknown) returns an empty Search with found = -1.
     The goal is never checked on the start tile.
     """
     if body is not None or known_only or avoid_first:
-        return Search(m, start, now, max_age, body, known_only, avoid_first).run(goal, max_dist, cross)
+        return Search(m, start, now, max_age, body, known_only, avoid_first, portals).run(goal, max_dist, cross)
     global _cache_m, _cache_now
     if _cache_m is not m or _cache_now != now:
         _cache.clear()
         _cache_m = m
         _cache_now = now
-    key = (start, max_age)
+    key = (start, max_age, portals)
     s = _cache.get(key)
     if s is None:
-        s = _cache[key] = Search(m, start, now, max_age)
+        s = _cache[key] = Search(m, start, now, max_age, portals=portals)
     return s.run(goal, max_dist, cross)
 
 

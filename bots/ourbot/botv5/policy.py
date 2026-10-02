@@ -6,7 +6,7 @@ and passes it, as the required keyword `pol`, into every function that makes
 a risky choice (safety, movement, pearls, explorer, routes, fallback). The
 functions stay the same for both; only these values differ.
 Spec: docs/specs/2026-10-02-queen.md; strategy: docs/strategy/queen.md.
-The queen's 3x3 sprint bubble: docs/specs/2026-10-02-queen-bubble.md.
+The queen's 3x3 sprint bubble and no portals for her: docs/specs/2026-10-02-queen-bubble.md.
 """
 from typing import NamedTuple
 
@@ -27,12 +27,13 @@ class Policy(NamedTuple):
     unsure_enemy_extra: int        # added to an unsure enemy length ("at least n") in enemy_check
     avoid_reported_enemies: bool   # enemy_check also flags tiles a sonar-reported enemy head could see (safety.reported_danger)
     sprint_radius: int             # movement.sprint_steps never enters a tile farther than this (wrapped Chebyshev) from the turn's start head
+    cross_portals: bool            # step across any portal, linked or not (False: why_not, sprints, path and room searches all refuse)
 
 
 NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, 0, True, False, 0, False,
-                Constants.VISION_RADIUS)
+                Constants.VISION_RADIUS, True)
 QUEEN = Policy("QUEEN", False, False, hp.QUEEN_ROOM_TILES, False, False, hp.QUEEN_FOG_TILES, False, True,
-               hp.QUEEN_UNSURE_EXTRA, True, hp.QUEEN_SPRINT_RADIUS)
+               hp.QUEEN_UNSURE_EXTRA, True, hp.QUEEN_SPRINT_RADIUS, False)
 
 
 def for_id(dragon_id: int) -> Policy:

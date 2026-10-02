@@ -49,10 +49,11 @@ def candidates(m, head: int, now: int, body_tiles, *, pol):
     The search is find_nearest_pearl's: first steps that safety.enemy_check
     flags are left out, and a tile at distance t counts if it has a pearl, or
     one is due by our t-th step (m.probable_pearl(idx, now + t - 1)).
+    Without pol.cross_portals (the queen) it never crosses a portal.
     """
     hb = head * 4
     avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)}
-    s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid)
+    s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
     pearl_tiles, probable, base = m.pearl_tiles, m.probable_pearl, now - 1
     cap = hyperparameters.ROUTE_CANDIDATES
     cands = []
@@ -89,7 +90,7 @@ def ranked(m, s, cands):
     return out
 
 
-def _leg(m, a: int, b: int, now: int, legs, body_tiles=None):
+def _leg(m, a: int, b: int, now: int, legs, body_tiles=None, portals: bool = True):
     """Tiles of a shortest walk from a to b (a left out), at most torus_dist + ROUTE_LEG_SLACK steps, or None.
 
     The search also gives up (None) once it has reached ROUTE_LEG_MAX_TILES
@@ -99,6 +100,8 @@ def _leg(m, a: int, b: int, now: int, legs, body_tiles=None):
     body_tiles None: our body is ignored and the answer is cached in legs
     (a dict) by (a, b). With body_tiles, the walk goes round that body
     (a VirtualBody, which frees the tail as we move) and isn't cached.
+    portals False (the queen): the walk never crosses a portal; legs is
+    per plan() call, so the cache never mixes the two.
     """
     if body_tiles is None:
         if (a, b) in legs:
@@ -116,7 +119,7 @@ def _leg(m, a: int, b: int, now: int, legs, body_tiles=None):
 
     ls = pathfinding.bfs(m, a, now, goal=goal,
                          max_dist=pathfinding.torus_dist(m, a, b) + hyperparameters.ROUTE_LEG_SLACK,
-                         body=vb)
+                         body=vb, portals=portals)
     path = ls.path_tiles(b) if ls.found == b else None
     if body_tiles is None:
         legs[a, b] = path
@@ -144,7 +147,7 @@ def _advance(m, body, eaten, path, t: int, now: int) -> int:
     return t
 
 
-def walk(m, s, seq, body_tiles, now: int, legs):
+def walk(m, s, seq, body_tiles, now: int, legs, portals: bool = True):
     """(pearls eaten, steps, final body, tiles walked) of walking the route seq from the head, or None.
 
     Leg 1 is the head search's path (s). Each later leg is the cached path that
@@ -156,6 +159,9 @@ def walk(m, s, seq, body_tiles, now: int, legs):
     None if: a leg can't be found (within its step cap) or still hits our
     body, or a planned pearl was already eaten earlier on the way (that route
     repeats a shorter one).
+
+    portals: passed to every leg search (False for the queen; s, the head
+    search, must have been made the same way).
     """
     body = list(body_tiles)
     eaten = set()
@@ -169,13 +175,13 @@ def walk(m, s, seq, body_tiles, now: int, legs):
             path = s.path_tiles(p)
             t = _advance(m, body, eaten, path, t, now)
         else:
-            path = _leg(m, cur, p, now, legs)
+            path = _leg(m, cur, p, now, legs, portals=portals)
             if path is None:
                 return None                         # ignoring our body can only help: round it can't reach p either
             b2, e2 = body[:], set(eaten)
             nt = _advance(m, b2, e2, path, t, now)
             if nt < 0:
-                path = _leg(m, cur, p, now, legs, body)
+                path = _leg(m, cur, p, now, legs, body, portals=portals)
                 if path is None:
                     return None
                 b2, e2 = body[:], set(eaten)
@@ -208,7 +214,8 @@ def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: b
     whose head path to its first pearl passes over a later pearl of the same
     ordering is skipped without a walk (walk would say None). The early
     stop is a heuristic: a portal can make a real route shorter than its
-    estimate.
+    estimate. Without pol.cross_portals (the queen) the head search and every
+    leg search never cross a portal, so a pearl behind one is no candidate.
     """
     global checks, escape_fails
     checks = escape_fails = 0
@@ -229,7 +236,7 @@ def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: b
         if len(seq) > 1 and not on_way[seq[0]].isdisjoint(seq[1:]):
             continue                                # a later pearl is eaten on the way to the first: walk() says None
         walks += 1
-        w = walk(m, s, seq, body_tiles, now, legs)
+        w = walk(m, s, seq, body_tiles, now, legs, pol.cross_portals)
         if w is None:
             continue
         k, steps, final, walked = w

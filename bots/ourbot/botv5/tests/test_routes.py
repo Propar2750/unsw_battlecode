@@ -197,10 +197,10 @@ def test_walk_does_not_search_round_our_body_when_the_pearl_is_out_of_reach(monk
     s, _ = routes.candidates(m, m.idx(5, 5), 1, body, pol=NORMAL)
     real_leg, round_body = routes._leg, []
 
-    def leg(m, a, b, now, legs, body_tiles=None):
+    def leg(m, a, b, now, legs, body_tiles=None, **kw):
         if body_tiles is not None:
             round_body.append(b)
-        return real_leg(m, a, b, now, legs, body_tiles)
+        return real_leg(m, a, b, now, legs, body_tiles, **kw)
 
     monkeypatch.setattr(routes, "_leg", leg)
     assert routes.walk(m, s, tuple(tiles(m, [(7, 5), (9, 9)])), body, 1, {}) is None

@@ -13,8 +13,10 @@ A move from head in direction d (N=0 E=1 S=2 W=3) is bad if:
   - it lands on another dragon seen this round.
 Portals whose exit we haven't seen are allowed for normal dragons: they
 aren't fatal on their own, we just don't know where we'll land. The queen
-(pol.cross_unknown_portals False) treats them as unsafe. Edges we haven't seen are assumed
-open, like everywhere else.
+never crosses any portal, linked or not (pol.cross_portals False; user,
+2026-10-02: "queen should never go through a portal. known exit or unkown";
+spec docs/specs/2026-10-02-queen-bubble.md §2). Edges we haven't seen are
+assumed open, like everywhere else.
 
 sprint_steps / sprint walk several steps of a planned path in one turn, using
 only the free steps (unswbc 1.2.3: the first ceil(L/4) are free), with the
@@ -37,11 +39,19 @@ DIR_INT = {d: i for i, d in enumerate(DIRS)}
 def why_not(m, head: int, d: int, now: int, *, pol) -> str:
     """Why stepping from head in direction d is unsafe, or "" if it's fine.
 
-    A portal with an unseen exit is "" for NORMAL and "portal" for the queen.
+    "kelp", then "portal", then "self", then "dragon". A portal edge
+    (m.edge == 3) is "portal" for the queen (pol.cross_portals False)
+    whether its exit is linked or unknown; for NORMAL an unknown exit is ""
+    (pol.cross_unknown_portals) and a linked one is checked like any step,
+    on the tile it leads to. Standing next to a portal is fine; only the
+    crossing is refused.
     """
-    nxt = m.nbr[head * 4 + d]
+    slot = head * 4 + d
+    nxt = m.nbr[slot]
     if nxt == -1:
         return "kelp"
+    if not pol.cross_portals and m.edge[slot] == 3:
+        return "portal"
     if nxt == -2:
         return "" if pol.cross_unknown_portals else "portal"
     if m.is_self(nxt):
@@ -161,6 +171,8 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
     moves it (the head is added; the tail moves on unless m.pearl had a pearl
     on the new tile):
       - kelp (nbr == -1): stop before it;
+      - any portal edge (m.edge == 3, linked or not) without
+        pol.cross_portals (the queen): stop before it (as the first step: []);
       - a portal whose exit we haven't seen (nbr == -2): as the first step it
         is the whole sprint ([d], no further checks: where we land is
         unknown, as can_move allows it), except for the queen
@@ -200,7 +212,8 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
 
     Edge cases: head < 0, empty dirs or empty body_tiles -> []. Lengths 2-4
     have 1 free step, so the answer is at most dirs[:1]. A first step out of
-    the bubble (only through a portal) -> []. Boards narrower than the
+    the bubble (possible only through a portal, which the queen never
+    crosses) -> []. Boards narrower than the
     bubble wrap: every tile is then inside it along that axis.
     """
     if head < 0 or not dirs or not body_tiles:
@@ -208,6 +221,7 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
     nbr, edge, occ, last_seen, pearl = m.nbr, m.edge, m.occ, m.last_seen, m.pearl
     w, h, r = m.w, m.h, pol.sprint_radius
     bubble = r < Constants.VISION_RADIUS
+    no_portals = not pol.cross_portals
     hy, hx = divmod(head, w)
     cap = min(len(dirs), pathfinding.free_steps(len(body_tiles)))
     body = list(body_tiles)
@@ -217,6 +231,8 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
         d = dirs[i]
         slot = cur * 4 + d
         nxt = nbr[slot]
+        if no_portals and edge[slot] == 3:
+            break                                # the queen never crosses a portal, linked or not
         if nxt == -2 and i == 0:
             # unknown landing: a 1-step sprint, nothing to check after it; never for the queen
             return [d] if pol.cross_unknown_portals else []
