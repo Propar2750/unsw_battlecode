@@ -143,15 +143,16 @@ def attack(ct, dirs) -> None:
 def enemy_queen_head(m, now: int) -> int:
     """The enemy queen's head tile if it is in view this round, else -1 (attacking.md §3; head only).
 
-    The enemy queen is the enemy dragon with id 0 or 1: id 1 if we are team A
-    (m.my_team 0), else id 0. Her body is never used: a body in view without
-    the head gives -1.
+    The enemy queen is the enemy dragon with id 0 or 1. Which team holds id 0
+    isn't fixed (the ladder gives it to team B in about half the games), so
+    both ids are checked; m.enemy_view holds only enemy tiles, so the team is
+    already right. Her body is never used: a body in view without the head
+    gives -1. Several matches (can't happen): the first in m.enemy_view wins.
     """
-    eq = 1 if m.my_team == 0 else 0
     occ, last_seen = m.occ, m.last_seen
     for t in m.enemy_view:
         v = occ[t]
-        if v & 4 and (v >> 5) == eq and last_seen[t] == now:    # bit 2: is_head; >> 5: dragon id
+        if v & 4 and v >> 6 == 0 and last_seen[t] == now:    # bit 2: is_head; id (bits 5+) is 0 or 1
             return t
     return -1
 
