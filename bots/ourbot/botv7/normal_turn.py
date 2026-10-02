@@ -65,6 +65,15 @@ the queen and splits ignore it, and so does step 2c: while the pocket tag
 is on the check does not apply (its re-plan and route sprint pass
 friendly=False), so it can never make a tagged dragon split early.
 
+Pearl claims (spec docs/specs/2026-10-02-pearl-claims.md §2): a sent route
+(steps 2c and 3, pocket routes included) claims its first pearl
+(route.targets[0]) and a sent pearl move (step 3) its pearl, as
+intel.board.claim; intel.board.send casts it after the action, last in
+priority. intel.board.update set it to -1 before this turn, so every other
+step (D, E, 0, 1, 2, 2b, splits, 4, 5) claims nothing. Step 3's searches
+skip pearls an ally claimed lately (pearls.claimed); step 2c's re-plan
+ignores them, like the friendly check.
+
 Every step above treats the ring next to our queen's head this round
 (m.reserved, filled by intel.board.update) as a wall: can_move, the path
 and room searches and sprints all refuse it (spec

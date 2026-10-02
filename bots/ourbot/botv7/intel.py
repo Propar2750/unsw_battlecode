@@ -1,4 +1,4 @@
-"""What each dragon learns from sonar, and what it sends: the queen's position, enemy reports, endgame status.
+"""What each dragon learns from sonar, and what it sends: the queen's position, enemy reports, endgame status, pearl claims.
 
 Spec docs/specs/2026-10-02-sonar.md §2 (receive) and §3 (send); the packet
 format is communication.py. One instance per process, `board`: main calls
@@ -32,6 +32,18 @@ include the dragon id which the queen wants to die." The queen, splitting
 because she has no legal step (movement.trapped), names the friendly dragons
 touching her head; her DISTRESS word replaces QUEEN_POS that turn, and a
 named normal dragon reads it the same round and sends nothing (normal_turn).
+
+Pearl claims (spec docs/specs/2026-10-02-pearl-claims.md, issue #16), user,
+2026-10-02: "lets also implement pearl target communication and subsequent
+blacklisting through sonar, the number of turns it is blacklisted for is 2"
+... "first claim heard wins." ... "pearl is the lowest priority
+communication". A normal dragon claims the one pearl it moves towards this
+turn (board.claim, set by normal_turn) and sends it last in priority: as
+QUEEN_CLAIM (the queen relay and the claim in one word) when it knows the
+queen, else as PEARL_CLAIM. A normal dragon that hears a claim skips that
+pearl in its searches for PEARL_CLAIM_ROUNDS rounds (`claimed`, read as
+pearls.claimed), unless it claimed the same pearl last turn. Claims are
+never relayed; the queen never claims and ignores claims.
 """
 import communication
 import hyperparameters
