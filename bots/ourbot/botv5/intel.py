@@ -68,6 +68,9 @@ class Intel:
                 instead of QUEEN_POS), else []. Cleared every update.
     doomed      a normal dragon's: True if a DISTRESS word this turn names
                 our id (normal_turn then sends nothing). Cleared every update.
+
+    update also writes m.reserved, the ring next to our queen's head this
+    round (ring; spec docs/specs/2026-10-02-queen-survival.md §3).
     """
 
     def __init__(self) -> None:
@@ -97,6 +100,8 @@ class Intel:
             this round (ally head with dragon id m.my_team, last_seen == now):
             round = now, and it wins a tie with a heard one.
         Newest round wins for the queen's position, the stored one included.
+        Last, m.reserved is refilled: the ring round the queen's head for a
+        normal dragon (ring), always empty for the queen.
 
         Edge cases: the queen ignores QUEEN_POS (her own relayed position); a
         normal dragon ignores ENEMIES; reports are rebuilt from scratch each
@@ -147,8 +152,34 @@ class Intel:
             head = m.idx(pos.x, pos.y)
             r = Constants.VISION_RADIUS
             self.reported = [t for t in reported if _cheb(m, t, head) > r]
+            m.reserved = set()                              # never a ring in her own process
         else:
             self._look(m, pos, now)
+            m.reserved = self.ring(m, now)
+
+    def ring(self, m, now: int) -> set:
+        """The tiles next to our queen's head this round: m.reserved for a normal dragon.
+
+        User, 2026-10-02: "tell friendly dragons to avoid going near queens
+        head maybe consider those tiles blocked in the map itself so that all
+        the functions are able to follow this - basically never go adjacent
+        to queens head". Spec docs/specs/2026-10-02-queen-survival.md §3.
+        Her head is used only as of this round: seen in our view this round
+        (_look) or heard by sonar with age 0 (she moves before all our other
+        dragons, so that is exact). The ring is her head's 4 neighbours over
+        m.nbr (a linked portal counts) that are real tiles (nbr >= 0).
+
+        Edge cases: no stored position, or one older than this round (the
+        queen dead, out of touch, or only heard late): empty set, no ring (a
+        dragon close enough to block her sees her). Kelp or an unknown portal
+        next to her: no tile on that side. The enemy queen never makes a
+        ring (_look and QUEEN_POS only know ours).
+        """
+        q = self.queen
+        if q is None or q[2] != now:
+            return set()
+        b = m.idx(q[0], q[1]) * 4
+        return {t for t in m.nbr[b:b + 4] if t >= 0}
 
     def _offer(self, x: int, y: int, rnd: int) -> None:
         """Keep (x, y, rnd) as the queen's position unless the stored one is newer."""

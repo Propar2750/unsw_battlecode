@@ -14,6 +14,9 @@ Every search here uses can_enter(), so all planners share one set of rules:
     my_length - k <= t - 1. That also rules out reversing into the neck;
   - another dragon's segment blocks its tile if it was seen within max_age
     rounds. Older sightings are treated as gone because dragons move;
+  - a tile in m.reserved (the ring next to our queen's head this round,
+    filled for normal dragons only by intel.board; spec
+    docs/specs/2026-10-02-queen-survival.md §3) is a wall at every step;
   - the start tile is never a target, and a path never revisits a tile;
   - with portals=False (the queen: policy.cross_portals; spec
     docs/specs/2026-10-02-queen-bubble.md §2) no portal edge (m.edge == 3) is
@@ -56,6 +59,10 @@ def can_enter(m, idx: int, t: int, now: int, max_age: int = 0, body=None) -> boo
 
     body: a VirtualBody to use instead of the Map's self layer, or None for
     our real body. With a VirtualBody the Map's self layer is ignored.
+
+    A tile in m.reserved (the ring round our queen's head; empty in her own
+    process and when she isn't known this round) is never enterable, at any
+    step: one set lookup.
     """
     if body is None:
         if m.is_self(idx) and m.my_length - m.self_index(idx) > t - 1:
@@ -64,7 +71,7 @@ def can_enter(m, idx: int, t: int, now: int, max_age: int = 0, body=None) -> boo
         k = body.seg.get(idx)
         if k is not None and body.length - k > t - 1:
             return False
-    return not (m.occ[idx] and now - m.last_seen[idx] <= max_age)
+    return not (m.occ[idx] and now - m.last_seen[idx] <= max_age) and idx not in m.reserved
 
 
 class VirtualBody:
@@ -254,6 +261,7 @@ class Search:
         # any change to can_enter must be made here too. Everything it reads is
         # fixed for this search, so read it once:
         occ, last_seen = m.occ, m.last_seen
+        reserved = m.reserved                # usually empty: then 2 bytecodes per tile added
         real = body is None
         if real:
             # is_self and my_length - self_index > t - 1 together reduce to
@@ -295,6 +303,8 @@ class Search:
                         continue
                 if occ[nxt] and now - last_seen[nxt] <= max_age:
                     continue
+                if reserved and nxt in reserved:
+                    continue                        # the ring round our queen's head
                 dist[nxt] = t
                 parent[nxt] = (cur, d)
                 first[nxt] = d if fc < 0 else fc
@@ -503,6 +513,7 @@ def astar_toward(m, start: int, target: int, now: int, goal, max_nodes: int, avo
         return -1
     nbr, occ, last_seen = m.nbr, m.occ, m.last_seen
     self_seq, head_seq, my_len = m.self_seq, m.head_seq, m.my_length
+    reserved = m.reserved
     w, h = m.w, m.h
     tx, ty = target % w, target // w
     g = {start: 0}
@@ -538,6 +549,8 @@ def astar_toward(m, start: int, target: int, now: int, goal, max_nodes: int, avo
             if sq >= 0 and my_len - (head_seq - sq) >= t:
                 continue
             if occ[nxt] and now - last_seen[nxt] <= 0:
+                continue
+            if reserved and nxt in reserved:
                 continue
             g[nxt] = t
             first[nxt] = d if t == 1 else fc

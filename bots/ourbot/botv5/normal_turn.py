@@ -32,7 +32,14 @@ Order (the first step that sends an action wins):
      worth taking is in reach of an enemy head) splits off all but 2 if
      legal, else takes fallback_dir(avoid_heads=False); no legal step at all:
      movement.trapped (split off all but 2 if legal, else a trade into an
-     adjacent enemy head, else nothing; never into a friendly).
+     adjacent enemy head, else nothing; never into a friendly, and never
+     onto the ring next to our queen's head: it rather dies).
+
+Every step above treats the ring next to our queen's head this round
+(m.reserved, filled by intel.board.update) as a wall: can_move, the path
+and room searches and sprints all refuse it (spec
+docs/specs/2026-10-02-queen-survival.md §3; user: "basically never go
+adjacent to queens head"). A dragon already next to her may move away.
 """
 import actions
 import attacking
@@ -128,7 +135,9 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
     child split off for a pearl next to our old tail eats it; else the first.
     Every legal step flagged: split off all but 2 if legal, else
     movement.first_safe. No legal step: movement.trapped (split, else
-    trade, else nothing).
+    trade, else nothing; never onto her ring). A child born next to the queen's
+    head (her split) avoids her ring from this first turn: can_move refuses
+    ring tiles.
     """
     if head < 0:
         return "none"
@@ -172,7 +181,8 @@ def _fallback(ct, m, tiles, head: int, now: int, heading: int) -> str:
 
 def _trapped(ct, m, head: int, now: int) -> str:
     """No legal step: movement.trapped (split off all but 2, else a trade into an
-    adjacent enemy head, else nothing). Returns "split", "trapped" or "none"."""
+    adjacent enemy head, else nothing; never onto the queen's ring).
+    Returns "split", "trapped" or "none"."""
     what = movement.trapped(ct, m, head, now, pol=POL)
     if config.DEBUG:
         ct.output_log("TRAPPED", now, what, ct.get_length())
