@@ -7,6 +7,7 @@ so tests and tuning can change a value in one place.
 PEARL_RADIUS = 5   # walking steps (no sprint) we look for pearls within
 MEMORY_PEARL_RADIUS = 12   # beyond PEARL_RADIUS: walking steps we look for pearls we saw earlier (pearls.find_remembered_pearl)
 MEMORY_PEARL_BUDGET = 25   # ... only if walking steps + rounds since we last saw its tile is at most this
+PEARL_VETO_ROUNDS = 20     # rounds find_remembered_pearl skips a pearl find_nearest_pearl rated NO_WAY_BACK (pearls.veto; issue #21)
 ROOM_TILES = 50    # tiles a safety search must reach to call it room to keep moving
 QUEEN_ROOM_TILES = 75     # the queen's room search must reach this many tiles (policy.QUEEN; spec docs/specs/2026-10-02-queen.md)
 QUEEN_UNSURE_EXTRA = 4    # the queen takes an unsure enemy length ("at least n") as n + this
