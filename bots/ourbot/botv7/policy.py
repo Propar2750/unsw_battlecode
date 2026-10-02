@@ -13,6 +13,9 @@ The queen avoids portal-side tiles (avoid_portal_tiles):
 docs/specs/2026-10-02-queen-survival.md §1.
 Normal dragons don't box in an ally (avoid_boxing_allies, safety.friendly_check);
 the queen never runs that check: docs/specs/2026-10-02-friendly-check.md §4.
+Normal dragons' explorer prefers fog no ally head in view is closer to
+(explore_ally_penalty); the queen's sort is unchanged (0):
+docs/specs/2026-10-02-explore-ally-penalty.md §2.
 """
 from typing import NamedTuple
 
@@ -36,12 +39,13 @@ class Policy(NamedTuple):
     cross_portals: bool            # step across any portal, linked or not (False: why_not, sprints, path and room searches all refuse)
     avoid_portal_tiles: bool       # enemy_check also flags a tile with a portal edge (safety.portal_side): an enemy can come out next to her unseen
     avoid_boxing_allies: bool      # safety.friendly_check runs: planners avoid a move that takes an ally head's last free neighbour
+    explore_ally_penalty: int      # explorer.explore_dir adds this to a candidate an ally head in view is closer to (0 = off)
 
 
 NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, 0, True, False, 0, False,
-                Constants.VISION_RADIUS, True, False, True)
+                Constants.VISION_RADIUS, True, False, True, hp.EXPLORE_ALLY_PENALTY)
 QUEEN = Policy("QUEEN", True, False, hp.QUEEN_ROOM_TILES, False, False, hp.QUEEN_FOG_TILES, False, True,
-               hp.QUEEN_UNSURE_EXTRA, True, hp.QUEEN_SPRINT_RADIUS, False, True, False)
+               hp.QUEEN_UNSURE_EXTRA, True, hp.QUEEN_SPRINT_RADIUS, False, True, False, 0)
 
 
 def for_id(dragon_id: int) -> Policy:
