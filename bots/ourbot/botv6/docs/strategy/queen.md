@@ -216,8 +216,8 @@ Edge cases:
 
   The only limits left are physical ones: kelp and portals (followed through `m.nbr`), dragon segments seen this round on the way, how many steps it can pay for (with an unsure length taken as minimum + 4 and pearls on the way paying for steps), and `SPRINT_ATTACK_MAX_STEPS`. In the policy object this is `fear_all_enemy_heads` (QUEEN: true).
 - **Turn order:** dragon 0 moves first in every round, and dragon 1 second.
-  - Our queen as dragon 0 (team A): every other dragon moves after it, so any tile an enemy head can reach is a threat.
-  - Our queen as dragon 1 (team B): the enemy queen has already moved this round, but all the other enemies move after us.
+  - Our queen as dragon 0 (team A locally; on the ladder either team can hold id 0): every other dragon moves after it, so any tile an enemy head can reach is a threat.
+  - Our queen as dragon 1 (the other team): the enemy queen has already moved this round, but all the other enemies move after us.
 - **Unsure enemy length:** `enemy_length` keeps, per enemy, either an exact length or a minimum (`sure=False`, "at least `n`", written `n+`). The queen reads `n+` as `n + QUEEN_UNSURE_EXTRA` (4: the top of the "+3 to 4" guess), then makes every call with that length. A longer enemy has more free sprint steps (`ceil(L/4)`) and can pay for more steps, so this assumes the furthest reach.
   - Example: a `2+` enemy is treated as length 6: 2 free steps, and it can pay for up to 4 more steps after them.
   - An enemy never seen before has no record. Assume `SPRINT_ATTACK_MAX_STEPS` reach for it.
