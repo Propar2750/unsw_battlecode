@@ -56,6 +56,8 @@ TYPE_QUEEN_POS = 1
 TYPE_ENEMIES = 2
 TYPE_STATUS = 3
 TYPE_DISTRESS = 4
+TYPE_PEARL_CLAIM = 5
+TYPE_QUEEN_CLAIM = 6
 MAX_LENGTH = (1 << 10) - 1
 MAX_REPORTED = 3          # enemy positions one ENEMIES word holds (fixed by the packet; the queen's position takes the 4th slot)
 MAX_DISTRESS = 3          # dragon ids one DISTRESS word holds (fixed by the packet; her neck takes a 4th side)
@@ -117,10 +119,27 @@ def encode_distress(ids) -> int:
     return _seal(TYPE_DISTRESS, fields)
 
 
+def encode_claim(x: int, y: int) -> int:
+    """PEARL_CLAIM: we are heading for the pearl on (x, y) this turn (no round: the
+    receiver counts from when it hears it; spec docs/specs/2026-10-02-pearl-claims.md §1)."""
+    return _seal(TYPE_PEARL_CLAIM, ((x, 6), (y, 6)))
+
+
+def encode_queen_claim(qx: int, qy: int, qrnd: int, cx: int, cy: int) -> int:
+    """QUEEN_CLAIM: a QUEEN_POS relay (the queen's head (qx, qy), true in round qrnd)
+    and a PEARL_CLAIM for (cx, cy) in one word.
+
+    Bits from 60 down: queen x 6, queen y 6, queen r4 2, claim x 6, claim y 6;
+    bits 34..6 are 0.
+    """
+    return _seal(TYPE_QUEEN_CLAIM, ((qx, 6), (qy, 6), (qrnd, 2), (cx, 6), (cy, 6)))
+
+
 def decode(word: int):
     """None if the word isn't ours, else (TYPE_QUEEN_POS, x, y, r4),
-    (TYPE_ENEMIES, [(x, y), ...], r4, qx, qy, qr4), (TYPE_STATUS, x, y, length) or
-    (TYPE_DISTRESS, [id, ...])."""
+    (TYPE_ENEMIES, [(x, y), ...], r4, qx, qy, qr4), (TYPE_STATUS, x, y, length),
+    (TYPE_DISTRESS, [id, ...]), (TYPE_PEARL_CLAIM, x, y) or
+    (TYPE_QUEEN_CLAIM, qx, qy, qr4, cx, cy)."""
     if word < 0 or word >> 64 or word & 0x3F != checksum(word):
         return None
     typ = word >> 61
@@ -139,6 +158,11 @@ def decode(word: int):
         if n > MAX_DISTRESS:
             return None
         return typ, [(word >> (43 - 16 * i)) & 0xFFFF for i in range(n)]
+    if typ == TYPE_PEARL_CLAIM:
+        return typ, (word >> 55) & 0x3F, (word >> 49) & 0x3F
+    if typ == TYPE_QUEEN_CLAIM:
+        return (typ, (word >> 55) & 0x3F, (word >> 49) & 0x3F, (word >> 47) & 3,
+                (word >> 41) & 0x3F, (word >> 35) & 0x3F)
     return None
 
 
