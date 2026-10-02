@@ -1,7 +1,7 @@
 # Spec: find_remembered_pearl vetoes pearls whose first step it refuses (Portals circling)
 
 Date: 2026-10-02
-Status: approved (option 1), branch `feat/botv7-mem-veto`
+Status: implemented, merged into main 0b1f6b5 (branch `feat/botv7-mem-veto`) on the user's word ("merge it") before the A/B regression ran
 Builds on: [2026-10-02-pearl-veto.md](2026-10-02-pearl-veto.md) (issue #21)
 
 ## What the user said (verbatim)
