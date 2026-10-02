@@ -3,7 +3,7 @@
 Date: 2026-10-02
 Branch: `feat/botv7-pearl-claims` (worktree `../unsw_battlecode-claims`), off main 435e756 (friendly_check + pearl veto merged). Phase 2 (explore ally penalty, `feat/botv7-explore-ally-penalty`) is not merged yet. It touches `explorer.py`, `policy.py`, `hyperparameters.py` and `normal_turn.py`. Expect a small conflict in `hyperparameters.py` / `normal_turn.py`; whichever merges second keeps both.
 Issue: #16. Earlier parts: docs/specs/2026-10-02-friendly-check.md (merged), 2026-10-02-explore-ally-penalty.md.
-Status: spec written, waiting for the user's review of the behaviour (§6). No code yet.
+Status: approved by the user ("yes go ahead and implement."), including §6's first-heard-not-closest behaviour and the pocket exemption; implementing.
 
 ## What the user said (verbatim)
 
