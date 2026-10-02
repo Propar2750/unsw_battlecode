@@ -1,11 +1,15 @@
 """Endgame merge with the queen first: in the last MERGE_ROUNDS rounds, dragons give their length to longer allies.
 
-Spec docs/specs/2026-10-02-attack-merge.md §2 (botv3/botv4's merge, reworked).
-  - Every dragon broadcasts its head (after this turn's move) and length by
-    sonar each endgame turn (send_status, called by main after body.predict).
-  - The queen broadcasts communication.MAX_LENGTH (1023), not her real length,
-    so every other dragon hears her as the longest ally: she is always the
-    first to be merged into. She never suicides or walks to anyone.
+Spec docs/specs/2026-10-02-attack-merge.md §2 (botv3/botv4's merge, reworked);
+sonar v2, docs/specs/2026-10-02-sonar.md.
+  - Every normal dragon sonars a STATUS word (its head after this turn's
+    move, its length) each endgame turn (intel.board.send, called by main
+    after body.predict).
+  - The queen sends her QUEEN_POS every turn; heard the round it was sent it
+    counts as communication.MAX_LENGTH (1023), not her real length
+    (intel.board.merge_msgs), so every other dragon hears her as the longest
+    ally: she is always the first to be merged into. She never suicides or
+    walks to anyone.
   - A normal dragon within vision range of a longer ally's head sends no
     action (suicide), so its dropped pearls feed that ally (suicide_now).
   - A normal dragon that heard a longer ally lately walks towards its head
@@ -14,6 +18,7 @@ Spec docs/specs/2026-10-02-attack-merge.md §2 (botv3/botv4's merge, reworked).
 import communication
 import config
 import hyperparameters as hp
+import intel
 import movement
 import pathfinding
 import policy
@@ -26,37 +31,18 @@ def merging(now: int) -> bool:
     return now >= Constants.MAX_ROUNDS - hp.MERGE_ROUNDS
 
 
-def send_status(ct, m, body, now: int, pol) -> None:
-    """While merging, sonar our head after this turn's move and our length (the queen: MAX_LENGTH).
-
-    Call after body.predict (sonars are cast after the action). Sends nothing
-    before the endgame, or if the head after the move is unknown.
-    """
-    if not merging(now):
-        return
-    tiles = body.predicted
-    if not tiles or tiles[-1] < 0:
-        return
-    x, y = m.xy(tiles[-1])
-    length = communication.MAX_LENGTH if pol is policy.QUEEN else len(tiles)
-    communication.send_all(ct, communication.encode_status(x, y, length))
-
-
 def suicide_now(ct, m, now: int) -> bool:
     """A normal dragon's merge check, first thing in its endgame turn.
 
-    Reads this turn's ally messages, remembers the longest ally longer than
-    us (communication.merge_target), and returns True if a longer ally's head
+    Takes this turn's ally messages (intel.board.merge_msgs, filled by main
+    before planning), remembers the longest ally longer than us
+    (communication.merge_target), and returns True if a longer ally's head
     is within vision range of ours: the caller then sends no action.
     """
-    pos = ct.get_position()
-    msgs = []
-    for word in ct.get_sonar_messages():
-        msg = communication.decode(word)
-        if msg is not None and msg[0] == communication.TYPE_STATUS and (msg[1], msg[2]) != (pos.x, pos.y):
-            msgs.append(msg[1:])                   # our own ray coming back names our head: left out
+    msgs = intel.board.merge_msgs
     length = ct.get_length()
     communication.merge_target.hear(msgs, now, length)
+    pos = ct.get_position()
     if communication.should_suicide(msgs, pos.x, pos.y, length, m.w, m.h):
         if config.DEBUG:
             ct.output_log("MERGE suicide", now, length)

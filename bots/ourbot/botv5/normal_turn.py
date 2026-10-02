@@ -7,7 +7,7 @@ the user's (2026-10-02).
 Order (the first step that sends an action wins):
   E. endgame (merge.merging): a longer ally's head within vision range ->
      send nothing, so it eats our pearls (merge.suicide_now); the queen
-     always counts as longest (she broadcasts the max length);
+     always counts as longest (her QUEEN_POS word counts as the max length);
   0. a process's first turn, round 0 included (the dragons the game starts
      with, and split children): a cheap first turn (first_turn), since its
      imports already cost ~50M of the judge's 100M; full planning on top ran
