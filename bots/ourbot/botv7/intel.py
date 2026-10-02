@@ -39,6 +39,12 @@ import merge
 import policy
 from helper import Constants
 
+# tile idx -> last round the pearl searches skip it: an ally claimed its pearl over
+# sonar (spec docs/specs/2026-10-02-pearl-claims.md §4). Per process, like pearls.veto.
+# It lives here, not in pearls, so that board.update can write it on a process's
+# first turn without importing pearls (lazy imports); pearls.claimed is this dict.
+claimed: dict[int, int] = {}
+
 
 def _cheb(m, a: int, b: int) -> int:
     """Wrapped Chebyshev distance between tiles a and b."""

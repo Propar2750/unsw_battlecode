@@ -3,13 +3,19 @@
 The first step never goes where safety.enemy_check or safety.friendly_check
 (taking an ally head's last free neighbour) flags it: the search goes round.
 
+A pearl an ally claimed over sonar (`claimed`, written by intel.board.update;
+spec docs/specs/2026-10-02-pearl-claims.md §4) is no target while its window
+lasts, as if there were no pearl there; the map, paths and safety still see it.
+
 Nothing here sends an action; callers pass the result to actions.py.
 """
 import hyperparameters
+import intel
 import pathfinding
 import safety
 
 veto: dict[int, int] = {}   # tile idx -> last round find_remembered_pearl skips it (find_nearest_pearl rated it NO_WAY_BACK; issue #21)
+claimed = intel.claimed     # tile idx -> last round no search here takes it: an ally claimed it over sonar (intel.board.update writes it; issue #16)
 
 """Human: it will firstly find the nearest pearl, and it will also take into account if the snake can reach a pearl that is about to spawn before it reaches there ( assuming the snake doesnt sprint) . """
 def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
@@ -42,6 +48,11 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
     neighbour; NORMAL only): another first step to the pearl, another
     pearl, or None (spec docs/specs/2026-10-02-friendly-check.md §5).
 
+    A tile in `claimed` (an ally's PEARL_CLAIM / QUEEN_CLAIM heard lately)
+    is not a candidate while now <= its round, so the BFS goes on to the
+    next pearl (spec docs/specs/2026-10-02-pearl-claims.md §4). One dict
+    lookup per candidate.
+
     body_tiles: our body, tail first, head last (SelfBody.tiles).
 
     Returns (idx, dist, path) with path the whole list of directions to the
@@ -67,7 +78,11 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
         first ROOM aren't judged, and the UNKNOWN_NO_PATH first-step check never vetoes;
         ROOM / UNKNOWN_NO_PATH verdicts write and remove nothing;
       - the veto is ignored here: every candidate is re-judged each turn, so a pocket
-        that opens up is taken as soon as it is ROOM.
+        that opens up is taken as soon as it is ROOM;
+      - a claimed tile is never judged, so never vetoed; it is still a pearl on the
+        map, so the path to another pearl may cross it (and eat it), and safe_check
+        counts it; the queen's process never fills `claimed` (intel ignores claims
+        for her), so her search is unchanged.
     """
     if head < 0 or not body_tiles:
         return None
@@ -82,9 +97,10 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
     cands = []
     probable = m.probable_pearl
     base = now - 1
+    taken = claimed.get
 
     def is_candidate(idx, t):
-        if idx in pearl_tiles and probable(idx, base + t):
+        if idx in pearl_tiles and probable(idx, base + t) and taken(idx, -1) < now:
             cands.append(idx)
         return False
 
@@ -127,7 +143,9 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
     PEARL_RADIUS find_nearest_pearl takes over with its full-path check.
     Each first direction is checked at most once, so at most 4 safe_checks.
     A tile in `veto` (find_nearest_pearl rated it NO_WAY_BACK) is not a
-    candidate through its expiry round, so the BFS goes on to the next pearl.
+    candidate through its expiry round, so the BFS goes on to the next pearl;
+    nor is a tile in `claimed` (an ally claimed it over sonar) through its
+    round (spec docs/specs/2026-10-02-pearl-claims.md §4).
 
     Returns (idx, dist, path) like find_nearest_pearl, or None.
 
@@ -140,7 +158,8 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
         she gets the same veto (queen_turn calls both finders);
       - a veto holds while now <= expiry; stale entries are never pruned
         (bounded by the map's pearl tiles);
-      - veto is per process: no sharing between allies, a split child starts empty.
+      - veto is per process: no sharing between allies, a split child starts empty;
+        so is `claimed` (filled only from sonar words heard by this process).
     """
     if head < 0 or not body_tiles:
         return None
@@ -153,11 +172,11 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
              or safety.friendly_check(m, n, now, body_tiles, pol=pol)}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
     cands = []
-    vetoed = veto.get
+    vetoed, taken = veto.get, claimed.get
 
     def is_candidate(idx, t):
         if (pearl[idx] and t > near and -(-t // free) - last_seen[idx] <= budget   # ceil(t / free) turns
-                and vetoed(idx, -1) < now):
+                and vetoed(idx, -1) < now and taken(idx, -1) < now):
             cands.append(idx)
         return False
 
