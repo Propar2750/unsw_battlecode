@@ -13,6 +13,7 @@ def test_values():
     assert policy.NORMAL.room_tiles == hyperparameters.ROOM_TILES == 50
     assert policy.QUEEN.unsure_enemy_extra == 4 and policy.NORMAL.unsure_enemy_extra == 0
     assert not policy.QUEEN.may_trade and not policy.QUEEN.may_split
+    assert policy.QUEEN.avoid_reported_enemies and not policy.NORMAL.avoid_reported_enemies
 
 
 def test_for_id_queens_are_0_and_1():

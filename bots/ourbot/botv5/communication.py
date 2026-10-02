@@ -1,71 +1,111 @@
 """
-Sonar messages between our dragons: each one says where an ally's head is and how long it is.
+Sonar messages between our dragons: typed packets with a checksum.
 
-One message is one u64 word:
+Spec docs/specs/2026-10-02-sonar.md §1. One message is one u64 word:
 
-     63           48 47   42 41   36 35       26 25              0
-    +---------------+-------+-------+-----------+----------------+
-    |  TEAM_TAG 16  |  x 6  |  y 6  | length 10 |   unused 26    |
-    +---------------+-------+-------+-----------+----------------+
+     63   61 60                                       6 5       0
+    +-------+------------------------------------------+---------+
+    | type 3|               payload 55                 | check 6 |
+    +-------+------------------------------------------+---------+
 
-    TEAM_TAG  fixed; a word whose top 16 bits differ is not ours (enemy sonars
-              reach us too), so decode drops it
-    x, y      the sender's head, 0..63 (maps are at most 64 x 64)
-    length    the sender's length, capped at 1023
-    unused    zero; free for later fields
+    type      TYPE_QUEEN_POS (1), TYPE_ENEMIES (2) or TYPE_STATUS (3); 0 is
+              never sent (the all-zero word would pass the check)
+    payload   the type's fields, packed from bit 60 downwards in the order
+              below; unused low payload bits are 0
+    check     the number of 1-bits in bits 63..6 (0..58, fits in 6 bits): the
+              user's "sum of all the earlier 58 bits"
 
-Sonars are cast after the sender's action, so send the head and length the
-dragon has AFTER this turn's move (SelfBody.predicted), i.e. call send_all
-after body.predict and before end_turn. The receiver reads them at the start
-of its next turn, before the sender moves again, so what it reads is current.
+    type 1 QUEEN_POS  x 6, y 6, r4 2                     where the queen's head is
+    type 2 ENEMIES    n-1 2, 4 slots of (x 6, y 6), r4 2  enemy heads near the queen
+    type 3 STATUS     x 6, y 6, length 10                 endgame merge (x, y, length)
+
+    r4 is the round the information was true, mod 4: the receiver's age is
+    (now - r4) mod 4. A relayed word keeps the original r4, so it ages
+    correctly over any number of hops.
+
+Sonars are cast after the sender's action, so the sender describes its head
+after this turn's move (intel.board.send, after body.predict). The receiver
+reads them at the start of its turn (intel.board.update).
 
 Edge cases handled here:
-    - words from the other team or garbage: tag mismatch -> dropped;
-    - our own ray coming back (it hit our body, or wrapped round the map): at
-      the start of our turn our head is exactly where we said it was, so a
-      message naming our own head is ours -> dropped by read();
-    - length > 1023: capped, so it never spills into the y bits;
-    - x, y outside 0..63: masked to 6 bits (cannot happen on a legal map).
+    - words from the other team or garbage: dropped unless the check matches
+      and the type is 1, 2 or 3; a random word passes about 4% of the time
+      (check ~1/9 x type 3/8), a known, accepted false positive;
+    - STATUS length > 1023: capped (MAX_LENGTH), never spills into y;
+    - x, y outside 0..63: masked to 6 bits (cannot happen on a legal map);
+    - encode_enemies with more than MAX_REPORTED positions packs the first
+      MAX_REPORTED; with none is not allowed (callers never send an empty report).
 """
 import hyperparameters
 from helper import Constants, Direction
 
-TEAM_TAG = 0xB07A
+TYPE_QUEEN_POS = 1
+TYPE_ENEMIES = 2
+TYPE_STATUS = 3
 MAX_LENGTH = (1 << 10) - 1
+MAX_REPORTED = 4          # enemy positions one ENEMIES word holds (fixed by the packet)
 
 _DIRS = (Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)
 
 
-def encode(x: int, y: int, length: int) -> int:
-    """The u64 word for a head at (x, y) with that length."""
-    return ((TEAM_TAG << 48) | ((x & 0x3F) << 42) | ((y & 0x3F) << 36)
-            | (min(length, MAX_LENGTH) << 26))
+def checksum(word: int) -> int:
+    """The number of 1-bits in bits 63..6 of word."""
+    return bin(word >> 6).count("1")
 
 
-def decode(word: int) -> tuple[int, int, int] | None:
-    """(x, y, length) if the word is ours, else None."""
-    if word >> 48 != TEAM_TAG:
+def _seal(typ: int, fields) -> int:
+    """The word of type typ whose payload is fields ((value, bits), packed from bit 60 down), with its check."""
+    word = typ << 61
+    pos = 61
+    for value, bits in fields:
+        pos -= bits
+        word |= (value & ((1 << bits) - 1)) << pos
+    return word | checksum(word)
+
+
+def encode_queen(x: int, y: int, rnd: int) -> int:
+    """QUEEN_POS: the queen's head at (x, y) in round rnd."""
+    return _seal(TYPE_QUEEN_POS, ((x, 6), (y, 6), (rnd, 2)))
+
+
+def encode_enemies(xys, rnd: int) -> int:
+    """ENEMIES: the first MAX_REPORTED (x, y) of xys (at least one), seen in round rnd."""
+    xys = list(xys)[:MAX_REPORTED]
+    fields = [(len(xys) - 1, 2)]
+    for i in range(MAX_REPORTED):
+        x, y = xys[i] if i < len(xys) else (0, 0)
+        fields.append((x, 6))
+        fields.append((y, 6))
+    fields.append((rnd, 2))
+    return _seal(TYPE_ENEMIES, fields)
+
+
+def encode_status(x: int, y: int, length: int) -> int:
+    """STATUS: a head at (x, y) with that length (capped at MAX_LENGTH)."""
+    return _seal(TYPE_STATUS, ((x, 6), (y, 6), (min(length, MAX_LENGTH), 10)))
+
+
+def decode(word: int):
+    """None if the word isn't ours, else (TYPE_QUEEN_POS, x, y, r4),
+    (TYPE_ENEMIES, [(x, y), ...], r4) or (TYPE_STATUS, x, y, length)."""
+    if word < 0 or word >> 64 or word & 0x3F != checksum(word):
         return None
-    return (word >> 42) & 0x3F, (word >> 36) & 0x3F, (word >> 26) & 0x3FF
+    typ = word >> 61
+    if typ == TYPE_QUEEN_POS:
+        return typ, (word >> 55) & 0x3F, (word >> 49) & 0x3F, (word >> 47) & 3
+    if typ == TYPE_ENEMIES:
+        n = ((word >> 59) & 3) + 1
+        xys = [((word >> (53 - 12 * i)) & 0x3F, (word >> (47 - 12 * i)) & 0x3F) for i in range(n)]
+        return typ, xys, (word >> 9) & 3
+    if typ == TYPE_STATUS:
+        return typ, (word >> 55) & 0x3F, (word >> 49) & 0x3F, (word >> 39) & 0x3FF
+    return None
 
 
-def send_all(ct, x: int, y: int, length: int) -> None:
-    """Send our (x, y, length) in all four directions."""
-    word = encode(x, y, length)
+def send_all(ct, word: int) -> None:
+    """Send word in all four directions (one sonar per direction per turn)."""
     for d in _DIRS:
         ct.send_sonar(d, word)
-
-
-def read(ct) -> list[tuple[int, int, int]]:
-    """(x, y, length) of every ally message that reached us since our last turn,
-    in the order they were sent, without our own."""
-    pos = ct.get_position()
-    out = []
-    for word in ct.get_sonar_messages():
-        msg = decode(word)
-        if msg is not None and (msg[0], msg[1]) != (pos.x, pos.y):
-            out.append(msg)
-    return out
 
 
 def should_suicide(msgs, x: int, y: int, length: int, w: int, h: int) -> bool:
@@ -76,7 +116,7 @@ def should_suicide(msgs, x: int, y: int, length: int, w: int, h: int) -> bool:
     longer ally sees them and its normal pearl search eats them, so the team's
     longest dragon grows for the round-500 tiebreak.
 
-    msgs: (x, y, length) from read(). w, h: map size.
+    msgs: (x, y, length) of allies heard this turn (STATUS words, our own left out). w, h: map size.
 
     Edge cases:
       - equal lengths: nobody dies (strictly longer only);
@@ -114,7 +154,7 @@ class MergeTarget:
         self.best = None
 
     def hear(self, msgs, now: int, length: int) -> None:
-        """Remember the longest ally in msgs ((x, y, length) from read()) longer than
+        """Remember the longest ally in msgs ((x, y, length) heard this turn) longer than
         length (ours), heard at round now; keep the old one if there is none."""
         new = None
         for x, y, n in msgs:

@@ -23,11 +23,12 @@ class Policy(NamedTuple):
     cross_unknown_portals: bool    # step into a portal whose exit we haven't seen
     fear_all_enemy_heads: bool     # enemy_check: every head in reach, not only ones that see us as longer
     unsure_enemy_extra: int        # added to an unsure enemy length ("at least n") in enemy_check
+    avoid_reported_enemies: bool   # enemy_check also flags tiles a sonar-reported enemy head could see (safety.reported_danger)
 
 
-NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, 0, True, False, 0)
+NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, 0, True, False, 0, False)
 QUEEN = Policy("QUEEN", False, False, hp.QUEEN_ROOM_TILES, False, False, hp.QUEEN_FOG_TILES, False, True,
-               hp.QUEEN_UNSURE_EXTRA)
+               hp.QUEEN_UNSURE_EXTRA, True)
 
 
 def for_id(dragon_id: int) -> Policy:

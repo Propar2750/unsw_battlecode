@@ -10,7 +10,9 @@ live in hyperparameters.py.
 """
 import enemy_length
 import hyperparameters
+import intel
 import pathfinding
+from helper import Constants
 
 ROOM = 0
 UNKNOWN_NO_PATH = 1
@@ -388,6 +390,37 @@ def reach_length(m, h: int, pol):
     return length
 
 
+def reported_danger(m, idx: int) -> bool:
+    """True if idx is within VISION_RADIUS (wrapped Chebyshev) of an enemy head reported by sonar.
+
+    The reports are intel.board.reported: enemy heads near the queen that our
+    other dragons saw this round or last, outside her own view (spec
+    docs/specs/2026-10-02-sonar.md §6). That enemy could see her on idx. Only
+    the queen ever has reports.
+
+    Cost: a few distance tests per report (at most a handful of reports), no
+    search; the reports are fixed for the turn, so it isn't cached.
+
+    Edge cases: idx < 0 or no reports -> False.
+    """
+    rep = intel.board.reported
+    if idx < 0 or not rep:
+        return False
+    w, h = m.w, m.h
+    iy, ix = divmod(idx, w)
+    r = Constants.VISION_RADIUS
+    for t in rep:
+        ty, tx = divmod(t, w)
+        dx = abs(tx - ix)
+        if dx > r and w - dx > r:
+            continue
+        dy = abs(ty - iy)
+        if dy > r and h - dy > r:
+            continue
+        return True
+    return False
+
+
 def enemy_check(m, idx: int, now: int, body_tiles, *, pol, ignore_heads=()) -> bool:
     """True if an enemy head seen this round would sprint into our head once it is on idx.
 
@@ -429,9 +462,17 @@ def enemy_check(m, idx: int, now: int, body_tiles, *, pol, ignore_heads=()) -> b
     enemy_view. ignore_heads: enemy head tiles not counted as threats (the
     chase ignores the enemy queen: her moving into us is the trade we want).
     Cached per (idx, body, policy, ignore_heads).
+
+    With pol.avoid_reported_enemies (the queen), idx is also flagged if a
+    sonar-reported enemy head could see her there (reported_danger, spec
+    docs/specs/2026-10-02-sonar.md §6). That test runs first, outside the
+    turn cache and before the no-enemy-in-view exit, so the cached in-view
+    answers are unchanged.
     """
     if idx < 0:
         return False
+    if pol.avoid_reported_enemies and reported_danger(m, idx):
+        return True
     enemy_view = m.enemy_view
     if not enemy_view:
         return False
@@ -492,7 +533,7 @@ def enemy_reaches(m, now: int, blocked, *, pol, ignore_heads=()) -> list:
     return out
 
 
-def enemy_check_pre(m, idx: int, now: int, body_tiles, reaches, *, pol) -> bool:
+def enemy_check_pre(m, idx: int, now: int, body_tiles, reaches, *, pol, reported: bool = True) -> bool:
     """enemy_check(m, idx, now, body_tiles, pol=pol), skipping heads whose reach set lacks idx.
 
     reaches: enemy_reaches(m, now, blocked, pol=pol) for this turn, with
@@ -503,10 +544,19 @@ def enemy_check_pre(m, idx: int, now: int, body_tiles, reaches, *, pol) -> bool:
     Same answer as enemy_check, and the same turn cache (key with no
     ignore_heads: callers wanting ignore_heads use enemy_check).
 
-    Edge cases: as enemy_check (idx < 0 or no enemy in view -> False; a
-    head on idx itself is skipped).
+    reported: with pol.avoid_reported_enemies, also flag idx when
+    reported_danger (as enemy_check does, outside the cache); False gives
+    exactly the in-view test (defense's trigger: a reported enemy alone
+    doesn't make the queen hide).
+
+    Edge cases: as enemy_check (idx < 0 or no enemy in view -> False, unless
+    reported danger; a head on idx itself is skipped).
     """
-    if idx < 0 or not m.enemy_view:
+    if idx < 0:
+        return False
+    if reported and pol.avoid_reported_enemies and reported_danger(m, idx):
+        return True
+    if not m.enemy_view:
         return False
     global _enemy_m, _enemy_now
     if _enemy_m is not m or _enemy_now != now:
