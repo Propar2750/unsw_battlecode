@@ -1,5 +1,5 @@
 """Queen survival (spec docs/specs/2026-10-02-queen-survival.md): §1 portal-side tiles, §2 portals as her last resort,
-§3 the ring round her head."""
+§3 the ring round her head, §4 defense never knowingly hides in a trap."""
 import pytest
 
 import actions
@@ -401,3 +401,122 @@ def test_normal_first_turn_keeps_off_the_ring(monkeypatch):
     assert m.idx(10, 9) in m.reserved
     assert normal_turn.execute_turn(ct, m, body, RNOW) == "first"
     assert ct.sent == ["MOVE E"]
+
+
+# --- §4 trap_class --------------------------------------------------------------
+
+from trapboard import carve, tiles  # noqa: E402
+
+
+def test_trap_class_room_maybe_trapped():
+    m = see_all(blank(now=NOW))
+    body = tiles(m, [(2, 5), (3, 5), (4, 5)])
+    assert safety.trap_class(m, body, NOW, pol=QUEEN)[0] == safety.ROOM
+    # a dead end whose far edge is unseen: maybe trapped (the queen's safe_check calls it NO_WAY_BACK)
+    m = blank(now=NOW)
+    carve(m, [(x, 5) for x in range(2, 9)] + [(8, 6), (8, 7)], unseen=[(8, 7, S)])
+    body = tiles(m, [(5, 5), (6, 5), (7, 5)])
+    code, reached = safety.trap_class(m, body, NOW, pol=QUEEN)
+    assert code == safety.UNKNOWN_NO_PATH and reached > 0
+    assert safety.safe_check(m, body, [], NOW, eat=False, pol=QUEEN) == safety.NO_WAY_BACK
+    # the same dead end, every edge seen: definitely trapped
+    m = blank(now=NOW)
+    carve(m, [(x, 5) for x in range(2, 9)] + [(8, 6), (8, 7)])
+    assert safety.trap_class(m, body, NOW, pol=QUEEN)[0] == safety.NO_WAY_BACK
+
+
+def test_trap_class_reached_ranks_pockets():
+    # head (6, 5) facing west in a 1-wide corridor closed at both ends: 2 tiles ahead, then 5
+    m = blank(now=NOW)
+    carve(m, [(x, 5) for x in range(4, 9)])
+    small = safety.trap_class(m, tiles(m, [(8, 5), (7, 5), (6, 5)]), NOW, pol=QUEEN)
+    m2 = blank(now=NOW)
+    carve(m2, [(x, 5) for x in range(1, 9)])
+    big = safety.trap_class(m2, tiles(m2, [(8, 5), (7, 5), (6, 5)]), NOW, pol=QUEEN)
+    assert small[0] == big[0] == safety.NO_WAY_BACK
+    assert big[1] > small[1]
+
+
+def test_trap_class_empty_body_or_unknown_head():
+    m = see_all(blank(now=NOW))
+    assert safety.trap_class(m, [], NOW, pol=QUEEN) == (safety.NO_WAY_BACK, 0)
+    assert safety.trap_class(m, [m.idx(2, 2), -1], NOW, pol=QUEEN) == (safety.NO_WAY_BACK, 0)
+
+
+# --- §4 defense.choose ------------------------------------------------------------
+
+ROOM, MAYBE, TRAPPED = safety.ROOM, safety.UNKNOWN_NO_PATH, safety.NO_WAY_BACK
+
+
+def fake_choose(monkeypatch, cands, flagged=()):
+    """cands: [(tile, dist, steps, class, reached)] in path order. trap_class answers from the table;
+    returns (choose's answer, tiles checked in order)."""
+    table = {t: (code, reached) for t, _, _, code, reached in cands}
+    calls = []
+
+    def trap_class(m, body, now, *, pol):
+        calls.append(body)
+        return table[body]
+
+    monkeypatch.setattr(safety, "trap_class", trap_class)
+    ends = {t: ([N] * steps, None, t) for t, _, steps, _, _ in cands}
+    dist = {t: d for t, d, _, _, _ in cands}
+    return defense.choose(None, ends, set(flagged), dist, NOW), calls
+
+
+def test_a_flagged_room_tile_beats_an_unflagged_trapped_one(monkeypatch):
+    (e, code, reached, checked), calls = fake_choose(
+        monkeypatch, [(1, 9, 1, TRAPPED, 3), (2, 2, 1, ROOM, 40)], flagged={2})
+    assert (e, code, reached, checked) == (2, ROOM, 40, 2)
+    assert calls == [1, 2]                                      # unflagged checked first
+
+
+def test_maybe_beats_trapped_and_trapped_ranks_by_reached(monkeypatch):
+    (e, code, _, _), _ = fake_choose(monkeypatch, [(1, 9, 1, TRAPPED, 30), (2, 1, 1, MAYBE, 2)])
+    assert (e, code) == (2, MAYBE)
+    (e, _, reached, _), _ = fake_choose(monkeypatch, [(1, 9, 1, TRAPPED, 3), (2, 1, 1, TRAPPED, 7),
+                                                      (3, 5, 1, TRAPPED, 5)])
+    assert (e, reached) == (2, 7)                               # the biggest pocket, not the farthest
+
+
+def test_unflagged_before_flagged_within_a_class(monkeypatch):
+    (e, _, _, _), _ = fake_choose(monkeypatch, [(1, 9, 1, MAYBE, 50), (2, 1, 1, MAYBE, 4)], flagged={1})
+    assert e == 2
+
+
+def test_room_tiles_rank_by_distance_not_by_reached(monkeypatch):
+    # ROOM searches stop as soon as they find room: their counts say nothing, distance decides
+    (e, _, _, _), _ = fake_choose(monkeypatch, [(1, 3, 1, ROOM, 75), (2, 6, 1, ROOM, 10)], flagged={1, 2})
+    assert e == 2
+
+
+def test_all_flagged_takes_the_best_class(monkeypatch):
+    (e, code, _, _), _ = fake_choose(monkeypatch, [(1, 9, 1, TRAPPED, 9), (2, 5, 1, MAYBE, 3),
+                                                   (3, 1, 1, MAYBE, 6)], flagged={1, 2, 3})
+    assert (e, code) == (3, MAYBE)
+
+
+def test_checks_stop_at_the_first_unflagged_room(monkeypatch):
+    (e, _, _, checked), calls = fake_choose(
+        monkeypatch, [(1, 2, 1, TRAPPED, 5), (2, 8, 1, ROOM, 75), (3, 9, 1, ROOM, 75)], flagged={3})
+    assert calls == [2] and checked == 1 and e == 2             # 2 is the farthest unflagged tile: checked first
+
+
+def test_checks_are_capped(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "DEFENSE_ROOM_CHECKS", 8)
+    cands = [(t, 20 - t, 1, MAYBE, 1) for t in range(1, 11)]
+    cands.append((11, 0, 1, ROOM, 75))                          # nearest to the threats: never checked
+    (e, code, _, checked), calls = fake_choose(monkeypatch, cands)
+    assert checked == 8 and calls == list(range(1, 9))
+    assert (e, code) == (1, MAYBE)
+
+
+def test_defense_takes_a_flagged_room_tile_over_an_unflagged_dead_end():
+    # W is a one-tile pocket (kelp all round): unflagged but definitely trapped. N has a portal on its
+    # north side (flagged, portal-side) but room. E is next to the enemy's reach. Old order: W.
+    pocket = {(9, 10, N), (9, 10, W), (9, 10, S)}
+    ct, m, body = defense_setup(QUEEN3, enemies=[([(12, 10), (13, 10)], 9)], lengths={9: (True, 2)},
+                                kelp=pocket)
+    m.set_edge(m.idx(10, 9), N, 3, 4)
+    assert defense.defend(ct, m, body, DNOW) is True
+    assert ct.sent == ["MOVE N"]

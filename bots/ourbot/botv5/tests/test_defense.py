@@ -44,6 +44,15 @@ def setup(body_xys, enemies=(), kelp=(), lengths=None, w=20, h=20):
     return ct, m, body
 
 
+def see_rest(m):
+    """Every edge not seen yet becomes a seen open edge (kelp stays): a board known beyond the 7x7 view,
+    so a room search can find room in the open instead of stopping at fog (MAYBE)."""
+    for idx in range(m.n):
+        for d in range(4):
+            if m.edge[idx * 4 + d] == 0:
+                m.set_edge(idx, d, 1, -1)
+
+
 def test_no_enemy_no_defense():
     ct, m, body = setup(QUEEN3)
     assert defense.defend(ct, m, body, NOW) is False
@@ -57,10 +66,22 @@ def test_enemy_that_cannot_reach_is_no_trigger():
 
 def test_hides_on_a_safe_tile_far_from_the_threat():
     # a length-2 enemy head at (12, 10) reaches only (11, 10); N and W are safe, W is 5 steps away
-    # for it (round the queen's body), N only 3
+    # for it (round the queen's body), N only 3. Both have room on a known board.
+    # (Updated for spec 2026-10-02-queen-survival.md §4: the board is seen beyond her view, see below.)
     ct, m, body = setup(QUEEN3, enemies=[([(12, 10), (13, 10)], 9)], lengths={9: (True, 2)})
+    see_rest(m)
     assert defense.defend(ct, m, body, NOW) is True
     assert ct.sent == ["MOVE W"]
+
+
+def test_room_beats_fog_that_is_only_maybe_room():
+    # as above with only the 7x7 view seen: from W the room search stops at fog before 75 tiles
+    # (MAYBE; her old safe_check counted 25+ tiles of fog as room), from N it finds her trail (ROOM)
+    ct, m, body = setup(QUEEN3, enemies=[([(12, 10), (13, 10)], 9)], lengths={9: (True, 2)})
+    assert safety.trap_class(m, defense.end_tiles(m, body.tiles, m.idx(10, 10), NOW, 3)[m.idx(9, 10)][2],
+                             NOW, pol=defense.POL)[0] == safety.UNKNOWN_NO_PATH
+    assert defense.defend(ct, m, body, NOW) is True
+    assert ct.sent == ["MOVE N"]
 
 
 def test_room_beats_distance_among_safe_tiles():
@@ -74,6 +95,7 @@ def test_room_beats_distance_among_safe_tiles():
 def test_no_safe_tile_takes_the_furthest():
     # an unmeasured enemy (full reach) two tiles off: every end is flagged; W is furthest round our body
     ct, m, body = setup(QUEEN3, enemies=[([(12, 9), (13, 9)], 9)])
+    see_rest(m)                                          # every end has room (updated for §4, as above)
     enemy_length.enemies.table.clear()                   # no record: the queen assumes full reach
     assert defense.defend(ct, m, body, NOW) is True
     assert ct.sent == ["MOVE W"]
@@ -96,8 +118,9 @@ def test_no_legal_step_returns_false():
 def test_debug_line(monkeypatch):
     monkeypatch.setattr(config, "DEBUG", True)
     ct, m, body = setup(QUEEN3, enemies=[([(12, 10), (13, 10)], 9)], lengths={9: (True, 2)})
+    see_rest(m)
     defense.defend(ct, m, body, NOW)
-    assert ct.logs[-1] == f"DEFENSE {NOW} {m.idx(9, 10)} safe=1 room=1 dist=5 steps=1"
+    assert ct.logs[-1] == f"DEFENSE {NOW} {m.idx(9, 10)} safe=1 trap=ROOM reached=75 dist=5 steps=1 checked=1"
 
 
 # --- sonar reports (spec docs/specs/2026-10-02-sonar.md §6) ---
