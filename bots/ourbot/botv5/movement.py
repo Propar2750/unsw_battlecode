@@ -27,7 +27,7 @@ import hyperparameters
 import pathfinding
 import policy
 import safety
-from helper import Direction
+from helper import Constants, Direction
 from pathfinding import can_enter
 
 DIRS = [Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST]
@@ -173,7 +173,19 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
         sprint stays inside this turn's view;
       - our own simulated body, tail included: stop before it;
       - another dragon seen this round (occ, last_seen == now), heads
-        included: stop before it, so a sprint never trades.
+        included: stop before it, so a sprint never trades;
+      - a tile farther than pol.sprint_radius (wrapped Chebyshev: dx and dy
+        both counted round the board) from head, the tile the turn started
+        on: stop before it. NORMAL's radius is VISION_RADIUS, which the
+        seen-this-round rule already enforces in play, so a radius of
+        VISION_RADIUS or more isn't tested at all (no CPU for normal
+        dragons, and boards seen everywhere, as in tests, keep their long
+        normal sprints). Only the queen notices: her QUEEN_SPRINT_RADIUS 1 keeps her inside the 3x3 round her start
+        head (user, 2026-10-02: "the queen is not allowed to move outside the
+        3*3 bubble around her head, for pearl or exploring"; spec
+        docs/specs/2026-10-02-queen-bubble.md §1). A straight path gives her
+        1 step a turn, a path that turns inside the 3x3 up to 2. Defense
+        (defense.end_tiles) doesn't come through here, so it isn't bound.
     Then, for each candidate length k, longest first (at most
     SPRINT_MAX_CHECKS of them, plus k = 1 as a last try), the end of the turn:
       - pacing: the last tile is not in targets with no pearl on it now
@@ -187,11 +199,16 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
     never collide. dirs: ints N=0 E=1 S=2 W=3.
 
     Edge cases: head < 0, empty dirs or empty body_tiles -> []. Lengths 2-4
-    have 1 free step, so the answer is at most dirs[:1].
+    have 1 free step, so the answer is at most dirs[:1]. A first step out of
+    the bubble (only through a portal) -> []. Boards narrower than the
+    bubble wrap: every tile is then inside it along that axis.
     """
     if head < 0 or not dirs or not body_tiles:
         return []
     nbr, edge, occ, last_seen, pearl = m.nbr, m.edge, m.occ, m.last_seen, m.pearl
+    w, h, r = m.w, m.h, pol.sprint_radius
+    bubble = r < Constants.VISION_RADIUS
+    hy, hx = divmod(head, w)
     cap = min(len(dirs), pathfinding.free_steps(len(body_tiles)))
     body = list(body_tiles)
     bodies = []                                  # bodies[i]: our body after step i + 1
@@ -206,6 +223,11 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
         if (nxt < 0 or (i and edge[slot] == 0) or last_seen[nxt] != now or nxt in body
                 or occ[nxt]):                    # in view, so occ is this round's
             break
+        if bubble:                               # wrapped Chebyshev <= r from the start head
+            ny, nx = divmod(nxt, w)
+            dx, dy = (nx - hx) % w, (ny - hy) % h
+            if (dx > r and w - dx > r) or (dy > r and h - dy > r):
+                break
         body = body + [nxt]
         if not pearl[nxt]:
             del body[0]

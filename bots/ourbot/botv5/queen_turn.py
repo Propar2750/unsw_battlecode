@@ -4,7 +4,12 @@ Only the queen's process imports this (main.py: our dragon with id 0 or 1).
 Everything here runs with policy.QUEEN, so every check is the strict one:
 75 tiles of room, no unknown way out, every enemy head that can reach feared,
 no unknown portals, no trades. Spec docs/specs/2026-10-02-queen.md §3;
-strategy docs/strategy/queen.md.
+strategy docs/strategy/queen.md. Every sprint of hers through
+movement.sprint_steps (routes, pearls, explore, patrol) stays inside the 3x3
+bubble round the tile her head started the turn on (pol.sprint_radius,
+QUEEN_SPRINT_RADIUS; spec docs/specs/2026-10-02-queen-bubble.md §1): she
+plans towards targets anywhere and walks there a bubble at a time. Defense
+is not bound by it ("for defense she can").
 
 Order (the first step that sends an action wins):
   0. the process's first turn (round 0, or after a CPU restart): first_turn,

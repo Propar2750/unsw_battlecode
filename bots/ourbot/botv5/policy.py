@@ -6,10 +6,12 @@ and passes it, as the required keyword `pol`, into every function that makes
 a risky choice (safety, movement, pearls, explorer, routes, fallback). The
 functions stay the same for both; only these values differ.
 Spec: docs/specs/2026-10-02-queen.md; strategy: docs/strategy/queen.md.
+The queen's 3x3 sprint bubble: docs/specs/2026-10-02-queen-bubble.md.
 """
 from typing import NamedTuple
 
 import hyperparameters as hp
+from helper import Constants
 
 
 class Policy(NamedTuple):
@@ -24,11 +26,13 @@ class Policy(NamedTuple):
     fear_all_enemy_heads: bool     # enemy_check: every head in reach, not only ones that see us as longer
     unsure_enemy_extra: int        # added to an unsure enemy length ("at least n") in enemy_check
     avoid_reported_enemies: bool   # enemy_check also flags tiles a sonar-reported enemy head could see (safety.reported_danger)
+    sprint_radius: int             # movement.sprint_steps never enters a tile farther than this (wrapped Chebyshev) from the turn's start head
 
 
-NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, 0, True, False, 0, False)
+NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, 0, True, False, 0, False,
+                Constants.VISION_RADIUS)
 QUEEN = Policy("QUEEN", False, False, hp.QUEEN_ROOM_TILES, False, False, hp.QUEEN_FOG_TILES, False, True,
-               hp.QUEEN_UNSURE_EXTRA, True)
+               hp.QUEEN_UNSURE_EXTRA, True, hp.QUEEN_SPRINT_RADIUS)
 
 
 def for_id(dragon_id: int) -> Policy:
