@@ -1,0 +1,261 @@
+"""safety.friendly_check: don't take an ally head's last free neighbour (Level 1).
+
+Spec docs/specs/2026-10-02-friendly-check.md §1-2, tests §7. The ally head H
+sits on (5, 5) unless a test says otherwise; we are team 0, the round is 5.
+"""
+import pytest
+
+import hyperparameters
+import safety
+from mapping import pack_occ
+from policy import NORMAL, QUEEN
+from trapboard import blank, carve, stamp_self, tiles
+
+N, E, S, W = 0, 1, 2, 3
+NOW = 5
+
+
+def board(w=16, h=16, now=NOW):
+    """Open w x h board, every edge seen and open, seen this round; we are team 0, id 7."""
+    m = blank(w, h, now=now)
+    carve(m, [(x, y) for x in range(w) for y in range(h)])
+    m.my_team = 0
+    m.my_id = 7
+    return m
+
+
+def kelp(m, x, y, d):
+    """Kelp on side d of (x, y)."""
+    m.set_edge(m.idx(x, y), d, 2, -1)
+
+
+def put(m, x, y, team=0, is_head=1, did=4, seen=NOW):
+    """A dragon segment on (x, y) seen in round `seen`, as Map.update writes it: an
+    enemy's is listed in m.enemy_view, an ally head in m.ally_heads."""
+    i = m.idx(x, y)
+    m.occ[i] = pack_occ(team, is_head, 0, did)
+    m.last_seen[i] = seen
+    if team != m.my_team:
+        m.enemy_view.append(i)
+    elif is_head:
+        m.ally_heads.append(i)
+    return i
+
+
+def ours(m, xys):
+    """Our body at the start of the turn, tail first: written to the self layer, returned as tiles."""
+    body = tiles(m, xys)
+    stamp_self(m, body)
+    return body
+
+
+def check(m, xy, body, now=NOW, pol=NORMAL):
+    """friendly_check from a clean cache (tests edit the board between calls)."""
+    safety.clear_cache()
+    return safety.friendly_check(m, m.idx(*xy), now, body, pol=pol)
+
+
+def cornered(m, did=4):
+    """Ally head on (5, 5), its body on (5, 4), kelp on its east and west: (5, 6) is its last way out."""
+    put(m, 5, 5, did=did)
+    put(m, 5, 4, is_head=0, did=did)
+    kelp(m, 5, 5, E)
+    kelp(m, 5, 5, W)
+
+
+SOUTH = [(5, 10), (5, 9), (5, 8), (5, 7)]        # our body straight south of (5, 6), head (5, 7)
+
+
+# --- the rule ---
+
+def test_taking_the_last_free_neighbour_boxes_the_ally_in():
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    assert check(m, (5, 6), body)
+
+
+def test_a_second_free_neighbour_is_no_box():
+    m = board()
+    put(m, 5, 5)
+    put(m, 5, 4, is_head=0)
+    kelp(m, 5, 5, W)                                         # east (6, 5) stays free
+    body = ours(m, SOUTH)
+    assert not check(m, (5, 6), body)
+
+
+def test_ally_already_boxed_in_before_the_move_is_not_flagged():
+    m = board()
+    cornered(m)
+    body = ours(m, [(5, 7), (5, 6), (6, 6)])                 # (5, 6) is our body now: H has 0 free neighbours
+    assert not check(m, (7, 6), body)                        # it stays ours after the move: not our doing
+    assert not check(m, (6, 7), body)
+
+
+def test_our_tail_leaving_the_allys_other_neighbour_keeps_a_way_out():
+    m = board()
+    put(m, 5, 5)
+    put(m, 5, 4, is_head=0)
+    kelp(m, 5, 5, W)
+    body = ours(m, [(6, 5), (6, 6), (6, 7), (5, 7)])         # tail on (6, 5), H's east
+    assert not check(m, (5, 6), body)                        # the tail moves off (6, 5): it is free after
+
+
+def test_eating_on_the_move_keeps_the_tail_and_closes_the_ally_in():
+    m = board()
+    put(m, 5, 5)
+    put(m, 5, 4, is_head=0)
+    kelp(m, 5, 5, W)
+    body = ours(m, [(6, 5), (6, 6), (6, 7), (5, 7)])
+    m.pearl[m.idx(5, 6)] = 1                                 # we eat on (5, 6): the tail stays on (6, 5)
+    assert check(m, (5, 6), body)
+
+
+def test_before_is_the_turn_start_not_the_body_passed_in():
+    # a sprint's last step: body_tiles is the simulated body after earlier steps, which
+    # already stand on H's last free neighbour; at the turn start that tile was free
+    m = board()
+    cornered(m)
+    ours(m, [(4, 8), (4, 7), (5, 7)])                        # real body at the turn start, head (5, 7)
+    sim = tiles(m, [(4, 7), (5, 7), (5, 6)])                 # after step 1 (onto (5, 6)); step 2 goes east
+    assert check(m, (6, 6), sim)
+
+
+def test_another_dragon_seen_this_round_blocks_one_seen_earlier_does_not():
+    m = board()
+    put(m, 5, 5)
+    put(m, 5, 4, is_head=0)
+    kelp(m, 5, 5, W)
+    put(m, 6, 5, team=1, is_head=0, did=9)                   # an enemy segment on H's east, seen now
+    body = ours(m, SOUTH)
+    assert check(m, (5, 6), body)
+    m.last_seen[m.idx(6, 5)] = NOW - 1                       # seen last round: may have moved
+    assert not check(m, (5, 6), body)
+
+
+def test_ring_tile_blocks_a_normal_ally_but_not_our_queen():
+    m = board()
+    put(m, 5, 5)
+    put(m, 5, 4, is_head=0)
+    kelp(m, 5, 5, W)
+    m.reserved = {m.idx(6, 5)}                               # H's east is on our queen's ring
+    body = ours(m, SOUTH)
+    assert check(m, (5, 6), body)                            # a normal ally refuses the ring
+    m = board()
+    put(m, 5, 5, did=0)                                      # H is our queen (id 0, our team)
+    put(m, 5, 4, is_head=0, did=0)
+    kelp(m, 5, 5, W)
+    m.reserved = {m.idx(6, 5)}
+    body = ours(m, SOUTH)
+    assert not check(m, (5, 6), body)                        # she may use her own ring
+
+
+def test_unseen_neighbour_counts_as_free():
+    m = board()
+    put(m, 5, 5)
+    put(m, 5, 4, is_head=0)
+    kelp(m, 5, 5, W)
+    m.last_seen[m.idx(6, 5)] = NOW - 3                       # H's east not seen this round
+    body = ours(m, SOUTH)
+    assert not check(m, (5, 6), body)
+
+
+def test_unlinked_portal_neighbour_counts_as_free():
+    m = board()
+    put(m, 5, 5)
+    put(m, 5, 4, is_head=0)
+    kelp(m, 5, 5, W)
+    m.set_edge(m.idx(5, 5), E, 3, 11)                        # a portal whose exit we've never seen
+    assert m.nbr[m.idx(5, 5) * 4 + E] == -2
+    body = ours(m, SOUTH)
+    assert not check(m, (5, 6), body)
+
+
+def test_unbuilt_lazy_row_counts_as_blocked():
+    m = board()
+    cornered(m)
+    m.nbr[m.idx(5, 5) * 4 + E] = -1                          # as an unbuilt row reads: blocked
+    body = ours(m, SOUTH)
+    assert check(m, (5, 6), body)
+
+
+def test_several_allies_flagged_if_any_one_is_boxed_in():
+    m = board()
+    put(m, 9, 9, did=5)                                      # a free ally far away
+    cornered(m)
+    body = ours(m, SOUTH)
+    assert check(m, (5, 6), body)
+
+
+def test_queen_policy_and_switch_off_are_always_false(monkeypatch):
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    assert not check(m, (5, 6), body, pol=QUEEN)
+    monkeypatch.setattr(hyperparameters, "FRIENDLY_CHECK", False)
+    assert not check(m, (5, 6), body)
+
+
+def test_boxing_in_an_enemy_is_never_flagged():
+    m = board()
+    put(m, 5, 5, team=1, did=9)                              # an enemy head where the ally was
+    put(m, 5, 4, team=1, is_head=0, did=9)
+    kelp(m, 5, 5, E)
+    kelp(m, 5, 5, W)
+    body = ours(m, SOUTH)
+    assert m.ally_heads == []
+    assert not check(m, (5, 6), body)
+    m.ally_heads.append(m.idx(5, 5))                         # even listed by mistake: its team bit says enemy
+    assert not check(m, (5, 6), body)
+
+
+def test_unknown_tile_and_empty_body():
+    m = board()
+    cornered(m)
+    ours(m, SOUTH)
+    safety.clear_cache()
+    assert not safety.friendly_check(m, -1, NOW, tiles(m, SOUTH), pol=NORMAL)
+    assert check(m, (5, 6), [])                              # our body after the move is just (5, 6)
+
+
+def test_unknown_body_tiles_are_ignored():
+    m = board()
+    cornered(m)
+    ours(m, SOUTH)
+    body = [-1] + tiles(m, SOUTH[1:])
+    assert check(m, (5, 6), body)
+
+
+def test_cache_holds_for_the_turn_and_resets_on_a_new_round():
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    safety.clear_cache()
+    assert safety.friendly_check(m, m.idx(5, 6), NOW, body, pol=NORMAL)
+    m.set_edge(m.idx(5, 5), E, 1, -1)                        # H's east opens up mid-turn
+    assert safety.friendly_check(m, m.idx(5, 6), NOW, body, pol=NORMAL)    # same turn: cached
+    m.last_seen = [NOW + 1] * m.n                            # next round, everything seen again
+    assert not safety.friendly_check(m, m.idx(5, 6), NOW + 1, body, pol=NORMAL)
+    safety.clear_cache()
+    assert safety._friendly_cache == {} and safety._friendly_heads == []
+
+
+def test_no_ally_in_view_never_touches_the_cache():
+    m = board()
+    body = ours(m, SOUTH)
+    safety.clear_cache()
+    assert not safety.friendly_check(m, m.idx(5, 6), NOW, body, pol=NORMAL)
+    assert safety._friendly_m is None and safety._friendly_cache == {}
+
+
+@pytest.mark.parametrize("debug", [False, True])
+def test_debug_log_only_under_debug(monkeypatch, debug):
+    import config
+    monkeypatch.setattr(config, "DEBUG", debug)
+    safety.friendly_log.clear()
+    m = board()
+    cornered(m)
+    body = ours(m, SOUTH)
+    assert check(m, (5, 6), body)
+    assert safety.friendly_log == ([("FRIENDLY", NOW, m.idx(5, 6), "5,5")] if debug else [])
+    safety.friendly_log.clear()

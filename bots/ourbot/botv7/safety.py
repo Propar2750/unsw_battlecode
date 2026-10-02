@@ -8,6 +8,7 @@ A snake trapped after all can still split its way out (main.py), so the check
 only asks for a little room, not room for the whole body. Tunable numbers
 live in hyperparameters.py.
 """
+import config
 import enemy_length
 import hyperparameters
 import intel
@@ -46,20 +47,37 @@ _enemy_cache: dict = {}
 _enemy_m = None
 _enemy_now = None
 
+# This turn's friendly_check state: _friendly_heads, the ally heads our move
+# could box in, each with its neighbours that aren't blocked whatever we do
+# (built once per turn, see _ally_heads), and _friendly_cache, the results
+# keyed by (idx, our body). Own Map/round reset, like enemy_check's.
+_friendly_cache: dict = {}
+_friendly_heads: list = []
+_friendly_m = None
+_friendly_now = None
+
+# DEBUG only: ("FRIENDLY", round, idx, "x,y") per new flag, for main.py to log
+# (safety has no controller); empty and never filled outside DEBUG.
+friendly_log: list = []
+
 
 def clear_cache() -> None:
-    """Forget cached safety and enemy_check results.
+    """Forget cached safety, enemy_check and friendly_check results.
 
     Needed only if the Map (or the enemy length table) is edited mid-turn
     after a check (and in tests).
     """
-    global _safety_m, _safety_now, _enemy_m, _enemy_now
+    global _safety_m, _safety_now, _enemy_m, _enemy_now, _friendly_m, _friendly_now
     _safety_cache.clear()
     _safety_m = None
     _safety_now = None
     _enemy_cache.clear()
     _enemy_m = None
     _enemy_now = None
+    _friendly_cache.clear()
+    _friendly_heads.clear()
+    _friendly_m = None
+    _friendly_now = None
 
 
 def _turn_cache(m, now: int) -> dict:
@@ -653,4 +671,116 @@ def enemy_check_pre(m, idx: int, now: int, body_tiles, reaches, *, pol, reported
                 res = True
                 break
     _enemy_cache[key] = res
+    return res
+
+
+def _ally_heads(m, now: int) -> list:
+    """[(H, open)] for every ally head H in view this round that has a free neighbour now (friendly_check's "before").
+
+    The heads: m.ally_heads, re-tested as the spec reads (occ, our team, head
+    bit, last_seen == now), each tile once. open: H's neighbours
+    (m.nbr[H*4 + d], linked portals to their exit) that are not blocked
+    whatever we do this turn, i.e. not
+      - -1 (kelp, or a row the lazy map hasn't built),
+      - a dragon segment seen this round (any team; H's own body and tail
+        included: other dragons' tails are taken to stay put),
+      - in m.reserved (the ring round our queen's head) when H isn't our
+        queen (ally id 0 or 1): a normal ally refuses the ring.
+    A -2 neighbour (a portal whose exit we've never seen) and one not seen
+    this round stay in open (they might be a way out). A neighbour in open
+    is free before our move unless our body is on it now (m.is_self). Heads
+    whose every open neighbour is ours now (or that have none) are left
+    out: already boxed in, our move can't be the cause.
+
+    Cost: once per turn, 4 neighbours per ally head in view (~2.3 heads).
+    """
+    occ, last_seen, nbr, reserved = m.occ, m.last_seen, m.nbr, m.reserved
+    team = m.my_team
+    is_self = m.is_self
+    out, done = [], set()
+    for h in m.ally_heads:
+        v = occ[h]
+        if h in done or not v & 4 or (v >> 1) & 1 != team or last_seen[h] != now:   # bit 2: is_head; bit 1: team
+            continue
+        done.add(h)
+        ring = reserved if (v >> 5) > 1 else ()             # our queen (id 0/1) may use her ring
+        b = h * 4
+        open_ = [n for n in nbr[b:b + 4]
+                 if n != -1 and not (n >= 0 and occ[n] and last_seen[n] == now) and n not in ring]
+        if any(n < 0 or not is_self(n) for n in open_):
+            out.append((h, open_))
+    return out
+
+
+def friendly_check(m, idx: int, now: int, body_tiles, *, pol) -> bool:
+    """True if stepping our head onto idx takes an ally head's last free neighbour (Level 1).
+
+    Spec docs/specs/2026-10-02-friendly-check.md §1-2. An ally head H
+    (m.ally_heads: our team, not us, seen this round) is boxed in by the move
+    if it had at least 1 free neighbour before it and has 0 after it. A
+    neighbour n of H (m.nbr, linked portals to their exit) is blocked if it
+    is -1 (kelp or an unbuilt lazy row), holds a dragon segment seen this
+    round (any team, H's own body included), holds our body, or is in
+    m.reserved (the ring round our queen's head) and H isn't our queen;
+    otherwise it is free, an unlinked portal (-2) and a tile not seen this
+    round included.
+      - before: the board at the start of our turn, our body read from the
+        self layer (m.is_self), not from body_tiles;
+      - after: the same board with our body replaced by
+        final_body(body_tiles, [idx]), eating if m.pearl[idx] (the tail
+        stays).
+    Same shape as enemy_check: for a sprint the caller passes the body from
+    before the last step. "Before" is still the turn start, so an ally boxed
+    in by an earlier step of the sprint counts as boxed in by our move.
+
+    Order (cheap first): False without pol.avoid_boxing_allies (the queen),
+    without hyperparameters.FRIENDLY_CHECK, for idx < 0, or with no ally
+    head in view; then the per-turn "before" (_ally_heads, built once); then
+    the turn cache, keyed by (idx, body_tiles); then one set of our body
+    after the move, and per ally head one C-level issuperset: H is boxed in
+    iff every neighbour of it that isn't blocked whatever we do is in our
+    body after the move.
+
+    Cost: a few bytecodes per call when no ally head is in view; else one
+    tuple and one set of the body (C-level, no Python loop over the body)
+    and a few bytecodes per ally head (~2.3 in view on average).
+
+    DEBUG: each new True result adds ("FRIENDLY", now, idx, "x,y" of the
+    first ally head boxed in) to friendly_log; main.py logs and empties it.
+
+    Edge cases: H already boxed in before the move (0 free neighbours) ->
+    not flagged, we didn't cause it. Several allies: True if any one is
+    boxed in. Our tail moving off a neighbour of H frees it (the engine
+    moves our tail before H plays); eating on the move keeps the tail.
+    An ally head out of our 7x7 view isn't in m.ally_heads: never flagged.
+    Our queen as H: the ring isn't a wall for her (in practice normals
+    can't box her in: the ring is a wall to them). An ally that could split
+    its way out is still flagged. Enemies are never allies: boxing one in
+    is never flagged. Empty body_tiles: our body after the move is [idx].
+    -1 entries of body_tiles never match a neighbour.
+    """
+    if not pol.avoid_boxing_allies or not hyperparameters.FRIENDLY_CHECK or idx < 0 or not m.ally_heads:
+        return False
+    global _friendly_m, _friendly_now
+    if _friendly_m is not m or _friendly_now != now:
+        _friendly_cache.clear()
+        _friendly_heads[:] = _ally_heads(m, now)
+        _friendly_m = m
+        _friendly_now = now
+    heads = _friendly_heads
+    if not heads:
+        return False
+    key = (idx, tuple(body_tiles))
+    hit = _friendly_cache.get(key)
+    if hit is not None:
+        return hit
+    post = set(final_body(body_tiles, [idx], eat=bool(m.pearl[idx]))) if body_tiles else {idx}
+    res = False
+    for h, open_ in heads:
+        if post.issuperset(open_):
+            res = True
+            if config.DEBUG:
+                friendly_log.append(("FRIENDLY", now, idx, "%d,%d" % (h % m.w, h // m.w)))
+            break
+    _friendly_cache[key] = res
     return res
