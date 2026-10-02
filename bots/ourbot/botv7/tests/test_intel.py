@@ -429,3 +429,52 @@ def test_claims_switched_off_drop_type_5_and_6_whole(monkeypatch):
     update(100, sonar=[comm.encode_claim(4, 5), comm.encode_queen_claim(20, 21, 100, 6, 7)])
     assert intel.claimed == {}
     assert intel.board.queen is None and intel.board.merge_msgs == []
+
+
+# --- pearl claims: sending (spec docs/specs/2026-10-02-pearl-claims.md §3) ---
+
+def test_a_claim_alone_sends_pearl_claim():
+    ct, m, body = update(100)
+    intel.board.claim = m.idx(4, 5)
+    assert send(ct, m, body, 100) == (comm.TYPE_PEARL_CLAIM, 4, 5)
+
+
+def test_a_known_queen_and_a_claim_send_queen_claim_with_her_stored_round():
+    ct, m, body = update(101, sonar=[comm.encode_queen(20, 21, 99)])
+    intel.board.claim = m.idx(4, 5)
+    assert send(ct, m, body, 101) == (comm.TYPE_QUEEN_CLAIM, 20, 21, 99 % 4, 4, 5)
+
+
+def test_a_known_queen_without_a_claim_still_sends_queen_pos():
+    ct, m, body = update(101, sonar=[comm.encode_queen(20, 21, 99)])
+    assert intel.board.claim == -1
+    assert send(ct, m, body, 101) == (comm.TYPE_QUEEN_POS, 20, 21, 99 % 4)
+
+
+def test_enemies_near_the_queen_beat_a_claim():
+    ct, m, body = update(100, sonar=[comm.encode_queen(10, 7, 100)], enemies=[([(12, 7), (12, 8)], 11)])
+    intel.board.claim = m.idx(4, 5)
+    assert send(ct, m, body, 100) == (comm.TYPE_ENEMIES, [(12, 7)], 0, 10, 7, 0)
+
+
+def test_the_endgame_sends_status_not_a_claim():
+    ct, m, body = update(END, sonar=[comm.encode_queen(20, 21, END)])
+    intel.board.claim = m.idx(4, 5)
+    assert send(ct, m, body, END) == (comm.TYPE_STATUS, 10, 9, 3)
+    ct, m, body = update(END)
+    intel.board.claim = m.idx(4, 5)
+    assert send(ct, m, body, END) == (comm.TYPE_STATUS, 10, 9, 3)
+
+
+def test_endgame_with_unknown_head_falls_through_to_the_claim():
+    ct, m, body = update(END)
+    intel.board.claim = m.idx(4, 5)
+    body.predicted = None
+    intel.board.send(ct, m, body, END, NORMAL)
+    assert sent_words(ct) == (comm.TYPE_PEARL_CLAIM, 4, 5)
+
+
+def test_the_queens_word_ignores_a_claim():
+    ct, m, body = update(100, pol=QUEEN)
+    intel.board.claim = m.idx(4, 5)                              # can't happen; her branch never reads it
+    assert send(ct, m, body, 100, QUEEN) == (comm.TYPE_QUEEN_POS, 10, 9, 100 % 4)

@@ -353,20 +353,28 @@ class Intel:
         "Our head" is the head after this turn's move, body.predicted[-1].
         The queen: DISTRESS(distress) on a turn she called one (call_distress),
         else QUEEN_POS(her head, now), endgame included.
-        A normal dragon, the first that applies (merge > enemies > relay):
+        A normal dragon, the first that applies (merge > enemies > relay >
+        pearl claim; spec docs/specs/2026-10-02-pearl-claims.md §3):
           1. endgame (merge.merging) with our head known: STATUS(head, length);
           2. it knows the queen and sees enemy heads within
              ENEMY_REPORT_RADIUS of her: ENEMIES (closest 3), r4 = now, with
              her stored position and stored round as the queen part (the
              position the box was measured from);
-          3. it knows the queen: QUEEN_POS relay with her stored round;
-          4. nothing.
+          3. it knows the queen: QUEEN_CLAIM(her stored position and round,
+             our claim) if we claimed a pearl this turn (claim >= 0, set by
+             normal_turn), else the QUEEN_POS relay with her stored round;
+          4. it claimed a pearl this turn: PEARL_CLAIM(claim);
+          5. nothing.
 
         Edge cases: head unknown (no predicted body, or its head < 0): the
         queen sends nothing; a normal dragon in the endgame falls through to
-        2/3. In the endgame normal dragons send only STATUS, so reports and
-        relays stop. The box is measured from the queen's stored position
-        (up to QUEEN_POS_MAX_AGE rounds old).
+        2/3/4. In the endgame normal dragons send only STATUS, so reports,
+        relays and claims stop. The box is measured from the queen's stored
+        position (up to QUEEN_POS_MAX_AGE rounds old). A claim never goes out
+        with ENEMIES or STATUS (those turns it is lost), and claims are never
+        relayed: only our own claim of this turn. The queen's claim is always
+        -1 and her branch never reads it. PEARL_CLAIMS False: normal_turn
+        never sets a claim, so the words are the same as before claims.
         """
         tiles = body.predicted
         head = tiles[-1] if tiles else -1
@@ -382,11 +390,19 @@ class Intel:
             communication.send_all(ct, communication.encode_status(x, y, len(tiles)))
             return
         q = self.queen_xy(now)
+        claim = self.claim
         if q is None:
+            if claim >= 0:
+                cx, cy = m.xy(claim)
+                communication.send_all(ct, communication.encode_claim(cx, cy))
             return
         xys = self.enemies_near_queen(m, q, now)
         if xys:
             communication.send_all(ct, communication.encode_enemies(xys, now, q[0], q[1], self.queen[2]))
+            return
+        if claim >= 0:
+            cx, cy = m.xy(claim)
+            communication.send_all(ct, communication.encode_queen_claim(q[0], q[1], self.queen[2], cx, cy))
             return
         communication.send_all(ct, communication.encode_queen(q[0], q[1], self.queen[2]))
 

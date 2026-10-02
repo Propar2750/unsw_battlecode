@@ -197,6 +197,7 @@ def execute_turn(ct, m, body, now: int) -> str:
         t = (pearls.find_nearest_pearl(m, head, now, tiles, pol=POL)
              or pearls.find_remembered_pearl(m, head, now, tiles, pol=POL))
         if t and movement.sprint(ct, m, tiles, head, t[2], now, targets={t[0]}, pol=POL):
+            _claim(t[0])
             return "pearl"
         if hyperparameters.EXPLORE:
             p = explorer.explore_dir(m, tiles, head, now, heading, pol=POL)
@@ -310,12 +311,17 @@ def _send_route(ct, m, tiles, head: int, now: int, r, friendly: bool = True) -> 
     Edge cases: r None, or sprint sends nothing (the board changed since
     plan ran) -> False, and the tag is left as it is. sprint's one-step
     safety net may send a replacement direction instead of r's first step:
-    that still counts as sent and tags as above (the next turn re-plans).
+    that still counts as sent and tags as above (the next turn re-plans),
+    and claims r.targets[0] all the same.
+
+    A sent route claims its first pearl, r.targets[0] (_claim), POCKET
+    routes included (spec docs/specs/2026-10-02-pearl-claims.md §2).
     """
     global pocket_left
     if r is None or not movement.sprint(ct, m, tiles, head, r.path, now, targets=set(r.targets), pol=POL,
                                         friendly=friendly):
         return False
+    _claim(r.targets[0])
     if r.kind == routes.POCKET:
         pocket_left = r.steps + 1
         if config.DEBUG:
@@ -323,6 +329,20 @@ def _send_route(ct, m, tiles, head: int, now: int, r, friendly: bool = True) -> 
     else:
         pocket_left = 0
     return True
+
+
+def _claim(idx: int) -> None:
+    """This turn's pearl claim (intel.board.claim = idx), sent by intel.board.send after the action.
+
+    Called only once a route or a pearl move is sent (spec
+    docs/specs/2026-10-02-pearl-claims.md §2): the one pearl we move towards
+    this turn. Every other turn keeps the -1 intel.board.update set.
+
+    Edge case: PEARL_CLAIMS False -> nothing is set, so the words sent are
+    the same as before claims existed.
+    """
+    if hyperparameters.PEARL_CLAIMS:
+        intel.board.claim = idx
 
 
 def _below_limit(ct) -> bool:
