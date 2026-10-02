@@ -46,13 +46,20 @@ def defend(ct, m, body, now: int) -> bool:
     tiles = body.tiles
     if head < 0 or not tiles:
         return False
-    ends = end_tiles(m, tiles, head, now, ct.get_length())
+    length = ct.get_length()
+    ends = end_tiles(m, tiles, head, now, length)
     if not ends:
         return False
-    flagged = {e for e, (_, before, _) in ends.items() if safety.enemy_check(m, e, now, before, pol=POL)}
+    # one reach search per enemy head (spec 2026-10-02-queen-cpu.md §1a): blocked is the
+    # part of her body no sprint of up to `depth` steps leaves, so it's inside every body
+    # she could end with, and each reach set covers what that head can really reach
+    depth = min(pathfinding.free_steps(length), hp.DEFENSE_MAX_STEPS)
+    reaches = safety.enemy_reaches(m, now, {t for t in tiles[depth:] if t >= 0}, pol=POL)
+    flagged = {e for e, (_, before, _) in ends.items()
+               if safety.enemy_check_pre(m, e, now, before, reaches, pol=POL)}
     if not flagged:
         return False
-    threats = threat_heads(m, ends, now)
+    threats = threat_heads(m, ends, now, reaches)
     dist = distances(m, threats, ends, tiles, now)
     e = choose(m, ends, flagged, dist, now)
     path = ends[e][0]
@@ -99,24 +106,22 @@ def end_tiles(m, tiles, head: int, now: int, length: int) -> dict:
     return ends
 
 
-def threat_heads(m, ends: dict, now: int) -> list:
+def threat_heads(m, ends: dict, now: int, reaches) -> list:
     """Enemy heads seen this round that can physically reach at least one end tile this turn.
 
     "Can reach" is the strict enemy check's rule (safety._can_reach with
     safety.reach_length under QUEEN: unsure length + 4, no record = full
     reach), against the body the queen would have on that tile.
+
+    reaches: safety.enemy_reaches for this turn (defend). An end tile outside
+    a head's reach set can't be reached by it, so only the tiles inside get
+    the exact _can_reach test (spec 2026-10-02-queen-cpu.md §1a): the same
+    answer as testing every end tile.
     """
-    occ, last_seen = m.occ, m.last_seen
-    out, done = [], set()
-    for h in m.enemy_view:
-        if h in done or not occ[h] & 4 or last_seen[h] != now:     # bit 2: is_head
-            continue
-        done.add(h)
-        length = safety.reach_length(m, h, POL)
-        if length is None:
-            continue
+    out = []
+    for h, length, reach in reaches:
         for e, (_, _, after) in ends.items():
-            if e != h and safety._can_reach(m, h, e, length, {t for t in after if t >= 0}, now):
+            if e in reach and safety._can_reach(m, h, e, length, {t for t in after if t >= 0}, now):
                 out.append(h)
                 break
     return out
@@ -129,6 +134,11 @@ def distances(m, threats, ends: dict, tiles, now: int) -> dict:
     portals (nbr < 0), every dragon segment seen this round (its own body
     included), and the queen's current body. A target tile is never a
     barrier. No threats: every tile at the cap + 1.
+
+    A threat's search stops once it has reached every end tile: it grows a
+    step at a time, so each tile's first reach is its shortest distance from
+    that threat, and nothing further out changes an answer (spec
+    2026-10-02-queen-cpu.md §1b). Same answers as searching to the cap.
     """
     cap = hp.DEFENSE_DIST_CAP
     dist = {e: cap + 1 for e in ends}
@@ -137,6 +147,7 @@ def distances(m, threats, ends: dict, tiles, now: int) -> dict:
     for h in threats:
         seen = {h}
         layer = [h]
+        left = len(dist)                    # end tiles this threat hasn't reached yet
         for d in range(1, cap + 1):
             nxt = []
             for t in layer:
@@ -147,12 +158,13 @@ def distances(m, threats, ends: dict, tiles, now: int) -> dict:
                         continue
                     seen.add(n)
                     if n in dist:
+                        left -= 1
                         if d < dist[n]:
                             dist[n] = d
                     elif n in ours or (occ[n] and last_seen[n] == now):
                         continue
                     nxt.append(n)
-            if not nxt:
+            if not nxt or not left:
                 break
             layer = nxt
     return dist
