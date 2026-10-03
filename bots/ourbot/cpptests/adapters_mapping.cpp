@@ -72,3 +72,18 @@ REGISTER("mapping.Map._build_rows_of", [](cases::CaseCtx& c) -> Val {
     m._build_rows_of(tiles);
     return Val::none();
 });
+
+REGISTER("mapping.Map.set_edge", [](cases::CaseCtx& c) -> Val {
+    c.arg<Map>(0).set_edge(c.int_arg(1), c.int_arg(2), c.int_arg(3), c.int_arg(4));
+    return Val::none();
+});
+
+REGISTER("mapping.Map._register_portal", [](cases::CaseCtx& c) -> Val {
+    c.arg<Map>(0)._register_portal(c.int_arg(1), c.int_arg(2), c.int_arg(3), c.int_arg(4));
+    return Val::none();
+});
+
+REGISTER("mapping.Map._link_portal_pair", [](cases::CaseCtx& c) -> Val {
+    c.arg<Map>(0)._link_portal_pair(c.int_arg(1), c.int_arg(2), c.int_arg(3));
+    return Val::none();
+});

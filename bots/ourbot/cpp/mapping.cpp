@@ -140,4 +140,87 @@ void Map::_build_rows_of(const std::vector<int>& tiles)
     }
 }
 
+// mapping.py:319-364
+void Map::set_edge(int i, int d, int edge_type, int pid)
+{
+    const int slot1 = i * 4 + d;
+    // Skip if already written with the same data
+    if (edge[static_cast<std::size_t>(slot1)] == edge_type && portal_id[static_cast<std::size_t>(slot1)] == pid)
+        return;
+
+    // Both slots for this physical edge
+    const int d2 = (d + 2) & 3;
+    const int idx2 = geo(slot1);
+    const int slot2 = idx2 * 4 + d2;
+
+    edge[static_cast<std::size_t>(slot1)] = edge_type;
+    edge[static_cast<std::size_t>(slot2)] = edge_type;
+    portal_id[static_cast<std::size_t>(slot1)] = pid;
+    portal_id[static_cast<std::size_t>(slot2)] = pid;
+
+    if (!complete) {                                     // lazy map: rows before writes
+        if (!_built[static_cast<std::size_t>(i / w)]) _build_row(i / w);
+        if (!_built[static_cast<std::size_t>(idx2 / w)]) _build_row(idx2 / w);
+    }
+
+    if (edge_type == 1) {
+        // open: nbr points to the geometric neighbour
+        nbr[static_cast<std::size_t>(slot1)] = idx2;
+        nbr[static_cast<std::size_t>(slot2)] = i;
+    } else if (edge_type == 2) {
+        // kelp: blocked
+        nbr[static_cast<std::size_t>(slot1)] = -1;
+        nbr[static_cast<std::size_t>(slot2)] = -1;
+    } else if (edge_type == 3) {
+        // portal: link or mark as unknown exit
+        _register_portal(pid, slot1, slot2, d);
+    }
+}
+
+// mapping.py:366-394. A third endpoint is appended and [0], [1] are linked again (as Python).
+void Map::_register_portal(int pid, int slot1, int slot2, int d)
+{
+    const int canon = (d == N || d == W) ? slot1 : slot2;
+    if (!_portals.contains(pid)) {
+        // First endpoint: mark as unknown exit
+        _portals.set(pid, std::vector<int>{canon});
+        nbr[static_cast<std::size_t>(slot1)] = -2;
+        nbr[static_cast<std::size_t>(slot2)] = -2;
+        return;
+    }
+    std::vector<int>& endpoints = _portals.get(pid);
+    for (const int c : endpoints)
+        if (c == canon) return;                          // same endpoint seen again: nothing to do
+    endpoints.push_back(canon);
+    // Now we have both endpoints (or a third one): link [0] and [1]
+    _link_portal_pair(endpoints[0], endpoints[1], d);
+}
+
+// mapping.py:396-472. d_opp comes from endpoint a and is used for both endpoints; d_hint is unused.
+void Map::_link_portal_pair(int canon_a, int canon_b, int d_hint)
+{
+    (void)d_hint;
+    const int d_a = canon_a & 3;
+    const int d_opp = (d_a + 2) & 3;
+    const int idx_a_canon = canon_a >> 2;
+    const int idx_a_other = geo(canon_a);
+    const int slot_a_opp = idx_a_other * 4 + d_opp;
+
+    const int idx_b_canon = canon_b >> 2;
+    const int idx_b_other = geo(canon_b);
+    const int slot_b_opp = idx_b_other * 4 + d_opp;
+
+    if (!complete)                                       // lazy map: rows before writes
+        _build_rows_of({idx_a_canon, idx_a_other, idx_b_canon, idx_b_other});
+
+    if (d_a == N || d_a == W) {
+        // N: A's N-side -> B's above, A's S-side -> B's below (and B -> A).
+        // W: A's W-side -> B's west neighbour, A's E-side -> B's canon tile (and B -> A).
+        nbr[static_cast<std::size_t>(canon_a)] = idx_b_other;
+        nbr[static_cast<std::size_t>(slot_a_opp)] = idx_b_canon;
+        nbr[static_cast<std::size_t>(canon_b)] = idx_a_other;
+        nbr[static_cast<std::size_t>(slot_b_opp)] = idx_a_canon;
+    }
+}
+
 }  // namespace mapping
