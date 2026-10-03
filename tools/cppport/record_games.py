@@ -19,9 +19,9 @@ What it does
   Maps: every maps/*.map (all official; the genmaps live in arena/genmaps and are not included) plus the
   arena/ladder/*.map whose bytes differ from every maps/ file (a byte-identical map with the same seed is
   the same game); a ladder-only map is named ladder-<stem>.
-- Cost control: encoding a case takes time proportional to the map area, and an unthinned 64x64 game would
-  take hours. So a map records only the queens and the dragons whose id is a multiple of
-  round(area / 512) (stride_for; 1 up to 32x16, 8 for 64x64), and one process keeps at most PROC_CAP cases per
+- Cost control: encoding a case takes time proportional to the map area (the baseline australia game takes 1
+  minute, the traced one more than an hour), so a map records only the queens and the dragons whose id is a
+  multiple of max(2, round(area / 256)) (stride_for: 2 for 16x16, 4 for 32x32, 16 for 64x64), and one process keeps at most PROC_CAP cases per
   function (proc_cap_for: 150 // stride, at least 20; the merge keeps 5000 per function in all).
 - Output: lab/cppport/gameraw/<game key>/<dragon id>-<pid>/<qualname>.cases (one folder per dragon process,
   written by game_trace_main.py), blobs in the shared lab/cppport/blobs, logs in lab/cppport/gamelogs.
@@ -49,9 +49,11 @@ VENV_PY = ROOT / ".venv" / "bin" / "python"
 MODES = ("mirror", "v7-a", "v7-b")
 MAX_JOBS = 2
 WALL_LIMIT_S = 3600.0
-PROC_CAP = 150          # cases of one function in one dragon process on a map with stride 1, divided by the stride (at least MIN_PROC_CAP)
-MIN_PROC_CAP = 20       # = trace.UNIT_CAP: a recorded process always gets one full unit
-AREA_PER_STRIDE = 512   # a map records the dragons whose id is a multiple of round(area / 512) (and the queens)
+PROC_CAP = 150          # cases of one function in one dragon process, divided by the stride (at least MIN_PROC_CAP)
+MIN_PROC_CAP = 5
+UNIT_CAP = 20           # = trace.UNIT_CAP; also cut to the process cap
+AREA_PER_STRIDE = 256   # a map records the dragons whose id is a multiple of its stride (and the queens)
+MIN_STRIDE = 2
 RESULT_RE = re.compile(r"(team (\w) wins after (\d+) rounds|draw after (\d+) rounds)")
 BAD_RE = re.compile(r"exited with code|ran out of time")      # a crashed tracer or a killed turn: not a usable game
 # python -c program: the engine's CLI with the wall limit lifted. The engine hands a dragon only a fixed
@@ -74,12 +76,13 @@ def select_maps(root=ROOT):
 
 
 def stride_for(map_path):
-    """Process thinning stride of a map: round(width * height / 512), at least 1. Encoding cost grows with the
-    area, so a 64x64 map records every 8th dragon (and the queens), a 16x16 one all of them."""
+    """Process thinning stride of a map: round(width * height / 256), at least 2. Encoding a case takes time
+    proportional to the map area (a 64x64 case costs ~100 ms), and an unthinned 64x64 game ran for hours, so a
+    64x64 map records every 16th dragon (and the queens), a 16x16 or smaller one every 2nd."""
     for line in (ROOT / map_path).read_text().splitlines():
         if line.startswith("MAP "):
             _, w, h = line.split()[:3]
-            return max(1, int(int(w) * int(h) / AREA_PER_STRIDE + 0.5))
+            return max(MIN_STRIDE, int(int(w) * int(h) / AREA_PER_STRIDE + 0.5))
     raise ValueError(f"{map_path}: no MAP line")
 
 
@@ -87,6 +90,11 @@ def proc_cap_for(stride):
     """Per-process cap of one function: PROC_CAP // stride, at least MIN_PROC_CAP. A bigger map has costlier
     cases and records fewer processes, so each one records less (the merge keeps 5000 per function in all)."""
     return max(MIN_PROC_CAP, PROC_CAP // stride)
+
+
+def unit_cap_for(stride):
+    """Cases of one function in one recorded turn: UNIT_CAP, but never above the process cap."""
+    return min(UNIT_CAP, proc_cap_for(stride))
 
 
 def build_matrix(maps, seeds, modes=MODES, trace_dir="lab/cppport/pyref_trace", v7_dir="lab/opp/botv7"):
@@ -112,6 +120,7 @@ def game_env(game, repo=ROOT, out=LAB, every=10, base=None):
     env.update(UNSWBC_PYTHON=str(VENV_PY), NO_COLOR="1", CPPPORT_OUT=str(out), CPPPORT_REPO=str(repo),
                CPPPORT_MAP=game["stem"], CPPPORT_SEED=str(game["seed"]), CPPPORT_OPP=game["opp"],
                CPPPORT_EVERY=str(every), CPPPORT_STRIDE=str(stride_for(game["map"])), CPPPORT_PROC_CAP=str(proc_cap_for(stride_for(game["map"]))),
+               CPPPORT_UNIT_CAP=str(unit_cap_for(stride_for(game["map"]))),
                CPPPORT_RAW=str(Path(out) / "gameraw" / game["key"]))
     return env
 

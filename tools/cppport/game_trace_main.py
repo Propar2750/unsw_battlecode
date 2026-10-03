@@ -15,7 +15,8 @@ the id is ct.get_id(), never the OS pid, so sources are reproducible) when trace
 process's first two turns and every round divisible by CPPPORT_EVERY (default 10), but only in a process that
 trace.process_selected picks (queens, and ids divisible by CPPPORT_STRIDE, default 1: all). On every other
 turn, and in every other process, the unit is None and the tracer is passive (one `is None` test per wrapped
-call). CPPPORT_PROC_CAP (default: trace.TOTAL_CAP) caps the cases of one function in one process. The setup before the first
+call). CPPPORT_PROC_CAP (default: trace.TOTAL_CAP) caps the cases of one function in one process, CPPPORT_UNIT_CAP
+(default: trace.UNIT_CAP, 20) in one recorded turn. The setup before the first
 round (Map(), SelfBody(), policy.for_id) and helper.update itself run with no unit.
 
 Environment: CPPPORT_OUT (default <repo>/lab/cppport; the blob store is <out>/blobs, shared), CPPPORT_REPO
@@ -47,6 +48,8 @@ def run():
     raw = os.environ.get("CPPPORT_RAW")
     folder = None
     stride = max(1, int(os.environ.get("CPPPORT_STRIDE", "1")))
+    if os.environ.get("CPPPORT_UNIT_CAP"):
+        trace.UNIT_CAP = int(os.environ["CPPPORT_UNIT_CAP"])
     if os.environ.get("CPPPORT_PROC_CAP"):
         trace.TOTAL_CAP = int(os.environ["CPPPORT_PROC_CAP"])
     real_update = helper.update

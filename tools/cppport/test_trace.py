@@ -452,7 +452,7 @@ def test_proc_cap_env_sets_total_cap(tmp_path):
     assert r.returncode == 0 and r.stdout.rstrip().endswith("ENDTURN")
     assert not list((tmp_path / "raw").glob("*/*.cases"))
     # selected (stride 5) with a per-process cap of 1: every function has at most one case
-    r = subprocess.run([sys.executable, "main.py"], cwd=bot, env={**env, **base, "CPPPORT_STRIDE": "5", "CPPPORT_PROC_CAP": "1"},
+    r = subprocess.run([sys.executable, "main.py"], cwd=bot, env={**env, **base, "CPPPORT_STRIDE": "5", "CPPPORT_PROC_CAP": "1", "CPPPORT_UNIT_CAP": "1"},
                        input=one_turn_stdin(), capture_output=True, text=True, timeout=120)
     assert r.returncode == 0
     files = list((tmp_path / "raw").glob("*/*.cases"))

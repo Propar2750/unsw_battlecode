@@ -97,8 +97,8 @@ def test_stride_scales_with_map_area(tmp_path):
         f = tmp_path / f"{w}x{h}.map"
         f.write_text(f"MAP {w} {h}\nSYMMETRY xy\n")
         return rg.stride_for(f)
-    assert [stride(11, 11), stride(16, 16), stride(32, 16), stride(32, 32)] == [1, 1, 1, 2]
-    assert [stride(48, 24), stride(60, 40), stride(64, 64)] == [2, 5, 8]
+    assert [stride(11, 11), stride(16, 16), stride(32, 16), stride(32, 32)] == [2, 2, 2, 4]
+    assert [stride(48, 24), stride(60, 40), stride(64, 64)] == [5, 9, 16]
     assert game_env_has(tmp_path)
 
 
@@ -106,8 +106,9 @@ def game_env_has(tmp_path):
     f = tmp_path / "64x64.map"
     g = rg.build_matrix([("big", f)], [1])[0]
     env = rg.game_env(g, repo=tmp_path, out=tmp_path, base={})
-    return env["CPPPORT_STRIDE"] == "8" and env["CPPPORT_PROC_CAP"] == "20"
+    return (env["CPPPORT_STRIDE"], env["CPPPORT_PROC_CAP"], env["CPPPORT_UNIT_CAP"]) == ("16", "9", "9")
 
 
 def test_proc_cap_shrinks_with_the_stride():
-    assert [rg.proc_cap_for(s) for s in (1, 2, 5, 8, 100)] == [150, 75, 30, 20, 20]
+    assert [rg.proc_cap_for(s) for s in (2, 4, 9, 16, 100)] == [75, 37, 16, 9, 5]
+    assert [rg.unit_cap_for(s) for s in (2, 4, 9, 16, 100)] == [20, 20, 16, 9, 5]
