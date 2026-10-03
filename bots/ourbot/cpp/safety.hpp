@@ -1,16 +1,26 @@
-// Port of safety.py (state only so far): the per-turn safety, enemy_check and friendly_check caches, and
-// the DEBUG friendly_log. Every cache resets on (Map identity, round), each with its own Map/round
-// (safety.py:42-69).
+// Port of safety.py (module spec docs/specs/cpp-port/safety.md): the room check (safe_check, trap_class,
+// escape_check), enemy_check / friendly_check on one move, and their per-turn caches. Every cache resets on
+// (Map identity, round), each with its own Map/round (safety.py:42-69).
 #pragma once
 #include "mapping.hpp"
+#include "pathfinding.hpp"
+#include "policy.hpp"
 #include "pyutil.hpp"
 #include <optional>
+#include <set>
 #include <string>
 #include <tuple>
 #include <variant>
 #include <vector>
 
 namespace safety {
+
+// safety.py:26-28: safe_check's codes
+inline constexpr int ROOM = 0;
+inline constexpr int UNKNOWN_NO_PATH = 1;
+inline constexpr int NO_WAY_BACK = 2;
+// safety.py:231: segment index of the parent's tiles in escape_check's search (never frees)
+inline constexpr int BLOCKED = -(1 << 30);
 
 // _safety_cache key (safety.py:47). Python keeps two key shapes in ONE dict:
 //   _raw (safety.py:171):          (tuple(final), pol.room_tiles, pol.cross_portals)
@@ -78,5 +88,48 @@ inline const mapping::Map* _friendly_m = nullptr;
 inline std::optional<int> _friendly_now;
 // safety.py:69: DEBUG ("FRIENDLY", round, idx, "x,y") per new flag, for main to log and empty
 inline std::vector<PyLogLine> friendly_log;
+
+// enemy_reaches' entries: (h, length, reach_set)
+using Reach = std::tuple<int, int, std::set<int>>;
+
+// Python's keyword-only pol follows eat=True, which C++ can't default: eat has no default in _safety and
+// safe_check (the Python order is kept).
+std::vector<int> final_body(const std::vector<int>& body_tiles, const std::vector<int>& path_tiles,
+                            bool eat = true);                                                    // safety.py:31
+void clear_cache();                                                                              // safety.py:72
+PyDict<SafetyKey, SafetyVal, SafetyKey::Hash>& _turn_cache(const mapping::Map& m, int now);     // safety.py:91
+std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::VirtualBody& vb, int head, int now,
+                                  int max_age, int room, bool portals = true);                  // safety.py:101
+std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body_tiles,
+                             const std::vector<int>& path_tiles, int now, bool eat,
+                             const policy::Policy& pol);                                         // safety.py:139
+std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now,
+                          const policy::Policy& pol);                                            // safety.py:158
+std::tuple<int, int> trap_class(const mapping::Map& m, const std::vector<int>& body_tiles, int now,
+                                const policy::Policy& pol);                                      // safety.py:179
+int safe_check(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles,
+               int now, bool eat, const policy::Policy& pol);                                    // safety.py:197
+bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, int now,
+                  const policy::Policy& pol);                                                    // safety.py:234
+int _seen_length(const mapping::Map& m, const std::set<int>& tiles_set, int h);                 // safety.py:307
+bool _can_reach(const mapping::Map& m, int h, int idx, int length, const std::set<int>& post_set,
+                int now);                                                                        // safety.py:335
+std::set<int> reach_set(const mapping::Map& m, int h, int length, const std::set<int>& blocked,
+                        int now);                                                                // safety.py:396
+std::optional<int> reach_length(const mapping::Map& m, int h, const policy::Policy& pol);       // safety.py:441
+bool reported_danger(const mapping::Map& m, int idx);                                            // safety.py:458
+bool portal_side(const mapping::Map& m, int idx);                                                // safety.py:489
+bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
+                 const policy::Policy& pol, const std::vector<int>& ignore_heads = {});          // safety.py:508
+std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<int>& blocked,
+                                 const policy::Policy& pol,
+                                 const std::vector<int>& ignore_heads = {});                     // safety.py:607
+bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
+                     const std::vector<Reach>& reaches, const policy::Policy& pol,
+                     bool reported = true);                                                      // safety.py:629
+std::vector<std::tuple<int, std::vector<int>>> _ally_heads(const mapping::Map& m, int now);     // safety.py:685
+bool portal_check(int d);                                                                        // safety.py:723
+bool friendly_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
+                    const policy::Policy& pol);                                                  // safety.py:735
 
 }  // namespace safety
