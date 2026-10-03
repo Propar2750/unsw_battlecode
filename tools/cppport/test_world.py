@@ -410,3 +410,8 @@ def test_module_root_check_is_cached(monkeypatch):
     monkeypatch.setattr(world, "BOT_ROOTS", ())              # and new roots re-check
     with pytest.raises(ValueError, match="not under"):
         world.encode_world()
+
+
+def test_range_is_written_as_a_list():
+    assert world.encode_value(range(3)) == "[0,1,2]"
+    assert world.encode_value((range(0),)) == "([],)"

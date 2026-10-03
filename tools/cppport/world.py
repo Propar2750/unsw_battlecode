@@ -41,7 +41,7 @@ Rules and edge cases:
     raises ValueError: a field the C++ side can't hold must never be dropped silently;
   - pearls.claimed is written `&intel.claimed` while it is the same dict, inline otherwise;
   - Map._built (a bytearray) is written as a list of ints, a collections.deque (Search.queue)
-    as a list;
+    and a range (Map._build_row(y, range(n)) on the lazy-row path) as a list;
   - a Map held inside the value being encoded (Search.m, pathfinding._cache_m, safety._safety_m,
     _enemy_m, _friendly_m) is a reference: `&arg<i>` for the first i with `args[i] is` it (args:
     the recorded call's positional arguments), `N` otherwise. A cache whose Map is no argument
@@ -265,7 +265,7 @@ def _hook(modules, top=None, args=()):
         t = type(o)
         if t is bytearray:                         # Map._built
             return "[" + ",".join(str(b) for b in o) + "]"
-        if t is deque:                             # Search.queue
+        if t is deque or t is range:               # Search.queue; a range argument (Map._build_row's ids)
             return encode(list(o), hook=hook)
         if o is not top and _is_map(t):            # a Map reference held in state
             for i, a in enumerate(args):
