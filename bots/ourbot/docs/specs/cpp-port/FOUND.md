@@ -37,3 +37,7 @@ Each entry: where, what, and why it is copied as it is. None is fixed in the por
 ## routes (Task 22)
 
 1. **`candidates` slices `m.nbr[hb:hb + 4]` with no head check** (`routes.py:78-79`). With head -1 the slice is `nbr[-4:0]`, which is empty, so no first step is avoided. With head <= -2 it wraps: the first-step checks run on the last tiles' neighbours instead of the head's. `plan` returns before `candidates` when head < 0, and `candidates` has no other caller, so it can't happen in a game. Ported with Python's slice bounds.
+
+## defense (Task 23)
+
+1. **`DEFENSE_ROOM_CHECKS <= 0` crashes `defend`** (`defense.py:221, 88`). `cands[:0]` checks nothing, so `choose` returns `(-1, NO_WAY_BACK, 0, 0)`, and `defend`'s `ends[e]` raises KeyError for e = -1 (before the DEBUG line, after the safety caches were filled). A negative cap is a Python slice from the end: `-1` checks every candidate but the last, and `-n` for n >= the candidate count checks nothing (the same crash). The hyperparameter is 8, so this doesn't happen today. C++ applies the same slice rule and throws `std::out_of_range` from `PyDict::get` (hand test `defense_choose_ranking_like_fake_choose`).
