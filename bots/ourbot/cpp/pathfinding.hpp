@@ -7,6 +7,7 @@
 #include "mapping.hpp"
 #include "pyutil.hpp"
 #include <deque>
+#include <memory>
 #include <optional>
 #include <tuple>
 #include <vector>
@@ -43,9 +44,10 @@ public:
 };
 
 // pathfinding.py:323-327: one turn's searches, keyed by (start, max_age, portals), reset whenever the Map
-// (by identity) or the round changes.
+// (by identity) or the round changes. A cached Search is shared, as in Python: bfs() hands the caller the
+// very object the cache holds (a later bfs on the same key resumes it), and an insert must never move it.
 using CacheKey = std::tuple<int, int, bool>;
-inline PyDict<CacheKey, Search, PyHash> _cache;
+inline PyDict<CacheKey, std::shared_ptr<Search>, PyHash> _cache;
 inline const mapping::Map* _cache_m = nullptr;   // None, or the Map the cache was filled for
 inline std::optional<int> _cache_now;             // None, or the round
 

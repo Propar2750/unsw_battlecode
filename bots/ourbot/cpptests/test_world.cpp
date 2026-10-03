@@ -227,7 +227,7 @@ TEST(world2_map_references_resolve_to_the_argument)
     std::string w2 = load_world2(map);
     CHECK(w2.find("&arg0") != std::string::npos);
     CHECK_EQ(pathfinding::_cache_m, &map);
-    for (const auto& kv : pathfinding::_cache) CHECK_EQ(kv.second.m, &map);
+    for (const auto& kv : pathfinding::_cache) CHECK_EQ(kv.second->m, &map);
     CHECK_EQ(safety::_safety_m, &map);
     CHECK_EQ(safety::_enemy_m, &map);
     CHECK_EQ(safety::_friendly_m, &map);
@@ -269,7 +269,7 @@ TEST(world2_planning_fields_are_wired)
     CHECK(pathfinding::_cache_now == std::optional<int>(10));
     bool queued = false, done = false;
     for (const auto& kv : pathfinding::_cache) {
-        const pathfinding::Search& s = kv.second;
+        const pathfinding::Search& s = *kv.second;
         CHECK(s.body == nullptr);
         CHECK_EQ(s.order.size(), s.dist.size());
         CHECK_EQ(s.dist.get(s.start), 0);
@@ -279,9 +279,9 @@ TEST(world2_planning_fields_are_wired)
     CHECK(routes::checks > 0);
     CHECK(!routes::no_pearl);
     // one global and one Search field changed: the re-encode differs exactly there
-    const int old_found = pathfinding::_cache.begin()->second.found;
+    const int old_found = pathfinding::_cache.begin()->second->found;
     routes::escape_fails = 5;
-    pathfinding::_cache.begin()->second.found = 77;
+    pathfinding::_cache.begin()->second->found = 77;
     const std::string checks = ",routes=@routes{checks=" + std::to_string(routes::checks);
     std::string want = replace1(w2, checks + ",escape_fails=0,", checks + ",escape_fails=5,");
     const std::size_t at = want.find(",found=" + std::to_string(old_found) + ",",
@@ -297,10 +297,10 @@ TEST(world_cached_search_with_a_body_is_rejected)
     load_world2(map);
     pathfinding::VirtualBody vb;
     world::decode(Val::parse(fixture("vb1.txt")), vb);
-    pathfinding::_cache.begin()->second.body = &vb;
+    pathfinding::_cache.begin()->second->body = &vb;
     std::string bad = world::encode_world({&map});      // Python's bfs never caches a Search with a body
     CHECK(bad.find(",body=@VirtualBody{") != std::string::npos);
-    pathfinding::_cache.begin()->second.body = nullptr;
+    pathfinding::_cache.begin()->second->body = nullptr;
     bool threw = false;
     try { world::load_world(Val::parse(bad), {&map}); } catch (const std::runtime_error&) { threw = true; }
     CHECK(threw);
