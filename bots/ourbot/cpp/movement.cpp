@@ -6,6 +6,7 @@
 #include "intel.hpp"
 #include "pathfinding.hpp"
 #include "portalprobe.hpp"
+#include "pyfmt.hpp"
 #include "pyutil.hpp"
 #include "safety.hpp"
 #include <algorithm>
@@ -245,6 +246,31 @@ bool _end_ok(const mapping::Map& m, const std::vector<int>& body_tiles, const st
     if (room_check && safety::safe_check(m, final, {}, now, false, pol) == safety::NO_WAY_BACK)
         return false;
     return true;
+}
+
+// movement.py:383-408. Two or more steps: one sprint (actions::moves). Else step() with k[0] or dirs[0].
+std::vector<int> sprint(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& body_tiles, int head,
+                        const std::vector<int>& dirs, int now, const std::set<int>& targets, bool room_check,
+                        const policy::Policy& pol, const std::vector<int>& ignore_heads, bool friendly)
+{
+    std::vector<int> k = sprint_steps(m, body_tiles, head, dirs, now, targets, room_check, pol, ignore_heads, friendly);
+    if (k.size() >= 2) {
+        if (config::DEBUG)
+            ct.output_log("SPRINT", now, py_str(k));
+        std::vector<unswbc::Direction> ds;
+        for (int d : k)
+            ds.push_back(py_at(DIRS, d));
+        actions::moves(ct, ds);
+        portalprobe::probe.next_dir = k.size() < dirs.size() ? dirs[k.size()] : -1;
+        return k;
+    }
+    if (dirs.empty())
+        return {};
+    const int sent = step(ct, m, head, !k.empty() ? k[0] : dirs[0], now, pol);
+    portalprobe::probe.next_dir = (sent == dirs[0] && dirs.size() >= 2) ? dirs[1] : -1;
+    if (sent < 0)
+        return {};
+    return {sent};
 }
 
 }  // namespace movement

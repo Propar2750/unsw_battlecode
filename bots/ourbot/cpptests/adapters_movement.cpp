@@ -137,3 +137,18 @@ REGISTER("movement._end_ok", [](cases::CaseCtx& c) -> Val {
     const bool friendly = bool_param(c, 9, "friendly", true);
     return Val::boolean(movement::_end_ok(m, body, bodies, k, now, targets, room_check, pol, ignore, friendly));
 });
+
+// sprint(ct, m, body_tiles, head, dirs, now, targets=(), room_check=False, *, pol, ignore_heads=(), friendly=True)
+REGISTER("movement.sprint", [](cases::CaseCtx& c) -> Val {
+    unswbc::Controller& ct = c.arg<unswbc::Controller>(0);
+    const Map& m = c.arg<Map>(1);
+    const std::vector<int>& body = c.arg<std::vector<int>>(2);
+    const int head = c.int_arg(3);
+    const std::vector<int>& dirs = c.arg<std::vector<int>>(4);
+    const int now = c.int_arg(5);
+    const std::set<int> targets = tiles_param(c, 6, "targets").as_set();
+    const bool room_check = bool_param(c, 7, "room_check", false);
+    const std::vector<int> ignore = tiles_param(c, 99, "ignore_heads").v;
+    const bool friendly = bool_param(c, 99, "friendly", true);
+    return c.enc(movement::sprint(ct, m, body, head, dirs, now, targets, room_check, c.pol_kw("pol"), ignore, friendly));
+});

@@ -57,5 +57,9 @@ std::vector<int> _shorter(const mapping::Map& m, const std::vector<int>& body_ti
 bool _end_ok(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<std::vector<int>>& bodies,
              int k, int now, const std::set<int>& targets, bool room_check, const policy::Policy& pol,
              const std::vector<int>& ignore_heads = {}, bool friendly = true);
+// :383. Sends this turn's part of a planned path; the directions sent. Sets portalprobe::probe.next_dir.
+std::vector<int> sprint(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& body_tiles, int head,
+                        const std::vector<int>& dirs, int now, const std::set<int>& targets, bool room_check,
+                        const policy::Policy& pol, const std::vector<int>& ignore_heads = {}, bool friendly = true);
 
 }  // namespace movement
