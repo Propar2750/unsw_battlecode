@@ -42,6 +42,16 @@ std::vector<int> _order(int heading)
 {
     return {heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3};
 }
+// print("LOG", *line): Python str() of each int / str item.
+void _print_log(const PyLogLine& line)
+{
+    std::string s = "LOG";
+    for (const PyLogItem& it : line) {
+        s += ' ';
+        s += std::holds_alternative<int>(it) ? std::to_string(std::get<int>(it)) : std::get<std::string>(it);
+    }
+    std::cout << s << '\n';
+}
 // str() of portalprobe peers: a list of (d, length, stuck, intent) tuples.
 std::string _peers_str(const std::vector<std::tuple<int, int, int, int>>& peers)
 {
@@ -91,6 +101,93 @@ std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const s
     actions::move(ct, movement::DIRS.at(static_cast<std::size_t>(pick)));
     if (config::DEBUG) ct.output_log("PORTAL aside", now, ct.get_length(), pick, _peers_str(crossing));
     return "portal-aside";
+}
+
+std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
+{
+    const bool fresh = _first;   // every new process, round 0 included
+    _first = false;
+    if (!fresh) _load_rest();
+    if (intel::board.doomed) {
+        if (config::DEBUG) ct.output_log("DISTRESS die", now, ct.get_id());
+        return "distress-die";   // no action: we die and the queen gets room
+    }
+    if (merge::merging(now) && merge::suicide_now(ct, m, now)) return "merge-suicide";
+    const unswbc::Position pos = ct.get_position();
+    const int head = m.idx(pos.x, pos.y);
+    const std::vector<int>& tiles = body.tiles;
+    const int heading = movement::DIR_INT[ct.get_dir()];
+    if (!portalprobe::probe.peers.empty() && head >= 0) {
+        std::string did = _portal_yield(ct, m, tiles, head, now, heading);
+        if (!did.empty()) return did;
+    }
+    if (fresh) return first_turn(ct, m, tiles, head, now, heading);
+    const bool tagged = pocket_left > 0;
+    if (tagged) pocket_left -= 1;   // before attack etc.: a tag nobody refreshes runs out
+    {
+        const auto dirs = attacking::kill_queen(m, tiles, head, now);
+        if (dirs.has_value() && !dirs->empty()) {
+            if (config::DEBUG) ct.output_log("ATTACK queen", now, py_str(*dirs));
+            attacking::attack(ct, *dirs);
+            return "attack-queen";
+        }
+    }
+    {
+        const auto dirs = attacking::find_attack(m, tiles, head, now, ct.get_length());
+        if (dirs.has_value() && !dirs->empty()) {
+            if (config::DEBUG) ct.output_log("ATTACK", now, py_str(*dirs));
+            attacking::attack(ct, *dirs);
+            return "attack";
+        }
+    }
+    const int q = attacking::enemy_queen_head(m, now);
+    if (q >= 0 && !tiles.empty()) {
+        const auto path = attacking::chase_path(m, head, now, q);
+        if (path.has_value() && !path->empty()
+            && !movement::sprint_steps(m, tiles, head, *path, now, {}, true, POL, {q}, false).empty()) {
+            if (config::DEBUG) ct.output_log("CHASE queen", now, q, path->size());
+            movement::sprint(ct, m, tiles, head, *path, now, {}, true, POL, {q}, false);
+            return "chase";
+        }
+    }
+    if (defendqueen::defend(ct, m, body, now)) return "defendqueen";
+    if (tagged) {
+        std::string what = _in_pocket(ct, m, tiles, head, now);
+        if (!what.empty()) return what;
+    }
+    // Not tagged from here on: _in_pocket sent an action or cleared the tag.
+    if (merge::merging(now) && head >= 0 && merge::walk(ct, m, tiles, head, now)) return "merge-walk";
+    const int k = splitting::decide(ct, m, body, now, POL);
+    if (k != 0) {
+        actions::split(ct, k);
+        return "split";
+    }
+    if (head >= 0 && !tiles.empty()) {
+        if (hp::ROUTES) {
+            const std::optional<routes::Route> r =
+                routes::plan(m, head, now, tiles, false, hp::POCKET_ROUTES && _below_limit(ct), POL);
+            if (_send_route(ct, m, tiles, head, now, r)) return "route";
+        }
+        // routes::no_pearl: the plan just run found no candidate, so find_nearest_pearl would return None
+        pearls::PearlResult t;
+        if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL);
+        if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL);
+        if (t.has_value()
+            && !movement::sprint(ct, m, tiles, head, std::get<2>(*t), now, {std::get<0>(*t)}, false, POL).empty()) {
+            _claim(std::get<0>(*t));
+            return "pearl";
+        }
+        if (hp::EXPLORE) {
+            const auto p = explorer::explore_dir(m, tiles, head, now, heading, POL);
+            if (config::DEBUG) {
+                for (const PyLogLine& line : explorer::ally_log) _print_log(line);   // EXPLORE ally ...
+                explorer::ally_log.clear();
+            }
+            if (p.has_value() && !p->empty() && !movement::sprint(ct, m, tiles, head, *p, now, {}, true, POL).empty())
+                return "explore";
+        }
+    }
+    return _fallback(ct, m, tiles, head, now, heading);
 }
 
 std::string first_turn(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,

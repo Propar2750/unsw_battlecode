@@ -41,6 +41,11 @@ REGISTER("normal_turn._portal_yield", [](cases::CaseCtx& c) -> Val {
                                             c.arg<std::vector<int>>(2), c.int_arg(3), c.int_arg(4), c.int_arg(5)));
 });
 
+REGISTER("normal_turn.execute_turn", [](cases::CaseCtx& c) -> Val {
+    return c.enc(normal_turn::execute_turn(c.arg<unswbc::Controller>(0), c.arg<Map>(1),
+                                           c.arg<selfbody::SelfBody>(2), c.int_arg(3)));
+});
+
 REGISTER("normal_turn.first_turn", [](cases::CaseCtx& c) -> Val {
     return c.enc(normal_turn::first_turn(c.arg<unswbc::Controller>(0), c.arg<Map>(1), c.arg<std::vector<int>>(2),
                                          c.int_arg(3), c.int_arg(4), c.int_arg(5)));
