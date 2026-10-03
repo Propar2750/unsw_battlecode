@@ -13,18 +13,24 @@
 
 namespace pathfinding {
 
-// pathfinding.py:57-74. idx >= 0 at every call (a tile from nbr), as in mapping's readers.
+// pathfinding.py:57-74. A negative idx wraps once like Python list indexing (idx -1 is the last tile); still out
+// of range throws (IndexError). The wrapped index goes to is_self / self_index / occ / last_seen, while
+// body.seg.get and m.reserved see the raw idx, as in Python. Real callers pass idx >= 0 (a tile from nbr).
 bool can_enter(const mapping::Map& m, int idx, int t, int now, int max_age, const VirtualBody* body)
 {
+    const int n = static_cast<int>(m.occ.size());
+    const int w = idx < 0 ? idx + n : idx;           // py_at's wrap, shared by the four per-tile arrays
     if (body == nullptr) {
-        if (m.is_self(idx) && m.my_length - m.self_index(idx) > t - 1) return false;
+        if (w < 0 || w >= n) throw std::out_of_range("can_enter");   // is_self(idx): self_seq[idx]
+        if (m.is_self(w) && m.my_length - m.self_index(w) > t - 1) return false;
     } else {
         if (body->seg.contains(idx)) {
             const int k = body->seg.get(idx);
             if (body->length - k > t - 1) return false;
         }
     }
-    const std::size_t i = static_cast<std::size_t>(idx);
+    if (w < 0 || w >= n) throw std::out_of_range("can_enter");       // m.occ[idx]
+    const std::size_t i = static_cast<std::size_t>(w);
     return !(m.occ[i] != 0 && now - m.last_seen[i] <= max_age) && m.reserved.count(idx) == 0;
 }
 

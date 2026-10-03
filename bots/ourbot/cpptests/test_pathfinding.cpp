@@ -244,3 +244,26 @@ TEST(pathfinding_search_run_call_order_matches_python_on_random_boards) {
     CHECK_EQ(bad, 0);
     CHECK_EQ(run_rows.size(), static_cast<std::size_t>(300));
 }
+
+// pathfinding.py:57-74 with idx -1 (Python list indexing wraps to the last tile). Expected values printed by
+// CPython on the same Map: (-1,t=1) False, (-1,t=3) True, (24,t=1) False; occ[24] set -> False; out of range raises.
+TEST(pathfinding_can_enter_negative_idx_wraps_like_python) {
+    Map m(5, 5);
+    m.self_seq[24] = 3;
+    m.head_seq = 5;
+    m.my_length = 4;
+    CHECK(!pathfinding::can_enter(m, -1, 1, 10));
+    CHECK(pathfinding::can_enter(m, -1, 3, 10));
+    CHECK(!pathfinding::can_enter(m, 24, 1, 10));
+    m.occ[24] = 7;
+    m.last_seen[24] = 10;
+    CHECK(!pathfinding::can_enter(m, -1, 3, 10));
+    for (int bad : {-26, 25}) {
+        bool threw = false;
+        try { pathfinding::can_enter(m, bad, 3, 10); } catch (const std::out_of_range&) { threw = true; }
+        CHECK(threw);
+    }
+    m.occ[24] = 0;
+    m.reserved = {-1};                       // m.reserved sees the raw idx
+    CHECK(!pathfinding::can_enter(m, -1, 3, 10));
+}
