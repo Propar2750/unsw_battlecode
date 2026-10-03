@@ -44,6 +44,81 @@ bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head,
     return !safety::enemy_check(m, head, now, body, POL);
 }
 
+bool _patrol(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now)
+{
+    const auto pt = patrol::target(m, tiles, head, now, ct.get_length(), POL);
+    if (!pt.has_value()) return false;
+    const int t = std::get<0>(*pt);
+    const std::vector<int>& path = std::get<1>(*pt).value();   // never None (a reached tile); None: TypeError
+    const std::vector<int> k = movement::sprint_steps(m, tiles, head, path, now, std::set<int>{t}, true, POL);
+    if (k.empty()) return false;
+    if (config::DEBUG)
+        ct.output_log("PATROL", now, t, "eat=" + std::to_string(std::max(now, py_at(m.next_spawn, t))),
+                      "d=" + std::to_string(path.size()));
+    if (k.size() == 1) {
+        movement::step(ct, m, head, k[0], now, POL);
+    } else {
+        std::vector<unswbc::Direction> dirs;
+        for (int d : k) dirs.push_back(py_at(movement::DIRS, d));
+        actions::moves(ct, dirs);
+    }
+    return true;
+}
+
+bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
+           int heading)
+{
+    const std::vector<int>& nbr = m.nbr;
+    const std::vector<int>& pearl = m.pearl;
+    const std::set<int>& pearl_tiles = m.pearl_tiles;
+    int spare = -1;
+    for (int d : {heading, (heading + 1) & 3, (heading + 3) & 3}) {
+        if (!movement::can_move(m, head, d, now, POL)) continue;
+        const int n = py_at(nbr, head * 4 + d);
+        if (safety::enemy_check(m, n, now, tiles, POL)) continue;
+        if (safety::safe_check(m, tiles, {n}, now, py_at(pearl, n) != 0, POL) != safety::ROOM) continue;
+        if (pearl_tiles.count(n) != 0 && py_at(pearl, n) == 0) {
+            if (spare < 0) spare = d;
+            continue;
+        }
+        spare = d;
+        break;
+    }
+    if (spare < 0) return false;
+    if (config::DEBUG) ct.output_log("IDLE", now, spare);
+    movement::step(ct, m, head, spare, now, POL);
+    return true;
+}
+
+std::string first_turn(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
+                       int now, int heading)
+{
+    if (head < 0) return "none";
+    const int base = head * 4;
+    const int order[4] = {heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3};
+    std::vector<int> legal;
+    for (int d : order)
+        if (movement::can_move(m, head, d, now, POL)) legal.push_back(d);
+    if (!legal.empty()) {
+        std::vector<int> clear;
+        for (int d : legal)
+            if (!safety::enemy_check(m, py_at(m.nbr, base + d), now, tiles, POL)) clear.push_back(d);
+        const std::vector<int>& pick = clear.empty() ? legal : clear;
+        const std::vector<int>& pearl = m.pearl;
+        int d = pick[0];   // next(..., pick[0]): the first pick onto a pearl, else pick[0]
+        for (int c : pick) {
+            const int n = py_at(m.nbr, base + c);
+            if (n >= 0 && py_at(pearl, n) != 0) {
+                d = c;
+                break;
+            }
+        }
+        movement::step(ct, m, head, d, now, POL);
+        return "first";
+    }
+    return movement::trapped(ct, m, head, now, POL);
+}
+
 int _least_risky(const mapping::Map& m, const std::vector<int>& tiles, int head, int now)
 {
     if (head < 0) return -1;
