@@ -1,0 +1,51 @@
+# C++ port: decisions log
+
+> "switch to c++ make the entire ourbot into c++ ,make a proper spec and plan on how you should go about switching our entire bot to c++" (user, 2026-10-03, verbatim)
+>
+> "the portingn should work module by module helper function by helper function with reviews and specs in between at each level. making sure that there are no changes in any logic, it should work move to move identical (Later we will imrpove but after first port it shd behave exactly the same)" (user, 2026-10-03, verbatim)
+>
+> "ok go ahead, parallelize modules where you can , and go ahead with autoconfirm and just write them down somewhere and ill read them all in the end. whatever behavior decisions u took," (user, 2026-10-03, verbatim)
+
+Every decision Claude took on your behalf during the port, in order. **B** = it touches bot behaviour or what "identical" means. **P** = process or tooling only. Each entry gives what was decided, why, and what it costs if it's wrong.
+
+## Your decisions (2026-10-03)
+- Reference = tag `v22`; the Python is frozen during the port.
+- Folder `bots/ourbot/cpp/`, moving to `bots/ourbot/` at the end.
+- Subagents do the implementing.
+- Reviews once per level, not per task, plus a full check at the end.
+- No stops at checkpoints; every decision is written here.
+
+## Decisions so far
+
+### Behaviour (B)
+1. **B: Identical means byte-identical stdout per turn**, LOG lines included (DEBUG on and off), and crashes too (a Python crash path must also end the C++ process). Why: the strongest definition the engine can see. Cost: porting the debug-print formats exactly (done via `pyfmt.hpp`).
+2. **B: The first-turn lazy map rows are kept** (`FIRST_TURN_ROWS`): on a process's first turn, rows far from the head read as kelp. Why: this changes first-turn decisions, so dropping it would break move-for-move identity. Cost: a Python CPU hack lives on in C++ until a later change removes it.
+3. **B: CPU caps are kept** at their values, with the same counting order (ROUTE_CHECKS, DEFENSE_ROOM_CHECKS, SPRINT_MAX_CHECKS, …). Why: identity. Raising them is a later change.
+4. **B: Python oddities are copied, not fixed** (the shadowed loop variable in `selfbody`, stale per-turn cache hits, unused functions). Anything found goes in `FOUND.md`.
+5. **B: `attacking.chase_path`'s tie-break reproduces CPython's set iteration order** (`PySmallIntSet`). It was checked exhaustively against CPython 3.13 on 2.6M inputs with 0 mismatches. Why: distance ties there are resolved by hash-table order, and no ordinary C++ container reproduces it.
+6. **B: The DEBUG switch is read from `debug.flag`** in the process's working directory or up to 3 parents. That is the same rule as Python, measured: natively the cwd is `bots/ourbot/cpp/.unswbc-build`, so `bots/ourbot/cpp/debug.flag` turns it on; in the sandbox the cwd is `/`, so the judge never finds it.
+7. **B: Our own head's facing comes from the protocol's DIR line**, as in Python's real path (`mapping.py:603`). The C++ engine helper stores the body line's facing instead, so the C++ mapping port reads the head's direction the way Python does. In real games the two are always equal.
+8. **B: `Policy.__hash__`** in C++ only has to agree with equality. Python's value is randomised per process (it hashes a string), and the bot never iterates a set or dict keyed by Policy, so behaviour can't depend on it.
+
+### Tooling / process (P)
+9. **P:** The plan was missing a C++ golden-case runner, so it was added as Task 12, and the plan's later tasks were renumbered.
+10. **P:** Work happens in the main checkout on branch `feat/cpp-port`. Tasks that are independent run in parallel git worktrees and get merged back.
+11. **P:** C++ tests live in `bots/ourbot/cpptests/`, not in `cpp/`. bot.toml includes match file names anywhere under the bot folder, so a test's `main()` would otherwise be built into the bot.
+12. **P: World state encoding (pyval).**
+    - Every Python dict that is part of state is an insertion-ordered dict in C++, even lookup-only ones.
+    - `safety._safety_cache` stays one ordered dict with a tagged key (the spec text said "two maps"; that can't reproduce Python's order).
+    - Sets are written sorted.
+    - Big ints are kept as text.
+    - `deque` and `range` are written as lists.
+13. **P: Golden cases.**
+    - They record the world before and after the call, the arguments before and after, the result, and every printed line in order.
+    - Map references inside caches are recorded as "the i-th argument", or as nothing when they are stale.
+    - Arguments that are a module singleton (`intel.board`, …) are recorded as references to it.
+    - Calls are skipped when they come from tests that monkeypatch a bot function, from calls with callable arguments, from test-only stand-in objects, and for `Policy.__hash__`. Every skip is counted, never silent.
+14. **P: Golden-case runner.** A missing or corrupt case blob is a hard error. A function with cases and zero matches fails. The port gates run in strict mode, where any dropped case or missing adapter also fails.
+15. **P: Game-case sampling.** Each dragon's first two turns and every 10th round are recorded, mirror and vs botv7, on every official and ladder map. If the full matrix would take over 3 h, only seed 1 is used.
+16. **P: Review cadence** (your instruction): one review per level and a full check at the end; no per-task reviews from Task 9 on.
+
+## Decisions taken from here on
+(Appended as the port proceeds.)
+17. **B: Boards narrower or shorter than 7 tiles crash the C++ bot but not the Python one.** On such a board the 7×7 window contains the same tile twice. The unchanged C++ engine helper (`helper.hpp`, kept byte-identical by rule) throws "duplicate tile position" there; Python's helper doesn't. No official or ladder map is smaller than 11×11, so this can't happen in practice. The `enemy_length.update` golden case recorded on a narrow test board uses a stand-in controller in its adapter. Cost if wrong: only if the organisers add a map under 7 wide or tall.
