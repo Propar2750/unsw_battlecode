@@ -3,12 +3,19 @@
 __pycache__/
 *.pyc
 
+# OS / tool clutter
+.DS_Store
+graphify-out/
+.superpowers/
+
 # unswbc build output and replays
 .unswbc-build/
 *.replay
 lab/
-arena/results/*.json
-!bug_replays/*.replay
 
-# downloaded ladder replay bundles
-replays/ladder/
+# local arena output (tournament.py writes results, latest.* and replay folders here)
+arena/results/*
+!arena/results/.gitkeep
+
+# downloaded ladder replays and submission zips (layout: ladder_replays/README.md)
+ladder_replays/
