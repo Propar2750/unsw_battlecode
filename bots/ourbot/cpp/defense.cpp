@@ -7,6 +7,7 @@
 #include "pathfinding.hpp"
 #include <algorithm>
 #include <cstddef>
+#include <unordered_set>
 
 namespace defense {
 
@@ -69,6 +70,48 @@ std::vector<int> threat_heads(const mapping::Map& m, const Ends& ends, int now,
         }
     }
     return out;
+}
+
+Dist distances(const mapping::Map& m, const std::vector<int>& threats, const Ends& ends,
+               const std::vector<int>& tiles, int now)
+{
+    const int cap = hp::DEFENSE_DIST_CAP;
+    Dist dist;
+    for (const auto& kv : ends) dist.set(kv.first, cap + 1);
+    const std::vector<int>& nbr = m.nbr;
+    const std::vector<int>& occ = m.occ;
+    const std::vector<int>& last_seen = m.last_seen;
+    std::unordered_set<int> ours;
+    for (int t : tiles)
+        if (t >= 0) ours.insert(t);
+    for (int h : threats) {
+        std::unordered_set<int> seen{h};
+        std::vector<int> layer{h};
+        int left = static_cast<int>(dist.size());   // end tiles this threat hasn't reached yet
+        for (int d = 1; d < cap + 1; ++d) {
+            std::vector<int> nxt;
+            for (int t : layer) {
+                const int b = t * 4;
+                for (int e = 0; e < 4; ++e) {
+                    const int n = py_at(nbr, b + e);
+                    if (n < 0 || seen.count(n)) continue;
+                    seen.insert(n);
+                    if (dist.contains(n)) {
+                        left -= 1;
+                        if (d < dist.get(n)) dist.set(n, d);
+                    } else if (ours.count(n)
+                               || (occ[static_cast<std::size_t>(n)] != 0
+                                   && last_seen[static_cast<std::size_t>(n)] == now)) {
+                        continue;
+                    }
+                    nxt.push_back(n);
+                }
+            }
+            if (nxt.empty() || left == 0) break;
+            layer = std::move(nxt);
+        }
+    }
+    return dist;
 }
 
 }  // namespace defense
