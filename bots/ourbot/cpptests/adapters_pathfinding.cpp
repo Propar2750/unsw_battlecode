@@ -169,3 +169,11 @@ REGISTER("pathfinding.bfs", [](cases::CaseCtx& c) -> Val {
         pathfinding::bfs(m, start, now, {}, max_dist, max_age, body, known_only, {}, avoid_first, portals);
     return c.enc(*s);
 });
+
+REGISTER("pathfinding.astar", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int start = c.int_arg(1), target = c.int_arg(2), now = c.int_arg(3);
+    const int max_age = int_param(c, 4, "max_age", 0);
+    const int max_nodes = int_param(c, 5, "max_nodes", -1);
+    return c.enc(pathfinding::astar(m, start, target, now, max_age, max_nodes));
+});

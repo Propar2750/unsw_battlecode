@@ -4,7 +4,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>
+#include <functional>
+#include <queue>
 #include <stdexcept>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace pathfinding {
@@ -299,6 +303,59 @@ int torus_dist(const mapping::Map& m, int a, int b)
     const int dx = std::abs(py_mod(a, w) - py_mod(b, w));
     const int dy = std::abs(py_floordiv(a, w) - py_floordiv(b, w));
     return std::min(dx, w - dx) + std::min(dy, h - dy);
+}
+
+// pathfinding.py:417-483. The heap holds (f, -g, idx) tuples, all distinct (a tile is pushed again only
+// with a smaller g), so a min priority_queue pops them in heapq's order. g, parent and closed are
+// lookup-only. A dragon seen this round always blocks the first step (max(max_age, 0)).
+std::tuple<int, std::optional<std::vector<int>>> astar(const mapping::Map& m, int start, int target, int now,
+                                                       int max_age, int max_nodes)
+{
+    using Result = std::tuple<int, std::optional<std::vector<int>>>;
+    if (start < 0 || target < 0) return Result(UNREACHABLE, std::nullopt);
+    if (start == target) return Result(FOUND, std::vector<int>{});
+    const std::vector<int>& nbr = m.nbr;
+    std::unordered_map<int, int> g{{start, 0}};
+    std::unordered_map<int, std::tuple<int, int>> parent{{start, std::tuple<int, int>(-1, -1)}};
+    std::unordered_set<int> closed;
+    using Node = std::tuple<int, int, int>;        // (f, -g, idx): equal f pops the deeper node first
+    std::priority_queue<Node, std::vector<Node>, std::greater<Node>> heap;
+    heap.emplace(torus_dist(m, start, target), 0, start);
+    int expanded = 0;
+    while (!heap.empty()) {
+        const int ng = std::get<1>(heap.top());
+        int cur = std::get<2>(heap.top());
+        heap.pop();
+        if (closed.count(cur) != 0) continue;
+        expanded += 1;
+        if (0 <= max_nodes && max_nodes < expanded) return Result(TOO_COSTLY, std::nullopt);
+        if (cur == target) {
+            std::vector<int> dirs;
+            while (cur != start) {
+                const auto [p, d] = parent.at(cur);
+                cur = p;
+                dirs.push_back(d);
+            }
+            std::reverse(dirs.begin(), dirs.end());
+            return Result(FOUND, std::move(dirs));
+        }
+        closed.insert(cur);
+        const int t = 1 - ng;
+        const int base = cur * 4;
+        for (int d = 0; d < 4; ++d) {
+            const int nxt = py_at(nbr, base + d);
+            if (nxt < 0 || closed.count(nxt) != 0) continue;
+            const auto gi = g.find(nxt);
+            if (t >= (gi == g.end() ? t + 1 : gi->second)) continue;
+            // a dragon seen this round is still there for our first step (collisions are
+            // checked before anything moves); later steps follow max_age
+            if (!can_enter(m, nxt, t, now, t > 1 ? max_age : std::max(max_age, 0))) continue;
+            g[nxt] = t;
+            parent[nxt] = std::tuple<int, int>(cur, d);
+            heap.emplace(t + torus_dist(m, nxt, target), -t, nxt);
+        }
+    }
+    return Result(UNREACHABLE, std::nullopt);
 }
 
 }  // namespace pathfinding
