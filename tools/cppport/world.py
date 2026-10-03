@@ -24,27 +24,48 @@ Shape (7a; 7b appends pathfinding, routes, safety, normal_turn, queen_turn):
 Rules and edge cases:
   - a module missing from `modules` (not imported in this process) is written with its
     import-time values, hard-coded below; nothing is imported here;
-  - hp values are read live from the module (tests patch them); a name in
-    hyperparameters.py that is not in HP (or the reverse) raises ValueError;
+  - hp values are read live from the module (tests patch them); a public name in
+    hyperparameters.py that is not in HP, or a name in HP that the module lacks, raises
+    ValueError;
+  - every module is looked up by bare name; one whose __file__ is not under BOT_ROOTS
+    (bots/ourbot/) raises ValueError, so a same-named unrelated module is never encoded;
   - a singleton whose attributes differ from its declared field list (a test added one)
     raises ValueError: a field the C++ side can't hold must never be dropped silently;
   - pearls.claimed is written `&intel.claimed` while it is the same dict, inline otherwise;
   - Map._built (a bytearray) is written as a list of ints;
   - a Policy that `is` policy.QUEEN / policy.NORMAL is written `&QUEEN` / `&NORMAL`,
-    any other Policy inline with its 16 fields.
+    any other Policy inline with its 16 fields. The singleton's values must still be its
+    import-time values (POLICY_AT_IMPORT, the ones C++ builds at start-up), else ValueError:
+    a test that mutated a field would otherwise record a silently wrong reference.
 
-Not world (compile-time constants, never written by the bot; mirrored in world.cpp):
+Not world (compile-time constants, never written by the bot; mirrored in world.cpp). From a
+scan of every top-level assignment (and `global` statement) in bots/ourbot/*.py:
   - mapping._DX, _DY, _DIR_BY_TEXT, _TEAM_BY_TEXT, and _DIR_MAP, _TEAM_MAP, _EDGE_MAP,
     _DIR_LIST (lazily built lookup tables of the test-only helper-enum path)
-  - communication._DIRS, portalprobe._DIRS, selfbody._DIR_INDEX
-  - pathfinding._SKIP, queen_turn._CODE_RANK, routes._NO_BODY, routes._NO_CLAIMS
+  - communication._DIRS, portalprobe._DIRS, selfbody._DIR_INDEX, movement.DIRS, movement.DIR_INT
+  - communication.TYPE_QUEEN_POS, TYPE_ENEMIES, TYPE_STATUS, TYPE_DISTRESS, TYPE_PEARL_CLAIM,
+    TYPE_QUEEN_CLAIM, TYPE_PORTAL_PROBE, MAX_LENGTH, MAX_REPORTED, MAX_DISTRESS
+  - pathfinding._SKIP, queen_turn._CODE_RANK, routes._NO_BODY, routes._NO_CLAIMS,
+    defense.TRAP_NAMES, fallback.SPLIT
+  - int codes: mapping.N/E/S/W, pathfinding.N/E/S/W, FOUND, UNREACHABLE, TOO_COSTLY,
+    safety.ROOM, UNKNOWN_NO_PATH, NO_WAY_BACK, BLOCKED, routes.ROOM, POCKET
   - policy.NORMAL, policy.QUEEN (built from hp on import, never reassigned; encoded only as
-    argument references &NORMAL / &QUEEN)
+    argument references &NORMAL / &QUEEN), and the aliases defense.POL, normal_turn.POL,
+    queen_turn.POL (each `is` one of them)
+  - the module references normal_turn / queen_turn._load_rest binds as globals (attacking,
+    defendqueen, defense, explorer, fallback, patrol, pearls, routes, splitting): their state is
+    world through those modules; whether they are bound is normal_turn._rest / queen_turn._rest
+  - helper.py (the unswbc template: game, ct and its lookup tables are engine I/O) and main.py's
+    ct, game, m, body: argument objects, encoded by encode_controller / encode_value
 config.DEBUG IS world: tests patch it and it changes output.
 """
 import sys
+from pathlib import Path
 
 from tools.cppport.pyval import PyObj, Ref, _obj_fields, encode
+
+# A module is encoded only if its __file__ is under one of these (the tracer of a pyref copy adds its own).
+BOT_ROOTS = (Path(__file__).resolve().parents[2] / "bots" / "ourbot",)
 
 # Every hyperparameter, in hyperparameters.py definition order, with its default.
 HP = (
@@ -104,6 +125,17 @@ HP = (
     ("FIRST_TURN_ROWS", 5),             # hyperparameters.py:82
 )
 
+_HPD = dict(HP)
+# policy.NORMAL / policy.QUEEN as built on import (policy.py:78-81) from the hp defaults, with
+# helper Constants.VISION_RADIUS = 3: the values C++ builds at start-up (policy.cpp). A singleton is
+# written &NORMAL / &QUEEN only while its values still equal these.
+POLICY_AT_IMPORT = {
+    "NORMAL": ("NORMAL", True, True, _HPD["ROOM_TILES"], True, True, 0, True, False, 0, False,
+               3, True, False, True, _HPD["EXPLORE_ALLY_PENALTY"]),
+    "QUEEN": ("QUEEN", True, False, _HPD["QUEEN_ROOM_TILES"], False, False, _HPD["QUEEN_FOG_TILES"], False, True,
+              _HPD["QUEEN_UNSURE_EXTRA"], True, _HPD["QUEEN_SPRINT_RADIUS"], False, True, False, 0),
+}
+
 # Attribute lists of the world's object types, in Python attribute order (__slots__ or __init__ order).
 FIELDS = {
     "MergeTarget": ("best",),                                             # communication.py:242-243
@@ -158,8 +190,26 @@ def _check_fields(obj):
         raise ValueError(f"world: {name} fields {got} != declared {want}")
 
 
+def _module(modules, name):
+    """modules[name], or None if absent; ValueError unless its __file__ is under BOT_ROOTS."""
+    mod = modules.get(name)
+    if mod is None:
+        return None
+    f = getattr(mod, "__file__", None)
+    if f is None or not any(Path(f).resolve().is_relative_to(r) for r in BOT_ROOTS):
+        raise ValueError(f"world: module {name!r} ({f}) is not under {[str(r) for r in BOT_ROOTS]}")
+    return mod
+
+
+def _singleton(o, name):
+    """&NAME for a policy singleton, after checking it still holds its import-time values."""
+    if encode(o._values()) != encode(POLICY_AT_IMPORT[name]):
+        raise ValueError(f"world: policy.{name} was changed after import: {o._values()}")
+    return "&" + name
+
+
 def _hook(modules):
-    pol = modules.get("policy")
+    pol = _module(modules, "policy")
 
     def hook(o):
         t = type(o)
@@ -167,9 +217,9 @@ def _hook(modules):
             return "[" + ",".join(str(b) for b in o) + "]"
         if pol is not None and t is pol.Policy:
             if o is pol.QUEEN:
-                return "&QUEEN"
+                return _singleton(o, "QUEEN")
             if o is pol.NORMAL:
-                return "&NORMAL"
+                return _singleton(o, "NORMAL")
         if t.__name__ in FIELDS:
             _check_fields(o)
         return None
@@ -185,25 +235,29 @@ def _hp(mod):
     if mod is None:
         return dict(HP)
     names = [n for n, _ in HP]
-    extra = sorted(set(k for k in vars(mod) if not k.startswith("_")) - set(names))
+    have = vars(mod)
+    missing = [n for n in names if n not in have]
+    if missing:
+        raise ValueError(f"world: world.HP names {missing} are missing from hyperparameters")
+    extra = sorted(set(k for k in have if not k.startswith("_")) - set(names))
     if extra:
         raise ValueError(f"world: hyperparameters {extra} are not in world.HP")
-    return {n: getattr(mod, n) for n in names}
+    return {n: have[n] for n in names}
 
 
 def encode_world(modules=None) -> str:
     """The whole world. modules: name -> module (default sys.modules); a missing name gets its defaults."""
     modules = sys.modules if modules is None else modules
     defaults = _defaults()
-    out = {"hp": _hp(modules.get("hyperparameters"))}
+    out = {"hp": _hp(_module(modules, "hyperparameters"))}
     for name, globs in MODULES:
-        mod = modules.get(name)
+        mod = _module(modules, name)
         if mod is None:
             vals = defaults[name]
         else:
             vals = {g: getattr(mod, g) for g in globs}
             if name == "pearls":
-                intel = modules.get("intel")
+                intel = _module(modules, "intel")
                 if intel is not None and vals["claimed"] is intel.claimed:
                     vals["claimed"] = Ref("intel.claimed")
         out[name] = PyObj(name, vals)
@@ -219,7 +273,7 @@ def encode_controller(ct) -> str:
     echoes (kelp, ally, ally_head, enemy, enemy_head), unit_limit (ct.unit_limit, N if absent).
     Outputs (logs, moves, sonar sent) are not part of it.
     """
-    D = sys.modules["helper"].Direction
+    D = _module(sys.modules, "helper").Direction
     dirs = (D.NORTH, D.EAST, D.SOUTH, D.WEST)
     tiles = []
     for t in ct.get_tiles():

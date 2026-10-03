@@ -25,6 +25,10 @@ struct Policy {
     int explore_ally_penalty;
 };
 
+// NORMAL and QUEEN are dynamically initialised (policy.cpp: a std::string member). Other translation
+// units must bind them by reference (`const Policy& POL = policy::QUEEN;`) and never copy them by value
+// at namespace scope: a namespace-scope copy in another .cpp may be initialised before policy.cpp runs
+// (static-init order across translation units is unspecified) and would copy an empty Policy.
 extern const Policy NORMAL;
 extern const Policy QUEEN;
 

@@ -1,12 +1,23 @@
 // The world codec, C++ side: see world.hpp and tools/cppport/world.py (its twin; same rules).
 //
-// Not world (compile-time constants, never written by the bot; same list as world.py):
+// Not world (compile-time constants, never written by the bot; same list as world.py, from a scan of
+// every top-level assignment and `global` statement in bots/ourbot/*.py):
 //   - mapping._DX, _DY, _DIR_BY_TEXT, _TEAM_BY_TEXT, and _DIR_MAP, _TEAM_MAP, _EDGE_MAP, _DIR_LIST
 //     (lazily built lookup tables of the test-only helper-enum path)
-//   - communication._DIRS, portalprobe._DIRS, selfbody._DIR_INDEX
-//   - pathfinding._SKIP, queen_turn._CODE_RANK, routes._NO_BODY, routes._NO_CLAIMS
+//   - communication._DIRS, portalprobe._DIRS, selfbody._DIR_INDEX, movement.DIRS, movement.DIR_INT
+//   - communication.TYPE_QUEEN_POS, TYPE_ENEMIES, TYPE_STATUS, TYPE_DISTRESS, TYPE_PEARL_CLAIM,
+//     TYPE_QUEEN_CLAIM, TYPE_PORTAL_PROBE, MAX_LENGTH, MAX_REPORTED, MAX_DISTRESS
+//   - pathfinding._SKIP, queen_turn._CODE_RANK, routes._NO_BODY, routes._NO_CLAIMS,
+//     defense.TRAP_NAMES, fallback.SPLIT
+//   - int codes: mapping.N/E/S/W, pathfinding.N/E/S/W, FOUND, UNREACHABLE, TOO_COSTLY,
+//     safety.ROOM, UNKNOWN_NO_PATH, NO_WAY_BACK, BLOCKED, routes.ROOM, POCKET
 //   - policy::NORMAL, policy::QUEEN (built from hp at start-up, never reassigned; written only as the
-//     argument references &NORMAL / &QUEEN)
+//     argument references &NORMAL / &QUEEN), and the aliases defense.POL, normal_turn.POL,
+//     queen_turn.POL (each one of them)
+//   - the module references normal_turn / queen_turn._load_rest binds as globals (attacking,
+//     defendqueen, defense, explorer, fallback, patrol, pearls, routes, splitting): their state is
+//     world through those modules; whether they are bound is normal_turn._rest / queen_turn._rest
+//   - helper.py (engine I/O) and main.py's ct, game, m, body: argument objects
 // config::DEBUG IS world.
 #include "world.hpp"
 #include <array>

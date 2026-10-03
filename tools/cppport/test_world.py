@@ -8,6 +8,7 @@ real helper.Controller encode the same board the same way.
 """
 import ast
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -42,8 +43,12 @@ NOW = 10
 
 
 @pytest.fixture(autouse=True)
-def fresh_singletons():
-    """Every module global the world holds starts at its import value (conftest's fixtures don't run here)."""
+def fresh_singletons(monkeypatch):
+    """Every module global the world holds starts at its import value (conftest's fixtures don't run here).
+
+    config.DEBUG is set False for the test (a local debug.flag makes it True at import) and restored after."""
+    monkeypatch.setattr(config, "DEBUG", False)
+
     def reset():
         actions._sent = None
         communication.merge_target.best = None
@@ -239,3 +244,34 @@ def test_controller_form():
     tiles = decode(text).fields["tiles"]
     assert tiles[24][:5] == (0, 0, False, 5, (2, decode('@Team{value="B"}'), decode('@Direction{value="W"}'), True))
     assert tiles[24][5][0] == (decode("@EdgeType{value=2}"), 4)
+
+
+def test_hp_name_missing_from_module_raises(monkeypatch):
+    monkeypatch.delattr(hyperparameters, "PEARL_RADIUS")
+    with pytest.raises(ValueError, match="PEARL_RADIUS"):
+        world.encode_world()
+
+
+def test_policy_import_values_are_the_singletons():
+    assert policy.NORMAL._values() == world.POLICY_AT_IMPORT["NORMAL"]
+    assert policy.QUEEN._values() == world.POLICY_AT_IMPORT["QUEEN"]
+
+
+def test_mutated_policy_singleton_raises(monkeypatch):
+    monkeypatch.setattr(policy.QUEEN, "room_tiles", 80)
+    with pytest.raises(ValueError, match="QUEEN"):
+        world.encode_value(policy.QUEEN)
+    monkeypatch.setattr(policy.NORMAL, "may_trade", 1)          # == True, but not the bool C++ holds
+    with pytest.raises(ValueError, match="NORMAL"):
+        world.encode_value(policy.NORMAL)
+
+
+def test_module_from_outside_the_bot_raises():
+    fake = types.ModuleType("actions")
+    fake.__file__ = "/elsewhere/actions.py"
+    fake._sent = None
+    with pytest.raises(ValueError, match="actions"):
+        world.encode_world(modules={"actions": fake})
+    nofile = types.ModuleType("intel")
+    with pytest.raises(ValueError, match="intel"):
+        world.encode_world(modules={"intel": nofile})
