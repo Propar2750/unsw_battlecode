@@ -7,6 +7,7 @@
 #include "pathfinding.hpp"
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <unordered_set>
 
 namespace defense {
@@ -112,6 +113,51 @@ Dist distances(const mapping::Map& m, const std::vector<int>& threats, const End
         }
     }
     return dist;
+}
+
+std::tuple<int, int, int, int> choose(const mapping::Map& m, const Ends& ends, const std::set<int>& flagged,
+                                      const Dist& dist, int now)
+{
+    PyDict<int, int> order;
+    {
+        int i = 0;
+        for (const auto& kv : ends) order.set(kv.first, i++);
+    }
+    // sorted(ends, key=(e in flagged, -dist[e], len(path), order[e])): every key is computed first, as
+    // Python does; order[e] is unique, so the order is total.
+    using SortKey = std::tuple<bool, int, int, int>;
+    std::vector<std::pair<SortKey, int>> keyed;
+    for (const auto& [e, end] : ends)
+        keyed.emplace_back(SortKey{flagged.count(e) != 0, -dist.get(e), static_cast<int>(std::get<0>(end).size()),
+                                   order.get(e)},
+                           e);
+    std::stable_sort(keyed.begin(), keyed.end(),
+                     [](const auto& a, const auto& b) { return a.first < b.first; });
+    // cands[:hp.DEFENSE_ROOM_CHECKS] with Python's slice rule (a negative stop counts from the end)
+    const int n_cands = static_cast<int>(keyed.size());
+    const int cap = hp::DEFENSE_ROOM_CHECKS;
+    const int stop = cap >= 0 ? std::min(cap, n_cands) : std::max(n_cands + cap, 0);
+    int best = -1, best_code = safety::NO_WAY_BACK, best_reached = 0;
+    using Key = std::tuple<int, bool, int, int, int, int>;
+    std::optional<Key> best_key;
+    int checked = 0;
+    for (int i = 0; i < stop; ++i) {
+        const int e = keyed[static_cast<std::size_t>(i)].second;
+        const End& end = ends.get(e);
+        const auto [code, reached] = safety::trap_class(m, std::get<2>(end), now, POL);
+        checked += 1;
+        const bool bad = flagged.count(e) != 0;
+        const Key key{code, bad, code == safety::ROOM ? 0 : -reached, -dist.get(e),
+                      static_cast<int>(std::get<0>(end).size()), order.get(e)};
+        if (!best_key.has_value() || key < *best_key) {
+            best = e;
+            best_key = key;
+            best_code = code;
+            best_reached = reached;
+        }
+        if (code == safety::ROOM && !bad) break;
+    }
+    return {best, best_code, best_reached, checked};
 }
 
 }  // namespace defense

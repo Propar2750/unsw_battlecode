@@ -18,3 +18,8 @@ REGISTER("defense.distances", [](cases::CaseCtx& c) -> Val {
     return c.enc(defense::distances(c.arg<Map>(0), c.arg<std::vector<int>>(1), c.arg<defense::Ends>(2),
                                     c.arg<std::vector<int>>(3), c.int_arg(4)));
 });
+
+REGISTER("defense.choose", [](cases::CaseCtx& c) -> Val {
+    return c.enc(defense::choose(c.arg<Map>(0), c.arg<defense::Ends>(1), c.arg<std::set<int>>(2),
+                                 c.arg<defense::Dist>(3), c.int_arg(4)));
+});
