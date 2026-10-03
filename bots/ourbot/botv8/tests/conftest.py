@@ -18,7 +18,7 @@ import pytest  # noqa: E402
 
 import enemy_length  # noqa: E402
 import intel  # noqa: E402
-from helper import Direction, DragonPart, Edge, EdgeType, Position, Team, Tile  # noqa: E402
+from helper import Direction, DragonPart, Edge, EdgeType, Position, SonarEchoes, Team, Tile  # noqa: E402
 
 DIRS = [Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST]   # by int N=0 E=1 S=2 W=3
 OFF = [(0, -1), (1, 0), (0, 1), (-1, 0)]
@@ -66,6 +66,15 @@ def fresh_pearl_claims():
     intel.claimed.clear()
 
 
+@pytest.fixture(autouse=True)
+def fresh_portal_probe():
+    """Every test starts with no probe sent or heard (portalprobe.probe)."""
+    import portalprobe
+    portalprobe.probe.reset()
+    yield
+    portalprobe.probe.reset()
+
+
 def dir_between(a, b, w, h):
     """Direction int d such that one wrapped step from a in d lands on b, else None."""
     for d, (dx, dy) in enumerate(OFF):
@@ -95,6 +104,7 @@ class FakeCt:
         self.unit_count = 1   # our team's dragons; can_split needs unit_count < unit_limit
         self.unit_limit = 10
         self.sonar_in = []    # u64 words get_sonar_messages returns
+        self.echoes = SonarEchoes()   # what get_sonar_echoes returns (sonar echo totals)
 
     # --- helper.Controller API used by botv5 ---
     def get_id(self):
@@ -132,6 +142,9 @@ class FakeCt:
 
     def get_sonar_messages(self):
         return list(self.sonar_in)
+
+    def get_sonar_echoes(self):
+        return self.echoes
 
     def send_sonar(self, d, word):
         self.sent.append(f"SONAR {d.value} {word}")

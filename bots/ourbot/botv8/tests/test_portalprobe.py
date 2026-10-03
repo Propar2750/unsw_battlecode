@@ -1,0 +1,184 @@
+"""portalprobe: probe send (after the move), read (turn start), own-body trace (spec §4)."""
+import pytest
+
+import communication
+import hyperparameters
+import intel
+import portalprobe
+from conftest import FakeCt
+from helper import SonarEchoes
+from policy import NORMAL, QUEEN
+from trapboard import blank, see_all
+
+NOW = 7
+N, E, S, W = 0, 1, 2, 3
+
+
+def board(kelp=True):
+    m = see_all(blank(16, 16, now=NOW)); m.my_team = 0
+    h = m.idx(5, 5)
+    m.set_edge(h, N, 3, 9); m.set_edge(m.idx(10, 10), S, 3, 9)
+    assert m.nbr[h * 4 + N] >= 0
+    if kelp:
+        # the column past the exit is a ring that comes back through the portal onto our own
+        # head (the trace would count that as our body); kelp right past the exit ends the ray
+        m.set_edge(m.nbr[h * 4 + N], N, 2, -1)
+    return m, h, m.nbr[h * 4 + N]
+
+
+class Body:
+    def __init__(self, tiles): self.predicted = tiles
+
+
+# --- send
+def test_send_without_portal_is_false_and_silent():
+    m = see_all(blank(16, 16, now=NOW)); h = m.idx(5, 5)
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
+    assert portalprobe.probe.send(ct, m, Body([m.idx(5, 7), m.idx(5, 6), h]), NOW, NORMAL) is False
+    assert ct.sent == []
+
+
+def test_send_probes_portal_edge_only():
+    m, h, ex = board()
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
+    assert portalprobe.probe.send(ct, m, Body([m.idx(5, 7), m.idx(5, 6), h]), NOW, NORMAL) is True
+    assert len(ct.sent) == 1 and ct.sent[0].startswith("SONAR N ")
+    word = int(ct.sent[0].split()[2])
+    assert communication.decode(word) == (communication.TYPE_PORTAL_PROBE, 5, 5, 3, 0, 0)
+
+
+def test_send_skips_the_edge_behind_the_head():
+    m, h, ex = board()
+    ct = FakeCt(16, 16, head=(5, 5), length=2, dragon_id=5)
+    assert portalprobe.probe.send(ct, m, Body([ex, h]), NOW, NORMAL) is False   # neck across the portal
+
+
+def test_send_sets_intent_on_next_dir_only():
+    m, h, ex = board()
+    m.set_edge(h, E, 3, 11); m.set_edge(m.idx(12, 2), W, 3, 11)
+    portalprobe.probe.next_dir = N
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
+    portalprobe.probe.send(ct, m, Body([m.idx(5, 7), m.idx(5, 6), h]), NOW, NORMAL)
+    got = {s.split()[1]: communication.decode(int(s.split()[2])) for s in ct.sent}
+    assert got["N"][5] == 1 and got["E"][5] == 0
+
+
+def test_send_stuck_bit():
+    m, h, ex = board()
+    for d in (E, W):
+        m.set_edge(h, d, 2, -1)                       # kelp; S is the neck
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
+    portalprobe.probe.send(ct, m, Body([m.idx(5, 7), m.idx(5, 6), h]), NOW, NORMAL)
+    assert communication.decode(int(ct.sent[0].split()[2]))[4] == 1
+
+
+def test_send_queen_and_switch_off(monkeypatch):
+    m, h, ex = board()
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=0)
+    assert portalprobe.probe.send(ct, m, Body([m.idx(5, 7), m.idx(5, 6), h]), NOW, QUEEN) is False
+    monkeypatch.setattr(hyperparameters, "PORTAL_PROBE", False)
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
+    assert portalprobe.probe.send(ct, m, Body([m.idx(5, 7), m.idx(5, 6), h]), NOW, NORMAL) is False
+    assert ct.sent == []
+
+
+# --- read
+def _probed(m, h, length=5):
+    ct = FakeCt(16, 16, head=(5, 5), length=length, dragon_id=5)
+    portalprobe.probe.send(ct, m, Body([m.idx(5, 7), m.idx(5, 6), h]), NOW, NORMAL)
+    return ct
+
+
+def test_read_level0_kelp_echo():
+    m, h, ex = board(); ct = _probed(m, h)
+    ct.echoes = SonarEchoes(kelp=1)
+    portalprobe.probe.read(ct, m, NOW + 1, NORMAL)
+    assert portalprobe.probe.wall_dirs == set() and portalprobe.probe.avoid_dirs == set()
+
+
+@pytest.mark.parametrize("kind", ["ally", "ally_head", "enemy", "enemy_head"])
+def test_read_level1_dragon_echo_long_avoids(kind):
+    m, h, ex = board(); ct = _probed(m, h, length=5)
+    ct.echoes = SonarEchoes(**{kind: 1})
+    portalprobe.probe.read(ct, m, NOW + 1, NORMAL)
+    assert portalprobe.probe.avoid_dirs == {N} and portalprobe.probe.wall_dirs == set()
+
+
+def test_read_level1_short_crosses():
+    m, h, ex = board(); ct = _probed(m, h, length=3)
+    ct.echoes = SonarEchoes(ally_head=1)
+    portalprobe.probe.read(ct, m, NOW + 1, NORMAL)
+    assert portalprobe.probe.avoid_dirs == set()
+
+
+def test_read_ignores_echoes_after_a_moved_head():
+    m, h, ex = board(); ct = _probed(m, h, length=5)
+    ct.head_xy = (6, 5); ct.echoes = SonarEchoes(ally_head=1)
+    portalprobe.probe.read(ct, m, NOW + 1, NORMAL)
+    assert portalprobe.probe.avoid_dirs == set()
+
+
+def test_read_level2_peer_is_wall_and_reserved():
+    m, h, ex = board()
+    ct = FakeCt(16, 16, head=(5, 5), length=5, dragon_id=5)
+    intel.board.probes = [(*m.xy(ex), 3, 0, 1)]
+    portalprobe.probe.read(ct, m, NOW, NORMAL)
+    assert portalprobe.probe.wall_dirs == {N}
+    assert portalprobe.probe.peers == [(N, 3, 0, 1)]
+    assert ex in m.reserved
+
+
+def test_read_drops_packet_not_from_an_exit():
+    m, h, ex = board()
+    ct = FakeCt(16, 16, head=(5, 5), length=5, dragon_id=5)
+    intel.board.probes = [(1, 1, 3, 0, 1)]
+    portalprobe.probe.read(ct, m, NOW, NORMAL)
+    assert portalprobe.probe.wall_dirs == set() and portalprobe.probe.peers == []
+
+
+def test_read_unknown_exit_match_is_wall_only():
+    m = see_all(blank(16, 16, now=NOW)); m.my_team = 0; h = m.idx(5, 5)
+    m.set_edge(h, N, 3, 9)                            # exit unknown
+    ct = FakeCt(16, 16, head=(5, 5), length=5, dragon_id=5)
+    intel.board.probes = [(1, 1, 3, 0, 1)]
+    portalprobe.probe.read(ct, m, NOW, NORMAL)
+    assert portalprobe.probe.wall_dirs == {N} and portalprobe.probe.peers == []
+
+
+def test_read_queen_on_exit_is_wall():
+    m, h, ex = board()
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
+    intel.board.probes = []
+    intel.board.queen = (*m.xy(ex), NOW)                # stored (x, y, round) as intel keeps it
+    portalprobe.probe.sent = (N,); portalprobe.probe.sent_from = h
+    portalprobe.probe.read(ct, m, NOW, NORMAL)
+    assert portalprobe.probe.wall_dirs == {N}
+
+
+def test_read_own_body_echo_subtracted():
+    m, h, ex = board(kelp=False)
+    t = m.nbr[ex * 4 + N]                               # next tile on the ray past the exit
+    assert t >= 0
+    ct = FakeCt(16, 16, head=(5, 5), length=5, dragon_id=5)
+    assert portalprobe.probe.send(ct, m, Body([t, m.idx(5, 6), h]), NOW, NORMAL) is True
+    assert portalprobe.probe.self_expected == 1
+    ct.echoes = SonarEchoes(ally=1)                     # that is our own body
+    portalprobe.probe.read(ct, m, NOW + 1, NORMAL)
+    assert portalprobe.probe.avoid_dirs == set()
+
+
+def test_read_resets_next_dir_and_returns_early():
+    m, h, ex = board()
+    portalprobe.probe.next_dir = 2
+    ct = FakeCt(16, 16, head=(5, 5), length=5, dragon_id=5)
+    portalprobe.probe.read(ct, m, NOW, NORMAL)
+    assert portalprobe.probe.next_dir == -1 and portalprobe.probe.wall_dirs == set()
+
+
+def test_read_switch_off(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "PORTAL_PROBE", False)
+    m, h, ex = board()
+    ct = FakeCt(16, 16, head=(5, 5), length=5, dragon_id=5)
+    intel.board.probes = [(*m.xy(ex), 3, 0, 1)]
+    portalprobe.probe.read(ct, m, NOW, NORMAL)
+    assert portalprobe.probe.wall_dirs == set() and ex not in m.reserved
