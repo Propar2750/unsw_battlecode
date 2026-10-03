@@ -49,7 +49,7 @@ def main() -> None:
         m.update(ct, now)                    # vision -> map (pearls, edges, other dragons)
         body.update(ct, m)                   # last turn's prediction, checked -> self layer
         enemy_length.enemies.update(ct, m)   # enemy segments in view -> length estimates
-        intel.board.update(ct, m, now, pol)  # sonar inbox -> queen position, enemy reports, merge messages
+        intel.board.update(ct, m, now, pol)  # sonar inbox -> queen position, enemy reports, merge messages, claimed pearls
         did = planner.execute_turn(ct, m, body, now)
         if config.DEBUG:
             import safety                    # DEBUG only: friendly_check's flags this turn (safety has no ct)
@@ -58,7 +58,7 @@ def main() -> None:
             safety.friendly_log.clear()
             ct.output_log("TURN", now, role, did)   # what the turn did: pearl, explore, fallback, split, ...
         body.predict(ct, m)                  # replay this turn's action for next turn
-        intel.board.send(ct, m, body, now, pol)   # one sonar word: queen position, merge status, enemies or relay
+        intel.board.send(ct, m, body, now, pol)   # one sonar word: queen position, merge status, enemies, relay or pearl claim
         unswbc.end_turn()
 
 

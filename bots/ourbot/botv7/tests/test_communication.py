@@ -197,3 +197,52 @@ def test_merge_target_empty_msgs_keep_old():
     t.hear([], 103, 5)
     assert t.get(103, 5) == (1, 1)
     assert comm.MergeTarget().get(0, 0) is None
+
+
+# --- pearl claims (spec docs/specs/2026-10-02-pearl-claims.md §1) ---
+
+def test_pearl_claim_round_trips():
+    for x, y in [(0, 0), (63, 63), (17, 40), (5, 0)]:
+        assert comm.decode(comm.encode_claim(x, y)) == (comm.TYPE_PEARL_CLAIM, x, y)
+
+
+def test_queen_claim_round_trips_every_queen_r4():
+    for qx, qy, cx, cy in [(0, 0, 0, 0), (63, 63, 63, 63), (17, 40, 3, 9), (63, 0, 0, 63)]:
+        for qr in range(4):
+            w = comm.encode_queen_claim(qx, qy, 200 + qr, cx, cy)
+            assert comm.decode(w) == (comm.TYPE_QUEEN_CLAIM, qx, qy, qr, cx, cy)
+
+
+def test_queen_claim_parts_do_not_spill_into_each_other():
+    a = comm.decode(comm.encode_queen_claim(0, 0, 0, 5, 6))
+    b = comm.decode(comm.encode_queen_claim(63, 63, 3, 5, 6))
+    c = comm.decode(comm.encode_queen_claim(7, 8, 1, 63, 63))
+    assert a[4:] == b[4:] == (5, 6)
+    assert c[1:4] == (7, 8, 1)
+
+
+def test_queen_claim_queen_part_reads_like_queen_pos():
+    """The first 14 payload bits sit where QUEEN_POS keeps x, y, r4."""
+    q = comm.decode(comm.encode_queen(20, 21, 99))
+    qc = comm.decode(comm.encode_queen_claim(20, 21, 99, 4, 5))
+    assert q[1:] == qc[1:4]
+
+
+def test_claim_words_fit_u64_type_on_top_check_at_the_bottom_unused_bits_zero():
+    for w, typ, low in [(comm.encode_claim(63, 63), 5, 49), (comm.encode_queen_claim(63, 63, 3, 63, 63), 6, 35)]:
+        assert 0 <= w < 1 << 64
+        assert w >> 61 == typ
+        assert w & 0x3F == comm.checksum(w)
+        assert w & ((1 << low) - 1) & ~0x3F == 0
+
+
+def test_claim_words_fail_the_check_on_a_flipped_bit():
+    for w in (comm.encode_claim(10, 20), comm.encode_queen_claim(10, 20, 1, 30, 40)):
+        for bit in range(64):
+            assert comm.decode(w ^ (1 << bit)) is None, bit
+
+
+def test_type_7_is_still_dropped():
+    for payload in (0, 1 << 40, (1 << 61) - 1 & ~0x3F):
+        w = (7 << 61) | payload
+        assert comm.decode(w | comm.checksum(w)) is None

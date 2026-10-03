@@ -350,3 +350,131 @@ def test_call_distress_names_a_dragon_once():
     ct, m, body = update(100, pol=QUEEN, allies=[([(11, 9), (10, 9), (9, 9), (9, 10)], 9)])
     intel.board.call_distress(ct, m, m.idx(10, 10), 100)
     assert intel.board.distress == [9]
+
+
+# --- pearl claims: receiving (spec docs/specs/2026-10-02-pearl-claims.md §4) ---
+
+def test_a_heard_claim_blacklists_the_tile_this_round_and_the_next():
+    update(100, sonar=[comm.encode_claim(4, 5)])
+    assert intel.claimed == {5 * W + 4: 100 + hp.PEARL_CLAIM_ROUNDS - 1}
+    assert intel.claimed == {5 * W + 4: 101}
+
+
+def test_a_repeated_claim_extends_and_never_shortens():
+    update(100, sonar=[comm.encode_claim(4, 5)])
+    update(101, sonar=[comm.encode_claim(4, 5)])
+    assert intel.claimed == {5 * W + 4: 102}
+    intel.claimed[5 * W + 4] = 110
+    update(102, sonar=[comm.encode_claim(4, 5)])
+    assert intel.claimed == {5 * W + 4: 110}
+
+
+def test_several_claims_in_one_turn_are_all_kept():
+    update(100, sonar=[comm.encode_claim(4, 5), comm.encode_queen_claim(20, 21, 100, 6, 7)])
+    assert intel.claimed == {5 * W + 4: 101, 7 * W + 6: 101}
+
+
+def test_an_off_map_claim_is_dropped():
+    update(100, sonar=[comm.encode_claim(40, 5), comm.encode_claim(4, 30),
+                       comm.encode_queen_claim(20, 21, 100, 63, 1)])
+    assert intel.claimed == {}
+    assert intel.board.queen == (20, 21, 100)                   # an off-map claim part leaves the queen part usable
+
+
+def test_a_claim_for_our_last_claim_is_ignored():
+    intel.board.claim = 5 * W + 4                               # what we claimed last turn
+    update(100, sonar=[comm.encode_claim(4, 5), comm.encode_queen_claim(20, 21, 100, 4, 5),
+                       comm.encode_claim(6, 7)])
+    assert intel.claimed == {7 * W + 6: 101}
+    assert intel.board.last_claim == 5 * W + 4 and intel.board.claim == -1
+
+
+def test_claim_rolls_over_into_last_claim_every_update():
+    intel.board.claim = 77
+    update(100)
+    assert (intel.board.last_claim, intel.board.claim) == (77, -1)
+    update(101)
+    assert (intel.board.last_claim, intel.board.claim) == (-1, -1)
+    update(102, sonar=[comm.encode_claim(17, 2)])               # last_claim -1: 77 was two turns ago
+    assert intel.claimed == {77: 103}
+
+
+def test_the_queen_ignores_claims():
+    update(100, pol=QUEEN, sonar=[comm.encode_claim(4, 5), comm.encode_queen_claim(20, 21, 100, 6, 7)])
+    assert intel.claimed == {}
+    assert intel.board.queen is None and intel.board.merge_msgs == []
+
+
+@pytest.mark.parametrize("age", [0, 1, 2, 3])
+def test_queen_claim_queen_part_is_exactly_a_queen_pos(age):
+    now = END                                                    # merge_msgs too
+    update(now, sonar=[comm.encode_queen(20, 21, now - age), comm.encode_status(15, 15, 9)])
+    want = (intel.board.queen, intel.board.merge_msgs)
+    intel.board.reset()
+    update(now, sonar=[comm.encode_queen_claim(20, 21, now - age, 4, 5), comm.encode_status(15, 15, 9)])
+    assert (intel.board.queen, intel.board.merge_msgs) == want
+    assert intel.claimed == {5 * W + 4: now + 1}
+
+
+def test_queen_claim_queen_part_off_map_or_before_round_0_is_dropped():
+    update(100, sonar=[comm.encode_queen_claim(40, 2, 100, 4, 5)])
+    assert intel.board.queen is None and intel.claimed == {5 * W + 4: 101}
+    intel.claimed.clear()
+    update(1, sonar=[comm.encode_queen_claim(1, 2, 3, 4, 5)])     # age 2 would be round -1
+    assert intel.board.queen is None and intel.claimed == {5 * W + 4: 2}
+
+
+def test_claims_switched_off_drop_type_5_and_6_whole(monkeypatch):
+    monkeypatch.setattr(hp, "PEARL_CLAIMS", False)
+    update(100, sonar=[comm.encode_claim(4, 5), comm.encode_queen_claim(20, 21, 100, 6, 7)])
+    assert intel.claimed == {}
+    assert intel.board.queen is None and intel.board.merge_msgs == []
+
+
+# --- pearl claims: sending (spec docs/specs/2026-10-02-pearl-claims.md §3) ---
+
+def test_a_claim_alone_sends_pearl_claim():
+    ct, m, body = update(100)
+    intel.board.claim = m.idx(4, 5)
+    assert send(ct, m, body, 100) == (comm.TYPE_PEARL_CLAIM, 4, 5)
+
+
+def test_a_known_queen_and_a_claim_send_queen_claim_with_her_stored_round():
+    ct, m, body = update(101, sonar=[comm.encode_queen(20, 21, 99)])
+    intel.board.claim = m.idx(4, 5)
+    assert send(ct, m, body, 101) == (comm.TYPE_QUEEN_CLAIM, 20, 21, 99 % 4, 4, 5)
+
+
+def test_a_known_queen_without_a_claim_still_sends_queen_pos():
+    ct, m, body = update(101, sonar=[comm.encode_queen(20, 21, 99)])
+    assert intel.board.claim == -1
+    assert send(ct, m, body, 101) == (comm.TYPE_QUEEN_POS, 20, 21, 99 % 4)
+
+
+def test_enemies_near_the_queen_beat_a_claim():
+    ct, m, body = update(100, sonar=[comm.encode_queen(10, 7, 100)], enemies=[([(12, 7), (12, 8)], 11)])
+    intel.board.claim = m.idx(4, 5)
+    assert send(ct, m, body, 100) == (comm.TYPE_ENEMIES, [(12, 7)], 0, 10, 7, 0)
+
+
+def test_the_endgame_sends_status_not_a_claim():
+    ct, m, body = update(END, sonar=[comm.encode_queen(20, 21, END)])
+    intel.board.claim = m.idx(4, 5)
+    assert send(ct, m, body, END) == (comm.TYPE_STATUS, 10, 9, 3)
+    ct, m, body = update(END)
+    intel.board.claim = m.idx(4, 5)
+    assert send(ct, m, body, END) == (comm.TYPE_STATUS, 10, 9, 3)
+
+
+def test_endgame_with_unknown_head_falls_through_to_the_claim():
+    ct, m, body = update(END)
+    intel.board.claim = m.idx(4, 5)
+    body.predicted = None
+    intel.board.send(ct, m, body, END, NORMAL)
+    assert sent_words(ct) == (comm.TYPE_PEARL_CLAIM, 4, 5)
+
+
+def test_the_queens_word_ignores_a_claim():
+    ct, m, body = update(100, pol=QUEEN)
+    intel.board.claim = m.idx(4, 5)                              # can't happen; her branch never reads it
+    assert send(ct, m, body, 100, QUEEN) == (comm.TYPE_QUEEN_POS, 10, 9, 100 % 4)

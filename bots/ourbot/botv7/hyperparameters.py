@@ -60,6 +60,10 @@ QUEEN_POS_MAX_AGE = 2      # rounds a queen position (seen or heard) stays usabl
 ENEMY_REPORT_MAX_AGE = 1   # rounds an enemy report stays usable by the queen (intel.py)
 ENEMY_REPORT_RADIUS = 5    # Chebyshev radius round the queen of the box normal dragons report enemy heads in (11x11)
 
+# Pearl claims over sonar (intel.py, pearls.py, routes.py; spec docs/specs/2026-10-02-pearl-claims.md, issue #16)
+PEARL_CLAIMS = True        # send pearl claims and skip pearls allies claimed (intel, pearls, routes); False = off
+PEARL_CLAIM_ROUNDS = 2     # rounds a heard claim blacklists its pearl: the round it is heard and the next
+
 # Multi-pearl routes (routes.py; spec docs/specs/2026-09-30-multi-pearl-route-design.md)
 ROUTES = True             # plan an order of pearls (routes.plan); False = only the greedy find_nearest_pearl
 ROUTE_MAX_PEARLS = 4      # pearls in one route at most
