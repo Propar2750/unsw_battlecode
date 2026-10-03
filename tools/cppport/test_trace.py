@@ -429,6 +429,36 @@ def test_sample_turn_switch():
     assert trace.sample_turn(2, 451, 10) and not trace.sample_turn(3, 452, 10)
 
 
+def test_process_selected_stride():
+    from tools.cppport import trace
+    assert all(trace.process_selected(i, 1) for i in range(20))          # stride 1: every process
+    assert [i for i in range(20) if trace.process_selected(i, 8)] == [0, 1, 8, 16]   # queens (ids 0, 1) always
+    assert trace.process_selected(1, 100) and trace.process_selected(200, 100) and not trace.process_selected(50, 100)
+
+
+def test_proc_cap_env_sets_total_cap(tmp_path):
+    import shutil
+    bot = tmp_path / "pyref_trace"
+    bot.mkdir()
+    for f in BOT.glob("*.py"):
+        shutil.copy(f, bot / ("ref_main.py" if f.name == "main.py" else f.name))
+    shutil.copy(ROOT / "tools" / "cppport" / "game_trace_main.py", bot / "main.py")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    base = dict(CPPPORT_OUT=str(tmp_path / "out"), CPPPORT_REPO=str(ROOT), CPPPORT_MAP="tiny", CPPPORT_SEED="7",
+                CPPPORT_RAW=str(tmp_path / "raw"))
+    # dragon 5 with stride 4: not selected, so the process records nothing but still plays
+    r = subprocess.run([sys.executable, "main.py"], cwd=bot, env={**env, **base, "CPPPORT_STRIDE": "4"},
+                       input=one_turn_stdin(), capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0 and r.stdout.rstrip().endswith("ENDTURN")
+    assert not list((tmp_path / "raw").glob("*/*.cases"))
+    # selected (stride 5) with a per-process cap of 1: every function has at most one case
+    r = subprocess.run([sys.executable, "main.py"], cwd=bot, env={**env, **base, "CPPPORT_STRIDE": "5", "CPPPORT_PROC_CAP": "1"},
+                       input=one_turn_stdin(), capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0
+    files = list((tmp_path / "raw").glob("*/*.cases"))
+    assert files and all(f.read_text().count("CASE ") == 1 for f in files)
+
+
 def test_set_cases_dir_redirects_cases_not_blobs(tmp_path, traced):
     from tools.cppport import trace
     from mapping import Map

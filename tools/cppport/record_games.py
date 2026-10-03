@@ -19,6 +19,10 @@ What it does
   Maps: every maps/*.map (all official; the genmaps live in arena/genmaps and are not included) plus the
   arena/ladder/*.map whose bytes differ from every maps/ file (a byte-identical map with the same seed is
   the same game); a ladder-only map is named ladder-<stem>.
+- Cost control: encoding a case takes time proportional to the map area, and an unthinned 64x64 game would
+  take hours. So a map records only the queens and the dragons whose id is a multiple of
+  round(area / 512) (stride_for; 1 up to 32x16, 8 for 64x64), and one process keeps at most PROC_CAP cases per
+  function (the merge keeps 5000 per function in all).
 - Output: lab/cppport/gameraw/<game key>/<dragon id>-<pid>/<qualname>.cases (one folder per dragon process,
   written by game_trace_main.py), blobs in the shared lab/cppport/blobs, logs in lab/cppport/gamelogs.
   A game that ends normally gets gameraw/<key>/COMPLETE (json: result, seconds). Re-running skips complete
@@ -45,6 +49,8 @@ VENV_PY = ROOT / ".venv" / "bin" / "python"
 MODES = ("mirror", "v7-a", "v7-b")
 MAX_JOBS = 2
 WALL_LIMIT_S = 3600.0
+PROC_CAP = 150          # cases of one function in one dragon process (the merge keeps 5000 per function in all)
+AREA_PER_STRIDE = 512   # a map records the dragons whose id is a multiple of round(area / 512) (and the queens)
 RESULT_RE = re.compile(r"(team (\w) wins after (\d+) rounds|draw after (\d+) rounds)")
 BAD_RE = re.compile(r"exited with code|ran out of time")      # a crashed tracer or a killed turn: not a usable game
 # python -c program: the engine's CLI with the wall limit lifted. The engine hands a dragon only a fixed
@@ -64,6 +70,16 @@ def select_maps(root=ROOT):
         if p.read_bytes() not in seen:
             out.append((f"ladder-{p.stem}", p))
     return out
+
+
+def stride_for(map_path):
+    """Process thinning stride of a map: round(width * height / 512), at least 1. Encoding cost grows with the
+    area, so a 64x64 map records every 8th dragon (and the queens), a 16x16 one all of them."""
+    for line in (ROOT / map_path).read_text().splitlines():
+        if line.startswith("MAP "):
+            _, w, h = line.split()[:3]
+            return max(1, int(int(w) * int(h) / AREA_PER_STRIDE + 0.5))
+    raise ValueError(f"{map_path}: no MAP line")
 
 
 def build_matrix(maps, seeds, modes=MODES, trace_dir="lab/cppport/pyref_trace", v7_dir="lab/opp/botv7"):
@@ -88,7 +104,8 @@ def game_env(game, repo=ROOT, out=LAB, every=10, base=None):
         env.pop(k, None)
     env.update(UNSWBC_PYTHON=str(VENV_PY), NO_COLOR="1", CPPPORT_OUT=str(out), CPPPORT_REPO=str(repo),
                CPPPORT_MAP=game["stem"], CPPPORT_SEED=str(game["seed"]), CPPPORT_OPP=game["opp"],
-               CPPPORT_EVERY=str(every), CPPPORT_RAW=str(Path(out) / "gameraw" / game["key"]))
+               CPPPORT_EVERY=str(every), CPPPORT_STRIDE=str(stride_for(game["map"])), CPPPORT_PROC_CAP=str(PROC_CAP),
+               CPPPORT_RAW=str(Path(out) / "gameraw" / game["key"]))
     return env
 
 

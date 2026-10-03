@@ -24,7 +24,7 @@ def test_real_repo_maps_are_the_23_official_ones():
 
 
 def test_matrix_mirror_once_and_both_colours_vs_v7():
-    g = rg.build_matrix([("m", Path("maps/m.map"))], [1, 2])
+    g = rg.build_matrix([("m", Path("maps/default_small.map"))], [1, 2])
     assert [x["key"] for x in g] == ["m.s1.mirror", "m.s1.v7-a", "m.s1.v7-b", "m.s2.mirror", "m.s2.v7-a", "m.s2.v7-b"]
     mirror, va, vb = g[:3]
     assert (mirror["a"], mirror["b"], mirror["opp"]) == (rg.build_matrix([("m", "x")], [1])[0]["a"],) * 2 + ("ourbot",)
@@ -33,7 +33,7 @@ def test_matrix_mirror_once_and_both_colours_vs_v7():
 
 
 def test_env_and_command(tmp_path):
-    g = rg.build_matrix([("m", Path("maps/m.map"))], [3])[1]
+    g = rg.build_matrix([("m", Path("maps/default_small.map"))], [3])[1]
     env = rg.game_env(g, repo=tmp_path, out=tmp_path / "lab", every=10,
                       base={"PYTHONPATH": "x", "FORCE_COLOR": "1", "HOME": "h"})
     assert "PYTHONPATH" not in env and "FORCE_COLOR" not in env and env["HOME"] == "h"
@@ -57,7 +57,7 @@ def fake_runner(log_text, rc=0):
 
 
 def test_play_marks_complete_and_resume_skips(tmp_path):
-    g = rg.build_matrix([("m", Path("maps/m.map"))], [1])[0]
+    g = rg.build_matrix([("m", Path("maps/default_small.map"))], [1])[0]
     r = fake_runner("team A wins after 500 rounds\n")
     rec = rg.play(g, out=tmp_path, repo=tmp_path, runner=r, min_free_gb=0)
     assert rec["result"] == "team A wins after 500 rounds" and (tmp_path / "gameraw" / g["key"] / "COMPLETE").exists()
@@ -66,7 +66,7 @@ def test_play_marks_complete_and_resume_skips(tmp_path):
 
 
 def test_failed_game_is_wiped_and_replayed(tmp_path):
-    g = rg.build_matrix([("m", Path("maps/m.map"))], [1])[0]
+    g = rg.build_matrix([("m", Path("maps/default_small.map"))], [1])[0]
     bad = fake_runner("crash\n", rc=1)
     assert rg.play(g, out=tmp_path, repo=tmp_path, runner=bad, min_free_gb=0) is None
     assert not rg.is_complete(tmp_path / "gameraw", g["key"])
@@ -86,7 +86,24 @@ def test_runner_forwards_cppport_env_and_lifts_wall_limit():
 
 
 def test_dragon_crash_in_log_is_a_failed_game(tmp_path):
-    g = rg.build_matrix([("m", Path("maps/m.map"))], [1])[0]
+    g = rg.build_matrix([("m", Path("maps/default_small.map"))], [1])[0]
     r = fake_runner("round 0: bot 0 (team A) exited with code 1\ndraw after 1 rounds (both teams eliminated)\n")
     assert rg.play(g, out=tmp_path, repo=tmp_path, runner=r, min_free_gb=0) is None
     assert not rg.is_complete(tmp_path / "gameraw", g["key"])
+
+
+def test_stride_scales_with_map_area(tmp_path):
+    def stride(w, h):
+        f = tmp_path / f"{w}x{h}.map"
+        f.write_text(f"MAP {w} {h}\nSYMMETRY xy\n")
+        return rg.stride_for(f)
+    assert [stride(11, 11), stride(16, 16), stride(32, 16), stride(32, 32)] == [1, 1, 1, 2]
+    assert [stride(48, 24), stride(60, 40), stride(64, 64)] == [2, 5, 8]
+    assert game_env_has(tmp_path)
+
+
+def game_env_has(tmp_path):
+    f = tmp_path / "64x64.map"
+    g = rg.build_matrix([("big", f)], [1])[0]
+    env = rg.game_env(g, repo=tmp_path, out=tmp_path, base={})
+    return env["CPPPORT_STRIDE"] == "8" and env["CPPPORT_PROC_CAP"] == str(rg.PROC_CAP)

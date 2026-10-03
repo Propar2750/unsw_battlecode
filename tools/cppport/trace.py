@@ -241,6 +241,12 @@ def sample_turn(turn_no, rnd, every=10):
     return turn_no <= 2 or rnd % every == 0
 
 
+def process_selected(dragon_id, stride):
+    """Process thinning for big maps: record the queens (ids 0 and 1) and every dragon whose id is a multiple of
+    `stride`. Encoding a case costs time proportional to the map area, so a big map records fewer processes."""
+    return dragon_id <= 1 or dragon_id % stride == 0
+
+
 def capture_line(line):
     """A protocol line printed by a test double: every active recording gets it."""
     for lines in _captures:
