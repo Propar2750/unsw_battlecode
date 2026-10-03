@@ -146,6 +146,15 @@ def test_read_unknown_exit_match_is_wall_only():
     assert portalprobe.probe.wall_dirs == {N} and portalprobe.probe.peers == []
 
 
+def test_read_ignores_our_own_probe_heard_on_our_head():
+    m = see_all(blank(16, 16, now=NOW)); m.my_team = 0; h = m.idx(5, 5)
+    m.set_edge(h, N, 3, 9)                            # one unknown exit next to us
+    ct = FakeCt(16, 16, head=(5, 5), length=5, dragon_id=5)
+    intel.board.probes = [(5, 5, 5, 0, 0)]            # our own packet, delivered to our own head
+    portalprobe.probe.read(ct, m, NOW, NORMAL)
+    assert portalprobe.probe.wall_dirs == set() and portalprobe.probe.peers == []
+
+
 def test_read_queen_on_exit_is_wall():
     m, h, ex = board()
     ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)

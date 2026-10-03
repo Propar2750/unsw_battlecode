@@ -24,6 +24,7 @@ Behaviour and edge cases:
   - nothing near a portal: read returns after one test, send returns False;
   - the queen: never probes, never reads (her sets stay empty);
   - echoes count only if last turn's probes were sent from this turn's head;
+  - a packet from our own head tile is our own probe heard back: skipped (never a peer or a wall);
   - a probe packet whose (x, y) is no exit of a portal next to our head is
     dropped (its ray hit our body, not our head);
   - the edge behind the head (whose nbr is the predicted neck) is never probed:
@@ -87,6 +88,8 @@ class Probe:
             if x >= m.w or y >= m.h:
                 continue
             t = m.idx(x, y)
+            if t == head:
+                continue                              # our own probe, delivered to us (it may hit the sender)
             d = next((d for d in portal if nbr[base + d] == t), -1)
             if d >= 0:
                 walls.add(d)
