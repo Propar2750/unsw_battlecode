@@ -38,6 +38,7 @@ Order (the first step that sends an action wins):
      else find_nearest_pearl, else find_remembered_pearl, sent with
      movement.sprint (free steps, paced);
   4. explore: explorer.explore_dir, sent with movement.sprint(room_check=True);
+     it prefers fog no ally head in view is closer to (DEBUG: EXPLORE ally);
   5. fallback (botv4's): fallback.fallback_dir; its SPLIT answer (every step
      worth taking is in reach of an enemy head) splits off all but 2 if
      legal, else takes fallback_dir(avoid_heads=False); no legal step at all:
@@ -200,6 +201,10 @@ def execute_turn(ct, m, body, now: int) -> str:
             return "pearl"
         if hyperparameters.EXPLORE:
             p = explorer.explore_dir(m, tiles, head, now, heading, pol=POL)
+            if config.DEBUG:
+                for line in explorer.ally_log:
+                    ct.output_log(*line)         # EXPLORE ally <round> <old target x,y> -> <new target x,y>
+                explorer.ally_log.clear()
             if p and movement.sprint(ct, m, tiles, head, p, now, room_check=True, pol=POL):
                 return "explore"
     return _fallback(ct, m, tiles, head, now, heading)
