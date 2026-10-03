@@ -7,7 +7,7 @@ picks this up cold.
 
 - `claudebotN/` is one shippable bot (`unswbc submit claudebotN`). Frozen once `claudebotN+1` exists.
 - `arena/` is the tournament harness; `arena/results/latest.md` is the current leaderboard.
-- `tests/` targets the newest folder by default (`CB_BOT=claudebot2 ./run_tests.sh` to pick one).
+- `bots/claudebots/tests/` targets the newest folder by default (`CB_BOT=claudebot2 bots/claudebots/run_tests.sh` to pick one).
 - `docs/superpowers/specs/2026-09-23-claudebot-design.md` is the architecture; module docstrings
   are the contracts.
 
@@ -19,7 +19,7 @@ picks this up cold.
    start `VERSION.md` with the hypothesis.
 3. Write the task spec for a subagent: which module(s) change, the contract, the edge cases,
    the tests to add. Dispatch; verification agents can run in parallel on disjoint files.
-4. `./run_tests.sh` must pass. Then run the harness:
+4. `bots/claudebots/run_tests.sh` must pass. Then run the harness:
    `env -u PYTHONPATH .venv/bin/python arena/tournament.py claudebotN+1 claudebotN mybot --maps all --jobs 8`
    and, before any submission, a sandbox pricing pass on the biggest maps:
    `... --maps big_empty,help,schooltime --sandbox` (max points per turn must stay under 70M).

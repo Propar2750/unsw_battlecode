@@ -4,7 +4,10 @@
 .
 ├── arena/                         # Tournament runner and reference bots
 │   ├── bench/                     # Benchmark map files
-│   ├── genmaps/                   # Map-generation utilities and maps
+│   ├── genmaps/                   # Map generator (generate.py) and generated g01..g24 maps
+│   ├── ladder/                    # The maps the ladder plays (verbatim from the API)
+│   ├── results/                   # Local tournament output (git-ignored, kept empty)
+│   ├── tests/                     # Tests for tournament.py and live.py
 │   ├── refbots/                   # Reference bot implementations
 │   │   ├── blocker/
 │   │   ├── greedy/
@@ -14,14 +17,18 @@
 │   │   └── trader/
 │   ├── __init__.py
 │   ├── README.md
+│   ├── live.py                    # Live results page (tournament.py --serve)
 │   ├── tournament.py
 │   ├── unswbc_lengths.py
 │   └── variant.py
 ├── bots/                          # Bots developed for the competition 
 │   ├── botgemini1/
 │   ├── gptbot/
-│   ├── claudebots/
-│   ├── ourbot/
+│   ├── claudebots/                # claudebot / claudeswarm / claudehive series (not developed further)
+│   │   ├── tests/                 # their test suite (bots/claudebots/run_tests.sh)
+│   │   └── docs/
+│   ├── ourbot/                    # botv1 .. botv8; botv8 is the working bot, older ones are frozen
+│   │   └── botvN/                 # each with its own docs/, tests/ and run_tests.sh
 │   └── starterbot/
 ├── documentation/                 # Project and game documentation
 │   ├── ai/                         # documentation to improve ai bots
@@ -33,31 +40,20 @@
 │       └── initialstrat_sabal.md
 │       └── parv.md
 │       └── rudraksh.md
-├── maps/                          # Shared game maps
-│   ├── Colosseum.map
-│   ├── arena.map
-│   ├── big_empty.map
-│   ├── default.map
-│   ├── default_small.map
-│   ├── help.map
-│   ├── queen_of_spades.map
-│   ├── schooltime.map
-│   └── trophy.map
-├── tests/                         # Project-wide test suite
-│   ├── fixtures/                  # Replay and test data
-│   ├── __init__.py
-│   ├── conftest.py
-│   ├── fakes.py
-│   └── test_*.py
+├── maps/                          # Official game maps (as shipped by unswbc)
+├── tools/
+│   └── replayview/                # Read .replay files as text (python -m tools.replayview)
+├── ladder_replays/                # Downloaded ladder replays, one folder per submission (git-ignored; see its README.md)
+├── lab/                           # Scratch experiments and analysis tools (git-ignored)
 ├── .gitignore
 ├── pytest.ini
 ├── Readme.md
-└── run_tests.sh
+└── run_tests.sh                   # Arena tests + the working bot's (botv8) tests
 ```
 
 The `arena/bench/` and `arena/genmaps/` directories contain multiple generated
 map variants. Build output and local environments such as `.unswbc-build/`,
-`dist/`, `results/`, `.venv/`, and Python `__pycache__/` directories are not
+`dist/`, `.venv/`, and Python `__pycache__/` directories are not
 shown above.
 
 ## Important Notes where to add Documentation for any bot

@@ -65,8 +65,8 @@ ladder replays and ladder maps to evaluate; keep the swarm bots off the ladder.
 ## How to run things
 
 ```
-./run_tests.sh                                 # tests the highest-numbered claudebotN (clean env; never call pytest directly)
-CB_BOT=claudeswarm3 ./run_tests.sh             # test another bot folder under bots/claudebots
+bots/claudebots/run_tests.sh                   # tests the highest-numbered claudebotN (clean env; never call pytest directly)
+CB_BOT=claudeswarm3 bots/claudebots/run_tests.sh # test another bot folder under bots/claudebots
 env -u PYTHONPATH .venv/bin/python arena/tournament.py bots/claudebots/claudebot13 bots/gptbot bots/ourbot/botv3 --maps all --repeats 2 --jobs 6
 env -u PYTHONPATH .venv/bin/python arena/tournament.py A B --mapdir arena/bench --maps all --jobs 8     # 97-map bench
 env -u PYTHONPATH .venv/bin/python arena/variant.py SRC lab/NAME key=value ...                          # config variant copy (lab/ is git-ignored)

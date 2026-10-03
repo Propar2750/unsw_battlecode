@@ -8,3 +8,4 @@
 - Periodically kill shells and finished agents
 - In whatever documents u create include what i said verbatim as well in the start at the top 
 - Highlight the behavior of whatever code you are implementig including the edge case behavior Also afte
+- Any comparasion is better if you do it on ladder replays rather than with gptbot or claudebot.

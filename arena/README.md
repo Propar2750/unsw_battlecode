@@ -163,4 +163,4 @@ Small, engine-free functions so the pieces can be tested without `unswbc`:
   terminal progress bar.
 - `render_markdown(summary, meta) -> str` / `render_leaderboard(summary) -> str`.
 
-Tests: `tests/test_tournament.py`, run with `./run_tests.sh -k tournament`.
+Tests: `arena/tests/test_tournament.py` and `arena/tests/test_live.py`, run with `.venv/bin/python -m pytest arena/tests` (root `./run_tests.sh` runs them plus botv8's tests).

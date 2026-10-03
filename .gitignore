@@ -3,12 +3,29 @@
 __pycache__/
 *.pyc
 
+# OS / tool clutter
+.DS_Store
+*.bak
+graphify-out/
+.superpowers/
+
+# Claude Code local state (project skills in .claude/skills/ ARE committed; rules: .claude/skills/CLAUDE.md)
+.claude/worktrees/
+.claude/scheduled_tasks.lock
+.claude/settings.local.json
+
 # unswbc build output and replays
 .unswbc-build/
 *.replay
-lab/
-arena/results/*.json
-!bug_replays/*.replay
+lab/*
+!lab/CLAUDE.md
 
-# downloaded ladder replay bundles
-replays/ladder/
+# local arena output (tournament.py writes results, latest.* and replay folders here)
+arena/results/*
+!arena/results/.gitkeep
+!arena/results/CLAUDE.md
+
+# downloaded ladder replays and submission zips (layout: ladder_replays/README.md)
+ladder_replays/*
+!ladder_replays/README.md
+!ladder_replays/CLAUDE.md
