@@ -3,8 +3,10 @@
 #include <cstdint>
 #include <initializer_list>
 #include <stdexcept>
+#include <string>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 // a % b with Python's sign rule (result has b's sign). b > 0 at every call site.
@@ -52,8 +54,19 @@ public:
         bool operator!=(const iterator& o) const { return i != o.i; }
         bool operator==(const iterator& o) const { return i == o.i; }
     };
+    struct const_iterator {
+        const PyDict* d; std::size_t i;
+        void skip() { while (i < d->items_.size() && !d->live_[i]) ++i; }
+        const std::pair<K, V>& operator*() const { return d->items_[i]; }
+        const std::pair<K, V>* operator->() const { return &d->items_[i]; }
+        const_iterator& operator++() { ++i; skip(); return *this; }
+        bool operator!=(const const_iterator& o) const { return i != o.i; }
+        bool operator==(const const_iterator& o) const { return i == o.i; }
+    };
     iterator begin() { iterator it{this, 0}; it.skip(); return it; }
     iterator end() { return iterator{this, items_.size()}; }
+    const_iterator begin() const { const_iterator it{this, 0}; it.skip(); return it; }
+    const_iterator end() const { return const_iterator{this, items_.size()}; }
     bool contains(const K& k) const { return index_.count(k) != 0; }
     V& get(const K& k) { return items_[index_.at(k)].second; }
     const V& get(const K& k) const { return items_[index_.at(k)].second; }
@@ -100,3 +113,8 @@ public:
     }
     bool empty() const { return count_ == 0; }
 };
+
+// One DEBUG log line kept as state until it is printed (portalprobe.Probe.log, explorer.ally_log):
+// a Python tuple of ints and strs, e.g. ("PORTAL peer", now, d, "x,y", ...).
+using PyLogItem = std::variant<int, std::string>;
+using PyLogLine = std::vector<PyLogItem>;

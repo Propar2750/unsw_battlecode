@@ -40,6 +40,20 @@ TEST(pydict_iterates_in_insertion_order_and_keeps_slot_on_overwrite) {
     keys.clear(); for (auto& [k, v] : d) keys.push_back(k);
     CHECK((keys == std::vector<int>{5, 9, 2}));
 }
+TEST(pydict_const_iteration_skips_erased) {
+    PyDict<int,int> d; d.set(4, 1); d.set(8, 2); d.set(6, 3); d.erase(8);
+    const PyDict<int,int>& c = d;
+    std::vector<int> keys; for (const auto& [k, v] : c) keys.push_back(k * 10 + v);
+    CHECK((keys == std::vector<int>{41, 63}));
+    CHECK(c.begin() != c.end());
+    const PyDict<int,int> empty;
+    CHECK(empty.begin() == empty.end());
+}
+TEST(pylogline_holds_ints_and_strings) {
+    PyLogLine line{std::string("PORTAL"), 10, 3};
+    CHECK_EQ(std::get<std::string>(line[0]), std::string("PORTAL"));
+    CHECK_EQ(std::get<int>(line[2]), 3);
+}
 TEST(pysmallintset_matches_cpython_on_every_neighbour_quadruple) {
     // lab/cppport/setorder.txt: "<v0> <v1> <v2> <v3> | <expected order...>", from tools/cppport/gen_setorder.py
     std::ifstream f("lab/cppport/setorder.txt");
