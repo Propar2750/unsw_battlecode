@@ -296,3 +296,75 @@ def test_first_turn_prefers_non_portal_step_but_takes_it_if_only_one():
     ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
     normal_turn.first_turn(ct, m, tiles, h, NOW, N)
     assert ct.sent[-1].startswith("MOVE N")
+
+
+# --- step P (normal_turn._portal_yield)
+class TilesBody:
+    def __init__(self, tiles): self.tiles = tiles; self.predicted = tiles
+
+
+def _step_p(our_len, peers, kelp_dirs=()):
+    """A non-first normal turn on board(): head (5, 5) facing N, neck S, portal N; peers as read sets them."""
+    import actions, normal_turn, pathfinding, safety
+    actions.take(); safety.clear_cache(); pathfinding.clear_cache()
+    normal_turn._first = False
+    normal_turn._load_rest()
+    m, h, ex = board()
+    for d in kelp_dirs:
+        m.set_edge(h, d, 2, -1)
+    tiles = [m.idx(5, 5 + i) for i in range(our_len - 1, -1, -1)]      # tail first, head last
+    stamp_self(m, tiles)
+    ct = FakeCt(16, 16, head=(5, 5), length=our_len, dragon_id=5)
+    portalprobe.probe.peers = list(peers)
+    portalprobe.probe.wall_dirs = {p[0] for p in peers}
+    return normal_turn.execute_turn(ct, m, TilesBody(tiles), NOW), ct
+
+
+@pytest.mark.parametrize("our_len,peer,expect", [
+    (5, (N, 3, 0, 1), "portal-aside"),      # B short + intent: will cross; we are longer -> aside
+    (3, (N, 5, 1, 0), "portal-suicide"),    # B stuck: will cross; we are shorter -> suicide
+    (3, (N, 3, 0, 1), "portal-aside"),      # equal length -> aside
+    (5, (N, 3, 0, 0), "portal-aside"),      # B short, no intent: won't cross -> still aside (never split)
+    (5, (N, 5, 0, 1), "portal-aside"),      # B long, not stuck: won't cross -> aside
+])
+def test_step_p(our_len, peer, expect):
+    got, ct = _step_p(our_len, [peer])
+    assert got == expect
+    if expect == "portal-suicide":
+        assert ct.sent == []
+    else:
+        assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE ") and ct.sent[0] != "MOVE N"
+        assert "SPLIT" not in ct.sent[0]
+
+
+def test_step_p_no_legal_step_and_crossing_peer_suicides():
+    got, ct = _step_p(5, [(N, 3, 0, 1)], kelp_dirs=(E, W))      # S is the neck
+    assert got == "portal-suicide" and ct.sent == []
+
+
+def test_step_p_no_legal_step_no_crossing_peer_goes_on():
+    got, ct = _step_p(5, [(N, 5, 0, 1)], kelp_dirs=(E, W))
+    assert got not in ("portal-suicide", "portal-aside")
+
+
+def test_step_p_never_splits():
+    import splitting
+    m, h, ex = board()
+    tiles = [m.idx(5, 5 + i) for i in range(7, -1, -1)]
+    stamp_self(m, tiles)
+    ct = FakeCt(16, 16, head=(5, 5), length=8, dragon_id=5)
+    portalprobe.probe.peers = []
+    assert splitting.decide(ct, m, TilesBody(tiles), NOW, pol=NORMAL) > 0       # splits without peers
+    got, ct = _step_p(8, [(N, 3, 0, 1)])
+    assert got == "portal-aside"
+    assert len(ct.sent) == 1 and ct.sent[0].startswith("MOVE ") and "SPLIT" not in ct.sent[0]
+
+
+def test_step_p_longest_crossing_peer_decides():
+    got, ct = _step_p(5, [(N, 3, 0, 1), (E, 6, 1, 0)])
+    assert got == "portal-suicide" and ct.sent == []
+
+
+def test_no_peers_no_effect():
+    got, ct = _step_p(5, [])
+    assert got not in ("portal-suicide", "portal-aside")
