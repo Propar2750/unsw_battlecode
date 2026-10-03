@@ -37,13 +37,23 @@ def suicide_now(ct, m, now: int) -> bool:
     Takes this turn's ally messages (intel.board.merge_msgs, filled by main
     before planning), remembers the longest ally longer than us
     (communication.merge_target), and returns True if a longer ally's head
-    is within vision range of ours: the caller then sends no action.
+    is within vision range of ours: the caller then sends no action. With
+    MERGE_EQUAL_DIES, an ally as long as us in range counts too if we have
+    no merge target after hearing this turn (spec
+    docs/specs/2026-10-03-merge-v2.md §1).
+
+    Edge cases: a dragon walking to a longer ally (a target) walks on past
+    an equal one; the queen is never equal (she counts as 1023); our
+    length is the start of our turn's, the sender's the one after its
+    move (a pearl eaten that turn can make them differ by one; accepted).
     """
     msgs = intel.board.merge_msgs
     length = ct.get_length()
-    communication.merge_target.hear(msgs, now, length)
+    target = communication.merge_target
+    target.hear(msgs, now, length)
+    ties = hp.MERGE_EQUAL_DIES and target.get(now, length) is None
     pos = ct.get_position()
-    if communication.should_suicide(msgs, pos.x, pos.y, length, m.w, m.h):
+    if communication.should_suicide(msgs, pos.x, pos.y, length, m.w, m.h, ties):
         if config.DEBUG:
             ct.output_log("MERGE suicide", now, length)
         return True

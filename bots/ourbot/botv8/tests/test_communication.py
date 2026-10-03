@@ -133,6 +133,15 @@ def test_no_suicide_for_shorter_or_equal_ally():
     assert not comm.should_suicide([(6, 6, 6), (7, 7, 5)], 5, 5, 6, 20, 20)
 
 
+def test_equal_ally_suicide_only_with_ties():
+    """spec docs/specs/2026-10-03-merge-v2.md §1: the caller passes ties when we have no merge target."""
+    assert comm.should_suicide([(8, 8, 6)], 5, 5, 6, 20, 20, ties=True)
+    assert not comm.should_suicide([(8, 8, 6)], 5, 5, 6, 20, 20, ties=False)
+    assert not comm.should_suicide([(8, 8, 5)], 5, 5, 6, 20, 20, ties=True)    # shorter: never
+    assert not comm.should_suicide([(9, 5, 6)], 5, 5, 6, 20, 20, ties=True)    # equal, dx = 4: out of range
+    assert comm.should_suicide([(8, 8, 10)], 5, 5, 6, 20, 20, ties=True)       # longer: as before
+
+
 def test_no_suicide_when_longer_ally_out_of_vision():
     assert not comm.should_suicide([(9, 5, 10)], 5, 5, 6, 20, 20)     # dx = 4
     assert not comm.should_suicide([(5, 1, 10)], 5, 5, 6, 20, 20)     # dy = 4

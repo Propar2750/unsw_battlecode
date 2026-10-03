@@ -201,24 +201,29 @@ def send_all(ct, word: int) -> None:
         ct.send_sonar(d, word)
 
 
-def should_suicide(msgs, x: int, y: int, length: int, w: int, h: int) -> bool:
-    """Endgame merge: True if some ally in msgs is longer than us and its head is
-    within vision range of ours (|dx|, |dy| <= VISION_RADIUS, wrapped round the map).
+def should_suicide(msgs, x: int, y: int, length: int, w: int, h: int, ties: bool = False) -> bool:
+    """Endgame merge: True if some ally in msgs is longer than us (or, with ties, as long
+    as us) and its head is within vision range of ours (|dx|, |dy| <= VISION_RADIUS,
+    wrapped round the map).
 
     Dying drops a pearl on every second segment from our head; in vision range the
     longer ally sees them and its normal pearl search eats them, so the team's
     longest dragon grows for the round-500 tiebreak.
 
-    msgs: (x, y, length) of allies heard this turn (STATUS words, our own left out). w, h: map size.
+    msgs: (x, y, length) of allies heard directly this turn (STATUS words and the
+    queen's QUEEN_POS of age 0, our own left out; never relayed TARGETs). w, h: map
+    size. ties: an equal ally counts too (spec docs/specs/2026-10-03-merge-v2.md §1;
+    merge.suicide_now passes it when MERGE_EQUAL_DIES and we have no merge target).
 
     Edge cases:
-      - equal lengths: nobody dies (strictly longer only);
+      - equal lengths: nobody dies unless ties (then the one that hears the other
+        first dies; the dead one sends nothing, so the pair can't both die);
       - lengths are capped at 1023 in the message, so a sender over 1023 counts as 1023;
       - no messages: False.
     """
     r = Constants.VISION_RADIUS
     for ox, oy, olen in msgs:
-        if olen <= length:
+        if olen < length or (olen == length and not ties):
             continue
         dx = abs(ox - x) % w
         dy = abs(oy - y) % h

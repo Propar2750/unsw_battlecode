@@ -4,6 +4,7 @@ import pytest
 import actions
 import communication
 import enemy_length
+import hyperparameters as hp
 import intel
 import merge
 import normal_turn
@@ -106,3 +107,52 @@ def test_queen_never_merges():
     ct, m, body = setup(END, dragon_id=0, sonar=[word])
     assert queen_turn.execute_turn(ct, m, body, END) not in ("merge-suicide", "merge-walk", "none")
     assert ct.sent and ct.sent[0].startswith("MOVE")
+
+
+# --- equal lengths (spec docs/specs/2026-10-03-merge-v2.md §1) ---
+
+def test_equal_ally_in_range_without_a_target_suicides():
+    word = communication.encode_status(12, 11, 3)                     # our length, 2 tiles away
+    ct, m, body = setup(END, sonar=[word])
+    assert normal_turn.execute_turn(ct, m, body, END) == "merge-suicide"
+    assert ct.sent == []
+
+
+def test_equal_ally_in_range_with_a_target_walks_on():
+    equal = communication.encode_status(12, 11, 3)
+    queen = communication.encode_queen(10, 20, END)                   # a longer ally out of range: our target
+    ct, m, body = setup(END, sonar=[equal, queen])
+    assert normal_turn.execute_turn(ct, m, body, END) == "merge-walk"
+
+
+def test_equal_ally_with_a_remembered_target_walks_on():
+    communication.merge_target.best = (10, 20, 50, END - 2)            # heard 2 rounds ago, still valid
+    ct, m, body = setup(END, sonar=[communication.encode_status(12, 11, 3)])
+    assert not merge.suicide_now(ct, m, END)
+
+
+def test_equal_dies_switched_off_keeps_strictly_longer(monkeypatch):
+    monkeypatch.setattr(hp, "MERGE_EQUAL_DIES", False)
+    ct, m, body = setup(END, sonar=[communication.encode_status(12, 11, 3)])
+    assert not merge.suicide_now(ct, m, END)
+    ct, m, body = setup(END, sonar=[communication.encode_status(12, 11, 4)])
+    assert merge.suicide_now(ct, m, END)
+
+
+def test_longer_ally_in_range_still_suicides_even_with_a_target():
+    longer = communication.encode_status(12, 11, 4)
+    queen = communication.encode_queen(10, 20, END)
+    ct, m, body = setup(END, sonar=[longer, queen])
+    assert merge.suicide_now(ct, m, END)
+
+
+def test_equal_ally_out_of_range_is_no_suicide():
+    ct, m, body = setup(END, sonar=[communication.encode_status(14, 10, 3)])     # dx = 4
+    assert not merge.suicide_now(ct, m, END)
+
+
+def test_distress_still_wins_over_the_merge():
+    longer = communication.encode_status(12, 11, 9)
+    ct, m, body = setup(END, sonar=[longer, communication.encode_distress([5])])
+    assert normal_turn.execute_turn(ct, m, body, END) == "distress-die"
+    assert ct.sent == []
