@@ -1,0 +1,11 @@
+# tools/cppport
+
+> "switch to c++ make the entire ourbot into c++ ,make a proper spec and plan on how you should go about switching our entire bot to c++"
+>
+> "the portingn should work module by module helper function by helper function with reviews and specs in between at each level. making sure that there are no changes in any logic, it should work move to move identical (Later we will imrpove but after first port it shd behave exactly the same)"
+
+Tools for the move-for-move C++ port of `bots/ourbot` (spec `bots/ourbot/docs/specs/2026-10-03-cpp-port.md`).
+
+- `gen_setorder.py` writes `lab/cppport/setorder.txt`, the CPython 3.13 iteration order of `{n0,n1,n2,n3} - {-1,-2}` (the oracle for `PySmallIntSet`, spec §6.1).
+- `inventory.py` statically (via `ast`) lists the 185 module-level functions and class methods of `bots/ourbot/*.py` (not `helper.py`) and writes `lab/cppport/inventory.tsv` with columns `qualname module line callers callees stage`. `stage` is the port order of spec §8 (0 = policy/config/hyperparameters, 1 = mapping ... 13 = main; `merge.merging` is stage 5, the rest of `merge` is 11). Calls are resolved through `import x`, `from x import Y`, lazy imports, `self.method`, the singletons (`intel.board`, `enemy_length.enemies`, `portalprobe.probe`, `communication.merge_target`) and, best effort, `m.<method>` (Map) and `s.`/`search.<method>` (Search). Unresolved calls are left out. Running it prints module cycles and stage back-edges (callee in a later stage than the caller).
+- `test_inventory.py` checks the row count, a few known rows, and that no back-edge exists beyond the allowed cycles.
