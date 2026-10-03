@@ -4,8 +4,9 @@ Puts the bot directory on sys.path (modules import flat: `import helper`) and
 provides FakeCt, a stand-in for helper.Controller that builds the 7x7 window
 from a dict board and doubles as a tiny "engine" for multi-turn tests. Autouse
 fixtures empty the shared enemy table (enemy_length.enemies), the sonar memory
-(intel.board), the pearl veto (pearls.veto) and the pearl claims (pearls.claimed,
-the same dict as intel.claimed) around every test.
+(intel.board), the pearl veto (pearls.veto), the pearl claims (pearls.claimed,
+the same dict as intel.claimed) and the endgame merge target
+(communication.merge_target) around every test.
 """
 import os
 import sys
@@ -16,6 +17,7 @@ if BOT_DIR not in sys.path:
 
 import pytest  # noqa: E402
 
+import communication  # noqa: E402
 import enemy_length  # noqa: E402
 import intel  # noqa: E402
 from helper import Direction, DragonPart, Edge, EdgeType, Position, Team, Tile  # noqa: E402
@@ -64,6 +66,16 @@ def fresh_pearl_claims():
     intel.claimed.clear()
     yield
     intel.claimed.clear()
+
+
+@pytest.fixture(autouse=True)
+def fresh_merge_target():
+    """Every test starts with no endgame merge target (communication.merge_target):
+    intel.board.send relays it in the endgame (spec docs/specs/2026-10-03-merge-v2.md §2),
+    so a target left behind by another test would change what a dragon sends."""
+    communication.merge_target.best = None
+    yield
+    communication.merge_target.best = None
 
 
 def dir_between(a, b, w, h):

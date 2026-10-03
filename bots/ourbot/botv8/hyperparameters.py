@@ -51,6 +51,7 @@ EXPLORE_ALLY_PENALTY = 3  # steps added to a candidate an ally head in view (not
 # Endgame merge (communication.py, main.py): the longest dragon wins the round-500 tiebreak
 MERGE_ROUNDS = 75      # in the last this-many rounds, broadcast (head, length) by sonar and suicide next to a longer ally
 MERGE_EQUAL_DIES = True   # an equal ally in range kills us too if we have no merge target (merge.suicide_now; spec docs/specs/2026-10-03-merge-v2.md §1); False = strictly longer only
+MERGE_RELAY = True        # endgame walkers send their merge target (TARGET word) instead of STATUS, and TARGET words are heard (intel.py; spec docs/specs/2026-10-03-merge-v2.md §2); False = STATUS as before, TARGET dropped
 MERGE_TARGET_MAX_AGE = 7  # rounds a heard longer ally's sonar stays worth walking towards (communication.MergeTarget)
 MERGE_WALK_MAX_NODES = 200  # nodes the merge-walk A* (pathfinding.astar_toward) expands per turn; ~400 points per bytecode, ~300 bytecodes per node: at most ~25M points (aim ~10M)
 

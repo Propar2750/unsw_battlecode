@@ -428,6 +428,7 @@ def test_a_target_word_is_not_read_as_a_claim():
     update(END, sonar=[comm.encode_target(4, 5, 9, END)])
     assert intel.claimed == {}
     assert intel.board.queen is None and intel.board.merge_msgs == []
+    assert intel.board.relay_msgs == [(4, 5, 9, END)]
 
 
 def test_claims_switched_off_drop_type_5_and_6_whole(monkeypatch):
@@ -484,3 +485,104 @@ def test_the_queens_word_ignores_a_claim():
     ct, m, body = update(100, pol=QUEEN)
     intel.board.claim = m.idx(4, 5)                              # can't happen; her branch never reads it
     assert send(ct, m, body, 100, QUEEN) == (comm.TYPE_QUEEN_POS, 10, 9, 100 % 4)
+
+
+# --- merge relays: receiving (spec docs/specs/2026-10-03-merge-v2.md §2) ---
+
+def test_a_heard_target_goes_into_relay_msgs_with_its_sighting_round():
+    update(END, sonar=[comm.encode_target(20, 21, 50, END - 3), comm.encode_status(15, 15, 9)])
+    assert intel.board.relay_msgs == [(20, 21, 50, END - 3)]
+    assert intel.board.merge_msgs == [(15, 15, 9)]                # a relay is never a merge msg (walk only)
+
+
+def test_a_target_older_than_max_age_is_dropped():
+    age = hp.MERGE_TARGET_MAX_AGE
+    update(END, sonar=[comm.encode_target(20, 21, 50, END - age), comm.encode_target(1, 2, 50, END - age - 1)])
+    assert intel.board.relay_msgs == [(20, 21, 50, END - age)]
+    update(END, sonar=[comm.encode_target(20, 21, 50, END + 3)])   # r16 wraps: age 13
+    assert intel.board.relay_msgs == []
+
+
+def test_a_target_off_the_map_or_before_round_0_is_dropped():
+    update(END, sonar=[comm.encode_target(40, 2, 50, END), comm.encode_target(2, 40, 50, END)])
+    assert intel.board.relay_msgs == []
+    update(2, sonar=[comm.encode_target(1, 2, 50, 15)])              # age 3 would be round -1
+    assert intel.board.relay_msgs == []
+
+
+def test_relay_msgs_are_rebuilt_each_turn():
+    update(END, sonar=[comm.encode_target(20, 21, 50, END)])
+    update(END + 1)
+    assert intel.board.relay_msgs == []
+
+
+def test_the_queen_ignores_target_words():
+    update(END, pol=QUEEN, sonar=[comm.encode_target(4, 5, 9, END)])
+    assert intel.board.relay_msgs == [] and intel.board.merge_msgs == [] and intel.claimed == {}
+
+
+def test_relay_switched_off_drops_target_words(monkeypatch):
+    monkeypatch.setattr(hp, "MERGE_RELAY", False)
+    update(END, sonar=[comm.encode_target(4, 5, 9, END)])
+    assert intel.board.relay_msgs == [] and intel.board.merge_msgs == [] and intel.claimed == {}
+
+
+# --- merge relays: sending (spec docs/specs/2026-10-03-merge-v2.md §2) ---
+
+def test_a_walker_sends_its_target_with_the_original_sighting_round():
+    ct, m, body = update(END)
+    comm.merge_target.best = (20, 21, 50, END - 3)
+    assert send(ct, m, body, END) == (comm.TYPE_TARGET, 20, 21, 50, (END - 3) % 16)
+
+
+def test_a_walker_relays_the_queen_as_max_length():
+    ct, m, body = update(END, sonar=[comm.encode_queen(20, 21, END)])
+    comm.merge_target.hear(intel.board.merge_msgs, END, 3, intel.board.relay_msgs)
+    assert send(ct, m, body, END) == (comm.TYPE_TARGET, 20, 21, comm.MAX_LENGTH, END % 16)
+
+
+def test_a_walker_sends_target_even_with_its_head_unknown():
+    ct, m, body = update(END)
+    comm.merge_target.best = (20, 21, 50, END)
+    body.predicted = None
+    intel.board.send(ct, m, body, END, NORMAL)
+    assert sent_words(ct) == (comm.TYPE_TARGET, 20, 21, 50, END % 16)
+
+
+def test_a_walker_sends_target_not_its_claim():
+    ct, m, body = update(END)
+    comm.merge_target.best = (20, 21, 50, END)
+    intel.board.claim = m.idx(4, 5)
+    assert send(ct, m, body, END) == (comm.TYPE_TARGET, 20, 21, 50, END % 16)
+
+
+def test_no_valid_target_sends_status():
+    ct, m, body = update(END)
+    comm.merge_target.best = (20, 21, 3, END)                      # not longer than us (length 3)
+    assert send(ct, m, body, END) == (comm.TYPE_STATUS, 10, 9, 3)
+    comm.merge_target.best = (20, 21, 50, END - hp.MERGE_TARGET_MAX_AGE - 1)    # expired
+    assert send(ct, m, body, END) == (comm.TYPE_STATUS, 10, 9, 3)
+
+
+def test_the_queen_sends_queen_pos_or_distress_even_with_a_target():
+    ct, m, body = update(END, pol=QUEEN)
+    comm.merge_target.best = (20, 21, 50, END)                     # can't happen; her branch never reads it
+    assert send(ct, m, body, END, QUEEN) == (comm.TYPE_QUEEN_POS, 10, 9, END % 4)
+    intel.board.distress = [7]
+    assert send(ct, m, body, END, QUEEN) == (comm.TYPE_DISTRESS, [7])
+
+
+def test_no_target_relay_before_the_endgame():
+    ct, m, body = update(400)
+    comm.merge_target.best = (20, 21, 50, 400)
+    assert send(ct, m, body, 400) is None
+    ct, m, body = update(401, sonar=[comm.encode_queen(20, 21, 400)])
+    comm.merge_target.best = (20, 21, 50, 401)
+    assert send(ct, m, body, 401) == (comm.TYPE_QUEEN_POS, 20, 21, 400 % 4)
+
+
+def test_relay_switched_off_a_walker_sends_status(monkeypatch):
+    monkeypatch.setattr(hp, "MERGE_RELAY", False)
+    ct, m, body = update(END)
+    comm.merge_target.best = (20, 21, 50, END)
+    assert send(ct, m, body, END) == (comm.TYPE_STATUS, 10, 9, 3)

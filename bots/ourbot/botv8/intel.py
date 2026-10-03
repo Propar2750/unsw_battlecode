@@ -85,6 +85,11 @@ class Intel:
                 not naming our own head, and every QUEEN_POS of age 0 as
                 (x, y, MAX_LENGTH) (normal dragons only; never an ENEMIES
                 word's queen part).
+    relay_msgs  this turn's (x, y, length, sighting round) from TARGET words
+                (normal dragons, if MERGE_RELAY): a walker's relay of its
+                merge target. They feed only merge.suicide_now's
+                merge_target.hear (walk only), never should_suicide (spec
+                docs/specs/2026-10-03-merge-v2.md §2).
     queen       a normal dragon's (x, y, round) of our queen's head, or None.
     reported    the queen's enemy head tiles reported this turn (age <=
                 ENEMY_REPORT_MAX_AGE), each once, none inside her own 7x7 view.
@@ -110,6 +115,7 @@ class Intel:
     def reset(self) -> None:
         """Forget everything (a new process, and tests)."""
         self.merge_msgs = []
+        self.relay_msgs = []
         self.queen = None
         self.reported = []
         self.distress = []
@@ -118,7 +124,7 @@ class Intel:
         self.last_claim = -1
 
     def update(self, ct, m, now: int, pol) -> None:
-        """Read this turn's sonar inbox once and refill merge_msgs, queen and reported (spec §2).
+        """Read this turn's sonar inbox once and refill merge_msgs, relay_msgs, queen and reported (spec §2).
 
         A word's age is (now - r4) mod 4; its round is now - age.
           - STATUS: into merge_msgs unless it names our head (ct.get_position():
@@ -140,6 +146,11 @@ class Intel:
             our last_claim (user: "first claim heard wins": we were heading
             there already; our own ray coming back is dropped the same way);
           - QUEEN_CLAIM's queen part: exactly a QUEEN_POS word (x, y, r4);
+          - TARGET (normal dragons, if MERGE_RELAY; spec
+            docs/specs/2026-10-03-merge-v2.md §2): age (now - r16) mod 16;
+            (x, y, length, now - age) into relay_msgs if age <=
+            MERGE_TARGET_MAX_AGE; handled before the claim test, so a
+            type-7 word is never read as a claim;
           - a normal dragon also looks for the queen's head in its own view
             this round (ally head with dragon id 0 or 1, last_seen == now):
             round = now, and it wins a tie with a heard one.
@@ -166,6 +177,11 @@ class Intel:
         (bounded by the map's tiles). PEARL_CLAIMS False: words of type 5
         and 6 are dropped whole (as before they existed), so nothing is
         written.
+        TARGET: the queen ignores it; off the map or a round before 0
+        dropped; never into merge_msgs (a relay never triggers a suicide);
+        a relay of our own old position is ignored later by MergeTarget
+        (its length is not longer than ours). MERGE_RELAY False: words of
+        type 7 are dropped whole.
         """
         self.distress = []
         self.doomed = False
@@ -174,6 +190,7 @@ class Intel:
         pos = ct.get_position()
         w, h = m.w, m.h
         msgs = self.merge_msgs = []
+        relays = self.relay_msgs = []
         reported = {}
         q_max = hyperparameters.QUEEN_POS_MAX_AGE
         e_max = hyperparameters.ENEMY_REPORT_MAX_AGE
@@ -183,7 +200,12 @@ class Intel:
             if msg is None:
                 continue
             typ = msg[0]
-            if typ == communication.TYPE_TARGET:            # not read yet (spec merge-v2 §2); never a claim
+            if typ == communication.TYPE_TARGET:            # before the claim test: type 7 is never a claim
+                if hyperparameters.MERGE_RELAY and not is_queen:
+                    x, y = msg[1], msg[2]
+                    age = (now - msg[4]) % 16
+                    if x < w and y < h and age <= hyperparameters.MERGE_TARGET_MAX_AGE and age <= now:
+                        relays.append((x, y, msg[3], now - age))
                 continue
             if typ >= communication.TYPE_PEARL_CLAIM:      # PEARL_CLAIM (5) or QUEEN_CLAIM (6)
                 if not claims:
@@ -369,6 +391,11 @@ class Intel:
         else QUEEN_POS(her head, now), endgame included.
         A normal dragon, the first that applies (merge > enemies > relay >
         pearl claim; spec docs/specs/2026-10-02-pearl-claims.md §3):
+          0. endgame (merge.merging), MERGE_RELAY and a merge target (the
+             walk's test, merge_target.get(now, our length) not None):
+             TARGET(its x, y, length and sighting round), not STATUS
+             (spec docs/specs/2026-10-03-merge-v2.md §2), whether or not
+             this turn's action is the walk, our head known or not;
           1. endgame (merge.merging) with our head known: STATUS(head, length);
           2. it knows the queen and sees enemy heads within
              ENEMY_REPORT_RADIUS of her: ENEMIES (closest 3), r4 = now, with
@@ -381,9 +408,13 @@ class Intel:
           5. nothing.
 
         Edge cases: head unknown (no predicted body, or its head < 0): the
-        queen sends nothing; a normal dragon in the endgame falls through to
-        2/3/4. In the endgame normal dragons send only STATUS, so reports,
-        relays and claims stop. The box is measured from the queen's stored
+        queen sends nothing; a normal dragon in the endgame without a
+        target falls through to 2/3/4. In the endgame normal dragons send
+        only TARGET or STATUS, so reports, queen relays and claims stop (a
+        walker that heard the queen relays her as TARGET, length 1023). A
+        dragon that suicides this turn sends nothing: the engine casts no
+        sonar for a dead dragon. MERGE_RELAY False: walkers send STATUS
+        as before. The box is measured from the queen's stored
         position (up to QUEEN_POS_MAX_AGE rounds old). A claim never goes out
         with ENEMIES or STATUS (those turns it is lost), and claims are never
         relayed: only our own claim of this turn. The queen's claim is always
@@ -399,10 +430,16 @@ class Intel:
                 x, y = m.xy(head)
                 communication.send_all(ct, communication.encode_queen(x, y, now))
             return
-        if head >= 0 and merge.merging(now):
-            x, y = m.xy(head)
-            communication.send_all(ct, communication.encode_status(x, y, len(tiles)))
-            return
+        if merge.merging(now):
+            target = communication.merge_target
+            if hyperparameters.MERGE_RELAY and target.get(now, ct.get_length()) is not None:
+                tx, ty, tlen, trnd = target.best
+                communication.send_all(ct, communication.encode_target(tx, ty, tlen, trnd))
+                return
+            if head >= 0:
+                x, y = m.xy(head)
+                communication.send_all(ct, communication.encode_status(x, y, len(tiles)))
+                return
         q = self.queen_xy(now)
         claim = self.claim
         if q is None:

@@ -156,3 +156,36 @@ def test_distress_still_wins_over_the_merge():
     ct, m, body = setup(END, sonar=[longer, communication.encode_distress([5])])
     assert normal_turn.execute_turn(ct, m, body, END) == "distress-die"
     assert ct.sent == []
+
+
+# --- target relays (spec docs/specs/2026-10-03-merge-v2.md §2) ---
+
+def test_a_longer_relayed_target_in_range_is_walk_only():
+    word = communication.encode_target(12, 11, 50, END - 1)            # 2 tiles away, longer
+    ct, m, body = setup(END, sonar=[word])
+    assert not merge.suicide_now(ct, m, END)
+    assert communication.merge_target.get(END, 3) == (12, 11)
+    assert communication.merge_target.best == (12, 11, 50, END - 1)
+
+
+def test_a_relayed_target_is_walked_to():
+    word = communication.encode_target(12, 11, 50, END - 1)
+    ct, m, body = setup(END, sonar=[word])
+    assert normal_turn.execute_turn(ct, m, body, END) == "merge-walk"
+
+
+def test_a_relayed_target_saves_us_from_an_equal_ally():
+    equal = communication.encode_status(12, 11, 3)
+    relay = communication.encode_target(10, 20, 50, END - 2)
+    ct, m, body = setup(END, sonar=[equal, relay])
+    assert not merge.suicide_now(ct, m, END)
+
+
+def test_a_walker_relays_the_target_onwards_with_the_same_round():
+    relay = communication.encode_target(10, 20, 50, END - 2)
+    ct, m, body = setup(END, sonar=[relay])
+    assert normal_turn.execute_turn(ct, m, body, END) == "merge-walk"
+    body.predict(ct, m)
+    ct.sent.clear()
+    intel.board.send(ct, m, body, END, NORMAL)
+    assert sent_words(ct) == [(communication.TYPE_TARGET, 10, 20, 50, (END - 2) % 16)] * 4

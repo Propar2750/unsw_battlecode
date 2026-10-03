@@ -50,7 +50,7 @@ def suicide_now(ct, m, now: int) -> bool:
     msgs = intel.board.merge_msgs
     length = ct.get_length()
     target = communication.merge_target
-    target.hear(msgs, now, length)
+    target.hear(msgs, now, length, intel.board.relay_msgs)      # relays: walk only, never a suicide
     ties = hp.MERGE_EQUAL_DIES and target.get(now, length) is None
     pos = ct.get_position()
     if communication.should_suicide(msgs, pos.x, pos.y, length, m.w, m.h, ties):
