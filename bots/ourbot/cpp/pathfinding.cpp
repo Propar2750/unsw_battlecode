@@ -358,4 +358,70 @@ std::tuple<int, std::optional<std::vector<int>>> astar(const mapping::Map& m, in
     return Result(UNREACHABLE, std::nullopt);
 }
 
+// pathfinding.py:486-560. Like astar, with can_enter (max_age 0, our real body) and torus_dist inlined
+// as in Python. The best partial step is the expanded tile (not the start) with the smallest (h, -g),
+// compared with a strict <, so the first expanded wins a tie. target % w / target // w raise
+// ZeroDivisionError for a 0-wide map in Python: std::domain_error here.
+int astar_toward(const mapping::Map& m, int start, int target, int now, const std::function<bool(int)>& goal,
+                 int max_nodes, const std::set<int>* avoid_first)
+{
+    if (start < 0 || target < 0) return -1;
+    const std::vector<int>& nbr = m.nbr;
+    const std::vector<int>& occ = m.occ;
+    const std::vector<int>& last_seen = m.last_seen;
+    const std::vector<int>& self_seq = m.self_seq;
+    const int head_seq = m.head_seq, my_len = m.my_length;
+    const std::set<int>& reserved = m.reserved;
+    const int w = m.w, h = m.h;
+    if (w == 0) throw std::domain_error("astar_toward: integer division or modulo by zero");
+    const int tx = py_mod(target, w), ty = py_floordiv(target, w);
+    std::unordered_map<int, int> g{{start, 0}};
+    std::unordered_map<int, int> first{{start, -1}};
+    std::unordered_set<int> closed;
+    using Node = std::tuple<int, int, int>;        // (f, -g, idx): equal f pops the deeper node first
+    std::priority_queue<Node, std::vector<Node>, std::greater<Node>> heap;
+    heap.emplace(torus_dist(m, start, target), 0, start);
+    int best = -1;                                   // partial answer: first dir, (h, -g)
+    std::optional<std::tuple<int, int>> best_key;
+    int expanded = 0;
+    const bool avoid = avoid_first != nullptr && !avoid_first->empty();
+    while (!heap.empty()) {
+        const auto [f, ng, cur] = heap.top();
+        heap.pop();
+        if (closed.count(cur) != 0) continue;
+        expanded += 1;
+        if (expanded > max_nodes) break;
+        if (cur != start) {
+            if (goal(cur)) return first.at(cur);
+            const std::tuple<int, int> key(f + ng, ng);      // h = f - g
+            if (!best_key || key < *best_key) {
+                best = first.at(cur);
+                best_key = key;
+            }
+        }
+        closed.insert(cur);
+        const int t = 1 - ng;
+        const int fc = first.at(cur);
+        const int base = cur * 4;
+        for (int d = 0; d < 4; ++d) {
+            const int nxt = py_at(nbr, base + d);
+            if (nxt < 0 || closed.count(nxt) != 0) continue;
+            const auto gi = g.find(nxt);
+            if (t >= (gi == g.end() ? t + 1 : gi->second)) continue;
+            if (t == 1 && avoid && avoid_first->count(nxt) != 0) continue;
+            const std::size_t ni = static_cast<std::size_t>(nxt);
+            const int sq = self_seq[ni];                         // can_enter, inlined
+            if (sq >= 0 && my_len - (head_seq - sq) >= t) continue;
+            if (occ[ni] != 0 && now - last_seen[ni] <= 0) continue;
+            if (!reserved.empty() && reserved.count(nxt) != 0) continue;
+            g[nxt] = t;
+            first[nxt] = t == 1 ? d : fc;
+            const int dx = std::abs(py_mod(nxt, w) - tx);       // torus_dist, inlined
+            const int dy = std::abs(py_floordiv(nxt, w) - ty);
+            heap.emplace(t + std::min(dx, w - dx) + std::min(dy, h - dy), -t, nxt);
+        }
+    }
+    return best;
+}
+
 }  // namespace pathfinding
