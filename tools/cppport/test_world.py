@@ -44,7 +44,7 @@ from selfbody import SelfBody  # noqa: E402
 from tools.cppport import world  # noqa: E402
 from tools.cppport.pyval import decode, encode  # noqa: E402
 
-FIX = ROOT / "lab" / "cppport" / "fixtures"
+FIX = ROOT / "bots" / "ourbot" / "cpptests" / "fixtures" / "world"
 NOW = 10
 
 

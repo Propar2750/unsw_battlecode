@@ -1,0 +1,1 @@
+@Search{m=N,start=40,now=10,max_age=0,body=@VirtualBody{tiles=[-1,30,31,30,42],length=5,seg={30:1,31:2,42:0},known_prefix=4},known_only=T,portals=T,dist={40:0,28:1,41:1,52:1,39:1},parent={40:(-1,-1),28:(40,0),41:(40,1),52:(40,2),39:(40,3)},first={40:-1,28:0,41:1,52:2,39:3},order=[40,28,41,52,39],queue=[28,41,52,39],found=-1,unseen_skipped=F}
