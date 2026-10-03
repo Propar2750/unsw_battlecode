@@ -842,7 +842,7 @@ Hazards:
 
 ### Task 19: `safety` (21)
 Hazards:
-- `_safety_cache`'s two key shapes, so two C++ maps;
+- `_safety_cache`'s two key shapes live in ONE insertion-ordered `PyDict` with a tagged key (two maps could not reproduce the interleaved encoding; ruling in Task 7b);
 - the `_enemy_cache` key including `pol.name` and the sorted `ignore_heads`;
 - `_friendly_heads` as a turn-first snapshot;
 - `trail`'s count cap (fallback ranks on the count);
