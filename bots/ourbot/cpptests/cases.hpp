@@ -124,6 +124,15 @@ public:
         }
     }
 
+    // ---- cached_twin both-interpretations rule (tools/cppport/README.md) ----
+    // An adapter that finds a cached twin for a Search argument calls note_twin(); it runs the cached object
+    // when fresh_twin() is false, and the argument itself (a separate fresh copy) when it is true. The runner
+    // runs a case with a twin both ways, each from a clean reload of BEFORE, in a new CaseCtx.
+    bool fresh_twin() const { return fresh_twin_; }
+    void note_twin() { twin_seen_ = true; }
+    bool twin_seen() const { return twin_seen_; }
+    void set_fresh_twin(bool b) { fresh_twin_ = b; }
+
     // ---- runner side ----
     const world::Args& identity() const { return ids_; }       // positional args then implicit maps
     std::optional<pathfinding::VirtualBody>* body_store();       // a stable home for a Search's body
@@ -142,6 +151,7 @@ private:
         std::function<Val()> enc;                // the value after the call
         std::function<void(const Val&)> check;   // decodes an AFTER value the same way (throws CaseDrop)
     };
+    bool fresh_twin_ = false, twin_seen_ = false;
     Val args_;
     std::string qualname_;
     std::vector<Slot> pos_, implicit_;

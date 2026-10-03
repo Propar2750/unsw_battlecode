@@ -89,6 +89,9 @@ lab/cppport/bin/tests --list                              # registered qualnames
   [--blobs DIR]...        default lab/cppport/blobs (searched in order)
   [--strict]              a dropped case, or a selected case file without an adapter, fails the run
 ```
+
+**Cached twin (both interpretations).** The tracer writes a Search argument inline even when it is the cached Search in `pathfinding._cache`, so for `pathfinding.Search.run` / `Search.dist_to` the adapter can't tell whether Python ran the cached object or a fresh one that encodes the same (e.g. `bfs` with `avoid_first`, which leaves the cache untouched). Rule: when `cached_twin` finds a twin it calls `ctx.note_twin()`, and the runner runs the case twice, each in a new `CaseCtx` from a clean reload of BEFORE: first as the cached object (`ctx.fresh_twin()` false), then as a separate fresh copy (`fresh_twin()` true, the adapter treats the twin as absent). The case passes if either run fully matches (result, AFTER world, AFTER args, stdout); otherwise the first run's mismatch is reported. Cost: a case could pass on the wrong interpretation, but the replay corpus still catches a real divergence (DECISIONS.md #21). Test: `cases_twin_case_passes_when_the_fresh_interpretation_matches` in `cpptests/test_cases.cpp`.
+
 The default paths are relative to the repo root, so run from the repo root; from another checkout (a worktree), pass absolute `--cases-root` / `--blobs`. The runner only reads them. `tests` with no `--` argument is still the unit-test runner (`run.sh`).
 
 - **Adapters.** `REGISTER("module.function", [](cases::CaseCtx& c) -> Val { ... })` in `cpptests/adapters_<module>.cpp`: decode the arguments from `c`, call the port, return the result as a `Val` (`c.enc(x)` or a `Val` builder). A qualname registered twice aborts at start-up. The first module adapters are in `adapters_mapping.cpp` (Task 13; it replaced the Task 12 smoke adapter).

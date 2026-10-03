@@ -459,7 +459,9 @@ Val parse_blob(const std::string& text, const char* what)
     }
 }
 
-Outcome run_case(const Case& c, const Adapter& adapter, const Options& o)
+// One run of a case from a clean reload of BEFORE. fresh_twin picks the cached_twin interpretation (see
+// CaseCtx::fresh_twin); *twin_seen is set when the adapter found a twin.
+Outcome run_case_once(const Case& c, const Adapter& adapter, const Options& o, bool fresh_twin, bool* twin_seen)
 {
     try {
         auto blob = [&](const std::string& sha, const char* what) {
@@ -476,6 +478,7 @@ Outcome run_case(const Case& c, const Adapter& adapter, const Options& o)
         const std::string after = blob(c.after, "AFTER"), after_args = blob(c.after_args, "AFTER args");
         const Val before_v = parse_blob(before, "BEFORE");
         CaseCtx ctx(c.qualname, parse_blob(args, "ARGS"));
+        ctx.set_fresh_twin(fresh_twin);
         // Port code may reach the engine through helper.hpp's unswbc::ct / unswbc::game, which nothing in a
         // case sets: null them (and the storage helper's init() owns) so a pointer left by an earlier case
         // or test can't leak into this one. An adapter that needs them points them at its own objects.
@@ -510,6 +513,7 @@ Outcome run_case(const Case& c, const Adapter& adapter, const Options& o)
             }
             printed = cap.text();
         }
+        *twin_seen = ctx.twin_seen();
         const bool py_raised = c.result.rfind("!raise ", 0) == 0;
         const std::string got_result = threw ? "!raise (" + what + ")" : result.str();
         const bool result_ok = adapter_error.empty() && (py_raised ? threw : (!threw && got_result == c.result));
@@ -558,6 +562,19 @@ Outcome run_case(const Case& c, const Adapter& adapter, const Options& o)
     } catch (const AdapterError& e) {            // outside the adapter call (CaseCtx construction): a runner fault
         return {Outcome::Error, "runner: " + e.msg};
     }
+}
+
+// A case whose adapter found a cached twin is run both ways (cached object, then a separate fresh copy), each
+// from a clean reload of BEFORE; it passes if either interpretation fully matches. Else the first run's result.
+Outcome run_case(const Case& c, const Adapter& adapter, const Options& o)
+{
+    bool twin_seen = false;
+    Outcome first = run_case_once(c, adapter, o, false, &twin_seen);
+    if (first.kind == Outcome::Match || !twin_seen) return first;
+    bool unused = false;
+    const Outcome second = run_case_once(c, adapter, o, true, &unused);
+    if (second.kind == Outcome::Match) return second;
+    return first;
 }
 
 // qualname -> reason. Throws std::runtime_error if unreadable or a line has no reason.
