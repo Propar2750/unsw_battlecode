@@ -2,10 +2,44 @@
 // order; every line mirrors its Python counterpart (file:line in the comments).
 #include "pathfinding.hpp"
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <stdexcept>
+#include <utility>
 
 namespace pathfinding {
+
+// pathfinding.py:57-74. idx >= 0 at every call (a tile from nbr), as in mapping's readers.
+bool can_enter(const mapping::Map& m, int idx, int t, int now, int max_age, const VirtualBody* body)
+{
+    if (body == nullptr) {
+        if (m.is_self(idx) && m.my_length - m.self_index(idx) > t - 1) return false;
+    } else {
+        if (body->seg.contains(idx)) {
+            const int k = body->seg.get(idx);
+            if (body->length - k > t - 1) return false;
+        }
+    }
+    const std::size_t i = static_cast<std::size_t>(idx);
+    return !(m.occ[i] != 0 && now - m.last_seen[i] <= max_age) && m.reserved.count(idx) == 0;
+}
+
+// pathfinding.py:94-104. dict(zip(tiles, range(L - 1, -1, -1))): a repeated tile keeps its first slot and
+// takes its last (head-side) index, as PyDict::set overwrites in place. -1 is a key exactly when -1 is in
+// tiles, so tiles[::-1].index(-1) always finds one (Python's ValueError path can't be reached).
+VirtualBody::VirtualBody(std::vector<int> tiles) : tiles(std::move(tiles))
+{
+    const int L = length = static_cast<int>(this->tiles.size());
+    for (int i = 0; i < L; ++i) seg.set(this->tiles[static_cast<std::size_t>(i)], L - 1 - i);
+    if (seg.contains(-1)) {
+        seg.erase(-1);
+        int k = 0;                                   // tiles[::-1].index(-1)
+        while (this->tiles[static_cast<std::size_t>(L - 1 - k)] != -1) ++k;
+        known_prefix = k;
+    } else {
+        known_prefix = L;
+    }
+}
 
 // pathfinding.py:378-385. length + 3 can be negative (a nonsense length), so floor division.
 int free_steps(int length)
