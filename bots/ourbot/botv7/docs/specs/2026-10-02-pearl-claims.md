@@ -3,7 +3,7 @@
 Date: 2026-10-02
 Branch: `feat/botv7-pearl-claims` (worktree `../unsw_battlecode-claims`), off main 435e756 (friendly_check + pearl veto merged). Phase 2 (explore ally penalty, `feat/botv7-explore-ally-penalty`) is not merged yet. It touches `explorer.py`, `policy.py`, `hyperparameters.py` and `normal_turn.py`. Expect a small conflict in `hyperparameters.py` / `normal_turn.py`; whichever merges second keeps both.
 Issue: #16. Earlier parts: docs/specs/2026-10-02-friendly-check.md (merged), 2026-10-02-explore-ally-penalty.md.
-Status: approved by the user ("yes go ahead and implement."), including §6's first-heard-not-closest behaviour and the pocket exemption; implemented on the branch (§10, commits 2-6 of §9). The regression (§8) has not been run yet. Merging is the user's call.
+Status: merged into botv7 without its regression (user, 2026-10-03: "merge both into botv7"); merge 04d4bb3 kept the remembered-pearl veto (issue #21) alongside the claimed lookup in pearls.py. The §8 regression is still to run.
 
 ## What the user said (verbatim)
 
@@ -215,3 +215,7 @@ Risks seen while implementing (not changed):
 - `last_claim` is the claim the dragon *set* last turn, whether or not a claim word went out. On a turn it sent `ENEMIES` or `STATUS`, its claim wasn't broadcast, but it still keeps its pearl against others' claims next turn. Allies didn't hear that claim, so both may keep heading for the same pearl, as today.
 - First heard, not closest (§6): a far ally can turn us away from a pearl right next to us for 2 rounds. The user accepted this.
 - An enemy that copies our format could blacklist tiles. It would need our checksum and types, and each fake claim costs us at most 2 rounds per tile.
+
+## 11. Decision
+
+User, verbatim: "merge both into botv7". Merged as 04d4bb3 on top of the explore ally penalty, before the §8 regression ran. In `find_remembered_pearl` the merge keeps both the veto lookup (and the remembered-pearl veto write, `docs/specs/2026-10-02-pearl-veto-mem.md`) and the claimed lookup. 820 botv7 tests pass.
