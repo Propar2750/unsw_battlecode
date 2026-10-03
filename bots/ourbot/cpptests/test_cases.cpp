@@ -174,7 +174,7 @@ TEST(cases_stdout_lines_follow_the_tracer_tee)
     CHECK(cases::stdout_lines("a\n\nb\n") == (V{"a", "", "b"}));
 }
 
-TEST(cases_list)
+TEST(cases_list_and_global_register)
 {
     cases::Options o;
     o.roots = {FIX};
@@ -182,4 +182,5 @@ TEST(cases_list)
     cases::list(o, test_registry(), out);
     CHECK(has(out.str(), "cpptests.echo\t3\n"));
     CHECK(has(out.str(), "cpptests.listed\t0\n"));
+    CHECK(cases::registry().count("mapping.pack_occ") == 1);  // adapters_smoke.cpp, through REGISTER
 }
