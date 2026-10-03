@@ -8,7 +8,7 @@
 
 **Goal:** a C++ bot in `bots/ourbot/cpp/` whose stdout matches Python tag `v22` byte for byte, every turn, built one function at a time and gated by golden cases, open-loop replay and lockstep games.
 
-**Architecture:** First build the infrastructure (Tasks 1-11):
+**Architecture:** First build the infrastructure (Tasks 1-12):
 - Python-semantics helpers (`pyutil.hpp`, `pyfmt.hpp`);
 - the C++ state types for every module;
 - a shared state encoding (pyval);
@@ -16,7 +16,7 @@
 - a C++ case runner;
 - game recorders and comparers.
 
-Then port module by module, leaves first (Tasks 12-26). Each function passes 100% of its golden cases and a line-by-line review before the next one starts. Finally the whole-bot gates (Task 27) and the cutover (Task 28).
+Then port module by module, leaves first (Tasks 13-27). Each function passes 100% of its golden cases and a line-by-line review before the next one starts. Finally the whole-bot gates (Task 28) and the cutover (Task 29).
 
 **Tech Stack:**
 - C++20: g++ 11.4 for native runs and tests, clang 20 wasm32 for the judge and `--sandbox`.
@@ -27,7 +27,7 @@ Then port module by module, leaves first (Tasks 12-26). Each function passes 100
 
 ## Global Constraints
 
-- Branch `feat/cpp-port`. One merge, at the cutover (Task 28), and only after the user approves. Atomic commits; message style `cpp port: <module>.<function> (spec §N)`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Branch `feat/cpp-port`. One merge, at the cutover (Task 29), and only after the user approves. Atomic commits; message style `cpp port: <module>.<function> (spec §N)`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - **No logic changes.** Port the Python exactly as written, oddities included (§1). If a reviewer or implementer finds a Python bug, they write it in `docs/specs/cpp-port/FOUND.md` and port it **unchanged**.
 - Do not edit `bots/ourbot/*.py` (frozen reference = tag `v22`). Do not change any comment starting with "Human: ".
 - C++ names = Python names (module → namespace + file, functions, classes, fields, hp names).
@@ -41,10 +41,10 @@ Then port module by module, leaves first (Tasks 12-26). Each function passes 100
 ## Review Focus
 
 1. **Equal-key ties sorted with `reverse=True`:** Python keeps the original order of equal elements. A `stable_sort` followed by `std::reverse` flips them. Pinned by the `routes.ranked` and `attacking.find_attack` golden cases plus a pyutil test (Task 2, `reverse_sort_keeps_tie_order`).
-2. **Negative modulo at a wrapped map edge** (head at x=0 or y=0): pinned by the pyutil tests (Task 2) and by `mapping.Map.geo` / `Map.update` cases recorded on edge heads (Task 12 adds a pytest-independent case set from heads at (0,0) and (w-1,h-1)).
+2. **Negative modulo at a wrapped map edge** (head at x=0 or y=0): pinned by the pyutil tests (Task 2) and by `mapping.Map.geo` / `Map.update` cases recorded on edge heads (Task 13 adds a pytest-independent case set from heads at (0,0) and (w-1,h-1)).
 3. **A process's first turn with lazy rows** (a split child born far from row 0): pinned by the open-loop corpus check that at least 50 split-child first turns are present (Task 10 asserts the count).
-4. **`pol is QUEEN` vs a `_replace` copy of QUEEN:** pinned by `test_queen_policy`-sourced cases plus a C++ test that a copy acts as non-QUEEN in `intel.Intel.update` (Task 16).
-5. **wasm32 vs x86-64 differences** (`size_t` width, uninitialised memory): pinned by the native-vs-sandbox lockstep (Task 27) and by building `cpptests` with `-fsanitize=address,undefined` (Task 1).
+4. **`pol is QUEEN` vs a `_replace` copy of QUEEN:** pinned by `test_queen_policy`-sourced cases plus a C++ test that a copy acts as non-QUEEN in `intel.Intel.update` (Task 17).
+5. **wasm32 vs x86-64 differences** (`size_t` width, uninitialised memory): pinned by the native-vs-sandbox lockstep (Task 28) and by building `cpptests` with `-fsanitize=address,undefined` (Task 1).
 
 ---
 
@@ -77,7 +77,7 @@ language = "c++"
 include = [ "*.cpp", "*.hpp" ]
 ```
 
-`bots/ourbot/cpp/main.cpp` (a stub until Task 26 replaces it):
+`bots/ourbot/cpp/main.cpp` (a stub until Task 27 replaces it):
 
 ```cpp
 #include "helper.hpp"
@@ -170,6 +170,7 @@ g++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sa
 # Runs the C++ port's tests; optional arg = substring filter on test names.
 set -euo pipefail
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+cd "$root"                                  # tests read lab/cppport/... relative to the repo root
 exec "$root/lab/cppport/bin/tests" "$@"
 ```
 
@@ -710,6 +711,32 @@ Expected: the suite still passes (805 tests); `ls lab/cppport/cases | wc -l` rep
 - [ ] **Step 1:** Test: pyref vs pyref compared with itself gives identical; pyref vs botv7 gives differing.
 - [ ] **Step 2: Commit** `cpp port: lockstep game comparer (spec §7.3)`.
 
+### Task 12: C++ golden-case runner
+
+**Files:**
+- Create: `bots/ourbot/cpptests/cases.hpp`, `bots/ourbot/cpptests/cases.cpp` (registry, case-file reader, world load/compare, stdout capture)
+- Modify: `bots/ourbot/cpptests/test_main.cpp` (adds `--cases <qualname-prefix>` mode)
+- Test: `bots/ourbot/cpptests/test_cases.cpp`, fixture `bots/ourbot/cpptests/fixtures/echo.cases` + its blobs
+
+**Interfaces:**
+- Consumes: pyval `Val` (Task 6), `load_world` / `encode_world` (Task 7), the case-file format and blob store (Task 8).
+- Produces:
+  - `REGISTER("<qualname>", [](const Val& args, World& w) -> Val { ... })`, the adapter macro every Part B function uses;
+  - `lab/cppport/bin/tests --cases <prefix>`: for every registered qualname starting with `<prefix>` that has `lab/cppport/cases/<qualname>.cases`, for each case:
+    1. reset all state;
+    2. `load_world(BEFORE)`;
+    3. redirect `std::cout` into a buffer;
+    4. call the adapter;
+    5. compare `RESULT` (or `!raise`: the adapter must throw), `encode_world()` against `AFTER`, and the captured stdout against `STDOUT`.
+  - Output: one line per function, `<qualname>: <matched>/<total> match`. On the first mismatch it prints the case source, the ARGS, both RESULTs and the first differing top-level world field with both values.
+  - Exit code 1 if any case mismatches or a registered function has no case file (unless it is listed in `bots/ourbot/cpptests/no_cases.txt` with a reason).
+
+- [ ] **Step 1: Write the failing test.** Register a test-only adapter `"cpptests.echo"` that returns its first argument and writes `hp::PEARL_RADIUS = 7`. Hand-write a fixture case whose AFTER has `PEARL_RADIUS=7`; a second case expects 6 and must be reported as a mismatch naming `hp.PEARL_RADIUS`. `test_cases.cpp` runs the runner on the fixture directory and checks: 1/2 match, the mismatch message names the field, and the exit status is 1.
+- [ ] **Step 2: Run; it fails.**
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run; it passes.** Also run `--cases pathfinding.` on the real pytest-sourced cases from Task 8: every function must report "no adapter registered yet" (not a crash), which proves the reader parses the real files.
+- [ ] **Step 5: Commit** `cpp port: golden-case runner (--cases) for the C++ port (spec §7.1)`.
+
 ### L0 checkpoint (stop: user review)
 
 Report to the user:
@@ -724,7 +751,7 @@ Report to the user:
 
 ## Part B — Module ports (levels L1 and L2)
 
-### The per-module procedure (every Task 12-26 follows it exactly)
+### The per-module procedure (every Task 13-27 follows it exactly)
 
 For module `M` with functions `f1..fk` (the order comes from `inventory.tsv`, callees first):
 
@@ -759,7 +786,7 @@ For module `M` with functions `f1..fk` (the order comes from `inventory.tsv`, ca
 9. A Python crash path stays a crash (`py_at`, a throw).
 10. No new logic, no "fix", no reordering for speed.
 
-### Task 12: `mapping` (22 functions)
+### Task 13: `mapping` (22 functions)
 Functions:
 - `pack_occ`, `unpack_occ`
 - `Map.__init__`, `idx`, `xy`, `geo`
@@ -771,12 +798,12 @@ Functions:
 
 Hazards: §6.4 (`_portals`), §6.7, the lazy rows (§1), `next_spawn == 0` meaning both "unknown" and "round + pt == 0", and the window and edge token order (`mapping.py:566-623`). Extra cases: heads at (0,0) and (w-1,h-1) on a 64x64 and a 7x7 map, made by a small pytest-only fixture recorded with the tracer (Review Focus 2).
 
-### Task 13: `pathfinding` (17)
+### Task 14: `pathfinding` (17)
 Functions: `can_enter`, `VirtualBody.__init__`, `Search.*` (8), `clear_cache`, `bfs`, `free_steps`, `tiles_to_dirs`, `torus_dist`, `astar`, `astar_toward`.
 
 Hazards: §6.2 (goal order), §6.3 (`_cache` resume and staleness), heap tuples `(f, -g, idx)`, `known_prefix = tiles[::-1].index(-1)`, and `Search(start=-1)` writing key -1. `Search.run` and `astar_toward` take callables, so they are covered through `bfs` and through their callers' cases.
 
-### Task 14: `actions`, `selfbody` (4 + 6)
+### Task 15: `actions`, `selfbody` (4 + 6)
 Hazards:
 - `actions._sent` last-wins;
 - `selfbody.py:138` empty vector;
@@ -785,14 +812,14 @@ Hazards:
 - the `i`-shadowing oddity (copied);
 - DEBUG `BODY` logs with `py_dir_repr`.
 
-### Task 15: `communication`, `enemy_length` (15 + 2)
+### Task 16: `communication`, `enemy_length` (15 + 2)
 Hazards:
 - §6.9: the bit layout table in the module spec, `_seal` masking, popcount, and `decode` rejections;
 - `send_all` order N, E, S, W;
 - `MergeTarget.hear` `>=`;
 - the enemy table never being pruned.
 
-### Task 16: `intel` (+ `merge.merging`) (13 + 1)
+### Task 17: `intel` (+ `merge.merging`) (13 + 1)
 Hazards:
 - `(now - r4) % 4` (§6.7);
 - the inbox order;
@@ -802,7 +829,7 @@ Hazards:
 - `reserved` rebuilt every turn;
 - `pol is QUEEN` identity. Extra C++ test: a `_replace` copy of QUEEN is treated as non-queen (Review Focus 4).
 
-### Task 17: `portalprobe` (6)
+### Task 18: `portalprobe` (6)
 Hazards:
 - probe words sent in d order;
 - on a probe turn nothing else is sent;
@@ -813,7 +840,7 @@ Hazards:
 ### L3 checkpoint: perception layer (stop: user review)
 `lab/cppport/bin/tests --perception lab/cppport/io` replays each recorded process through perception only (`m.update`, `body.update`, `enemies.update`, `intel.board.update`, `probe.read`) and compares the world after perception with Python's. Python's version comes from `tools/cppport/perception_dump.py`, which runs the pyref modules on the same `.in` files. Expected: 100% identical over every turn. Report to the user and wait for go.
 
-### Task 18: `safety` (21)
+### Task 19: `safety` (21)
 Hazards:
 - `_safety_cache`'s two key shapes, so two C++ maps;
 - the `_enemy_cache` key including `pol.name` and the sorted `ignore_heads`;
@@ -824,7 +851,7 @@ Hazards:
 - `BLOCKED = -(1<<30)` arithmetic;
 - `friendly_log` written only on a cache miss with a True result.
 
-### Task 19: `movement` (12)
+### Task 20: `movement` (12)
 Hazards:
 - `py_mod` at :334;
 - loop orders at :95, :113, :143, :351-353;
@@ -833,7 +860,7 @@ Hazards:
 - writes to `portalprobe.probe.next_dir`;
 - `intel.board.call_distress`.
 
-### Task 20: `fallback`, `explorer`, `patrol`, `splitting`, `pearls` (4 + 2 + 1 + 5 + 3)
+### Task 21: `fallback`, `explorer`, `patrol`, `splitting`, `pearls` (4 + 2 + 1 + 5 + 3)
 Hazards:
 - fallback's strict `>`;
 - `next(gen, SPLIT)`;
@@ -842,7 +869,7 @@ Hazards:
 - splitting's DFS max (order-free);
 - pearls' short-circuit order (portal, then enemy, then friendly), a veto for every NO_WAY_BACK checked before the first ROOM, and `-(-t//free)`.
 
-### Task 21: `routes` (7)
+### Task 22: `routes` (7)
 Hazards:
 - `ranked`: `reverse=True` over `(r/steps, r, -rank, seq)`, with the final tiebreak on the tile tuple descending;
 - doubles at :278, :293, :297, :301 with the same strictness;
@@ -850,7 +877,7 @@ Hazards:
 - `escape_fails += bool`;
 - `tiles_to_dirs(...) or [...]`.
 
-### Task 22: `attacking`, `merge`, `defense`, `defendqueen` (7 + 3 + 5 + 2)
+### Task 23: `attacking`, `merge`, `defense`, `defendqueen` (7 + 3 + 5 + 2)
 Hazards:
 - `chase_path` with `PySmallIntSet` (§6.1);
 - the stable sort at :69 and `reverse=True` at :126;
@@ -859,12 +886,12 @@ Hazards:
 - the `DEFENSE` and `DEFENDQ` LOG formats.
 
 ### L3 checkpoint: decision layer (stop: user review)
-Every function in Tasks 18-22 is at 100% of its cases from both sources. Report the counts and wait for go.
+Every function in Tasks 19-23 is at 100% of its cases from both sources. Report the counts and wait for go.
 
-### Task 23: `policy` (7)
+### Task 24: `policy` (7)
 Already declared in Task 7. Port `for_id`, `_replace`, `__eq__` / `__hash__` (by value) and `__repr__` if it is printed. Identity stays pointer-based.
 
-### Task 24: `normal_turn` (10)
+### Task 25: `normal_turn` (10)
 Hazards:
 - the step order (D, E, P, first turn, pocket, kill_queen, attack, chase, defendqueen, in_pocket, merge walk, split, routes, pearls, explore, fallback);
 - every return string;
@@ -872,10 +899,10 @@ Hazards:
 - `unit_limit` set by main;
 - `_load_rest` has no C++ effect, but the `_first` / `_rest` flags are state and are ported.
 
-### Task 25: `queen_turn` (8)
+### Task 26: `queen_turn` (8)
 Hazards: the step order, `_CODE_RANK`, `_least_risky`'s strict `<`, the `_idle` spare/first-pass rule, and the `QUEEN`, `PATROL`, `IDLE` and fallback LOG formats.
 
-### Task 26: `main`
+### Task 27: `main`
 Port `main.py:18-78` into `bots/ourbot/cpp/main.cpp`, replacing the stub. The turn order:
 1. lazy rows (`build_rows` on the first turn, `build_all` on the second);
 2. `m.update`;
@@ -897,14 +924,14 @@ Gate: `tools/cppport/replay.py` at **100%** of processes and turns on both corpo
 
 ## Part C — Whole-bot gates and cutover (L4)
 
-### Task 27: Lockstep and sandbox gates
+### Task 28: Lockstep and sandbox gates
 - [ ] `lockstep.py --a lab/cppport/pyref --b bots/ourbot/cpp --vs lab/cppport/pyref` on every official and ladder map, both colours, seeds 1-3. Expected: all identical.
 - [ ] Same against `--vs` botv7 (`tools/getbot.sh botv7 lab/opp/botv7`). Expected: all identical.
 - [ ] `lockstep.py --a bots/ourbot/cpp --b bots/ourbot/cpp --vs bots/ourbot/cpp --sandbox-b` (native vs wasm32). Expected: all identical.
 - [ ] `lab/cpucheck/run.py bots/ourbot/cpp lab/cppport/pyref --maps maps/around_unsw.map maps/australia.map maps/help.map maps/stronghold.map --seeds 1 --jobs 3 --tag cpp-port`. Expected: 0 hidden restarts for the C++ bot; report the maximum and median points per turn.
 - [ ] A final whole-branch review by a fresh agent covering spec §1-§9. Write the report to `docs/specs/cpp-port/REPORT.md` with the user's request verbatim at the top.
 
-### Task 28: Cutover (only after the user approves)
+### Task 29: Cutover (only after the user approves)
 - [ ] `git mv` the C++ sources into `bots/ourbot/` and `git rm` the Python modules and the Python tests. The Python stays in tag `v22`. Move `cpptests` paths, and update `run_tests.sh` to build and run the C++ tests.
 - [ ] Update `tools/getbot.sh` if needed (tags made before the cutover still unpack the Python version).
 - [ ] Re-run `replay.py` and `lockstep.py` from the new location: identical.
@@ -921,7 +948,7 @@ Gate: `tools/cppport/replay.py` at **100%** of processes and turns on both corpo
   - §4 → Task 1 + 28.
   - §5 → Tasks 2-4, 7 + the checklist.
   - §6.1-6.9 → named in Tasks 2, 12-25.
-  - §7.1 → Tasks 6-9.
+  - §7.1 → Tasks 6-9, 12.
   - §7.2 → Task 10.
   - §7.3 → Tasks 11, 27.
   - §8 → the per-module procedure + checkpoints.
