@@ -2,8 +2,10 @@
 #include "cases.hpp"
 #include "mapping.hpp"
 #include "pathfinding.hpp"
+#include <memory>
 #include <optional>
 #include <set>
+#include <string>
 #include <vector>
 
 using mapping::Map;
@@ -43,6 +45,29 @@ template <class T> T* opt_param(cases::CaseCtx& c, int i, const char* name)
     if (!given(c, i, name)) return nullptr;
     std::optional<T>& o = c.n_args() > i ? c.arg<std::optional<T>>(i) : c.kw<std::optional<T>>(name);
     return o ? &*o : nullptr;
+}
+// A goal / cross argument: the tracer skips calls with a callable, so a recorded one is always None.
+void require_none(cases::CaseCtx& c, int i, const char* name)
+{
+    if (!given(c, i, name)) return;
+    const std::optional<int>& v = c.n_args() > i ? c.arg<std::optional<int>>(i) : c.kw<std::optional<int>>(name);
+    if (v) throw cases::AdapterError{std::string(name) + " is not None"};
+}
+
+// The tracer writes a Search argument inline even when it is the cached Search in pathfinding._cache, so
+// a resumed cached Search shows up as a changed AFTER world. The argument is taken for the cached object
+// when the cache belongs to its Map and round, it could be cached (no body, not known_only), its key is
+// there, and both encode the same. The adapter then calls the method on the cached object and copies the
+// result back into the argument (spec pathfinding.md, "Waivers and test-harness notes").
+std::shared_ptr<Search> cached_twin(cases::CaseCtx& c, const Search& a)
+{
+    if (a.m == nullptr || a.m != pathfinding::_cache_m || pathfinding::_cache_now != a.now) return nullptr;
+    if (a.body != nullptr || a.known_only) return nullptr;
+    const pathfinding::CacheKey key(a.start, a.max_age, a.portals);
+    if (!pathfinding::_cache.contains(key)) return nullptr;
+    std::shared_ptr<Search> s = pathfinding::_cache.get(key);
+    if (world::encode(*s, c.identity()).str() != world::encode(a, c.identity()).str()) return nullptr;
+    return s;
 }
 }  // namespace
 
@@ -102,4 +127,24 @@ REGISTER("pathfinding.Search.path_tiles", [](cases::CaseCtx& c) -> Val {
 
 REGISTER("pathfinding.Search.path", [](cases::CaseCtx& c) -> Val {
     return c.enc(c.arg<Search>(0).path(c.int_arg(1)));
+});
+
+REGISTER("pathfinding.Search.dist_to", [](cases::CaseCtx& c) -> Val {
+    Search& a = c.arg<Search>(0);
+    const int idx = c.int_arg(1);
+    const std::shared_ptr<Search> twin = cached_twin(c, a);
+    const int d = (twin ? *twin : a).dist_to(idx);
+    if (twin) a = *twin;
+    return Val::integer(d);
+});
+
+REGISTER("pathfinding.Search.run", [](cases::CaseCtx& c) -> Val {
+    Search& a = c.arg<Search>(0);
+    require_none(c, 1, "goal");
+    const int max_dist = int_param(c, 2, "max_dist", -1);
+    require_none(c, 3, "cross");
+    const std::shared_ptr<Search> twin = cached_twin(c, a);
+    (twin ? *twin : a).run({}, max_dist, {});
+    if (twin) a = *twin;
+    return c.enc(a);
 });

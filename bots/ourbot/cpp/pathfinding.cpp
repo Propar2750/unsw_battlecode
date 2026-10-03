@@ -132,6 +132,97 @@ std::optional<std::vector<int>> Search::path(int idx) const
     return dirs;
 }
 
+// pathfinding.py:192-203. Runs only when idx is unreached and the queue is not empty.
+int Search::dist_to(int idx)
+{
+    std::optional<int> d;
+    if (dist.contains(idx)) d = dist.get(idx);
+    if (!d && !queue.empty()) {
+        run([idx](int i, int) { return i == idx; });
+        if (dist.contains(idx)) d = dist.get(idx);
+    }
+    return d ? *d : -1;
+}
+
+// pathfinding.py:227-317 (spec §6.2). The goal is checked first on order[1:] (the tiles already reached,
+// in BFS order) up to max_dist, then on each new tile while found < 0; all four neighbours of a node are
+// finished before the found check. can_enter is inlined as in Python (296-307), reading the same fields
+// once. Tile indexes from nbr are >= 0; nbr / edge reads use py_at because cur may be the start tile.
+Search& Search::run(const Goal& goal, int max_dist, const Cross& cross)
+{
+    found = -1;
+    if (goal) {
+        const std::size_t n = order.size();
+        for (std::size_t i = 1; i < n; ++i) {        // skip the start tile
+            const int idx = order[i];
+            const int t = dist.get(idx);
+            if (0 <= max_dist && max_dist < t) return *this;
+            if (goal(idx, t)) {
+                found = idx;
+                return *this;
+            }
+        }
+    }
+    const mapping::Map& mm = *m;
+    const std::vector<int>& nbr = mm.nbr;
+    // edge codes not followed: 0 (unseen) for known_only, 3 (portal) without portals;
+    // with neither, no edge is read at all
+    const Skip skip = _SKIP(known_only, portals);
+    const std::vector<int>* edge = skip.any ? &mm.edge : nullptr;
+    const bool unlinked_unseen = known_only && portals;    // without portals an unlinked portal is kelp
+    const std::vector<int>& occ = mm.occ;
+    const std::vector<int>& last_seen = mm.last_seen;
+    const std::set<int>& reserved = mm.reserved;
+    const bool real = body == nullptr;
+    // is_self and my_length - self_index > t - 1 together reduce to s >= 0 and
+    // my_length - (head_seq - s) > t - 1 (pathfinding.py:267-270)
+    const std::vector<int>& self_seq = mm.self_seq;
+    const int head_seq = mm.head_seq, my_len = mm.my_length;
+    const int blen = real ? 0 : body->length;
+    while (!queue.empty()) {
+        const int cur = queue.front();
+        const int t = dist.get(cur) + 1;
+        if (0 <= max_dist && max_dist < t) break;    // leave cur queued for a later, deeper query
+        queue.pop_front();
+        const int tm1 = t - 1;
+        const int base = cur * 4;
+        const int fc = first.get(cur);
+        for (int d = 0; d < 4; ++d) {
+            const int nxt = py_at(nbr, base + d);
+            if (nxt < 0) {
+                if (nxt == -2 && unlinked_unseen) unseen_skipped = true;   // an unlinked portal leads somewhere unseen
+                continue;
+            }
+            if (edge != nullptr && in_skip(skip, py_at(*edge, base + d))) {
+                if (py_at(*edge, base + d) == 0) unseen_skipped = true;     // an unseen edge was left out
+                continue;                                                   // (or, without portals, a portal edge)
+            }
+            if (dist.contains(nxt)) {
+                if (cross && found < 0 && cross(cur, nxt)) found = nxt;
+                continue;
+            }
+            const std::size_t ni = static_cast<std::size_t>(nxt);
+            if (real) {
+                const int sq = self_seq[ni];
+                if (sq >= 0 && my_len - (head_seq - sq) > tm1) continue;
+            } else if (body->seg.contains(nxt)) {
+                const int k = body->seg.get(nxt);
+                if (blen - k > tm1) continue;
+            }
+            if (occ[ni] != 0 && now - last_seen[ni] <= max_age) continue;
+            if (!reserved.empty() && reserved.count(nxt) != 0) continue;   // the ring round our queen's head
+            dist.set(nxt, t);
+            parent.set(nxt, std::tuple<int, int>(cur, d));
+            first.set(nxt, fc < 0 ? d : fc);
+            order.push_back(nxt);
+            queue.push_back(nxt);
+            if (goal && found < 0 && goal(nxt, t)) found = nxt;
+        }
+        if (found >= 0) return *this;
+    }
+    return *this;
+}
+
 // pathfinding.py:378-385. length + 3 can be negative (a nonsense length), so floor division.
 int free_steps(int length)
 {
