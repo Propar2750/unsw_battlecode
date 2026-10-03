@@ -207,6 +207,7 @@ def main(argv=None):
     ap.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
     ap.add_argument("--min-free-gb", type=float, default=6.0)
     ap.add_argument("--no-prepare", action="store_true", help="reuse pyref_trace as it is")
+    ap.add_argument("--stop-after-min", type=float, help="launch no new game after this many minutes")
     ap.add_argument("--adopt", action="store_true", help="mark cleanly finished unmarked games COMPLETE, then exit")
     a = ap.parse_args(argv)
     if a.adopt:
@@ -222,7 +223,12 @@ def main(argv=None):
         prepare_bots()
     t0 = time.monotonic()
     with ThreadPoolExecutor(jobs) as pool:
-        recs = list(pool.map(lambda g: play(g, every=a.every, min_free_gb=a.min_free_gb), todo))
+        def one(g):
+            if a.stop_after_min is not None and time.monotonic() - t0 > a.stop_after_min * 60:
+                print(f"not started (time is up): {g['key']}", flush=True)
+                return None
+            return play(g, every=a.every, min_free_gb=a.min_free_gb)
+        recs = list(pool.map(one, todo))
     done = [r for r in recs if r]
     print(f"played {len(done)} of {len(todo)} games in {time.monotonic() - t0:.0f}s; "
           f"{len(todo) - len(done)} failed", flush=True)
