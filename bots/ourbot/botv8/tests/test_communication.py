@@ -109,8 +109,6 @@ def test_type_zero_and_the_zero_word_are_rejected():
     assert comm.decode(0) is None
     w = (1 << 40) | (1 << 30)
     assert comm.decode(w | comm.checksum(w)) is None      # type 0 with a matching check
-    w = 7 << 61
-    assert comm.decode(w | comm.checksum(w)) is None      # type 7 isn't ours either
 
 
 def test_foreign_words_are_rejected():
@@ -242,7 +240,26 @@ def test_claim_words_fail_the_check_on_a_flipped_bit():
             assert comm.decode(w ^ (1 << bit)) is None, bit
 
 
-def test_type_7_is_still_dropped():
-    for payload in (0, 1 << 40, (1 << 61) - 1 & ~0x3F):
-        w = (7 << 61) | payload
-        assert comm.decode(w | comm.checksum(w)) is None
+# --- portal probe (spec docs/specs/2026-10-03-portal-probe.md §3) ---
+
+def test_probe_round_trip():
+    w = comm.encode_probe(12, 40, 5, 1, 0)
+    assert comm.decode(w) == (comm.TYPE_PORTAL_PROBE, 12, 40, 5, 1, 0)
+    w = comm.encode_probe(0, 63, 2, 0, 1)
+    assert comm.decode(w) == (comm.TYPE_PORTAL_PROBE, 0, 63, 2, 0, 1)
+
+
+def test_probe_length_capped():
+    w = comm.encode_probe(1, 1, 5000, 0, 0)
+    assert comm.decode(w)[3] == comm.MAX_LENGTH
+
+
+def test_probe_bad_check_rejected():
+    w = comm.encode_probe(3, 4, 6, 1, 1)
+    assert comm.decode(w ^ (1 << 40)) is None
+
+
+def test_probe_type_is_seven_and_others_unchanged():
+    assert comm.TYPE_PORTAL_PROBE == 7
+    assert comm.decode(comm.encode_queen(3, 4, 1)) == (comm.TYPE_QUEEN_POS, 3, 4, 1)
+    assert comm.decode(comm.encode_claim(5, 6)) == (comm.TYPE_PEARL_CLAIM, 5, 6)
