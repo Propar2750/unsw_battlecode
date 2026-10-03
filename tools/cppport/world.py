@@ -1,4 +1,4 @@
-"""The world codec, Python side (spec §7.1; Task 7a, task-7-addendum.md).
+"""The world codec, Python side (spec §7.1; Tasks 7a and 7b, task-7-addendum.md, task-7b-addendum.md).
 
 > "switch to c++ make the entire ourbot into c++ ,make a proper spec and plan on how you should go about switching our entire bot to c++"
 >
@@ -10,16 +10,18 @@ call; the C++ twin (bots/ourbot/cpptests/world.cpp) must load and re-encode it b
 byte. Text format: pyval (tools/cppport/pyval.py).
 
     encode_world(modules=None) -> str     the world, from sys.modules (or the given dict)
-    encode_value(obj) -> str              an argument object (Map, SelfBody, Policy, ...)
+    encode_value(obj) -> str              an argument object (Map, SelfBody, Policy, Search, Route, ...)
     encode_controller(ct) -> str          a helper.Controller or the tests' FakeCt, public API only
 
-Shape (7a; 7b appends pathfinding, routes, safety, normal_turn, queen_turn):
+Shape:
 
     @World{hp={"PEARL_RADIUS":5,...},config=@config{DEBUG=F},actions=@actions{_sent=N},
            communication=@communication{merge_target=@MergeTarget{best=N}},
            enemy_length=@enemy_length{enemies=@EnemyLengths{table={}}},
            intel=@intel{claimed={},board=@Intel{...}},pearls=@pearls{veto={},claimed=&intel.claimed},
-           portalprobe=@portalprobe{probe=@Probe{...}},explorer=@explorer{ally_log=[]}}
+           portalprobe=@portalprobe{probe=@Probe{...}},explorer=@explorer{ally_log=[]},
+           pathfinding=@pathfinding{_cache={},_cache_m=N,_cache_now=N},
+           routes=@routes{checks=0,escape_fails=0,no_pearl=F}}
 
 Rules and edge cases:
   - a module missing from `modules` (not imported in this process) is written with its
@@ -32,7 +34,10 @@ Rules and edge cases:
   - a singleton whose attributes differ from its declared field list (a test added one)
     raises ValueError: a field the C++ side can't hold must never be dropped silently;
   - pearls.claimed is written `&intel.claimed` while it is the same dict, inline otherwise;
-  - Map._built (a bytearray) is written as a list of ints;
+  - Map._built (a bytearray) is written as a list of ints, a collections.deque (Search.queue)
+    as a list;
+  - a Map held inside the value being encoded (Search.m, the caches' _cache_m ...) is a
+    reference, written N; only the encoded value itself is ever a Map written inline;
   - a Policy that `is` policy.QUEEN / policy.NORMAL is written `&QUEEN` / `&NORMAL`,
     any other Policy inline with its 16 fields. The singleton's values must still be its
     import-time values (POLICY_AT_IMPORT, the ones C++ builds at start-up), else ValueError:
@@ -60,6 +65,7 @@ scan of every top-level assignment (and `global` statement) in bots/ourbot/*.py:
 config.DEBUG IS world: tests patch it and it changes output.
 """
 import sys
+from collections import deque
 from pathlib import Path
 
 from tools.cppport.pyval import PyObj, Ref, _obj_fields, encode
@@ -144,6 +150,11 @@ FIELDS = {
               "doomed", "claim", "last_claim"),
     "Probe": ("sent", "sent_from", "self_expected", "wall_dirs",          # portalprobe.py:49, 54-63 (reset)
               "avoid_dirs", "peers", "next_dir", "log"),
+    "VirtualBody": ("tiles", "length", "seg", "known_prefix"),            # pathfinding.py:92
+    "Search": ("m", "start", "now", "max_age", "body", "known_only",      # pathfinding.py:132-133
+               "portals", "dist", "parent", "first", "order", "queue", "found", "unseen_skipped"),
+    "Route": ("first_dir", "path", "targets", "kind", "pearls", "steps",  # routes.py:42
+              "final", "score"),
 }
 
 
@@ -163,6 +174,8 @@ def _defaults():
                                                  "wall_dirs": set(), "avoid_dirs": set(), "peers": [],
                                                  "next_dir": -1, "log": []})},   # portalprobe.py:185
         "explorer": {"ally_log": []},                                     # explorer.py:26
+        "pathfinding": {"_cache": {}, "_cache_m": None, "_cache_now": None},          # pathfinding.py:325-327
+        "routes": {"checks": 0, "escape_fails": 0, "no_pearl": False},                # routes.py:34-36
     }
 
 
@@ -176,6 +189,8 @@ MODULES = (
     ("pearls", ("veto", "claimed")),
     ("portalprobe", ("probe",)),
     ("explorer", ("ally_log",)),
+    ("pathfinding", ("_cache", "_cache_m", "_cache_now")),
+    ("routes", ("checks", "escape_fails", "no_pearl")),
 )
 
 
@@ -208,13 +223,22 @@ def _singleton(o, name):
     return "&" + name
 
 
-def _hook(modules):
+def _is_map(t):
+    return t.__name__ == "Map" and t.__module__ == "mapping"
+
+
+def _hook(modules, top=None):
+    """The world's pyval hook. top: the value being encoded (written inline even if it is a Map)."""
     pol = _module(modules, "policy")
 
     def hook(o):
         t = type(o)
         if t is bytearray:                         # Map._built
             return "[" + ",".join(str(b) for b in o) + "]"
+        if t is deque:                             # Search.queue
+            return encode(list(o), hook=hook)
+        if o is not top and _is_map(t):            # a Map reference held in state
+            return "N"
         if pol is not None and t is pol.Policy:
             if o is pol.QUEEN:
                 return _singleton(o, "QUEEN")
@@ -228,7 +252,7 @@ def _hook(modules):
 
 def encode_value(obj, modules=None) -> str:
     """An argument object (Map, SelfBody, Policy, ...) in pyval, with the world's identity rules."""
-    return encode(obj, hook=_hook(sys.modules if modules is None else modules))
+    return encode(obj, hook=_hook(sys.modules if modules is None else modules, top=obj))
 
 
 def _hp(mod):

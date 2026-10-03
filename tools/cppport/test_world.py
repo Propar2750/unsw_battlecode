@@ -9,6 +9,7 @@ real helper.Controller encode the same board the same way.
 import ast
 import sys
 import types
+from collections import deque
 from pathlib import Path
 
 import pytest
@@ -27,9 +28,11 @@ import explorer  # noqa: E402
 import helper  # noqa: E402
 import hyperparameters  # noqa: E402
 import intel  # noqa: E402
+import pathfinding  # noqa: E402
 import pearls  # noqa: E402
 import policy  # noqa: E402
 import portalprobe  # noqa: E402
+import routes  # noqa: E402
 from conftest import FakeCt  # noqa: E402
 from helper import Direction, SonarEchoes, Team  # noqa: E402
 from mapping import Map  # noqa: E402
@@ -59,6 +62,9 @@ def fresh_singletons(monkeypatch):
         pearls.claimed = intel.claimed
         portalprobe.probe.reset()
         explorer.ally_log.clear()
+        pathfinding.clear_cache()
+        routes.checks = routes.escape_fails = 0
+        routes.no_pearl = False
     reset()
     yield
     reset()
@@ -163,6 +169,8 @@ def test_unimported_modules_encode_fresh_defaults():
     assert "enemies=" + encode(enemy_length.EnemyLengths()) in d
     assert "board=" + encode(intel.Intel()) in d
     assert "probe=" + encode(portalprobe.Probe()) in d
+    assert ",pathfinding=@pathfinding{_cache={},_cache_m=N,_cache_now=N}," in d
+    assert ",routes=@routes{checks=0,escape_fails=0,no_pearl=F}" in d
     assert d == world.encode_world()                     # fixture reset = import values
     assert "config=@config{DEBUG=F}" in d
 
@@ -275,3 +283,62 @@ def test_module_from_outside_the_bot_raises():
     nofile = types.ModuleType("intel")
     with pytest.raises(ValueError, match="intel"):
         world.encode_world(modules={"intel": nofile})
+
+
+def build_world2(monkeypatch):
+    """world1's turn, then the planning caches filled as one turn's planners would."""
+    ct, m, body = build_turn(monkeypatch)
+    head = m.idx(4, 4)
+    pathfinding.bfs(m, head, NOW)                                   # complete: queue empty
+    pathfinding.bfs(m, head, NOW, max_dist=2, max_age=1)            # stopped at depth 2: queue left
+    route = routes.plan(m, head, NOW, body.tiles, True, True, pol=policy.NORMAL)
+    return ct, m, body, route
+
+
+def test_world2_fixture(monkeypatch):
+    ct, m, body, route = build_world2(monkeypatch)
+    # the calls really reached every planning global
+    assert len(pathfinding._cache) >= 2 and pathfinding._cache_m is m and pathfinding._cache_now == NOW
+    assert any(s.queue for s in pathfinding._cache.values()) and any(not s.queue for s in pathfinding._cache.values())
+    assert route is not None and routes.checks > 0 and routes.no_pearl is False
+    w2 = world.encode_world()
+    assert world.encode_world() == w2 and encode(decode(w2)) == w2
+    assert ",pathfinding=@pathfinding{_cache={(" in w2 and ",_cache_now=10}" in w2
+    assert ",routes=@routes{checks=" in w2 and "no_pearl=F}" in w2
+    assert "@Search{m=N,start=" in w2 and ",queue=[]," in w2 and ",queue=[" in w2.replace(",queue=[],", "")
+    route1 = world.encode_value(route)
+    assert route1.startswith("@Route{first_dir=") and ",score=f" in route1 and ",targets=(" in route1
+    vb = pathfinding.VirtualBody([-1, 30, 31, 30, 42])              # unknown tail tile, a repeated tile
+    vb1 = world.encode_value(vb)
+    assert vb1 == "@VirtualBody{tiles=[-1,30,31,30,42],length=5,seg={30:1,31:2,42:0},known_prefix=4}"
+    search1 = world.encode_value(pathfinding.Search(m, m.idx(4, 3), NOW, 0, vb, True).run(max_dist=1))
+    assert search1.startswith("@Search{m=N,start=") and ",body=" + vb1 + "," in search1
+    floats = [k / st for k in range(1, 7) for st in range(1, 41)] + [(k - 2) / (st + 1) for k in range(0, 7)
+                                                                     for st in range(1, 41)]
+    floats += [0.0, -0.0, 1e16, 1e17, 2e16 + 8, 1e-5, 1e-4, 0.0001234, 123456.789, 1.5e300, 5e-324,
+               float("inf"), -float("inf"), float("nan"), 0.1 + 0.2, 1 / 3, 2 / 3, 100.0]
+    FIX.mkdir(parents=True, exist_ok=True)
+    (FIX / "world2.txt").write_text(w2 + "\n")
+    (FIX / "map2.txt").write_text(world.encode_value(m) + "\n")
+    (FIX / "route1.txt").write_text(route1 + "\n")
+    (FIX / "vb1.txt").write_text(vb1 + "\n")
+    (FIX / "search1.txt").write_text(search1 + "\n")
+    (FIX / "floats.txt").write_text(encode(floats) + "\n")
+
+
+def test_planning_field_lists_are_the_slots():
+    assert world.FIELDS["VirtualBody"] == pathfinding.VirtualBody.__slots__
+    assert world.FIELDS["Search"] == pathfinding.Search.__slots__
+    assert world.FIELDS["Route"] == routes.Route.__slots__
+
+
+def test_deque_is_written_as_a_list():
+    assert world.encode_value(deque([3, 1, 2])) == "[3,1,2]"
+    assert world.encode_value(deque()) == "[]"
+
+
+def test_a_map_inside_a_value_is_a_reference():
+    m = Map(12, 14)
+    s = pathfinding.Search(m, 0, NOW)
+    assert world.encode_value(s).startswith("@Search{m=N,start=0,now=10,")
+    assert world.encode_value(m).startswith("@Map{w=12,")              # the value itself stays inline

@@ -190,3 +190,96 @@ TEST(ct_without_unit_limit_is_rejected)
     try { world::decode_controller(Val::parse(text)); } catch (const std::runtime_error&) { threw = true; }
     CHECK(threw);
 }
+
+// ---- 7b: planning state (fixtures from test_world.py::test_world2_fixture) ----
+
+TEST(world2_load_then_encode_is_byte_equal)
+{
+    WorldGuard g;
+    std::string w2 = fixture("world2.txt");
+    world::load_world(Val::parse(w2));
+    CHECK_EQ(world::encode_world(), w2);
+}
+
+TEST(world2_planning_fields_are_wired)
+{
+    WorldGuard g;
+    std::string w2 = fixture("world2.txt");
+    world::load_world(Val::parse(w2));
+    CHECK(pathfinding::_cache.size() >= 2);
+    CHECK(pathfinding::_cache_now == std::optional<int>(10));
+    bool queued = false, done = false;
+    for (const auto& kv : pathfinding::_cache) {
+        const pathfinding::Search& s = kv.second;
+        CHECK(s.body == nullptr);
+        CHECK_EQ(s.order.size(), s.dist.size());
+        CHECK_EQ(s.dist.get(s.start), 0);
+        (s.queue.empty() ? done : queued) = true;
+    }
+    CHECK(queued && done);
+    CHECK(routes::checks > 0);
+    CHECK(!routes::no_pearl);
+    // one global and one Search field changed: the re-encode differs exactly there
+    const int old_found = pathfinding::_cache.begin()->second.found;
+    routes::escape_fails = 5;
+    pathfinding::_cache.begin()->second.found = 77;
+    const std::string checks = ",routes=@routes{checks=" + std::to_string(routes::checks);
+    std::string want = replace1(w2, checks + ",escape_fails=0,", checks + ",escape_fails=5,");
+    const std::size_t at = want.find(",found=" + std::to_string(old_found) + ",",
+                                     want.find(",pathfinding=@pathfinding{_cache={"));     // the first cached Search
+    want.replace(at, std::string(",found=" + std::to_string(old_found) + ",").size(), ",found=77,");
+    CHECK_EQ(world::encode_world(), want);
+}
+
+TEST(world_cached_search_with_a_body_is_rejected)
+{
+    WorldGuard g;
+    world::load_world(Val::parse(fixture("world2.txt")));
+    pathfinding::VirtualBody vb;
+    world::decode(Val::parse(fixture("vb1.txt")), vb);
+    pathfinding::_cache.begin()->second.body = &vb;
+    std::string bad = world::encode_world();            // Python's bfs never caches a Search with a body
+    CHECK(bad.find(",body=@VirtualBody{") != std::string::npos);
+    pathfinding::_cache.begin()->second.body = nullptr;
+    CHECK(load_throws(bad));
+}
+
+TEST(vb1_and_search1_round_trip)
+{
+    std::string vtext = fixture("vb1.txt");
+    pathfinding::VirtualBody vb;
+    world::decode(Val::parse(vtext), vb);
+    CHECK_EQ(world::encode(vb).str(), vtext);
+    CHECK_EQ(vb.length, 5);
+    CHECK_EQ(vb.known_prefix, 4);
+    CHECK_EQ(vb.seg.get(30), 1);                          // the head-side index of a repeated tile
+    std::string stext = fixture("search1.txt");
+    pathfinding::Search s;
+    std::optional<pathfinding::VirtualBody> store;
+    world::decode(Val::parse(stext), s, &store);
+    CHECK(store.has_value() && s.body == &*store);
+    CHECK(s.known_only);
+    CHECK_EQ(world::encode(s).str(), stext);
+    bool threw = false;                                   // a body needs somewhere to live
+    try { pathfinding::Search t; world::decode(Val::parse(stext), t); } catch (const std::runtime_error&) { threw = true; }
+    CHECK(threw);
+}
+
+TEST(route1_round_trip)
+{
+    std::string text = fixture("route1.txt");
+    routes::Route r;
+    world::decode(Val::parse(text), r);
+    CHECK_EQ(world::encode(r).str(), text);
+    CHECK(r.score > 0.0);
+    CHECK_EQ(r.first_dir, r.path.at(0));
+    CHECK(!r.targets.empty());
+    CHECK(load_throws("@World{}"));                      // (sanity: load_throws still works)
+}
+
+TEST(float_repr_matches_python)
+{
+    const Val v = Val::parse(fixture("floats.txt"));
+    CHECK(v.items().size() > 400);
+    for (const Val& x : v.items()) CHECK_EQ("f" + world::py_float_repr(x.as_double()), x.str());
+}

@@ -1,9 +1,12 @@
 // Python semantics the port needs where C++ differs (spec §5). Every use is a deliberate match to a Python line.
 #pragma once
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <variant>
@@ -37,6 +40,28 @@ template <class It, class Key> It py_max_by(It b, It e, Key k)
     for (It it = b; it != e; ++it) if (k(*best) < k(*it)) best = it;
     return best;
 }
+
+// Hash for PyDict keys std::hash lacks: std::tuple and std::vector (Python tuple keys), element-wise.
+// It only places keys in PyDict's index; iteration is insertion order, so it never reaches any output.
+struct PyHash {
+    static std::size_t mix(std::size_t h, std::size_t x)
+    {
+        return h ^ (x + static_cast<std::size_t>(0x9e3779b9u) + (h << 6) + (h >> 2));
+    }
+    template <class T> std::size_t operator()(const T& x) const { return std::hash<T>{}(x); }
+    template <class T> std::size_t operator()(const std::vector<T>& v) const
+    {
+        std::size_t h = v.size();
+        for (const auto& x : v) h = mix(h, (*this)(x));
+        return h;
+    }
+    template <class... Ts> std::size_t operator()(const std::tuple<Ts...>& t) const
+    {
+        std::size_t h = sizeof...(Ts);
+        std::apply([&](const auto&... xs) { ((h = mix(h, (*this)(xs))), ...); }, t);
+        return h;
+    }
+};
 
 // dict with Python's insertion order. Overwriting keeps the slot; erase + set moves the key to the end.
 template <class K, class V, class H = std::hash<K>> class PyDict {

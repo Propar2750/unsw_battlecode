@@ -21,6 +21,8 @@
 // config::DEBUG IS world.
 #include "world.hpp"
 #include <array>
+#include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <stdexcept>
 #include <tuple>
@@ -150,17 +152,17 @@ template <> struct Codec<std::set<int>> {
     }
 };
 // a Python dict, insertion order
-template <class K, class V> struct Codec<PyDict<K, V>> {
-    static Val enc(const PyDict<K, V>& d)
+template <class K, class V, class H> struct Codec<PyDict<K, V, H>> {
+    static Val enc(const PyDict<K, V, H>& d)
     {
         Val::DictItems out;
         for (const auto& kv : d) out.emplace_back(Codec<K>::enc(kv.first), Codec<V>::enc(kv.second));
         return Val::dict(std::move(out));
     }
-    static PyDict<K, V> dec(const Val& v)
+    static PyDict<K, V, H> dec(const Val& v)
     {
         if (v.kind() != Kind::Dict) fail("expected a dict");
-        PyDict<K, V> out;
+        PyDict<K, V, H> out;
         for (const auto& kv : v.dict_items()) {
             K k = Codec<K>::dec(kv.first);
             if (out.contains(k)) fail("duplicate dict key");
@@ -169,6 +171,39 @@ template <class K, class V> struct Codec<PyDict<K, V>> {
         return out;
     }
 };
+// a collections.deque: written as a list (world.py's hook)
+template <class T> struct Codec<std::deque<T>> {
+    static Val enc(const std::deque<T>& xs)
+    {
+        std::vector<Val> out;
+        for (const auto& x : xs) out.push_back(Codec<T>::enc(x));
+        return Val::list(std::move(out));
+    }
+    static std::deque<T> dec(const Val& v)
+    {
+        std::deque<T> out;
+        for (const auto& x : items_of(v, Kind::List, "list")) out.push_back(Codec<T>::dec(x));
+        return out;
+    }
+};
+// a Python float, written as its repr
+template <> struct Codec<double> {
+    static Val enc(double x) { return Val::flt(py_float_repr(x)); }
+    static double dec(const Val& v) { if (v.kind() != Kind::Float) fail("expected a float"); return v.as_double(); }
+};
+// a Python tuple of ints of any length, held as a std::vector<int> (which is a list elsewhere)
+Val enc_int_tuple(const std::vector<int>& xs)
+{
+    std::vector<Val> out;
+    for (int x : xs) out.push_back(Val::integer(x));
+    return Val::tuple(std::move(out));
+}
+std::vector<int> dec_int_tuple(const Val& v)
+{
+    std::vector<int> out;
+    for (const auto& x : items_of(v, Kind::Tuple, "tuple")) out.push_back(Codec<int>::dec(x));
+    return out;
+}
 // one element of a DEBUG log tuple: an int or a str
 template <> struct Codec<PyLogItem> {
     static Val enc(const PyLogItem& x)
@@ -265,6 +300,7 @@ public:
 #define ENEMYLENGTHS_FIELDS(F) F(table)
 #define MERGETARGET_FIELDS(F) F(best)
 #define INTEL_FIELDS(F) F(merge_msgs) F(probes) F(queen) F(reported) F(distress) F(doomed) F(claim) F(last_claim)
+#define VIRTUALBODY_FIELDS(F) F(tiles) F(length) F(seg) F(known_prefix)
 
 CODEC(mapping::Map, "Map", MAP_FIELDS)
 CODEC(selfbody::SelfBody, "SelfBody", SELFBODY_FIELDS)
@@ -272,13 +308,12 @@ CODEC(policy::Policy, "Policy", POLICY_FIELDS)
 CODEC(enemy_length::EnemyLengths, "EnemyLengths", ENEMYLENGTHS_FIELDS)
 CODEC(communication::MergeTarget, "MergeTarget", MERGETARGET_FIELDS)
 CODEC(intel::Intel, "Intel", INTEL_FIELDS)
+CODEC(pathfinding::VirtualBody, "VirtualBody", VIRTUALBODY_FIELDS)
 
 // Probe by hand: `sent` is a Python tuple of ints (a std::vector<int>, which is a list elsewhere).
 Val encode(const portalprobe::Probe& o)
 {
-    std::vector<Val> sent;
-    for (int d : o.sent) sent.push_back(Val::integer(d));
-    return Val::obj("Probe", {{"sent", Val::tuple(std::move(sent))}, {"sent_from", E(o.sent_from)},
+    return Val::obj("Probe", {{"sent", enc_int_tuple(o.sent)}, {"sent_from", E(o.sent_from)},
                               {"self_expected", E(o.self_expected)}, {"wall_dirs", E(o.wall_dirs)},
                               {"avoid_dirs", E(o.avoid_dirs)}, {"peers", E(o.peers)}, {"next_dir", E(o.next_dir)},
                               {"log", E(o.log)}});
@@ -287,7 +322,7 @@ void decode(const Val& v, portalprobe::Probe& out)
 {
     portalprobe::Probe o;
     Reader r(v, "Probe");
-    for (const auto& x : items_of(r.val("sent"), Kind::Tuple, "tuple")) o.sent.push_back(Codec<int>::dec(x));
+    o.sent = dec_int_tuple(r.val("sent"));
     r.next("sent_from", o.sent_from);
     r.next("self_expected", o.self_expected);
     r.next("wall_dirs", o.wall_dirs);
@@ -297,6 +332,117 @@ void decode(const Val& v, portalprobe::Probe& out)
     r.next("log", o.log);
     r.done();
     out = std::move(o);
+}
+
+namespace {
+// A Map reference held in state (Search.m, the caches' *_m): N.
+Val enc_map_ref(const mapping::Map*) { return Val::none(); }
+const mapping::Map* dec_map_ref(const Val& v)
+{
+    if (!v.is_none()) fail("a Map reference must be N");
+    return nullptr;
+}
+}  // namespace
+
+// Search by hand: m is a Map reference, body a VirtualBody reference, queue a deque.
+Val encode(const pathfinding::Search& o)
+{
+    return Val::obj("Search", {
+        {"m", enc_map_ref(o.m)}, {"start", E(o.start)}, {"now", E(o.now)}, {"max_age", E(o.max_age)},
+        {"body", o.body ? encode(*o.body) : Val::none()}, {"known_only", E(o.known_only)},
+        {"portals", E(o.portals)}, {"dist", E(o.dist)}, {"parent", E(o.parent)}, {"first", E(o.first)},
+        {"order", E(o.order)}, {"queue", E(o.queue)}, {"found", E(o.found)},
+        {"unseen_skipped", E(o.unseen_skipped)}});
+}
+void decode(const Val& v, pathfinding::Search& out, std::optional<pathfinding::VirtualBody>* body_store)
+{
+    pathfinding::Search o;
+    Reader r(v, "Search");
+    o.m = dec_map_ref(r.val("m"));
+    r.next("start", o.start);
+    r.next("now", o.now);
+    r.next("max_age", o.max_age);
+    const Val& bv = r.val("body");
+    std::optional<pathfinding::VirtualBody> body;
+    if (!bv.is_none()) {
+        if (body_store == nullptr) fail("a Search with a body needs a body store (a cached Search never has one)");
+        body.emplace();
+        decode(bv, *body);
+    }
+    r.next("known_only", o.known_only);
+    r.next("portals", o.portals);
+    r.next("dist", o.dist);
+    r.next("parent", o.parent);
+    r.next("first", o.first);
+    r.next("order", o.order);
+    r.next("queue", o.queue);
+    r.next("found", o.found);
+    r.next("unseen_skipped", o.unseen_skipped);
+    r.done();
+    if (body) {
+        *body_store = std::move(body);
+        o.body = &**body_store;
+    }
+    out = std::move(o);
+}
+
+// Route by hand: targets is a tuple, score a float.
+Val encode(const routes::Route& o)
+{
+    return Val::obj("Route", {
+        {"first_dir", E(o.first_dir)}, {"path", E(o.path)}, {"targets", enc_int_tuple(o.targets)},
+        {"kind", E(o.kind)}, {"pearls", E(o.pearls)}, {"steps", E(o.steps)}, {"final", E(o.final)},
+        {"score", E(o.score)}});
+}
+void decode(const Val& v, routes::Route& out)
+{
+    routes::Route o;
+    Reader r(v, "Route");
+    r.next("first_dir", o.first_dir);
+    r.next("path", o.path);
+    o.targets = dec_int_tuple(r.val("targets"));
+    r.next("kind", o.kind);
+    r.next("pearls", o.pearls);
+    r.next("steps", o.steps);
+    r.next("final", o.final);
+    r.next("score", o.score);
+    r.done();
+    out = std::move(o);
+}
+
+std::string py_float_repr(double x)
+{
+    if (std::isnan(x)) return "nan";
+    if (std::isinf(x)) return x < 0 ? "-inf" : "inf";
+    char buf[64];
+    // shortest round-trip digits, as d[.ddd]e±XX (the same digits as Python's repr)
+    const auto res = std::to_chars(buf, buf + sizeof buf, x, std::chars_format::scientific);
+    if (res.ec != std::errc()) fail("to_chars failed");
+    std::string s(buf, res.ptr);
+    const bool neg = s[0] == '-';
+    if (neg) s.erase(0, 1);
+    const std::size_t e = s.find('e');
+    const int exp = std::stoi(s.substr(e + 1));
+    std::string digits;
+    for (std::size_t i = 0; i < e; ++i) if (s[i] != '.') digits += s[i];
+    const int decpt = exp + 1;                     // digits d1 d2 ... with the point after decpt of them
+    const int nd = static_cast<int>(digits.size());
+    std::string out;
+    if (decpt <= -4 || decpt > 16) {               // CPython format_float_short, repr mode
+        out = digits.substr(0, 1);
+        if (nd > 1) out += "." + digits.substr(1);
+        out += exp < 0 ? "e-" : "e+";
+        const int a = exp < 0 ? -exp : exp;
+        if (a < 10) out += '0';
+        out += std::to_string(a);
+    } else if (decpt <= 0) {
+        out = "0." + std::string(static_cast<std::size_t>(-decpt), '0') + digits;
+    } else if (decpt >= nd) {
+        out = digits + std::string(static_cast<std::size_t>(decpt - nd), '0') + ".0";
+    } else {
+        out = digits.substr(0, static_cast<std::size_t>(decpt)) + "." + digits.substr(static_cast<std::size_t>(decpt));
+    }
+    return neg ? "-" + out : out;
 }
 
 Val encode_policy_arg(const policy::Policy& p)
@@ -398,6 +544,13 @@ std::string encode_world()
     w.emplace_back("pearls", Val::obj("pearls", {{"veto", E(pearls::veto)}, {"claimed", Val::ref("intel.claimed")}}));
     w.emplace_back("portalprobe", Val::obj("portalprobe", {{"probe", encode(portalprobe::probe)}}));
     w.emplace_back("explorer", Val::obj("explorer", {{"ally_log", E(explorer::ally_log)}}));
+    Val::DictItems cache;
+    for (const auto& kv : pathfinding::_cache) cache.emplace_back(E(kv.first), encode(kv.second));
+    w.emplace_back("pathfinding", Val::obj("pathfinding", {{"_cache", Val::dict(std::move(cache))},
+                                                           {"_cache_m", enc_map_ref(pathfinding::_cache_m)},
+                                                           {"_cache_now", E(pathfinding::_cache_now)}}));
+    w.emplace_back("routes", Val::obj("routes", {{"checks", E(routes::checks)}, {"escape_fails", E(routes::escape_fails)},
+                                                 {"no_pearl", E(routes::no_pearl)}}));
     return Val::obj("World", std::move(w)).str();
 }
 
@@ -440,6 +593,33 @@ void load_world(const Val& v)
     { Reader m(r.val("portalprobe"), "portalprobe"); decode(m.val("probe"), probe); m.done(); }
     std::vector<PyLogLine> ally_log;
     { Reader m(r.val("explorer"), "explorer"); m.next("ally_log", ally_log); m.done(); }
+    PyDict<pathfinding::CacheKey, pathfinding::Search, PyHash> cache;
+    const mapping::Map* cache_m;
+    std::optional<int> cache_now;
+    {
+        Reader m(r.val("pathfinding"), "pathfinding");
+        const Val& cv = m.val("_cache");
+        if (cv.kind() != Kind::Dict) fail("pathfinding._cache: expected a dict");
+        for (const auto& kv : cv.dict_items()) {
+            const pathfinding::CacheKey k = Codec<pathfinding::CacheKey>::dec(kv.first);
+            if (cache.contains(k)) fail("duplicate dict key");
+            pathfinding::Search s;
+            decode(kv.second, s);                       // no body store: a cached Search has no body
+            cache.set(k, std::move(s));
+        }
+        cache_m = dec_map_ref(m.val("_cache_m"));
+        m.next("_cache_now", cache_now);
+        m.done();
+    }
+    int checks, escape_fails;
+    bool no_pearl;
+    {
+        Reader m(r.val("routes"), "routes");
+        m.next("checks", checks);
+        m.next("escape_fails", escape_fails);
+        m.next("no_pearl", no_pearl);
+        m.done();
+    }
     r.done();
 
     for (std::size_t i = 0; i < n_hp; ++i) {
@@ -455,6 +635,12 @@ void load_world(const Val& v)
     pearls::veto = std::move(veto);
     portalprobe::probe = std::move(probe);
     explorer::ally_log = std::move(ally_log);
+    pathfinding::_cache = std::move(cache);
+    pathfinding::_cache_m = cache_m;
+    pathfinding::_cache_now = cache_now;
+    routes::checks = checks;
+    routes::escape_fails = escape_fails;
+    routes::no_pearl = no_pearl;
 }
 
 // ---- the controller ----
