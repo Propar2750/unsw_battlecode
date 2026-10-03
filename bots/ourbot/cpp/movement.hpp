@@ -34,5 +34,12 @@ bool can_move(const mapping::Map& m, int head, int d, int now, const policy::Pol
 int first_safe(const mapping::Map& m, int head, int d, int now, const policy::Policy& pol);            // :90
 int last_resort(const mapping::Map& m, int head, int now, const policy::Policy& pol);                 // :101
 int portal_step(const mapping::Map& m, int head, int now);                                             // :120
+// :155. "split", "portal", "trapped" or "none".
+std::string trapped(unswbc::Controller& ct, const mapping::Map& m, int head, int now, const policy::Policy& pol);
+// :190. (what, the direction moved or -1). The queen is &pol == &policy::QUEEN (Python's `is`).
+std::tuple<std::string, int> _trapped(unswbc::Controller& ct, const mapping::Map& m, int head, int now,
+                                      const policy::Policy& pol);
+// :214. The direction sent, or -1.
+int step(unswbc::Controller& ct, const mapping::Map& m, int head, int d, int now, const policy::Policy& pol);
 
 }  // namespace movement

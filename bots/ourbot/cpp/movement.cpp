@@ -1,5 +1,9 @@
 // Port of movement.py. Spec docs/specs/cpp-port/movement.md.
 #include "movement.hpp"
+#include "actions.hpp"
+#include "config.hpp"
+#include "hyperparameters.hpp"
+#include "intel.hpp"
 #include "pathfinding.hpp"
 #include "portalprobe.hpp"
 #include "pyutil.hpp"
@@ -83,6 +87,62 @@ int portal_step(const mapping::Map& m, int head, int now)
         }
     }
     return unknown;
+}
+
+// movement.py:155-187
+std::string trapped(unswbc::Controller& ct, const mapping::Map& m, int head, int now, const policy::Policy& pol)
+{
+    return std::get<0>(_trapped(ct, m, head, now, pol));
+}
+
+// movement.py:190-211. Split (queen: then distress), else (queen) a portal step, else a trade, else nothing.
+std::tuple<std::string, int> _trapped(unswbc::Controller& ct, const mapping::Map& m, int head, int now,
+                                      const policy::Policy& pol)
+{
+    const bool queen = &pol == &policy::QUEEN;
+    const int k = queen ? hp::QUEEN_FALLBACK_SPLIT : ct.get_length() - 2;
+    if (ct.can_split(k)) {
+        actions::split(ct, k);
+        if (queen)
+            intel::board.call_distress(ct, m, head, now);
+        return {"split", -1};
+    }
+    if (queen) {
+        const int d = portal_step(m, head, now);
+        if (d >= 0) {
+            if (config::DEBUG)
+                ct.output_log("QUEEN portal", now, d);
+            actions::move(ct, py_at(DIRS, d));
+            return {"portal", d};
+        }
+    }
+    const int d = last_resort(m, head, now, pol);
+    if (d >= 0) {
+        actions::move(ct, py_at(DIRS, d));
+        return {"trapped", d};
+    }
+    return {"none", -1};
+}
+
+// movement.py:214-239
+int step(unswbc::Controller& ct, const mapping::Map& m, int head, int d, int now, const policy::Policy& pol)
+{
+    const std::string reason = why_not(m, head, d, now, pol);
+    if (!reason.empty()) {
+        if (config::DEBUG)
+            ct.output_log("MOVE bad", now, "dir", d, reason, pol.name);
+        int alt = first_safe(m, head, d, now, pol);
+        if (alt < 0) {
+            std::string what;
+            std::tie(what, alt) = _trapped(ct, m, head, now, pol);
+            if (config::DEBUG)
+                ct.output_log("MOVE trapped", now, what, alt);
+            return alt;
+        }
+        d = alt;
+    }
+    actions::move(ct, py_at(DIRS, d));
+    return d;
 }
 
 }  // namespace movement
