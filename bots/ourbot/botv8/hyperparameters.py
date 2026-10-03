@@ -5,6 +5,7 @@ so tests and tuning can change a value in one place.
 """
 
 PEARL_RADIUS = 5   # walking steps (no sprint) we look for pearls within
+NEAREST_PEARL_MAX_CHECKS = 8   # find_nearest_pearl room-checks at most this many candidates per call (CPU; spec docs/specs/2026-10-03-cpu-cuts.md §E)
 MEMORY_PEARL_RADIUS = 12   # beyond PEARL_RADIUS: walking steps we look for pearls we saw earlier (pearls.find_remembered_pearl)
 MEMORY_PEARL_BUDGET = 25   # ... only if walking steps + rounds since we last saw its tile is at most this
 PEARL_VETO_ROUNDS = 20     # rounds find_remembered_pearl skips a pearl find_nearest_pearl rated NO_WAY_BACK (pearls.veto; issue #21)
