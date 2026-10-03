@@ -37,6 +37,10 @@ RESULT_TIME_RE = re.compile(r"^((?:team \w wins|draw) after \d+ rounds.*) \((?:\
 POINTS_RE = re.compile(r"\bpoints \d+ memory \d+")                                 # --sandbox CPU and memory
 PERTURN_RE = re.compile(r"^(team \w points per turn:).*?(\(\d+ turns\))$")                # --sandbox summary
 LOADED_RE = re.compile(r"^loaded .* vs .*$")                                       # kinds of the two bots
+# Native vs --sandbox (--sandbox-b only): lines just one runtime prints, matched after normalise.
+UNSANDBOXED_RE = re.compile(r"^without --sandbox the seed repeats")                # native-only warning
+SANDBOX_ONLY_RE = re.compile(r"^(round \d+: bot \d+ \(team \w\) points <N> memory <N>"
+                             r"|team \w points per turn: <N> \(\d+ turns\))$")      # sandbox-only CPU lines
 
 
 def free_gb():
@@ -77,6 +81,16 @@ def normalise(text, us, vs):
     while out and out[-1] == "":
         out.pop()
     return out
+
+
+def drop_runtime_only(lines):
+    """Normalised lines minus the ones only a native or only a --sandbox run prints (used with --sandbox-b).
+
+    Native prints "without --sandbox the seed repeats the pearls but not ..."; the sandbox prints a
+    "points <N> memory <N>" line per bot turn and a "points per turn" summary per team. Found on
+    bots/ourbot/cpp native vs sandboxed, default_small seed 1: with these gone, the logs were identical.
+    """
+    return [l for l in lines if not UNSANDBOXED_RE.match(l) and not SANDBOX_ONLY_RE.match(l)]
 
 
 def first_diff(a, b):
@@ -130,6 +144,8 @@ def compare_game(a, b, vs, colour, map_file, seed, sandbox_b=False, min_free_gb=
             return False, "%s: ERROR: run %s failed (exit %s); last lines:\n%s" % (
                 head, who, rc, "\n".join("    " + l for l in txt.splitlines()[-8:]))
     na, nb = normalise(res[0][0], a, vs), normalise(res[1][0], b, vs)
+    if sandbox_b:
+        na, nb = drop_runtime_only(na), drop_runtime_only(nb)
     i = first_diff(na, nb)
     if i is None:
         return True, "%s: identical (%d lines)" % (head, len(na))
