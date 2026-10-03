@@ -51,9 +51,11 @@ def blob(out, sha):
     return gzip.decompress((Path(out) / "blobs" / sha[:2] / f"{sha}.gz").read_bytes()).decode()
 
 
-def run_traced(out, *paths):
+def run_traced(out, *paths, hashseed=None):
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     env.update(PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", CPPPORT_OUT=str(out))
+    if hashseed is not None:
+        env["PYTHONHASHSEED"] = str(hashseed)
     return subprocess.run([sys.executable, "-m", "pytest", *map(str, paths), "-q", "-p", "tools.cppport.pytest_trace",
                            "-p", "no:cacheprovider"], cwd=ROOT, env=env, capture_output=True, text=True)
 
@@ -113,7 +115,8 @@ def test_pathfinding_file_records_free_steps_and_every_blob_decodes(pathfinding_
 def test_summary_lists_every_inventory_function(pathfinding_runs):
     rows = (pathfinding_runs[0] / "cases" / "SUMMARY.tsv").read_text().splitlines()
     assert rows[0].split("\t") == ["qualname", "recorded", "skipped_cap", "skipped_dedup", "skipped_patched",
-                                   "skipped_callable_arg", "skipped_encode_error", "first_error"]
+                                   "skipped_callable_arg", "skipped_encode_error", "skipped_nondeterministic",
+                                   "skipped_test_double", "first_error"]
     assert len(rows) == 1 + 185
     by = {r.split("\t")[0]: r.split("\t") for r in rows[1:]}
     n = len([c for c in read_cases(pathfinding_runs[0]) if c[0] == "pathfinding.free_steps"])
@@ -143,6 +146,25 @@ def test_two_runs_are_byte_identical(pathfinding_runs):
     ba = sorted(p.relative_to(a) for p in (a / "blobs").rglob("*.gz"))
     assert ba and ba == sorted(p.relative_to(b) for p in (b / "blobs").rglob("*.gz"))
     assert all((a / p).read_bytes() == (b / p).read_bytes() for p in ba)
+
+
+def test_runs_under_different_hash_seeds_are_byte_identical(tmp_path):
+    """test_policy.py hashes a Policy (a str hash inside): Policy.__hash__ is never recorded, so nothing
+    seed-dependent reaches a case."""
+    outs = []
+    for seed in (1, 2):
+        out = tmp_path / f"seed{seed}"
+        r = run_traced(out, BOT / "tests" / "test_policy.py", BOT / "tests" / "test_pathfinding.py", hashseed=seed)
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+        outs.append(out)
+    a, b = outs
+    names = sorted(p.name for p in (a / "cases").glob("*.cases"))
+    assert names and names == sorted(p.name for p in (b / "cases").glob("*.cases"))
+    assert "policy.Policy.__hash__.cases" not in names
+    for name in names:
+        assert (a / "cases" / name).read_bytes() == (b / "cases" / name).read_bytes(), name
+    rows = {r.split("\t")[0]: r.split("\t") for r in (a / "cases" / "SUMMARY.tsv").read_text().splitlines()}
+    assert int(rows["policy.Policy.__hash__"][7]) > 0
 
 
 # --- in-process rules ---------------------------------------------------------------------------
@@ -389,3 +411,77 @@ def test_game_trace_main_records_game_cases(tmp_path):
     assert moves and moves[-1] in r.stdout.splitlines()
     (summ,) = list((out / "cases").glob("SUMMARY.game.*.tsv"))
     assert len(summ.read_text().splitlines()) == 1 + 185
+
+
+def test_policy_hash_is_never_recorded(traced):
+    import policy
+    hash(policy.NORMAL)
+    st = summary("policy.Policy.__hash__")
+    assert (st.recorded, st.skipped_nondeterministic) == (0, 1)
+
+
+def test_world_singleton_argument_is_a_reference(traced):
+    import enemy_length
+    import intel
+    import policy
+    from conftest import FakeCt
+    from mapping import Map
+    ct = FakeCt(10, 10, (5, 5), dragon_id=4)
+    ct.set_body([(5, 5), (5, 6)])
+    m = Map(10, 10)
+    m.update(ct, 1)
+    intel.board.update(ct, m, 1, policy.NORMAL)
+    enemy_length.enemies.update(ct, m)
+    fresh = enemy_length.EnemyLengths()
+    fresh.update(ct, m)
+    (iu,) = cases_for(traced, "intel.Intel.update")
+    assert decode(blob(traced, iu[3]))[0][0] == Ref("intel.board")
+    assert decode(blob(traced, iu[6]))[0][0] == Ref("intel.board")
+    eu = cases_for(traced, "enemy_length.EnemyLengths.update")
+    assert decode(blob(traced, eu[0][3]))[0][0] == Ref("enemy_length.enemies")
+    assert decode(blob(traced, eu[1][3]))[0][0] == PyObj("EnemyLengths", {"table": {}})
+
+
+def test_range_argument_is_recorded_as_a_list(traced):
+    from mapping import Map
+    m = Map(3, 2, lazy=True)
+    m.set_edge(0, 1, 2, -1)                       # lazy map: set_edge builds the row with range(n)
+    st = summary("mapping.Map._build_row")
+    assert st.recorded >= 1 and st.skipped_encode_error == 0
+    args = [decode(blob(traced, c[3]))[0] for c in cases_for(traced, "mapping.Map._build_row")]
+    assert any(a[2] == list(range(6)) for a in args)
+
+
+class SonarDouble:
+    def send_sonar(self, d, word):
+        return True
+
+
+class BodyDouble:
+    def __init__(self, tiles):
+        self.predicted = tiles
+
+
+def test_test_doubles_are_skipped(traced):
+    import communication
+    import pathfinding
+    communication.send_all(SonarDouble(), 5)
+    assert summary("communication.send_all").skipped_test_double == 1
+    with pytest.raises(AttributeError):                             # nested in a container counts too
+        pathfinding.tiles_to_dirs(None, 0, [BodyDouble([1])])
+    st = summary("pathfinding.tiles_to_dirs")
+    assert (st.recorded, st.skipped_test_double) == (0, 1)
+    assert read_cases(traced) == []
+
+
+def test_implicit_map_of_a_keyword_search(traced):
+    import pathfinding
+    from mapping import Map
+    m = Map(6, 6)
+    m.last_seen = [1] * m.n
+    s = pathfinding.Search(m, 0, 1)
+    trace._stats["test.kw"] = trace.Stats()
+    assert trace._wrapper("test.kw", lambda s=None: s.dist_to(1))(s=s) == 1
+    (case,) = cases_for(traced, "test.kw")
+    args = decode(blob(traced, case[3]))
+    assert args[0] == () and args[1]["s"].fields["m"] == Ref("arg0") and args[2][0].type == "Map"
