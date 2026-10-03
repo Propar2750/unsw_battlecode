@@ -41,6 +41,97 @@ VirtualBody::VirtualBody(std::vector<int> tiles) : tiles(std::move(tiles))
     }
 }
 
+namespace {
+// pathfinding.py:320-321, _SKIP: the edge codes Search does not follow, by (known_only, portals). `any`
+// false is Python's None ((False, True)): no edge is read at all. Codes: 0 unseen, 3 portal.
+struct Skip {
+    bool any;
+    bool unseen;     // 0 in the tuple: known_only
+    bool portal;     // 3 in the tuple: not portals
+};
+Skip _SKIP(bool known_only, bool portals) { return Skip{known_only || !portals, known_only, !portals}; }
+// edge[base + d] in skip
+bool in_skip(const Skip& skip, int code) { return (code == 0 && skip.unseen) || (code == 3 && skip.portal); }
+}  // namespace
+
+// pathfinding.py:135-152. start = -1 still writes key -1 into dist / parent / first / order; the queue
+// stays empty. avoid_first is used only if truthy (non-empty) and start >= 0.
+Search::Search(const mapping::Map& m, int start, int now, int max_age, const VirtualBody* body, bool known_only,
+               const std::set<int>* avoid_first, bool portals)
+    : m(&m), start(start), now(now), max_age(max_age), body(body), known_only(known_only), portals(portals)
+{
+    dist.set(start, 0);
+    parent.set(start, std::tuple<int, int>(-1, -1));
+    first.set(start, -1);
+    order.push_back(start);
+    if (start >= 0) queue.push_back(start);
+    if (avoid_first != nullptr && !avoid_first->empty() && start >= 0) _expand_start(*avoid_first);
+}
+
+// pathfinding.py:154-183
+void Search::_expand_start(const std::set<int>& avoid)
+{
+    const mapping::Map& mm = *m;
+    const std::vector<int>& nbr = mm.nbr;
+    const Skip skip = _SKIP(known_only, portals);
+    const std::vector<int>* edge = skip.any ? &mm.edge : nullptr;
+    const bool unlinked_unseen = known_only && portals;    // without portals an unlinked portal is kelp
+    const int base = start * 4;
+    if (queue.empty()) throw std::out_of_range("pop from an empty deque");
+    queue.pop_front();
+    for (int d = 0; d < 4; ++d) {
+        const int nxt = py_at(nbr, base + d);
+        if (nxt < 0) {
+            if (nxt == -2 && unlinked_unseen) unseen_skipped = true;
+            continue;
+        }
+        if (edge != nullptr && in_skip(skip, py_at(*edge, base + d))) {
+            if (py_at(*edge, base + d) == 0) unseen_skipped = true;    // only known_only skips code 0
+            continue;
+        }
+        if (avoid.count(nxt) != 0 || dist.contains(nxt) || !can_enter(mm, nxt, 1, now, max_age, body)) continue;
+        dist.set(nxt, 1);
+        parent.set(nxt, std::tuple<int, int>(start, d));
+        first.set(nxt, d);
+        order.push_back(nxt);
+        queue.push_back(nxt);
+    }
+}
+
+// pathfinding.py:185-186
+bool Search::reached(int idx) const { return dist.contains(idx); }
+
+// pathfinding.py:188-190
+bool Search::complete() const { return queue.empty(); }
+
+// pathfinding.py:205-214. parent.get throws on a missing key (Python's KeyError); the chain always ends
+// at start, so it can't.
+std::optional<std::vector<int>> Search::path_tiles(int idx) const
+{
+    if (!parent.contains(idx)) return std::nullopt;
+    std::vector<int> tiles;
+    while (idx != start) {
+        tiles.push_back(idx);
+        idx = std::get<0>(parent.get(idx));
+    }
+    std::reverse(tiles.begin(), tiles.end());
+    return tiles;
+}
+
+// pathfinding.py:216-225
+std::optional<std::vector<int>> Search::path(int idx) const
+{
+    if (!parent.contains(idx)) return std::nullopt;
+    std::vector<int> dirs;
+    while (idx != start) {
+        const auto [p, d] = parent.get(idx);
+        idx = p;
+        dirs.push_back(d);
+    }
+    std::reverse(dirs.begin(), dirs.end());
+    return dirs;
+}
+
 // pathfinding.py:378-385. length + 3 can be negative (a nonsense length), so floor division.
 int free_steps(int length)
 {
