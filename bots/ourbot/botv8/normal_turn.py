@@ -175,7 +175,8 @@ def execute_turn(ct, m, body, now: int) -> str:
     unit limit" is ct.get_unit_count() < unit_limit.
 
     Edge cases: the first-turn flag is used up first, even by a turn that
-    ends in distress or merge-suicide; every later turn loads the planning
+    ends in distress or merge-suicide; step P (_portal_yield) returns before
+    the pocket tag is decremented, like D, E and the first turn; every later turn loads the planning
     modules (_load_rest) before anything else, so a second turn that dies
     by distress has loaded them too. Distress, merge-suicide and first
     turns leave the tag as it is (a fresh process's is 0). Tagged with an

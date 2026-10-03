@@ -108,7 +108,7 @@ class Map:
     there), enemy_view, the enemy-segment tiles in view this turn, and
     ally_heads, the ally head tiles in view this turn (ours never: our own
     segments are not in occ). Only update writes it. reserved, the ring of tiles next to our queen's head
-    this round (normal dragons only), is written by intel.board.update.
+    this round (normal dragons only), is written by intel.board.update and extended by portalprobe.read (the exit tiles of walled portal edges).
 
     Lazy nbr (lazy=True, main.py only; spec docs/specs/2026-10-02-first-turn-cpu.md
     §2): nbr starts all -1 (blocked) and is built a row at a time, so a fresh
