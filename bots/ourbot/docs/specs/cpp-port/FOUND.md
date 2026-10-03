@@ -33,3 +33,7 @@ Each entry: where, what, and why it is copied as it is. None is fixed in the por
 
 1. **`step` with `d = -1` sends WEST and returns -1** (`movement.py:227, 238`). `why_not` reads slot `head * 4 - 1`, which is the west edge of the tile before `head`, not one of head's own edges. If that edge is safe, `actions.move(ct, DIRS[-1])` sends WEST (Python's negative index). The return value is still -1, so the caller reads "no move sent". No caller passes -1: `normal_turn` calls `step(first_safe(...))` only when a legal step exists. Ported with `py_at` (hand test `movement_step_negative_direction_wraps_dirs`).
 2. **`SPRINT_MAX_CHECKS <= 0` crashes every sprint that has a step to check** (`movement.py:351-352`). `range(top, max(top - SPRINT_MAX_CHECKS, 0), -1)` is then empty, and `ks[-1]` raises IndexError before the "k = 1 as a last try" is appended. The docstring promises that last try. The hyperparameter is 3, so this doesn't happen today. C++ throws `std::out_of_range` (`py_at`).
+
+## routes (Task 22)
+
+1. **`candidates` slices `m.nbr[hb:hb + 4]` with no head check** (`routes.py:78-79`). With head -1 the slice is `nbr[-4:0]`, which is empty, so no first step is avoided. With head <= -2 it wraps: the first-step checks run on the last tiles' neighbours instead of the head's. `plan` returns before `candidates` when head < 0, and `candidates` has no other caller, so it can't happen in a game. Ported with Python's slice bounds.
