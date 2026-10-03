@@ -139,7 +139,7 @@ Per-turn results (rebuilt by `read`, empty by default):
 ### 4.1 `read(ct, m, now, pol)` — main.py, right after `intel.board.update`
 - Returns at once (sets stay empty) unless `PORTAL_PROBE` is on, `pol` is NORMAL, and either `sent` is non-empty or `intel.board.probes` (packets heard this turn) is non-empty.
 - Probe packets: each `(x, y, length, stuck, intent)` is matched to a portal edge d next to our head whose exit is tile (x, y). A packet that matches nothing is dropped (it hit our body, not our head, or came from elsewhere).
-  - Unknown exit (`nbr == -2`): if exactly one unknown-exit portal edge is next to our head and the packet matched no known exit, it is matched to that edge.
+  - Unknown exit (`nbr == -2`): if exactly one unknown-exit portal edge is next to our head and the packet matched no known exit, that edge becomes a **wall only** (not a peer: we can't tell the packet came from our exit and not from a ray that hit our body, so it never triggers a step-P suicide). Plan amendment, 2026-10-03.
 - Echoes (`ct.get_sonar_echoes()`), only if `sent` is non-empty and our head is still the head we probed from: `dragons = ally + ally_head + enemy + enemy_head - self_expected` (floored at 0). `dragons > 0` -> level 1 for every edge in `sent`.
 - Level 2 edges -> `wall_dirs`; queen on an exit -> `wall_dirs`; level 1 edges with our length >= 4 (`ct.get_length() > PORTAL_SMALL_LENGTH`) -> `avoid_dirs` (minus walls).
 - Known exit tiles of `wall_dirs` are added to `m.reserved` for this turn (a new set; `intel.board.update` rebuilds it every turn).
@@ -150,7 +150,8 @@ Per-turn results (rebuilt by `read`, empty by default):
 - Probe directions: every d with `m.edge[head*4 + d] == 3` (portal), except the edge behind the head (`d == (heading + 2) & 3`, heading after the move). None -> return False: `intel.board.send` runs as today.
 - Otherwise: one `PORTAL_PROBE` word (our predicted head, our length after the move, the stuck bit, the intent bit for that direction) is sent in each probe direction, nothing else; `sent` and `self_expected` are stored; return True.
 - **Intent bit:** 1 for direction d if `movement.next_dir == d`. `movement.sprint` sets `next_dir` to the first direction of the planned path it did **not** send this turn (`dirs[len(sent)]`), and -1 when it sent the whole path, sent nothing, or `step()` replaced the direction. Every turn starts with `next_dir = -1` (main.py, before the planner), so a turn without a path-based move (first turn, fallback, trapped, split, attack, step P) has no intent. Pearls, routes, explore, the chase and the merge walk all send through `sprint`, so they all set it.
-- **Stuck bit:** 1 if no non-portal direction (not behind) from the predicted head leads to a tile that is `>= 0`, not in the predicted body except its tail (the tail moves), and not occupied by a dragon seen this round. A 1-step guess about next turn.
+- **Stuck bit:** 1 if no non-portal direction from the predicted head leads to a tile that is `>= 0`, not in the predicted body except its tail (the tail moves), not in `m.reserved`, and not occupied by a dragon seen this round. A 1-step guess about next turn.
+- **Edge behind the head:** the direction whose `m.nbr` is the predicted neck (`predicted[-2]`), which also covers a neck across a portal.
 
 ### 4.3 Own-body echo (`self_expected`)
 For each probe direction, walk the ray from the predicted head over `m.nbr` (straight on, through linked portals, wrapping), for at most `w + h` tiles:
