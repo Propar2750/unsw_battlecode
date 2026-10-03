@@ -20,8 +20,16 @@ std::set<int> first_step_avoid(const mapping::Map& m, int head, int now, const s
 {
     const int hb = head * 4;
     std::set<int> avoid;
-    for (int d = 0; d < 4; ++d) {
-        const int n = m.nbr.at(static_cast<std::size_t>(hb + d));
+    // enumerate(m.nbr[hb:hb + 4]): slice semantics, so only the in-range part is iterated (as routes::candidates)
+    const int len = static_cast<int>(m.nbr.size());
+    auto clamp = [len](int i) {
+        if (i < 0) i += len;
+        return i < 0 ? 0 : (i > len ? len : i);
+    };
+    const int lo = clamp(hb), hi = clamp(hb + 4);
+    for (int k = lo; k < hi; ++k) {
+        const int d = k - lo;
+        const int n = m.nbr[static_cast<std::size_t>(k)];
         if (safety::portal_check(d) || safety::enemy_check(m, n, now, body_tiles, pol)
             || safety::friendly_check(m, n, now, body_tiles, pol))
             avoid.insert(n);
