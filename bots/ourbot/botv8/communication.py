@@ -253,6 +253,10 @@ class MergeTarget:
         read (direct messages are read before relays);
       - messages from allies not longer than us are ignored, so they never
         cancel a valid target;
+      - messages whose (x, y) is one of our own body tiles at the start of
+        the turn are ignored (user: "Ignore targets on our body"): after a
+        split a relay of our own old head is longer than us; filtered at
+        hearing only, the remembered target is not re-checked later;
       - a relay whose sighting round is more than MERGE_TARGET_MAX_AGE
         rounds old is ignored on hearing (intel drops those already);
       - no such message: the remembered ally is kept until its sighting
@@ -263,21 +267,25 @@ class MergeTarget:
     def __init__(self) -> None:
         self.best = None
 
-    def hear(self, msgs, now: int, length: int, relays=()) -> None:
+    def hear(self, msgs, now: int, length: int, relays=(), own=(), w: int = 0) -> None:
         """Remember the longest ally longer than length (ours) heard this turn, newest
         sighting first on equal length; keep the old one if there is none.
 
         msgs: (x, y, length) heard directly this turn, true in round now.
         relays: (x, y, length, sighting round) from TARGET words (intel.board.relay_msgs).
+        own: our body's tile indices (y * w + x) at the start of the turn, w the map
+        width; a message on one of them is ignored.
         """
         max_age = hyperparameters.MERGE_TARGET_MAX_AGE
         new = None
         for x, y, n in msgs:
-            if n > length and (new is None or n > new[2] or (n == new[2] and now >= new[3])):
+            if n > length and (new is None or n > new[2] or (n == new[2] and now >= new[3])) \
+                    and y * w + x not in own:
                 new = (x, y, n, now)
         for x, y, n, rnd in relays:
             if n > length and now - rnd <= max_age and (
-                    new is None or n > new[2] or (n == new[2] and rnd >= new[3])):
+                    new is None or n > new[2] or (n == new[2] and rnd >= new[3])) \
+                    and y * w + x not in own:
                 new = (x, y, n, rnd)
         if new is not None:
             self.best = new

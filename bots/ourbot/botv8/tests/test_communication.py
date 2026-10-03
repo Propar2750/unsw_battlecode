@@ -265,6 +265,24 @@ def test_merge_target_a_relay_replaces_the_remembered_target():
     assert t.best == (1, 1, 8, 98)
 
 
+def test_merge_target_ignores_messages_on_our_body():
+    """"Ignore targets on our body": own is our body's tile indices (y * w + x) at the start of the turn."""
+    w = 20
+    own = {4 * w + 3, 5 * w + 3}
+    t = comm.MergeTarget()
+    t.hear([(3, 4, 30)], 100, 5, [(3, 5, 40, 99)], own, w)              # both on our body: dropped
+    assert t.best is None
+    t.hear([(3, 4, 30), (8, 8, 9)], 100, 5, [(3, 5, 40, 99)], own, w)   # the one off our body is kept
+    assert t.best == (8, 8, 9, 100)
+
+
+def test_merge_target_on_our_body_is_not_rechecked_later():
+    w = 20
+    t = _heard([(3, 4, 30)], 100)
+    t.hear([], 101, 5, (), {4 * w + 3}, w)                              # filtered at hearing only
+    assert t.get(101, 5) == (3, 4)
+
+
 # --- pearl claims (spec docs/specs/2026-10-02-pearl-claims.md §1) ---
 
 def test_pearl_claim_round_trips():

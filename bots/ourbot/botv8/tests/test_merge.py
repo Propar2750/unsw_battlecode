@@ -189,3 +189,18 @@ def test_a_walker_relays_the_target_onwards_with_the_same_round():
     ct.sent.clear()
     intel.board.send(ct, m, body, END, NORMAL)
     assert sent_words(ct) == [(communication.TYPE_TARGET, 10, 20, 50, (END - 2) % 16)] * 4
+
+
+def test_a_relay_of_our_own_old_head_is_ignored_after_a_split():
+    """We shrank: a relay of our old head (still a body tile) is longer than us but not a target."""
+    relay = communication.encode_target(10, 11, 5, END - 1)            # our 2nd segment, length 5 > 3
+    ct, m, body = setup(END, sonar=[relay])
+    assert not merge.suicide_now(ct, m, END, body.tiles)
+    assert communication.merge_target.best is None
+
+
+def test_execute_turn_ignores_a_relay_on_our_body():
+    relay = communication.encode_target(10, 12, 50, END - 1)           # our tail
+    ct, m, body = setup(END, sonar=[relay])
+    assert normal_turn.execute_turn(ct, m, body, END) != "merge-walk"
+    assert communication.merge_target.best is None

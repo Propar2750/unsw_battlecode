@@ -158,7 +158,7 @@ def execute_turn(ct, m, body, now: int) -> str:
         if config.DEBUG:
             ct.output_log("DISTRESS die", now, ct.get_id())
         return "distress-die"                      # no action: we die and the queen gets room
-    if merge.merging(now) and merge.suicide_now(ct, m, now):
+    if merge.merging(now) and merge.suicide_now(ct, m, now, body.tiles):
         return "merge-suicide"                     # no action: we die and a longer ally (the queen first) eats us
     pos = ct.get_position()
     head = m.idx(pos.x, pos.y)

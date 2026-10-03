@@ -43,7 +43,7 @@ def merging(now: int) -> bool:
     return now >= Constants.MAX_ROUNDS - hp.MERGE_ROUNDS
 
 
-def suicide_now(ct, m, now: int) -> bool:
+def suicide_now(ct, m, now: int, body_tiles=()) -> bool:
     """A normal dragon's merge check, first thing in its endgame turn.
 
     Takes this turn's ally messages (intel.board.merge_msgs, filled by main
@@ -58,11 +58,18 @@ def suicide_now(ct, m, now: int) -> bool:
     an equal one; the queen is never equal (she counts as 1023); our
     length is the start of our turn's, the sender's the one after its
     move (a pearl eaten that turn can make them differ by one; accepted).
+    body_tiles (body.tiles at the start of the turn, from normal_turn): a
+    message on one of our own tiles is never a target (user: "Ignore
+    targets on our body"; after a split a relay of our own old head is
+    longer than us); the set is built once, only on a turn with messages.
+    Empty (tests, or no body yet): nothing is filtered.
     """
     msgs = intel.board.merge_msgs
+    relays = intel.board.relay_msgs
     length = ct.get_length()
     target = communication.merge_target
-    target.hear(msgs, now, length, intel.board.relay_msgs)      # relays: walk only, never a suicide
+    own = set(body_tiles) if body_tiles and (msgs or relays) else ()
+    target.hear(msgs, now, length, relays, own, m.w)          # relays: walk only, never a suicide
     ties = hp.MERGE_EQUAL_DIES and target.get(now, length) is None
     pos = ct.get_position()
     if communication.should_suicide(msgs, pos.x, pos.y, length, m.w, m.h, ties):

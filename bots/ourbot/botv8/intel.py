@@ -187,7 +187,8 @@ class Intel:
         TARGET: the queen ignores it; off the map or a round before 0
         dropped; never into merge_msgs (a relay never triggers a suicide);
         a relay of our own old position is ignored later by MergeTarget
-        when its length is not longer than ours now. MERGE_RELAY False:
+        when it is on one of our body tiles or its length is not longer
+        than ours now. MERGE_RELAY False:
         words of type 7 are dropped whole.
         """
         self.distress = []
