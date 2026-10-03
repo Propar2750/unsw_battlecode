@@ -1,0 +1,4 @@
+# C++ port of ourbot (spec docs/specs/2026-10-03-cpp-port.md). Sources only: tests live in ../cpptests.
+[project]
+language = "c++"
+include = [ "*.cpp", "*.hpp" ]
