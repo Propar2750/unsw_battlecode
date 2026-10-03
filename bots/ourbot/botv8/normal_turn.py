@@ -66,6 +66,15 @@ the queen and splits ignore it, and so does step 2c: while the pocket tag
 is on the check does not apply (its re-plan and route sprint pass
 friendly=False), so it can never make a tagged dragon split early.
 
+Pearl claims (spec docs/specs/2026-10-02-pearl-claims.md §2): a sent route
+(steps 2c and 3, pocket routes included) claims its first pearl
+(route.targets[0]) and a sent pearl move (step 3) its pearl, as
+intel.board.claim; intel.board.send casts it after the action, last in
+priority. intel.board.update set it to -1 before this turn, so every other
+step (D, E, 0, 1, 2, 2b, splits, 4, 5) claims nothing. Step 3's searches
+skip pearls an ally claimed lately (pearls.claimed); step 2c's re-plan
+ignores them, like the friendly check.
+
 Every step above treats the ring next to our queen's head this round
 (m.reserved, filled by intel.board.update) as a wall: can_move, the path
 and room searches and sprints all refuse it (spec
@@ -198,6 +207,7 @@ def execute_turn(ct, m, body, now: int) -> str:
         t = (pearls.find_nearest_pearl(m, head, now, tiles, pol=POL)
              or pearls.find_remembered_pearl(m, head, now, tiles, pol=POL))
         if t and movement.sprint(ct, m, tiles, head, t[2], now, targets={t[0]}, pol=POL):
+            _claim(t[0])
             return "pearl"
         if hyperparameters.EXPLORE:
             p = explorer.explore_dir(m, tiles, head, now, heading, pol=POL)
@@ -315,12 +325,17 @@ def _send_route(ct, m, tiles, head: int, now: int, r, friendly: bool = True) -> 
     Edge cases: r None, or sprint sends nothing (the board changed since
     plan ran) -> False, and the tag is left as it is. sprint's one-step
     safety net may send a replacement direction instead of r's first step:
-    that still counts as sent and tags as above (the next turn re-plans).
+    that still counts as sent and tags as above (the next turn re-plans),
+    and claims r.targets[0] all the same.
+
+    A sent route claims its first pearl, r.targets[0] (_claim), POCKET
+    routes included (spec docs/specs/2026-10-02-pearl-claims.md §2).
     """
     global pocket_left
     if r is None or not movement.sprint(ct, m, tiles, head, r.path, now, targets=set(r.targets), pol=POL,
                                         friendly=friendly):
         return False
+    _claim(r.targets[0])
     if r.kind == routes.POCKET:
         pocket_left = r.steps + 1
         if config.DEBUG:
@@ -328,6 +343,20 @@ def _send_route(ct, m, tiles, head: int, now: int, r, friendly: bool = True) -> 
     else:
         pocket_left = 0
     return True
+
+
+def _claim(idx: int) -> None:
+    """This turn's pearl claim (intel.board.claim = idx), sent by intel.board.send after the action.
+
+    Called only once a route or a pearl move is sent (spec
+    docs/specs/2026-10-02-pearl-claims.md §2): the one pearl we move towards
+    this turn. Every other turn keeps the -1 intel.board.update set.
+
+    Edge case: PEARL_CLAIMS False -> nothing is set, so the words sent are
+    the same as before claims existed.
+    """
+    if hyperparameters.PEARL_CLAIMS:
+        intel.board.claim = idx
 
 
 def _below_limit(ct) -> bool:
