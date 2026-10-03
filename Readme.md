@@ -27,8 +27,8 @@
 │   ├── claudebots/                # claudebot / claudeswarm / claudehive series (not developed further)
 │   │   ├── tests/                 # their test suite (bots/claudebots/run_tests.sh)
 │   │   └── docs/
-│   ├── ourbot/                    # botv1 .. botv8; botv8 is the working bot, older ones are frozen
-│   │   └── botvN/                 # each with its own docs/, tests/ and run_tests.sh
+│   ├── ourbot/                    # the working bot (own docs/, tests/, run_tests.sh); older versions
+│   │                              # are git tags (botv1..botv7, ladder names): tools/getbot.sh <tag>
 │   └── starterbot/
 ├── documentation/                 # Project and game documentation
 │   ├── ai/                         # documentation to improve ai bots
@@ -42,13 +42,14 @@
 │       └── rudraksh.md
 ├── maps/                          # Official game maps (as shipped by unswbc)
 ├── tools/
+│   ├── getbot.sh                  # Unpack our bot at a tag/branch/commit into lab/opp/<ref>
 │   └── replayview/                # Read .replay files as text (python -m tools.replayview)
 ├── ladder_replays/                # Downloaded ladder replays, one folder per submission (git-ignored; see its README.md)
 ├── lab/                           # Scratch experiments and analysis tools (git-ignored)
 ├── .gitignore
 ├── pytest.ini
 ├── Readme.md
-└── run_tests.sh                   # Arena tests + the working bot's (botv8) tests
+└── run_tests.sh                   # Arena tests + the working bot's (bots/ourbot) tests
 ```
 
 The `arena/bench/` and `arena/genmaps/` directories contain multiple generated

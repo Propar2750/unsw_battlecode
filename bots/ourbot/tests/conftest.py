@@ -1,4 +1,4 @@
-"""Test scaffolding for bots/ourbot/botv8.
+"""Test scaffolding for bots/ourbot (the working bot).
 
 Puts the bot directory on sys.path (modules import flat: `import helper`) and
 provides FakeCt, a stand-in for helper.Controller that builds the 7x7 window
