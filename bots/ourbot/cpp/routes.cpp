@@ -204,4 +204,69 @@ std::optional<Walk> walk(const mapping::Map& m, const pathfinding::Search& s, co
     return Walk(static_cast<int>(eaten.size()), t, std::move(body), std::move(walked));
 }
 
+std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, bool in_pocket,
+                          bool can_split_later, const policy::Policy& pol)
+{
+    checks = escape_fails = 0;
+    no_pearl = true;
+    if (head < 0 || body_tiles.empty() || m.pearl_tiles.empty()) return std::nullopt;
+    // s is held by shared_ptr: it may be the cached Search, which a later bfs on its key resumes in place
+    const auto [s, cands] = candidates(m, head, now, body_tiles, pol, !in_pocket, !in_pocket);
+    if (cands.empty()) return std::nullopt;
+    no_pearl = false;
+    const int need = in_pocket ? 1 : hp::POCKET_MIN_PEARLS;
+    const int max_checks = hp::ROUTE_CHECKS, max_walks = hp::ROUTE_WALKS;
+    Legs legs;
+    std::set<std::vector<int>> seen;
+    PyDict<int, std::set<int>> on_way;   // tiles passed on the way to each candidate: set(path_tiles(c)[:-1])
+    for (const int c : cands) {
+        std::vector<int> tiles = s->path_tiles(c).value();
+        if (!tiles.empty()) tiles.pop_back();
+        on_way.set(c, std::set<int>(tiles.begin(), tiles.end()));
+    }
+    int walks = 0;
+    std::optional<Route> best;
+    for (const auto& [est, r_, nrank_, seq] : ranked(m, *s, cands)) {
+        if (walks >= max_walks || checks >= max_checks || (best && est < best->score)) break;
+        if (seq.size() > 1) {
+            const std::set<int>& ow = on_way.get(seq[0]);
+            bool disjoint = true;
+            for (std::size_t i = 1; i < seq.size(); ++i)
+                if (ow.count(seq[i]) != 0) disjoint = false;
+            if (!disjoint) continue;   // a later pearl is eaten on the way to the first: walk() says None
+        }
+        walks += 1;
+        std::optional<Walk> w = walk(m, *s, seq, body_tiles, now, legs, pol.cross_portals);
+        if (!w) continue;
+        auto& [k, steps, final, walked] = *w;
+        const bool isnew = seen.count(final) == 0;   // key = tuple(final)
+        if (isnew) {
+            seen.insert(final);
+            checks += 1;
+        }
+        int kind = ROOM;
+        double score = 0.0;
+        if (safety::safe_check(m, final, {}, now, false, pol) == safety::ROOM) {
+            if (steps == 0) throw std::domain_error("ZeroDivisionError: division by zero");
+            kind = ROOM;
+            score = static_cast<double>(k) / static_cast<double>(steps);
+        } else if (k < need || !can_split_later) {
+            continue;
+        } else if (safety::escape_check(m, final, now, pol)) {
+            kind = POCKET;
+            score = static_cast<double>(k - 2) / static_cast<double>(steps + 1);
+        } else {
+            escape_fails += isnew ? 1 : 0;   // escape_fails += new (an int plus a bool)
+            continue;
+        }
+        if (!best || std::make_tuple(score, k) > std::make_tuple(best->score, best->pearls)) {
+            // tiles_to_dirs(...) or [s.first[seq[0]]]: falls back on None and on []
+            std::optional<std::vector<int>> dirs = pathfinding::tiles_to_dirs(m, head, walked);
+            std::vector<int> path = (dirs && !dirs->empty()) ? std::move(*dirs) : std::vector<int>{s->first.get(seq[0])};
+            best = Route(std::move(path), seq, kind, k, steps, final, score);
+        }
+    }
+    return best;
+}
+
 }  // namespace routes

@@ -122,3 +122,12 @@ REGISTER("routes.walk", [](cases::CaseCtx& c) -> Val {
     const bool portals = bool_param(c, 6, "portals", true);
     return c.enc(routes::walk(m, s, seq, body, now, legs, portals));
 });
+
+REGISTER("routes.plan", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int head = c.int_arg(1), now = c.int_arg(2);
+    const std::vector<int>& body = seq_arg(c, 3);
+    const bool in_pocket = c.bool_arg(4), can_split_later = c.bool_arg(5);
+    const std::optional<routes::Route> r = routes::plan(m, head, now, body, in_pocket, can_split_later, c.pol_kw("pol"));
+    return r ? c.enc(*r) : Val::none();
+});
