@@ -29,8 +29,17 @@
 #include "selfbody.hpp"
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace world {
+
+// The positional arguments of the call being recorded, as far as Map identity goes: args[i] is the i-th
+// argument if it is a Map, else nullptr. A Map reference held in state (Search.m, pathfinding._cache_m,
+// safety._safety_m / _enemy_m / _friendly_m) is written &arg<i> for the first i with args[i] == it, and N
+// otherwise (None, or a Map that is no argument: its cache then fails the `is` check, so N is
+// behaviour-equivalent). Decoding gives args[i] for &arg<i> and nullptr for N, and throws if args[i] is
+// missing or nullptr, so `_cache_m == &m` in C++ answers what `_cache_m is m` did in Python.
+using Args = std::vector<const mapping::Map*>;
 
 // ---- argument and singleton types ----
 Val encode(const mapping::Map& m);
@@ -49,11 +58,12 @@ Val encode(const portalprobe::Probe& p);
 void decode(const Val& v, portalprobe::Probe& p);
 Val encode(const pathfinding::VirtualBody& vb);
 void decode(const Val& v, pathfinding::VirtualBody& vb);
-// Search.m is a Map reference, written N. Search.body is a reference too: N, or the VirtualBody inline.
-// decode puts an inline body into *body_store and points s.body at it; without a store it throws (the
-// world never holds one: Python's bfs caches only Searches without a body).
-Val encode(const pathfinding::Search& s);
-void decode(const Val& v, pathfinding::Search& s, std::optional<pathfinding::VirtualBody>* body_store = nullptr);
+// Search.m is a Map reference (&arg<i> / N, see Args). Search.body is a reference too: N, or the
+// VirtualBody inline. decode puts an inline body into *body_store and points s.body at it; without a
+// store it throws (the world never holds one: Python's bfs caches only Searches without a body).
+Val encode(const pathfinding::Search& s, const Args& args = {});
+void decode(const Val& v, pathfinding::Search& s, const Args& args = {},
+            std::optional<pathfinding::VirtualBody>* body_store = nullptr);
 Val encode(const routes::Route& r);
 void decode(const Val& v, routes::Route& r);
 
@@ -67,8 +77,8 @@ Val encode_policy_arg(const policy::Policy& p);
 const policy::Policy& decode_policy_arg(const Val& v, std::optional<policy::Policy>& local);
 
 // ---- the world ----
-std::string encode_world();
-void load_world(const Val& v);
+std::string encode_world(const Args& args = {});
+void load_world(const Val& v, const Args& args = {});
 
 // ---- the controller ----
 Val encode_controller(const unswbc::Controller& ct);

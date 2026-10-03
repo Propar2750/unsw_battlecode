@@ -327,17 +327,23 @@ def test_world2_fixture(monkeypatch):
     assert safety._safety_m is m and safety._enemy_m is m and safety._friendly_m is m
     assert any(k[3] for k in safety._enemy_cache) and any(not k[3] for k in safety._enemy_cache)
     assert safety._friendly_cache and safety._friendly_heads and safety.friendly_log
-    w2 = world.encode_world()
-    assert world.encode_world() == w2 and encode(decode(w2)) == w2
+    w2 = world.encode_world(args=[m])
+    assert world.encode_world(args=[m]) == w2 and encode(decode(w2)) == w2
+    # every Map reference in the world is m, the call's argument 0
+    for ref in ("_cache_m=&arg0,", "_safety_m=&arg0,", "_enemy_m=&arg0,", "_friendly_m=&arg0,", "@Search{m=&arg0,"):
+        assert ref in w2, ref
+    assert world.encode_world() == w2.replace("&arg0", "N")         # no args: no Map is an argument
+    assert world.encode_world(args=[ct, m]) == w2.replace("&arg0", "&arg1")   # the position counts
+    assert world.encode_world(args=[Map(12, 14, lazy=True)]) == w2.replace("&arg0", "N")   # identity, not value
     assert ",pathfinding=@pathfinding{_cache={(" in w2 and ",_cache_now=10}" in w2
     assert ",routes=@routes{checks=" in w2 and "no_pearl=F}," in w2
     assert ",safety=@safety{_safety_cache={(([" not in w2 and ",safety=@safety{_safety_cache={((" in w2
-    assert ',("escape",(' in w2 and ",_safety_m=N,_safety_now=10," in w2
+    assert ',("escape",(' in w2 and ",_safety_m=&arg0,_safety_now=10," in w2
     assert ',_enemy_cache={((' not in w2 and ',_enemy_cache={(' in w2 and ',"NORMAL",()):' in w2
     assert ",_friendly_cache={(" in w2 and ",_friendly_heads=[(" in w2 and ',friendly_log=[("FRIENDLY",10,' in w2
     assert w2.endswith(",normal_turn=@normal_turn{_first=F,_rest=F,pocket_left=3,unit_limit=10},"
                        "queen_turn=@queen_turn{_first=F,_rest=F}}")
-    assert "@Search{m=N,start=" in w2 and ",queue=[]," in w2 and ",queue=[" in w2.replace(",queue=[],", "")
+    assert "@Search{m=&arg0,start=" in w2 and ",queue=[]," in w2 and ",queue=[" in w2.replace(",queue=[],", "")
     route1 = world.encode_value(route)
     assert route1.startswith("@Route{first_dir=") and ",score=f" in route1 and ",targets=(" in route1
     vb = pathfinding.VirtualBody([-1, 30, 31, 30, 42])              # unknown tail tile, a repeated tile
@@ -373,4 +379,8 @@ def test_a_map_inside_a_value_is_a_reference():
     m = Map(12, 14)
     s = pathfinding.Search(m, 0, NOW)
     assert world.encode_value(s).startswith("@Search{m=N,start=0,now=10,")
+    assert world.encode_value(s, args=[m]).startswith("@Search{m=&arg0,start=0,")
+    assert world.encode_value(s, args=[None, 5, m, m]).startswith("@Search{m=&arg2,start=0,")   # the first match
+    assert world.encode_value(s, args=[Map(12, 14)]).startswith("@Search{m=N,")
+    assert world.encode_value(m, args=[m]).startswith("@Map{w=12,")       # the value itself stays inline
     assert world.encode_value(m).startswith("@Map{w=12,")              # the value itself stays inline

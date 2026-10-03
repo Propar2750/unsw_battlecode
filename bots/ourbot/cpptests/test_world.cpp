@@ -193,19 +193,78 @@ TEST(ct_without_unit_limit_is_rejected)
 
 // ---- 7b: planning state (fixtures from test_world.py::test_world2_fixture) ----
 
+namespace {
+// world2 holds &arg0 (the Map of map2.txt, argument 0 of the recorded call): decode the Map, then load
+// with it as argument 0. Returns the world2 text.
+std::string load_world2(mapping::Map& map)
+{
+    world::decode(Val::parse(fixture("map2.txt")), map);
+    std::string w2 = fixture("world2.txt");
+    world::load_world(Val::parse(w2), {&map});
+    return w2;
+}
+// text with every occurrence of `from` replaced by `to`
+std::string replace_all(std::string text, const std::string& from, const std::string& to)
+{
+    for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size()))
+        text.replace(at, from.size(), to);
+    return text;
+}
+}  // namespace
+
 TEST(world2_load_then_encode_is_byte_equal)
 {
     WorldGuard g;
-    std::string w2 = fixture("world2.txt");
-    world::load_world(Val::parse(w2));
-    CHECK_EQ(world::encode_world(), w2);
+    mapping::Map map;
+    std::string w2 = load_world2(map);
+    CHECK_EQ(world::encode_world({&map}), w2);
+}
+
+TEST(world2_map_references_resolve_to_the_argument)
+{
+    WorldGuard g;
+    mapping::Map map;
+    std::string w2 = load_world2(map);
+    CHECK(w2.find("&arg0") != std::string::npos);
+    CHECK_EQ(pathfinding::_cache_m, &map);
+    for (const auto& kv : pathfinding::_cache) CHECK_EQ(kv.second.m, &map);
+    CHECK_EQ(safety::_safety_m, &map);
+    CHECK_EQ(safety::_enemy_m, &map);
+    CHECK_EQ(safety::_friendly_m, &map);
+    // the same world seen from a call whose arguments don't include this Map: every reference is N
+    CHECK_EQ(world::encode_world(), replace_all(w2, "&arg0", "N"));
+    mapping::Map other;
+    CHECK_EQ(world::encode_world({&other}), replace_all(w2, "&arg0", "N"));
+    // the position counts, and the first match wins
+    CHECK_EQ(world::encode_world({nullptr, &map, &map}), replace_all(w2, "&arg0", "&arg1"));
+    // N decodes to nullptr
+    world::load_world(Val::parse(replace_all(w2, "&arg0", "N")), {&map});
+    CHECK(pathfinding::_cache_m == nullptr && safety::_safety_m == nullptr);
+}
+
+TEST(world2_map_references_must_resolve)
+{
+    WorldGuard g;
+    mapping::Map map;
+    std::string w2 = load_world2(map);
+    const std::string before = world::encode_world({&map});
+    auto throws = [](const std::string& text, const world::Args& args) {
+        try { world::load_world(Val::parse(text), args); } catch (const std::runtime_error&) { return true; }
+        return false;
+    };
+    CHECK(throws(w2, {}));                                           // no argument 0
+    CHECK(throws(w2, {nullptr}));                                    // argument 0 is not a Map
+    CHECK(throws(replace_all(w2, "&arg0", "&arg1"), {&map}));        // out of range
+    CHECK(throws(replace_all(w2, "&arg0", "&arg00"), {&map}));       // not Python's form
+    CHECK(throws(replace_all(w2, "&arg0", "&map0"), {&map}));
+    CHECK_EQ(world::encode_world({&map}), before);                   // a failed load changes nothing
 }
 
 TEST(world2_planning_fields_are_wired)
 {
     WorldGuard g;
-    std::string w2 = fixture("world2.txt");
-    world::load_world(Val::parse(w2));
+    mapping::Map map;
+    std::string w2 = load_world2(map);
     CHECK(pathfinding::_cache.size() >= 2);
     CHECK(pathfinding::_cache_now == std::optional<int>(10));
     bool queued = false, done = false;
@@ -228,20 +287,23 @@ TEST(world2_planning_fields_are_wired)
     const std::size_t at = want.find(",found=" + std::to_string(old_found) + ",",
                                      want.find(",pathfinding=@pathfinding{_cache={"));     // the first cached Search
     want.replace(at, std::string(",found=" + std::to_string(old_found) + ",").size(), ",found=77,");
-    CHECK_EQ(world::encode_world(), want);
+    CHECK_EQ(world::encode_world({&map}), want);
 }
 
 TEST(world_cached_search_with_a_body_is_rejected)
 {
     WorldGuard g;
-    world::load_world(Val::parse(fixture("world2.txt")));
+    mapping::Map map;
+    load_world2(map);
     pathfinding::VirtualBody vb;
     world::decode(Val::parse(fixture("vb1.txt")), vb);
     pathfinding::_cache.begin()->second.body = &vb;
-    std::string bad = world::encode_world();            // Python's bfs never caches a Search with a body
+    std::string bad = world::encode_world({&map});      // Python's bfs never caches a Search with a body
     CHECK(bad.find(",body=@VirtualBody{") != std::string::npos);
     pathfinding::_cache.begin()->second.body = nullptr;
-    CHECK(load_throws(bad));
+    bool threw = false;
+    try { world::load_world(Val::parse(bad), {&map}); } catch (const std::runtime_error&) { threw = true; }
+    CHECK(threw);
 }
 
 TEST(vb1_and_search1_round_trip)
@@ -256,7 +318,7 @@ TEST(vb1_and_search1_round_trip)
     std::string stext = fixture("search1.txt");
     pathfinding::Search s;
     std::optional<pathfinding::VirtualBody> store;
-    world::decode(Val::parse(stext), s, &store);
+    world::decode(Val::parse(stext), s, {}, &store);
     CHECK(store.has_value() && s.body == &*store);
     CHECK(s.known_only);
     CHECK_EQ(world::encode(s).str(), stext);
@@ -274,7 +336,6 @@ TEST(route1_round_trip)
     CHECK(r.score > 0.0);
     CHECK_EQ(r.first_dir, r.path.at(0));
     CHECK(!r.targets.empty());
-    CHECK(load_throws("@World{}"));                      // (sanity: load_throws still works)
 }
 
 TEST(float_repr_matches_python)
@@ -287,8 +348,8 @@ TEST(float_repr_matches_python)
 TEST(world2_safety_and_planner_fields_are_wired)
 {
     WorldGuard g;
-    std::string w2 = fixture("world2.txt");
-    world::load_world(Val::parse(w2));
+    mapping::Map map;
+    std::string w2 = load_world2(map);
     // one PyDict, both key shapes interleaved in insertion order; the value shape follows the tag
     std::vector<bool> tags;
     for (const auto& kv : safety::_safety_cache) {
@@ -321,19 +382,20 @@ TEST(world2_safety_and_planner_fields_are_wired)
     queen_turn::_rest = true;
     std::string want = replace1(w2, ",pocket_left=3,unit_limit=10},", ",pocket_left=4,unit_limit=10},");
     want = replace1(want, "queen_turn=@queen_turn{_first=F,_rest=F}}", "queen_turn=@queen_turn{_first=F,_rest=T}}");
-    CHECK_EQ(world::encode_world(), want);
+    CHECK_EQ(world::encode_world({&map}), want);
 }
 
 TEST(world_safety_value_shape_must_match_its_key)
 {
     WorldGuard g;
-    world::load_world(Val::parse(fixture("world2.txt")));
+    mapping::Map map;
+    load_world2(map);
     safety::SafetyKey k;
     k.escape = true;
     k.body = {1, 2, 3, 4};
     k.room_tiles = 50;
     safety::_safety_cache.set(k, safety::SafetyVal(std::tuple<int, int>(0, 9)));   // an escape key holds a bool
-    std::string bad = world::encode_world();
+    std::string bad = world::encode_world();             // no args: every Map reference N
     CHECK(bad.find("(\"escape\",(1,2,3,4),50,F,F):(0,9)") != std::string::npos);
     CHECK(load_throws(bad));
     safety::_safety_cache.erase(k);

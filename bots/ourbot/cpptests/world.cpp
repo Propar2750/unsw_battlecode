@@ -412,30 +412,45 @@ void decode(const Val& v, portalprobe::Probe& out)
 }
 
 namespace {
-// A Map reference held in state (Search.m, the caches' *_m): N.
-Val enc_map_ref(const mapping::Map*) { return Val::none(); }
-const mapping::Map* dec_map_ref(const Val& v)
+// A Map reference held in state (Search.m, the caches' *_m): &arg<i> for the first argument it is, else N.
+Val enc_map_ref(const mapping::Map* p, const Args& args)
 {
-    if (!v.is_none()) fail("a Map reference must be N");
-    return nullptr;
+    if (p != nullptr)
+        for (std::size_t i = 0; i < args.size(); ++i)
+            if (args[i] == p) return Val::ref("arg" + std::to_string(i));
+    return Val::none();
+}
+const mapping::Map* dec_map_ref(const Val& v, const Args& args)
+{
+    if (v.is_none()) return nullptr;
+    if (v.kind() != Kind::Ref) fail("a Map reference must be &arg<i> or N");
+    const std::string& name = v.ref_name();
+    const std::string num = name.substr(0, 3) == "arg" ? name.substr(3) : "";
+    const bool canonical = !num.empty() && num.size() < 6 && num.find_first_not_of("0123456789") == std::string::npos
+                           && (num.size() == 1 || num[0] != '0');
+    if (!canonical) fail("bad Map reference &" + name);
+    const std::size_t i = static_cast<std::size_t>(std::stoi(num));
+    if (i >= args.size() || args[i] == nullptr) fail("&" + name + ": argument " + num + " is not a Map of this call");
+    return args[i];
 }
 }  // namespace
 
 // Search by hand: m is a Map reference, body a VirtualBody reference, queue a deque.
-Val encode(const pathfinding::Search& o)
+Val encode(const pathfinding::Search& o, const Args& args)
 {
     return Val::obj("Search", {
-        {"m", enc_map_ref(o.m)}, {"start", E(o.start)}, {"now", E(o.now)}, {"max_age", E(o.max_age)},
+        {"m", enc_map_ref(o.m, args)}, {"start", E(o.start)}, {"now", E(o.now)}, {"max_age", E(o.max_age)},
         {"body", o.body ? encode(*o.body) : Val::none()}, {"known_only", E(o.known_only)},
         {"portals", E(o.portals)}, {"dist", E(o.dist)}, {"parent", E(o.parent)}, {"first", E(o.first)},
         {"order", E(o.order)}, {"queue", E(o.queue)}, {"found", E(o.found)},
         {"unseen_skipped", E(o.unseen_skipped)}});
 }
-void decode(const Val& v, pathfinding::Search& out, std::optional<pathfinding::VirtualBody>* body_store)
+void decode(const Val& v, pathfinding::Search& out, const Args& args,
+            std::optional<pathfinding::VirtualBody>* body_store)
 {
     pathfinding::Search o;
     Reader r(v, "Search");
-    o.m = dec_map_ref(r.val("m"));
+    o.m = dec_map_ref(r.val("m"), args);
     r.next("start", o.start);
     r.next("now", o.now);
     r.next("max_age", o.max_age);
@@ -606,7 +621,7 @@ const HpRef HP_TABLE[] = {
 
 }  // namespace
 
-std::string encode_world()
+std::string encode_world(const Args& args)
 {
     Val::DictItems hpd;
     for (const auto& h : HP_TABLE) hpd.emplace_back(Val::str_(h.name), h.b ? Val::boolean(*h.b) : Val::integer(*h.i));
@@ -622,20 +637,20 @@ std::string encode_world()
     w.emplace_back("portalprobe", Val::obj("portalprobe", {{"probe", encode(portalprobe::probe)}}));
     w.emplace_back("explorer", Val::obj("explorer", {{"ally_log", E(explorer::ally_log)}}));
     Val::DictItems cache;
-    for (const auto& kv : pathfinding::_cache) cache.emplace_back(E(kv.first), encode(kv.second));
+    for (const auto& kv : pathfinding::_cache) cache.emplace_back(E(kv.first), encode(kv.second, args));
     w.emplace_back("pathfinding", Val::obj("pathfinding", {{"_cache", Val::dict(std::move(cache))},
-                                                           {"_cache_m", enc_map_ref(pathfinding::_cache_m)},
+                                                           {"_cache_m", enc_map_ref(pathfinding::_cache_m, args)},
                                                            {"_cache_now", E(pathfinding::_cache_now)}}));
     w.emplace_back("routes", Val::obj("routes", {{"checks", E(routes::checks)}, {"escape_fails", E(routes::escape_fails)},
                                                  {"no_pearl", E(routes::no_pearl)}}));
     Val::DictItems sc;
     for (const auto& kv : safety::_safety_cache) sc.emplace_back(E(kv.first), enc_safety_val(kv.second));
     w.emplace_back("safety", Val::obj("safety", {
-        {"_safety_cache", Val::dict(std::move(sc))}, {"_safety_m", enc_map_ref(safety::_safety_m)},
+        {"_safety_cache", Val::dict(std::move(sc))}, {"_safety_m", enc_map_ref(safety::_safety_m, args)},
         {"_safety_now", E(safety::_safety_now)}, {"_enemy_cache", E(safety::_enemy_cache)},
-        {"_enemy_m", enc_map_ref(safety::_enemy_m)}, {"_enemy_now", E(safety::_enemy_now)},
+        {"_enemy_m", enc_map_ref(safety::_enemy_m, args)}, {"_enemy_now", E(safety::_enemy_now)},
         {"_friendly_cache", E(safety::_friendly_cache)}, {"_friendly_heads", E(safety::_friendly_heads)},
-        {"_friendly_m", enc_map_ref(safety::_friendly_m)}, {"_friendly_now", E(safety::_friendly_now)},
+        {"_friendly_m", enc_map_ref(safety::_friendly_m, args)}, {"_friendly_now", E(safety::_friendly_now)},
         {"friendly_log", E(safety::friendly_log)}}));
     w.emplace_back("normal_turn", Val::obj("normal_turn", {{"_first", E(normal_turn::_first)}, {"_rest", E(normal_turn::_rest)},
                                                            {"pocket_left", E(normal_turn::pocket_left)},
@@ -644,7 +659,7 @@ std::string encode_world()
     return Val::obj("World", std::move(w)).str();
 }
 
-void load_world(const Val& v)
+void load_world(const Val& v, const Args& args)
 {
     // decode everything first, assign only once nothing can throw
     Reader r(v, "World");
@@ -694,10 +709,10 @@ void load_world(const Val& v)
             const pathfinding::CacheKey k = Codec<pathfinding::CacheKey>::dec(kv.first);
             if (cache.contains(k)) fail("duplicate dict key");
             pathfinding::Search s;
-            decode(kv.second, s);                       // no body store: a cached Search has no body
+            decode(kv.second, s, args);                 // no body store: a cached Search has no body
             cache.set(k, std::move(s));
         }
-        cache_m = dec_map_ref(m.val("_cache_m"));
+        cache_m = dec_map_ref(m.val("_cache_m"), args);
         m.next("_cache_now", cache_now);
         m.done();
     }
@@ -726,14 +741,14 @@ void load_world(const Val& v)
             if (safety_cache.contains(k)) fail("duplicate dict key");
             safety_cache.set(k, dec_safety_val(kv.second, k.escape));
         }
-        safety_m = dec_map_ref(m.val("_safety_m"));
+        safety_m = dec_map_ref(m.val("_safety_m"), args);
         m.next("_safety_now", safety_now);
         m.next("_enemy_cache", enemy_cache);
-        enemy_m = dec_map_ref(m.val("_enemy_m"));
+        enemy_m = dec_map_ref(m.val("_enemy_m"), args);
         m.next("_enemy_now", enemy_now);
         m.next("_friendly_cache", friendly_cache);
         m.next("_friendly_heads", friendly_heads);
-        friendly_m = dec_map_ref(m.val("_friendly_m"));
+        friendly_m = dec_map_ref(m.val("_friendly_m"), args);
         m.next("_friendly_now", friendly_now);
         m.next("friendly_log", friendly_log);
         m.done();

@@ -9,8 +9,9 @@ fixed list of module globals. Golden cases encode it before and after each recor
 call; the C++ twin (bots/ourbot/cpptests/world.cpp) must load and re-encode it byte for
 byte. Text format: pyval (tools/cppport/pyval.py).
 
-    encode_world(modules=None) -> str     the world, from sys.modules (or the given dict)
-    encode_value(obj) -> str              an argument object (Map, SelfBody, Policy, Search, Route, ...)
+    encode_world(modules=None, args=None) -> str   the world, from sys.modules (or the given dict)
+    encode_value(obj, modules=None, args=None) -> str
+                                          an argument object (Map, SelfBody, Policy, Search, Route, ...)
     encode_controller(ct) -> str          a helper.Controller or the tests' FakeCt, public API only
 
 Shape:
@@ -41,8 +42,11 @@ Rules and edge cases:
   - pearls.claimed is written `&intel.claimed` while it is the same dict, inline otherwise;
   - Map._built (a bytearray) is written as a list of ints, a collections.deque (Search.queue)
     as a list;
-  - a Map held inside the value being encoded (Search.m, the caches' _cache_m ...) is a
-    reference, written N; only the encoded value itself is ever a Map written inline;
+  - a Map held inside the value being encoded (Search.m, pathfinding._cache_m, safety._safety_m,
+    _enemy_m, _friendly_m) is a reference: `&arg<i>` for the first i with `args[i] is` it (args:
+    the recorded call's positional arguments), `N` otherwise. A cache whose Map is no argument
+    fails its own `is` check, so N is behaviour-equivalent; its contents are still written. Only
+    the encoded value itself is ever a Map written inline. C++: world::Args;
   - safety._safety_cache holds two key shapes in one dict, (tuple(final), room_tiles,
     cross_portals) -> (code, count) and ("escape", tuple, room_tiles, unseen_counts_as_room,
     cross_portals) -> bool, written in insertion order (C++: one PyDict, tagged key);
@@ -245,8 +249,9 @@ def _is_map(t):
     return t.__name__ == "Map" and t.__module__ == "mapping"
 
 
-def _hook(modules, top=None):
-    """The world's pyval hook. top: the value being encoded (written inline even if it is a Map)."""
+def _hook(modules, top=None, args=()):
+    """The world's pyval hook. top: the value being encoded (written inline even if it is a Map);
+    args: the call's positional arguments, for Map references (&arg<i>)."""
     pol = _module(modules, "policy")
 
     def hook(o):
@@ -256,6 +261,9 @@ def _hook(modules, top=None):
         if t is deque:                             # Search.queue
             return encode(list(o), hook=hook)
         if o is not top and _is_map(t):            # a Map reference held in state
+            for i, a in enumerate(args):
+                if a is o:
+                    return f"&arg{i}"
             return "N"
         if pol is not None and t is pol.Policy:
             if o is pol.QUEEN:
@@ -268,9 +276,9 @@ def _hook(modules, top=None):
     return hook
 
 
-def encode_value(obj, modules=None) -> str:
+def encode_value(obj, modules=None, args=None) -> str:
     """An argument object (Map, SelfBody, Policy, ...) in pyval, with the world's identity rules."""
-    return encode(obj, hook=_hook(sys.modules if modules is None else modules, top=obj))
+    return encode(obj, hook=_hook(sys.modules if modules is None else modules, top=obj, args=args or ()))
 
 
 def _hp(mod):
@@ -287,8 +295,9 @@ def _hp(mod):
     return {n: have[n] for n in names}
 
 
-def encode_world(modules=None) -> str:
-    """The whole world. modules: name -> module (default sys.modules); a missing name gets its defaults."""
+def encode_world(modules=None, args=None) -> str:
+    """The whole world. modules: name -> module (default sys.modules); a missing name gets its defaults.
+    args: the recorded call's positional arguments (Map references become &arg<i>); None = none."""
     modules = sys.modules if modules is None else modules
     defaults = _defaults()
     out = {"hp": _hp(_module(modules, "hyperparameters"))}
@@ -303,7 +312,7 @@ def encode_world(modules=None) -> str:
                 if intel is not None and vals["claimed"] is intel.claimed:
                     vals["claimed"] = Ref("intel.claimed")
         out[name] = PyObj(name, vals)
-    return encode(PyObj("World", out), hook=_hook(modules))
+    return encode(PyObj("World", out), hook=_hook(modules, args=args or ()))
 
 
 def encode_controller(ct) -> str:
