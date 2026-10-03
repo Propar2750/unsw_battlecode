@@ -182,6 +182,22 @@ def play(game, out=LAB, repo=ROOT, every=10, min_free_gb=6.0, runner=subprocess.
     return rec
 
 
+def adopt_finished(out=LAB):
+    """Mark COMPLETE every game folder that has no marker but whose log shows a clean finish (the runner that
+    started it was stopped while the engine went on). Only call it when no engine is running."""
+    out = Path(out)
+    adopted = []
+    for d in sorted((out / "gameraw").iterdir()):
+        log = out / "gamelogs" / f"{d.name}.log"
+        if d.is_dir() and not (d / "COMPLETE").exists() and log.exists():
+            text = log.read_text(errors="replace")
+            m = RESULT_RE.search(text)
+            if m and not BAD_RE.search(text):
+                (d / "COMPLETE").write_text(json.dumps({"key": d.name, "result": m[1], "seconds": 0}))
+                adopted.append(d.name)
+    return adopted
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--maps", nargs="+", help="map files (default: every official map + differing ladder maps)")
@@ -191,7 +207,11 @@ def main(argv=None):
     ap.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
     ap.add_argument("--min-free-gb", type=float, default=6.0)
     ap.add_argument("--no-prepare", action="store_true", help="reuse pyref_trace as it is")
+    ap.add_argument("--adopt", action="store_true", help="mark cleanly finished unmarked games COMPLETE, then exit")
     a = ap.parse_args(argv)
+    if a.adopt:
+        print("adopted:", adopt_finished())
+        return 0
     maps = [(Path(p).stem, Path(p).resolve().relative_to(ROOT)) for p in a.maps] if a.maps else \
         [(s, p.relative_to(ROOT)) for s, p in select_maps()]
     games = build_matrix(maps, a.seeds, a.modes)

@@ -112,3 +112,12 @@ def game_env_has(tmp_path):
 def test_proc_cap_shrinks_with_the_stride():
     assert [rg.proc_cap_for(s) for s in (2, 4, 9, 16, 100)] == [75, 37, 16, 9, 5]
     assert [rg.unit_cap_for(s) for s in (2, 4, 9, 16, 100)] == [20, 20, 16, 9, 5]
+
+
+def test_adopt_finished_marks_only_clean_unmarked_games(tmp_path):
+    (tmp_path / "gamelogs").mkdir()
+    for k, text in (("ok", "team A wins after 5 rounds\n"), ("crash", "bot 0 exited with code 1\ndraw after 1 rounds\n"),
+                    ("running", "round 3\n")):
+        (tmp_path / "gameraw" / k).mkdir(parents=True)
+        (tmp_path / "gamelogs" / f"{k}.log").write_text(text)
+    assert rg.adopt_finished(tmp_path) == ["ok"] and rg.is_complete(tmp_path / "gameraw", "ok")
