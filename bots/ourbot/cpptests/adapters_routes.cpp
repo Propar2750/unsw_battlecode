@@ -46,3 +46,11 @@ REGISTER("routes.Route.__init__", [](cases::CaseCtx& c) -> Val {
                               seq_arg(c, 6), c.arg<double>(7)));
     return Val::none();
 });
+
+REGISTER("routes._advance", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    std::vector<int>& body = c.arg<std::vector<int>>(1);
+    std::set<int>& eaten = c.arg<std::set<int>>(2);
+    const std::vector<int>& path = c.arg<std::vector<int>>(3);
+    return Val::integer(routes::_advance(m, body, eaten, path, c.int_arg(4), c.int_arg(5)));
+});
