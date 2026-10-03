@@ -238,65 +238,6 @@ p._load_rest()                                # second call: nothing to do
 assert gc.isenabled()
 print("OK")
 """)
-
-
-def _open_board_with_pearls(n_pearls):
-    m = Map(15, 15)
-    m.my_id, m.my_team = 5, 0
-    now = 10
-    m.last_seen = [now] * m.n
-    m.next_spawn = [-1] * m.n
-    for idx in range(m.n):
-        for d in (N, W):
-            m.set_edge(idx, d, 1, -1)
-    head = m.idx(7, 7)
-    body = [m.idx(7, 9), m.idx(7, 8), head]
-    stamp_self(m, body)
-    ring = [m.idx(7 + dx, 7 + dy) for dy in range(-4, 1) for dx in range(-4, 5)
-            if (dx, dy) != (0, 0) and abs(dx) + abs(dy) <= 5]
-    for t in ring[:n_pearls]:
-        m.pearl[t] = 1
-        m.pearl_tiles.add(t)
-    safety.clear_cache()
-    pathfinding.clear_cache()
-    return m, head, body, now
-
-
-def test_e_find_nearest_pearl_judges_at_most_8_candidates(monkeypatch):
-    m, head, body, now = _open_board_with_pearls(12)
-    calls = []
-
-    def fake(m_, body_, path, now_, eat=True, *, pol):
-        calls.append(tuple(path))
-        return safety.NO_WAY_BACK
-    monkeypatch.setattr(safety, "safe_check", fake)
-    assert pearls.find_nearest_pearl(m, head, now, body, pol=NORMAL) is None
-    assert len(calls) == 8                                # 12 candidates, 8 judged
-    assert len(pearls.veto) == 8                          # only judged ones vetoed
-
-
-def test_e_unknown_fallback_still_uses_the_first_unknown_within_the_cap(monkeypatch):
-    m, head, body, now = _open_board_with_pearls(12)
-    calls = []
-
-    def fake(m_, body_, path, now_, eat=True, *, pol):
-        calls.append(len(path))
-        if len(calls) <= 8:
-            return safety.UNKNOWN_NO_PATH if len(calls) == 3 else safety.NO_WAY_BACK
-        return safety.ROOM                                # the first-step check of the unknown one
-    monkeypatch.setattr(safety, "safe_check", fake)
-    got = pearls.find_nearest_pearl(m, head, now, body, pol=NORMAL)
-    assert got is not None and len(calls) == 9 and calls[-1] == 1
-
-
-def test_e_fewer_candidates_than_the_cap_are_all_judged(monkeypatch):
-    m, head, body, now = _open_board_with_pearls(5)
-    calls = []
-    monkeypatch.setattr(safety, "safe_check", lambda *a, **k: calls.append(1) or safety.NO_WAY_BACK)
-    assert pearls.find_nearest_pearl(m, head, now, body, pol=NORMAL) is None
-    assert len(calls) == 5
-
-
 def _reference_in_reach(m, head, now, free):
     """The plain form of the D1/D1' test: list every qualifying pearl, then decide."""
     import hyperparameters as hp

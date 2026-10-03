@@ -79,12 +79,6 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
         ROOM / UNKNOWN_NO_PATH verdicts write and remove nothing;
       - the veto is ignored here: every candidate is re-judged each turn, so a pocket
         that opens up is taken as soon as it is ROOM;
-      - at most NEAREST_PEARL_MAX_CHECKS (8) candidates, the first in BFS order, are
-        judged with safe_check (spec docs/specs/2026-10-03-cpu-cuts.md §E): candidates
-        past the cap are neither judged nor vetoed, as if the list ended there; the
-        UNKNOWN_NO_PATH fallback still uses the first such candidate among those judged.
-        A cached safe_check counts as one of the 8. (On help, 98% of accepted pearls
-        were accepted within 8 checks; turns over 100M came from 9-22 checks in a row);
       - a claimed tile is never judged, so never vetoed; it is still a pearl on the
         map, so the path to another pearl may cross it (and eat it), and safe_check
         counts it; the queen's process never fills `claimed` (intel ignores claims
@@ -113,7 +107,7 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
     s.run(goal=is_candidate, max_dist=hyperparameters.PEARL_RADIUS)
     unknown = None
     vetoed, until = veto, now + hyperparameters.PEARL_VETO_ROUNDS
-    for idx in cands[:hyperparameters.NEAREST_PEARL_MAX_CHECKS]:   # CPU cap (spec cpu-cuts §E)
+    for idx in cands:
         path = s.path_tiles(idx)
         code = safety.safe_check(m, body_tiles, path, now, pol=pol)
         if code == safety.ROOM:
