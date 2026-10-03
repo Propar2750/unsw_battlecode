@@ -62,3 +62,22 @@ TEST(selfbody_debug_logs_and_edges_match_python)
                          "LOG BODY len 9 ('split', 2) predicted 3 got 0 eaten []\n"
                          "LOG BODY start 9 3\n"));
 }
+
+TEST(selfbody_step6_guard_is_len_view_gt_1)
+{
+    // Python (selfbody.py:226): after enumerate, i == n - 1, so a one-entry view skips step 6.
+    // Python result for this scenario: occ[20] == 0, tiles [-1, -1, 0], head_seq 2.
+    unswbc::Controller ct(7, unswbc::Team('A'), unswbc::Direction('N'), unswbc::Vision(), 10);
+    ct.head.position = unswbc::Position(0, 0);
+    ct.length = 3;
+    mapping::Map m(8, 8);
+    m.my_id = 7;
+    m.my_team = 0;
+    m.last_seen[0] = 10;
+    m.self_view.set(20, 1);
+    selfbody::SelfBody b;
+    b.update(ct, m);
+    CHECK_EQ(m.occ[20], 0);
+    CHECK((b.tiles == std::vector<int>{-1, -1, 0}));
+    CHECK_EQ(b.head_seq, 2);
+}

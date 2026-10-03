@@ -56,3 +56,5 @@ Every decision Claude took on your behalf during the port, in order. **B** = it 
     - eager `Map(0, h)` raises.
     
     Fixing them is a later, separate change.
+20. **B: `Map.occ` holds `int`.** `pack_occ` is computed in `int64` and narrowed on store. That differs from Python only for dragon ids >= 2^26, which never occur because ids are sequential.
+21. **P: A Search case with a cached twin runs both ways** (`cached_twin`, `cpptests/adapters_pathfinding.cpp`). When a fresh Search encodes identically to the cached Search on the same key, the recorded case can't say which object Python ran (a fresh one from `bfs` with `avoid_first` leaves the cache untouched). The runner therefore runs `Search.run` / `Search.dist_to` cases of that kind twice, as the cached object and as a separate fresh copy, each from a clean reload of BEFORE, and the case passes if either interpretation fully matches. Cost: a case could pass on the wrong interpretation. The replay corpus would still catch a real divergence.

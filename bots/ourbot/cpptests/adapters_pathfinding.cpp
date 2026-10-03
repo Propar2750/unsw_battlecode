@@ -59,6 +59,10 @@ void require_none(cases::CaseCtx& c, int i, const char* name)
 // when the cache belongs to its Map and round, it could be cached (no body, not known_only), its key is
 // there, and both encode the same. The adapter then calls the method on the cached object and copies the
 // result back into the argument (spec pathfinding.md, "Waivers and test-harness notes").
+// But Python may instead have run a FRESH object that merely encodes like the cached one (bfs with
+// avoid_first), leaving the cache untouched. So the runner runs the case both ways (ctx.fresh_twin() false:
+// the cached object; true: this adapter treats the twin as absent and runs the argument itself); each run
+// starts from a clean reload of BEFORE, and the case passes if either fully matches (tools/cppport/README.md).
 std::shared_ptr<Search> cached_twin(cases::CaseCtx& c, const Search& a)
 {
     if (a.m == nullptr || a.m != pathfinding::_cache_m || pathfinding::_cache_now != a.now) return nullptr;
@@ -67,6 +71,8 @@ std::shared_ptr<Search> cached_twin(cases::CaseCtx& c, const Search& a)
     if (!pathfinding::_cache.contains(key)) return nullptr;
     std::shared_ptr<Search> s = pathfinding::_cache.get(key);
     if (world::encode(*s, c.identity()).str() != world::encode(a, c.identity()).str()) return nullptr;
+    c.note_twin();
+    if (c.fresh_twin()) return nullptr;
     return s;
 }
 }  // namespace

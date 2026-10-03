@@ -321,3 +321,34 @@ TEST(cases_list_and_global_register)
     CHECK(has(out.str(), "cpptests.listed\t0\n"));
     CHECK(cases::registry().count("mapping.pack_occ") == 1);  // adapters_mapping.cpp, through REGISTER
 }
+
+// The cached_twin rule: an adapter that finds a twin is run both ways, each from a clean BEFORE; the case
+// passes if either interpretation matches. Here the cached interpretation is wrong and the fresh one right.
+TEST(cases_twin_case_passes_when_the_fresh_interpretation_matches)
+{
+    int calls = 0, fresh_calls = 0;
+    cases::Registry reg;
+    reg["cpptests.echo"] = [&](cases::CaseCtx& c) -> Val {
+        ++calls;
+        c.note_twin();
+        if (c.fresh_twin()) {
+            ++fresh_calls;
+            return echo(c);
+        }
+        hp::PEARL_RADIUS = 99;                     // the wrong interpretation dirties the world too
+        return Val::integer(c.int_arg(0) + 5);
+    };
+    Run r = run_fixture("cpptests.echo", reg);
+    CHECK(has(r.out, "cpptests.echo: 2/3 match, 0 dropped (3/0)\n"));   // same as the plain adapter
+    CHECK_EQ(calls, 6);                            // each of the 3 cases ran both ways (case 3 raises in both)
+    CHECK_EQ(fresh_calls, 3);
+    // neither interpretation right: still a mismatch, reported from the first (cached) run
+    cases::Registry bad;
+    bad["cpptests.echo"] = [](cases::CaseCtx& c) -> Val {
+        c.note_twin();
+        return Val::integer(c.int_arg(0) + 5);
+    };
+    Run b = run_fixture("cpptests.echo", bad);
+    CHECK_EQ(b.code, 1);
+    CHECK(has(b.out, "cpptests.echo: 0/3 match, 0 dropped (3/0)\n"));
+}
