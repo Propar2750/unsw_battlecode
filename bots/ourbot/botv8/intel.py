@@ -225,7 +225,7 @@ class Intel:
             self.reported = [t for t in reported if _cheb(m, t, head) > r]
             m.reserved = set()                              # never a ring in her own process
         else:
-            self._look(m, pos, now)
+            self._look(m, now)
             m.reserved = self.ring(m, now)
 
     def _hear_claim(self, x: int, y: int, w: int, h: int, now: int) -> None:
@@ -273,31 +273,26 @@ class Intel:
         if self.queen is None or rnd >= self.queen[2]:
             self.queen = (x, y, rnd)
 
-    def _look(self, m, pos, now: int) -> None:
+    def _look(self, m, now: int) -> None:
         """Offer the queen's head if it is in our 7x7 view this round (an ally head with id 0 or 1).
 
         Ids 0 and 1 are the two queens, one per team, but which team holds id 0
         isn't fixed (the ladder gives it to team B in about half the games), so
-        our queen is our dragon with id 0 or 1. occ: bit 0 occupied, bit 1
-        team, bit 2 head, bits 3-4 direction, bits 5+ id; masking bits 3-5
-        (~0x38) ignores the direction and the id's low bit, so the compare
-        passes for an occupied ally head whose id is 0 or 1. Cost: 49 tiles.
+        our queen is our dragon with id 0 or 1. m.ally_heads (rebuilt by
+        Map.update every turn, before this) already lists every ally head in
+        view this round, row-major, our own never included; occ >> 5 is the
+        dragon id. Cost: one test per ally head in view (was a 49-tile scan;
+        spec docs/specs/2026-10-03-cpu-cuts.md §B).
 
-        Edge cases: an enemy head with id 0 or 1 never matches (team bit);
-        our own head never matches (normal dragons have id >= 2); several
-        matches (can't happen): the first scanned wins.
+        Edge cases: an enemy head with id 0 or 1 is never in ally_heads; our
+        own head never is (and normal dragons have id >= 2); several matches
+        (can't happen): the first in row-major order wins, as the scan did.
         """
-        want = (m.my_team << 1) | 5                  # occupied, our team, head
-        occ, last_seen = m.occ, m.last_seen
-        w, h = m.w, m.h
-        r = Constants.VISION_RADIUS
-        for dy in range(-r, r + 1):
-            row = ((pos.y + dy) % h) * w
-            for dx in range(-r, r + 1):
-                t = row + (pos.x + dx) % w
-                if occ[t] & ~0x38 == want and last_seen[t] == now:
-                    self._offer(t % w, t // w, now)
-                    return
+        occ, w = m.occ, m.w
+        for t in m.ally_heads:
+            if occ[t] >> 5 <= 1:
+                self._offer(t % w, t // w, now)
+                return
 
     def call_distress(self, ct, m, head: int, now: int) -> None:
         """The queen, splitting with no legal step: store the ids of the friendly
