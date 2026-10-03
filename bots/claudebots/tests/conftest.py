@@ -8,7 +8,7 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]  # repo root (tests live in bots/claudebots/tests)
 
 
 def newest_bot_dir() -> Path:

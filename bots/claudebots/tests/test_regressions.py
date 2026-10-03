@@ -388,7 +388,7 @@ def test_fallback_never_reverses_while_a_risky_sideways_step_exists():
 # claudebot2 development runs. Each test replays the recorded match (tests/fixtures,
 # tests/fakes.replay_fixture) up to the round where the wrong decision was made.
 
-FIXTURES = ROOT / "tests" / "fixtures"
+FIXTURES = ROOT / "bots" / "claudebots" / "tests" / "fixtures"
 
 
 def replayed(name, cfg=None):

@@ -214,7 +214,7 @@ def test_brain_leaves_a_teammate_its_last_exit(monkeypatch):
 def _replayed(name):
     from tests.conftest import ROOT
     from tests.fakes import replay_fixture
-    brain, world, snap, decision = replay_fixture(ROOT / "tests" / "fixtures" / name)
+    brain, world, snap, decision = replay_fixture(ROOT / "bots" / "claudebots" / "tests" / "fixtures" / name)
     dragons, vac = reconstruct(snap)
     o = build_occupancy(world, snap, dragons, vac, brain.body.vacate_table(),
                         brain.cfg.occupancy_stale_turns, brain.cfg.flood_seen_only)

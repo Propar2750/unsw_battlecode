@@ -18,7 +18,7 @@ import pytest
 
 from cb.world import EDGE_KELP, EDGE_OPEN, EDGE_PORTAL, WorldMap
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]
 GENDIR = ROOT / "arena" / "genmaps"
 sys.path.insert(0, str(GENDIR))
 import generate as gen  # noqa: E402

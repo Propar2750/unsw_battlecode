@@ -29,7 +29,7 @@ from cb.vision import Snapshot, observe
 from cb.world import EDGE_PORTAL, NBR_UNLINKED, WorldMap
 from tests.fakes import Board, FakeController, make_game, parse_map
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]
 BIG = Budget(10**12, 10**12)
 
 
