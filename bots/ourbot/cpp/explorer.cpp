@@ -44,7 +44,10 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
     }
     _sort(m, cands, head, now, heading, pol);
     std::set<int> rejected;
-    const std::size_t take = std::min<std::size_t>(cands.size(), static_cast<std::size_t>(std::max(tries, 0)));
+    // cands[:tries]: a negative tries counts from the end (Python slice semantics).
+    const int csz = static_cast<int>(cands.size());
+    const std::size_t take =
+        static_cast<std::size_t>(tries >= 0 ? std::min(csz, tries) : std::max(csz + tries, 0));
     for (std::size_t i = 0; i < take; ++i) {
         const auto [dist, d, idx, cross] = cands[i];
         (void)dist;
