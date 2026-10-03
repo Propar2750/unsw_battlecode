@@ -79,3 +79,14 @@ def test_failed_game_is_wiped_and_replayed(tmp_path):
 
 def test_jobs_are_clamped_to_two():
     assert rg.MAX_JOBS == 2
+
+
+def test_runner_forwards_cppport_env_and_lifts_wall_limit():
+    assert "KEEP_ENV" in rg.RUNNER and "CPPPORT_" in rg.RUNNER and "3600" in rg.RUNNER
+
+
+def test_dragon_crash_in_log_is_a_failed_game(tmp_path):
+    g = rg.build_matrix([("m", Path("maps/m.map"))], [1])[0]
+    r = fake_runner("round 0: bot 0 (team A) exited with code 1\ndraw after 1 rounds (both teams eliminated)\n")
+    assert rg.play(g, out=tmp_path, repo=tmp_path, runner=r, min_free_gb=0) is None
+    assert not rg.is_complete(tmp_path / "gameraw", g["key"])

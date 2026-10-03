@@ -23,6 +23,7 @@ What it does
   written by game_trace_main.py), blobs in the shared lab/cppport/blobs, logs in lab/cppport/gamelogs.
   A game that ends normally gets gameraw/<key>/COMPLETE (json: result, seconds). Re-running skips complete
   games; an interrupted game's folder is wiped and replayed. merge_game_cases.py builds cases_game/.
+- A game whose log shows a dragon exiting with an error code or a timeout is a failure (not marked complete).
 - Safety: at most 2 games at once (--jobs is clamped; a game has dozens of Python processes), and the free RAM
   is checked before each launch (it waits while less than --min-free-gb is available).
 """
@@ -45,9 +46,12 @@ MODES = ("mirror", "v7-a", "v7-b")
 MAX_JOBS = 2
 WALL_LIMIT_S = 3600.0
 RESULT_RE = re.compile(r"(team (\w) wins after (\d+) rounds|draw after (\d+) rounds)")
-# python -c program: the engine's CLI with the wall limit lifted
-RUNNER = ("import sys; from unswbc import cli, turn; turn.WALL_LIMIT_S = %r; sys.exit(cli.main(sys.argv[1:]))"
-          % WALL_LIMIT_S)
+BAD_RE = re.compile(r"exited with code|ran out of time")      # a crashed tracer or a killed turn: not a usable game
+# python -c program: the engine's CLI with the wall limit lifted. The engine hands a dragon only a fixed
+# environment (bot.KEEP_ENV), so the CPPPORT_* variables are added to it.
+RUNNER = ("import os, sys; from unswbc import bot, cli, turn; turn.WALL_LIMIT_S = %r; "
+          "bot.KEEP_ENV = bot.KEEP_ENV + tuple(k for k in os.environ if k.startswith('CPPPORT_')); "
+          "sys.exit(cli.main(sys.argv[1:]))" % WALL_LIMIT_S)
 
 
 def select_maps(root=ROOT):
@@ -134,8 +138,9 @@ def play(game, out=LAB, repo=ROOT, every=10, min_free_gb=6.0, runner=subprocess.
         proc = runner(game_cmd(game), cwd=str(repo), env=game_env(game, repo, out, every), stdout=fh,
                       stderr=subprocess.STDOUT, start_new_session=True)
     secs = round(time.monotonic() - t0)
-    m = RESULT_RE.search(log.read_text(errors="replace"))
-    if proc.returncode != 0 or not m:
+    text = log.read_text(errors="replace")
+    m = RESULT_RE.search(text)
+    if proc.returncode != 0 or not m or BAD_RE.search(text):
         print(f"[{time.strftime('%H:%M:%S')}] FAILED {game['key']} rc={proc.returncode} ({secs}s) see {log}", flush=True)
         return None
     rec = {"key": game["key"], "result": m[1], "seconds": secs}

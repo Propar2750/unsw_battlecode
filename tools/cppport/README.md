@@ -75,3 +75,22 @@ Resolution limits (best effort): `m`/`mp` parameters resolve to `mapping.Map` an
 - **Units.** pytest: `pytest:<nodeid>` from the test's setup (fixtures included) to its teardown; nothing is recorded between tests. Games: `game:<map>:<seed>:<os pid>:<round>` for every `CPPPORT_EVERY`-th turn of the process, set after `helper.update` reads the round. `main.main` is wrapped in pytest but never called there; in games the original `ref_main.main` runs unwrapped, so `main.main` has no cases.
 - **Concurrency.** Games append whole cases under `flock` and write blobs through a rename. Caps and dedup are per process, so `TOTAL_CAP` and dedup across processes need a later pass.
 - `test_trace.py`: `test_pathfinding.py` traced twice (cases exist, every blob decodes, byte-identical runs), `test_policy.py` + `test_pathfinding.py` under `PYTHONHASHSEED` 1 and 2 (byte-identical), a monkeypatching test records nothing, in-process rule checks, and one game turn through `game_trace_main.py`.
+
+## game cases (spec §7.1, Task 9)
+
+Real engine games played by a traced copy of the reference bot give every function cases from realistic inputs.
+
+```
+.venv/bin/python -m tools.cppport.record_games --seeds 1 [--maps FILE...] [--modes mirror v7-a v7-b] [--every 10] [--jobs 2]
+.venv/bin/python -m tools.cppport.merge_game_cases          # gameraw -> lab/cppport/cases_game/
+```
+
+- **`lab/cppport/pyref_trace`** = `tools/getbot.sh v22` + `game_trace_main.py` as `main.py` (the original is `ref_main.py`) + `debug.flag`. The plain `lab/cppport/pyref` is never touched.
+- **Engine.** `unswbc run` unsandboxed, the 10 s turn wall limit lifted inside the runner process (as `lab/cpucheck/instrument.py`), and `bot.KEEP_ENV` extended so the dragons see the `CPPPORT_*` variables (the engine otherwise gives a dragon only a fixed environment). The dragons run with `PYTHONHASHSEED=0`.
+- **Matrix.** Maps: every `maps/*.map` plus the `arena/ladder/*.map` whose bytes differ from every `maps/` file (today none: all ten are byte-identical to a `maps/` file, and the same map with the same seed is the same game). Per map and seed: `mirror` (traced vs traced, one game: swapping colours is the same game), `v7-a`, `v7-b` (traced vs botv7 on either colour; botv7 is untraced). At most 2 games at once (`--jobs` is clamped), and a launch waits while less than 6 GB of RAM is available.
+- **Sampling** (`trace.sample_turn`): a process records its first two turns (lazy map rows; a split child's first turns, at any round) and every round divisible by `--every` (10). On the other turns the unit is None and the tracer is passive.
+- **Unit:** `game:<map stem>:<seed>:<A|B>:<mirror: ourbot, else botv7>:<dragon id>:<round>`. The id is `ct.get_id()`, never the OS pid.
+- **Layout.** `gameraw/<map>.s<seed>.<mode>/<dragon id>-<pid>/<qualname>.cases` (one folder per dragon process: no two processes append to one file), blobs in the shared `blobs/` (temp file + `os.replace`), logs in `gamelogs/`. A game that ends normally (a result line, no dragon exit with an error code, no timeout) gets `COMPLETE`; re-running skips complete games and wipes and replays an interrupted one.
+- **Merge** (`merge_game_cases.py`): sources in sorted order (game key, process folder name, file order), dedup on (qualname, BEFORE, ARGS) across processes and games (first wins), at most 5000 per function. When more survive, the kept ones are those with the smallest `sha1(qualname\nBEFORE\nARGS)`, in original order, so the sample is spread over all maps. Output `cases_game/<qualname>.cases` and `SUMMARY.tsv` (`recorded`, `dropped_dedup`, `dropped_cap`), byte-identical on a re-run. Games without `COMPLETE` are ignored.
+- The pytest cases stay in `lab/cppport/cases/`; the runner reads both trees.
+- Tests: `test_merge_game_cases.py` (dedup, cap, determinism, summary, incomplete games), `test_record_games.py` (map selection, matrix, env, resume, failures), and in `test_trace.py` the sampling switch, `set_cases_dir` and the game main.
