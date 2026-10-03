@@ -1,0 +1,2 @@
+# test no_cases list (test_cases.cpp): qualname, then the reason
+cpptests.listed test-only: registered with no cases and listed here

@@ -1,0 +1,10 @@
+# Registered functions that may have zero golden cases (Task 12 runner; Task 8 report): qualname, then the reason.
+# The runner fails a registered function with no cases unless it is listed here.
+pathfinding.astar_toward goal is always a callable argument (the tracer skips callables); covered by its callers' cases
+splitting._most_pearls always gets a callable argument; covered by its callers' cases
+intel.Intel.__init__ only called at import, to build the singleton intel.board; tests use reset(), which has cases
+portalprobe.Probe.__init__ only called at import, to build the singleton portalprobe.probe; tests use reset(), which has cases
+policy.Policy.__repr__ never called by the test suite
+policy.Policy.__hash__ never recorded: its result depends on PYTHONHASHSEED; the C++ hash only has to agree with __eq__
+main.main not called in-process by pytest; in games the original runs unwrapped by design
+portalprobe.Probe.send pending the game cases (Task 9): every pytest call passes test_portalprobe's Body test double
