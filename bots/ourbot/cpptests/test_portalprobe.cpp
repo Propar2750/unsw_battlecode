@@ -1,8 +1,11 @@
 // Hand tests for portalprobe (Task 18) where the golden cases can't reach: Probe.__init__ (import only) and
-// Probe.send (every pytest call passes test_portalprobe's Body stand-in, so it has no recorded cases).
+// Probe.send (every pytest call passes test_portalprobe's Body stand-in, so it has no recorded cases), and Probe.read's
+// DEBUG lines (every recorded read case has DEBUG off).
 // The scenarios are tests/test_portalprobe.py's send tests plus the early returns; the expected SONAR lines,
 // return values and Probe state were printed by the Python reference (portalprobe.py at v22) on the same boards.
 #include "check.hpp"
+#include "config.hpp"
+#include "intel.hpp"
 #include "helper.hpp"
 #include "hyperparameters.hpp"
 #include "mapping.hpp"
@@ -174,4 +177,59 @@ TEST(portalprobe_send_matches_python) {
     hp::PORTAL_PROBE = was;
     CHECK(!s.r); CHECK_EQ(s.out, std::string(""));
     portalprobe::probe.reset();
+}
+
+// Probe.read's DEBUG lines (no golden case runs read with DEBUG on). Expected values printed by the Python
+// reference on the same board: a peer through the N exit (level 2), a packet from elsewhere that walls the one
+// unknown exit E by elimination (logged with d = -1), our own head's packet and an off-map one dropped unlogged.
+TEST(portalprobe_read_debug_log_matches_python) {
+    const bool was_debug = config::DEBUG;
+    config::DEBUG = true;
+    mapping::Map m = portal_board(false);
+    const int h = m.idx(5, 5);
+    m.set_edge(h, E, 3, 11);                          // an unknown exit (nbr -2)
+    CHECK_EQ(m.nbr[static_cast<std::size_t>(h * 4 + E)], -2);
+    intel::board.reset();
+    intel::board.probes = {{10, 10, 4, 1, 0}, {1, 1, 2, 0, 1}, {5, 5, 3, 0, 0}, {20, 1, 3, 0, 0}};
+    m.reserved = {200};
+    portalprobe::Probe& p = portalprobe::probe;
+    p.reset();
+    p.sent = {N, E};
+    p.sent_from = h;
+    p.self_expected = 1;
+    auto ct = fake_ct(5, 5);
+    ct.sonar_echoes = {2, 1, 1, 0, 1};
+    p.read(ct, m, NOW, policy::NORMAL);
+    const std::vector<PyLogLine> want = {
+        {std::string("PORTAL peer"), 7, 0, std::string("10,10"), std::string("len=4"), std::string("stuck=1"),
+         std::string("intent=0")},
+        {std::string("PORTAL peer"), 7, -1, std::string("1,1"), std::string("len=2"), std::string("stuck=0"),
+         std::string("intent=1")},
+        {std::string("PORTAL"), 7, 0, std::string("L2"), std::string("echo=2,1,1,0,1"), std::string("self=1")},
+        {std::string("PORTAL"), 7, 1, std::string("L2"), std::string("echo=2,1,1,0,1"), std::string("self=1")}};
+    CHECK(p.log == want);
+    CHECK(p.wall_dirs == (std::set<int>{0, 1}));
+    CHECK(p.avoid_dirs.empty());
+    CHECK(p.peers == (std::vector<std::tuple<int, int, int, int>>{{0, 4, 1, 0}}));
+    CHECK(m.reserved == (std::set<int>{170, 200}));
+    CHECK(p.sent.empty());
+    CHECK_EQ(p.self_expected, 0);
+    CHECK_EQ(p.next_dir, -1);
+
+    // level 1: two dragon echoes, one of them our own body; longer than PORTAL_SMALL_LENGTH: avoid N
+    intel::board.reset();
+    p.reset();
+    p.sent = {N};
+    p.sent_from = h;
+    p.self_expected = 1;
+    ct.sonar_echoes = {0, 2, 0, 0, 0};
+    p.read(ct, m, NOW, policy::NORMAL);
+    CHECK(p.log == (std::vector<PyLogLine>{{std::string("PORTAL"), 7, 0, std::string("L1"),
+                                            std::string("echo=0,2,0,0,0"), std::string("self=1")}}));
+    CHECK(p.avoid_dirs == (std::set<int>{0}));
+    CHECK(p.wall_dirs.empty());
+
+    p.reset();
+    intel::board.reset();
+    config::DEBUG = was_debug;
 }
