@@ -5,7 +5,9 @@
 #include "mapping.hpp"
 #include "pathfinding.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <stdexcept>
 #include <set>
 #include <vector>
@@ -145,4 +147,100 @@ TEST(pathfinding_astar_toward_matches_python_on_random_boards) {
     }
     CHECK_EQ(bad, 0);
     CHECK_EQ(rows.size(), static_cast<std::size_t>(400));
+}
+
+// Search.run's call order (spec §6.2) against Python's on 300 seeded random boards: 3 queries in a row on
+// one Search, each with a goal and a cross that turn True on their k-th call (or never, or None) and a
+// max_dist. The log of every goal call (1, idx, t) and cross call (2, cur, nxt), each found, the final
+// order, queue, unseen_skipped and every reached tile's dist / first / parent is hashed (FNV-1a) in both
+// languages (search_run_table.inc, from tools/cppport/gen_search_run_table.py).
+namespace {
+struct RunRow {
+    int w, h;
+    std::vector<int> kelp;
+    int open_pct, open_seed;
+    std::vector<int> portals, occ, body;
+    int start;
+    std::vector<int> reserved;
+    bool has_vb;
+    std::vector<int> vb;
+    bool known_only, portals_flag;
+    std::vector<int> avoid;
+    int max_age;
+    bool has_avoid;
+    std::vector<int> queries;
+    std::uint64_t want;
+};
+const std::vector<RunRow> run_rows = {
+#include "search_run_table.inc"
+};
+bool opens(int slot, int pct, int seed)
+{
+    const std::uint32_t v = static_cast<std::uint32_t>(slot) * 2654435761u + static_cast<std::uint32_t>(seed);
+    return static_cast<int>(v % 100u) < pct;
+}
+std::uint64_t fnv(const std::vector<int>& seq)
+{
+    std::uint64_t h = 1469598103934665603ull;
+    for (int x : seq) h = (h ^ static_cast<std::uint32_t>(x)) * 1099511628211ull;
+    return h;
+}
+pathfinding::Goal nth_true(int k, std::vector<int>& log, int tag)
+{
+    auto calls = std::make_shared<int>(0);
+    return [k, &log, tag, calls](int a, int b) {
+        log.insert(log.end(), {tag, a, b});
+        return ++*calls == k;
+    };
+}
+}  // namespace
+
+TEST(pathfinding_search_run_call_order_matches_python_on_random_boards) {
+    int bad = 0;
+    for (const RunRow& r : run_rows) {
+        Map m = make(r.w, r.h);
+        const int n = m.n;
+        for (int s = 0; s < 4 * n; ++s)
+            if (opens(s, r.open_pct, r.open_seed)) m.set_edge(s / 4, s % 4, 1, -1);
+        for (int s : r.kelp) m.set_edge(s / 4, s % 4, 2, -1);
+        for (std::size_t i = 0; i + 2 < r.portals.size(); i += 3) {
+            m.set_edge(r.portals[i] / 4, r.portals[i] % 4, 3, r.portals[i + 2]);
+            if (r.portals[i + 1] >= 0) m.set_edge(r.portals[i + 1] / 4, r.portals[i + 1] % 4, 3, r.portals[i + 2]);
+        }
+        for (int o : r.occ) {
+            m.occ[static_cast<std::size_t>(o / 2)] = static_cast<int>(mapping::pack_occ(1, 0, 0, 7));
+            m.last_seen[static_cast<std::size_t>(o / 2)] = o % 2;
+        }
+        const int L = static_cast<int>(r.body.size());
+        for (int k = 0; k < L; ++k) m.self_seq[static_cast<std::size_t>(r.body[static_cast<std::size_t>(k)])] = L - 1 - k;
+        m.head_seq = L ? L - 1 : 0;
+        m.my_length = L;
+        m.reserved = std::set<int>(r.reserved.begin(), r.reserved.end());
+        const pathfinding::VirtualBody vb(r.vb);
+        const std::set<int> avoid(r.avoid.begin(), r.avoid.end());
+        pathfinding::Search s(m, r.start, 1, r.max_age, r.has_vb ? &vb : nullptr, r.known_only,
+                              r.has_avoid ? &avoid : nullptr, r.portals_flag);
+        std::vector<int> seq;
+        for (std::size_t q = 0; q + 2 < r.queries.size(); q += 3) {
+            std::vector<int> log;
+            const int gk = r.queries[q], ck = r.queries[q + 1], md = r.queries[q + 2];
+            s.run(gk >= 0 ? nth_true(gk, log, 1) : pathfinding::Goal{}, md,
+                  ck >= 0 ? nth_true(ck, log, 2) : pathfinding::Cross{});
+            seq.insert(seq.end(), log.begin(), log.end());
+            seq.push_back(-7);
+            seq.push_back(s.found);
+        }
+        seq.insert(seq.end(), s.order.begin(), s.order.end());
+        seq.push_back(-10);
+        seq.insert(seq.end(), s.queue.begin(), s.queue.end());
+        seq.push_back(-11);
+        seq.push_back(s.unseen_skipped ? 1 : 0);
+        for (int idx : s.order) {
+            const auto [p, d] = s.parent.get(idx);
+            seq.insert(seq.end(), {s.dist.get(idx), s.first.get(idx), p, d});
+        }
+        if (fnv(seq) != r.want) ++bad;
+    }
+    CHECK_EQ(bad, 0);
+    CHECK_EQ(run_rows.size(), static_cast<std::size_t>(300));
 }
