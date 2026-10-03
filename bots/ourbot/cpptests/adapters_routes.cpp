@@ -35,9 +35,26 @@ template <> struct ArgCodec<RoutesIntSeq> {
         return x.tuple ? world::codec::enc_int_tuple(x.v) : world::codec::Codec<std::vector<int>>::enc(x.v);
     }
 };
+template <> struct ArgCodec<std::optional<RoutesIntSeq>> {   // None or a list / tuple (_leg's body_tiles)
+    static std::optional<RoutesIntSeq> dec(const Val& v, CaseCtx& c)
+    {
+        if (v.is_none()) return std::nullopt;
+        return ArgCodec<RoutesIntSeq>::dec(v, c);
+    }
+    static Val enc(const std::optional<RoutesIntSeq>& x, const world::Args& ids)
+    {
+        return x ? ArgCodec<RoutesIntSeq>::enc(*x, ids) : Val::none();
+    }
+};
 }  // namespace cases
 
 namespace {
+// Positional i, else keyword `name`, else Python's default.
+bool bool_param(cases::CaseCtx& c, int i, const char* name, bool dflt)
+{
+    if (c.n_args() > i) return c.bool_arg(i);
+    return c.has_kw(name) ? c.kw<bool>(name) : dflt;
+}
 std::vector<int>& seq_arg(cases::CaseCtx& c, int i) { return c.arg<RoutesIntSeq>(i).v; }
 }  // namespace
 
@@ -53,4 +70,18 @@ REGISTER("routes._advance", [](cases::CaseCtx& c) -> Val {
     std::set<int>& eaten = c.arg<std::set<int>>(2);
     const std::vector<int>& path = c.arg<std::vector<int>>(3);
     return Val::integer(routes::_advance(m, body, eaten, path, c.int_arg(4), c.int_arg(5)));
+});
+
+REGISTER("routes._leg", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int a = c.int_arg(1), b = c.int_arg(2), now = c.int_arg(3);
+    routes::Legs& legs = c.arg<routes::Legs>(4);
+    const std::vector<int>* body = nullptr;
+    if (c.n_args() > 5 || c.has_kw("body_tiles")) {
+        std::optional<RoutesIntSeq>& o =
+            c.n_args() > 5 ? c.arg<std::optional<RoutesIntSeq>>(5) : c.kw<std::optional<RoutesIntSeq>>("body_tiles");
+        if (o) body = &o->v;
+    }
+    const bool portals = bool_param(c, 6, "portals", true);
+    return c.enc(routes::_leg(m, a, b, now, legs, body, portals));
 });
