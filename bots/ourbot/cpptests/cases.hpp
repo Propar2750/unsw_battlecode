@@ -108,6 +108,7 @@ public:
     template <class T> T& arg(int i) { return typed<T>(pos_slot(i)); }
     template <class T> T& kw(const std::string& name) { return typed<T>(kw_slot(name)); }
     bool has_kw(const std::string& name) const;
+    std::vector<std::string> kw_names() const;     // the recorded keywords, in call order (for **changes)
     int n_args() const { return static_cast<int>(pos_.size()); }
     int int_arg(int i);
     bool bool_arg(int i);

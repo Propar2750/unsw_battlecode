@@ -78,6 +78,13 @@ CaseCtx::Slot& CaseCtx::kw_slot(const std::string& name)
     throw AdapterError{"kw " + name + " requested, the call has no such keyword"};
 }
 
+std::vector<std::string> CaseCtx::kw_names() const
+{
+    std::vector<std::string> out;
+    for (const auto& kv : kw_) out.push_back(kv.first);
+    return out;
+}
+
 bool CaseCtx::has_kw(const std::string& name) const
 {
     for (const auto& kv : kw_)

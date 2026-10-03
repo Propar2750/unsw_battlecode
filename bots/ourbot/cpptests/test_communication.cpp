@@ -1,0 +1,50 @@
+// Hand tests for communication: bit layout and edge cases from the module spec.
+#include "check.hpp"
+#include "communication.hpp"
+#include <iostream>
+#include <sstream>
+
+using namespace communication;
+
+TEST(communication_layout_and_roundtrip) {
+    std::uint64_t w = encode_status(5, 6, 5000);                 // length capped at 1023
+    CHECK_EQ(static_cast<int>(w >> 61), TYPE_STATUS);
+    CHECK_EQ(static_cast<int>(w & 0x3F), checksum(w));
+    auto d = decode(w);
+    CHECK(d.has_value());
+    CHECK_EQ(std::get<StatusMsg>(*d).length, 1023);
+    CHECK_EQ(std::get<StatusMsg>(*d).x, 5);
+    // a flipped payload bit breaks the check
+    CHECK(!decode(w ^ (std::uint64_t{1} << 40)).has_value());
+    // type 0 / all-zero is never sent and decodes to None
+    CHECK(!decode(0).has_value());
+}
+
+TEST(communication_seal_masks_negative_as_twos_complement) {
+    CHECK_EQ(_seal(TYPE_QUEEN_POS, {{-1, 6}, {0, 6}, {0, 2}}), _seal(TYPE_QUEEN_POS, {{63, 6}, {0, 6}, {0, 2}}));
+}
+
+TEST(communication_enemies_and_distress_n_minus_1_equals_3_rejected) {
+    // an empty report packs n-1 = -1 -> 3: four entries, dropped by decode
+    CHECK(!decode(encode_enemies({}, 0, 0, 0, 0)).has_value());
+    CHECK(!decode(encode_distress({})).has_value());
+    auto d = decode(encode_enemies({{1, 2}, {3, 4}, {5, 6}, {7, 8}}, 1, 9, 10, 2));   // first 3 packed
+    CHECK(d.has_value());
+    CHECK_EQ(std::get<EnemiesMsg>(*d).xys.size(), std::size_t{3});
+}
+
+TEST(communication_type7_sets_the_top_bit_and_decodes) {
+    std::uint64_t w = encode_probe(63, 63, 1023, 1, 1);
+    CHECK(w >> 63);
+    auto d = decode(w);
+    CHECK(d.has_value());
+    CHECK_EQ(std::get<PortalProbeMsg>(*d).intent, 1);
+}
+
+TEST(communication_merge_target_last_heard_wins_on_ties) {
+    MergeTarget m;
+    m.hear({{1, 1, 10}, {2, 2, 10}, {3, 3, 8}}, 100, 5);
+    CHECK(m.best.has_value());
+    CHECK_EQ(std::get<0>(*m.best), 2);                           // >=: the last of equal length
+    CHECK(!m.get(100, 10).has_value());                          // not longer than us any more
+}
