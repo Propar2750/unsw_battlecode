@@ -11,6 +11,7 @@ byte. Text format: pyval (tools/cppport/pyval.py).
 
     encode_world(modules=None) -> str     the world, from sys.modules (or the given dict)
     encode_value(obj) -> str              an argument object (Map, SelfBody, Policy, ...)
+    encode_controller(ct) -> str          a helper.Controller or the tests' FakeCt, public API only
 
 Shape (7a; 7b appends pathfinding, routes, safety, normal_turn, queen_turn):
 
@@ -208,3 +209,31 @@ def encode_world(modules=None) -> str:
         out[name] = PyObj(name, vals)
     return encode(PyObj("World", out), hook=_hook(modules))
 
+
+def encode_controller(ct) -> str:
+    """The controller through its public API only, so helper.Controller and FakeCt give the same text.
+
+    Fields: id, team, length, unit_count, position (x, y), dir, tiles (get_tiles() order; each
+    (x, y, has_pearl, pearl_time, part, edges), part N or (dragon_id, team, dir, is_head), edges
+    the N, E, S, W (edge_type, portal_id) via tile.get_edge), sonar (get_sonar_messages()),
+    echoes (kelp, ally, ally_head, enemy, enemy_head), unit_limit (ct.unit_limit, N if absent).
+    Outputs (logs, moves, sonar sent) are not part of it.
+    """
+    D = sys.modules["helper"].Direction
+    dirs = (D.NORTH, D.EAST, D.SOUTH, D.WEST)
+    tiles = []
+    for t in ct.get_tiles():
+        p = t.get_position()
+        part = t.get_dragon()
+        pv = None if part is None else (part.get_id(), part.get_team(), part.get_dir(), part.is_head())
+        edges = tuple((e.get_edge_type(), e.get_portal_id()) for e in (t.get_edge(d) for d in dirs))
+        tiles.append((p.x, p.y, t.has_pearl(), t.get_pearl_time(), pv, edges))
+    pos = ct.get_position()
+    e = ct.get_sonar_echoes()
+    return encode(PyObj("Controller", {
+        "id": ct.get_id(), "team": ct.get_team(), "length": ct.get_length(),
+        "unit_count": ct.get_unit_count(), "position": (pos.x, pos.y), "dir": ct.get_dir(),
+        "tiles": tiles, "sonar": list(ct.get_sonar_messages()),
+        "echoes": (e.kelp, e.ally, e.ally_head, e.enemy, e.enemy_head),
+        "unit_limit": getattr(ct, "unit_limit", None),
+    }))

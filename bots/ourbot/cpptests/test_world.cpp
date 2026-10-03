@@ -159,3 +159,34 @@ TEST(policy_arg_identity)
     try { world::decode_policy_arg(Val::parse("&KING"), local); } catch (const std::runtime_error&) { threw = true; }
     CHECK(threw);
 }
+
+TEST(ct1_round_trip_builds_a_real_controller)
+{
+    std::string text = fixture("ct1.txt");
+    unswbc::Controller ct = world::decode_controller(Val::parse(text));
+    CHECK_EQ(world::encode_controller(ct).str(), text);
+    CHECK_EQ(ct.get_id(), 5);
+    CHECK(ct.get_team() == unswbc::Team('A'));
+    CHECK_EQ(ct.get_length(), 4);
+    CHECK_EQ(ct.get_unit_count(), 4);
+    CHECK_EQ(ct.unit_limit, 10);
+    CHECK(ct.get_position() == unswbc::Position(4, 4));
+    CHECK_EQ(ct.get_tiles().size(), static_cast<std::size_t>(49));
+    CHECK_EQ(ct.get_sonar_messages().size(), static_cast<std::size_t>(4));
+    CHECK_EQ(ct.get_sonar_echoes().ally_head, 2);
+    const unswbc::Tile* head = ct.get_tile(unswbc::Position(4, 4));
+    CHECK(head != nullptr && head->get_edge(unswbc::Direction('W')).get_portal_id() == 9);
+    CHECK(head != nullptr && head->get_dragon() != nullptr && head->get_dragon()->is_head());
+    const unswbc::Tile* kelp = ct.get_tile(unswbc::Position(5, 4));
+    CHECK(kelp != nullptr && kelp->get_edge(unswbc::Direction('E')).get_edge_type() == unswbc::EdgeType::KELP);
+    CHECK(ct.can_split(2));                          // length 4, 4 of 10 units
+    CHECK(!ct.can_split(3));
+}
+
+TEST(ct_without_unit_limit_is_rejected)
+{
+    std::string text = replace1(fixture("ct1.txt"), ",unit_limit=10}", ",unit_limit=N}");
+    bool threw = false;
+    try { world::decode_controller(Val::parse(text)); } catch (const std::runtime_error&) { threw = true; }
+    CHECK(threw);
+}

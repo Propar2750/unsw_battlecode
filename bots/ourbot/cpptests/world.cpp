@@ -446,4 +446,90 @@ void load_world(const Val& v)
     explorer::ally_log = std::move(ally_log);
 }
 
+// ---- the controller ----
+Val encode_controller(const unswbc::Controller& ct)
+{
+    static const char dirs[4] = {'N', 'E', 'S', 'W'};
+    std::vector<Val> tiles;
+    for (const auto& t : ct.get_tiles()) {
+        const unswbc::Position p = t.get_position();
+        const unswbc::DragonPart* part = t.get_dragon();
+        Val pv = part ? Val::tuple({E(part->get_id()), E(part->get_team()), E(part->get_dir()), E(part->is_head())})
+                      : Val::none();
+        std::vector<Val> edges;
+        for (char d : dirs) {
+            const unswbc::Edge& e = t.get_edge(unswbc::Direction(d));
+            edges.push_back(Val::tuple({E(e.get_edge_type()), E(e.get_portal_id())}));
+        }
+        tiles.push_back(Val::tuple({E(p.x), E(p.y), E(t.has_pearl()), E(t.get_pearl_time()), std::move(pv),
+                                    Val::tuple(std::move(edges))}));
+    }
+    std::vector<Val> sonar;
+    for (std::uint64_t w : ct.get_sonar_messages()) sonar.push_back(Val::integer_u64(w));
+    const unswbc::SonarEchoes e = ct.get_sonar_echoes();
+    const unswbc::Position pos = ct.get_position();
+    return Val::obj("Controller", {
+        {"id", E(ct.get_id())}, {"team", E(ct.get_team())}, {"length", E(ct.get_length())},
+        {"unit_count", E(ct.get_unit_count())}, {"position", Val::tuple({E(pos.x), E(pos.y)})},
+        {"dir", E(ct.get_dir())}, {"tiles", Val::list(std::move(tiles))}, {"sonar", Val::list(std::move(sonar))},
+        {"echoes", Val::tuple({E(e.kelp), E(e.ally), E(e.ally_head), E(e.enemy), E(e.enemy_head)})},
+        {"unit_limit", E(ct.unit_limit)}});
+}
+
+unswbc::Controller decode_controller(const Val& v)
+{
+    Reader r(v, "Controller");
+    int id, length, unit_count;
+    r.next("id", id);
+    const unswbc::Team team = Codec<unswbc::Team>::dec(r.val("team"));
+    r.next("length", length);
+    r.next("unit_count", unit_count);
+    std::tuple<int, int> pos;
+    r.next("position", pos);
+    const unswbc::Direction dir = Codec<unswbc::Direction>::dec(r.val("dir"));
+    std::vector<unswbc::Tile> tiles;
+    for (const auto& tv : items_of(r.val("tiles"), Kind::List, "list")) {
+        const auto& f = items_of(tv, Kind::Tuple, "tuple");
+        if (f.size() != 6) fail("tile tuple of the wrong size");
+        std::optional<unswbc::DragonPart> part;
+        const unswbc::Position p(Codec<int>::dec(f[0]), Codec<int>::dec(f[1]));
+        if (!f[4].is_none()) {
+            const auto& pf = items_of(f[4], Kind::Tuple, "tuple");
+            if (pf.size() != 4) fail("part tuple of the wrong size");
+            part.emplace(p, Codec<int>::dec(pf[0]), Codec<unswbc::Team>::dec(pf[1]),
+                         Codec<unswbc::Direction>::dec(pf[2]), Codec<bool>::dec(pf[3]));
+        }
+        const auto& ev = items_of(f[5], Kind::Tuple, "tuple");
+        if (ev.size() != 4) fail("a tile needs 4 edges");
+        std::array<unswbc::Edge, 4> edges{};
+        for (int d = 0; d < 4; ++d) {
+            const auto [type, pid] = Codec<std::tuple<unswbc::EdgeType, int>>::dec(ev[static_cast<std::size_t>(d)]);
+            const bool horizontal = d == 0 || d == 2;          // N / S edges, as both helpers set it
+            if (type == unswbc::EdgeType::PORTAL) edges[static_cast<std::size_t>(d)] = unswbc::Edge(horizontal, type, pid);
+            else if (pid != -1) fail("a non-portal edge with a portal id");
+            else edges[static_cast<std::size_t>(d)] = unswbc::Edge(horizontal, type);
+        }
+        tiles.emplace_back(p, std::move(part), Codec<int>::dec(f[3]), Codec<bool>::dec(f[2]), edges);
+    }
+    std::vector<std::uint64_t> sonar;
+    for (const auto& w : items_of(r.val("sonar"), Kind::List, "list")) {
+        if (w.kind() != Kind::Int) fail("sonar word is not an int");
+        sonar.push_back(w.as_u64());
+    }
+    std::tuple<int, int, int, int, int> echoes;
+    r.next("echoes", echoes);
+    const Val& ul = r.val("unit_limit");
+    if (ul.is_none()) fail("unit_limit is N: a C++ Controller needs one");
+    const int unit_limit = Codec<int>::dec(ul);
+    r.done();
+
+    unswbc::Controller ct(id, team, dir, unswbc::Vision(std::move(tiles)), unit_limit, std::move(sonar));
+    ct.length = length;
+    ct.unit_count = unit_count;
+    ct.head.position = unswbc::Position(std::get<0>(pos), std::get<1>(pos));
+    ct.sonar_echoes = {std::get<0>(echoes), std::get<1>(echoes), std::get<2>(echoes), std::get<3>(echoes),
+                       std::get<4>(echoes)};
+    return ct;
+}
+
 }  // namespace world

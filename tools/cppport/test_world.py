@@ -3,10 +3,10 @@
 Builds one turn's world with the real bot modules on the tests' FakeCt, writes the
 fixtures the C++ test (bots/ourbot/cpptests/test_world.cpp) loads, and checks the
 encoder: determinism, decode -> encode round trip, defaults for unimported modules,
-the pearls.claimed alias, Policy identity and strict field lists.
+the pearls.claimed alias, Policy identity, strict field lists, and that FakeCt and a
+real helper.Controller encode the same board the same way.
 """
 import ast
-import os
 import sys
 from pathlib import Path
 
@@ -23,6 +23,7 @@ import communication  # noqa: E402
 import config  # noqa: E402
 import enemy_length  # noqa: E402
 import explorer  # noqa: E402
+import helper  # noqa: E402
 import hyperparameters  # noqa: E402
 import intel  # noqa: E402
 import pearls  # noqa: E402
@@ -109,6 +110,8 @@ def test_world1_fixture(monkeypatch):
     assert body.predicted is not None and body.last_action[0] == "move"
     assert actions._sent == ("split", 2)
     assert "pearls=@pearls{veto={3:30},claimed=&intel.claimed}" in w1
+    ct1 = world.encode_controller(ct)
+    assert encode(decode(ct1)) == ct1
     map1 = world.encode_value(m)
     body1 = world.encode_value(body)
     assert map1.startswith("@Map{w=12,h=14,n=168,") and "_built=[" in map1
@@ -116,6 +119,7 @@ def test_world1_fixture(monkeypatch):
     assert body1.startswith("@SelfBody{tiles=[")
     FIX.mkdir(parents=True, exist_ok=True)
     (FIX / "world1.txt").write_text(w1 + "\n")
+    (FIX / "ct1.txt").write_text(ct1 + "\n")
     (FIX / "map1.txt").write_text(map1 + "\n")
     (FIX / "body1.txt").write_text(body1 + "\n")
     (FIX / "world_default.txt").write_text(world.encode_world(modules={}) + "\n")
@@ -184,3 +188,54 @@ def test_extra_singleton_attribute_raises(monkeypatch):
     with pytest.raises(ValueError, match="Intel"):
         world.encode_world()
 
+
+def _real_controller(fake):
+    """A helper.Controller fed the protocol lines of fake's board (what the engine would send)."""
+    w, h = fake.w, fake.h
+    hx, hy = fake.head_xy
+    xys = [((hx + dx) % w, (hy + dy) % h) for dy in range(-3, 4) for dx in range(-3, 4)]
+    tile_lines = [f"{x} {y} {1 if (x, y) in fake.pearls else 0} {fake.pearl_time}\n" for x, y in xys]
+    body_lines = []
+    for x, y in xys:
+        if (x, y) in fake.parts:
+            did, team, facing, is_head = fake.parts[(x, y)]
+            body_lines.append(f"{team.value} {did} {x} {y} {facing.value} {1 if is_head else 0}\n")
+
+    def text(e):
+        if e.get_edge_type() == helper.EdgeType.EMPTY:
+            return "."
+        if e.get_edge_type() == helper.EdgeType.KELP:
+            return "w"
+        return str(e.get_portal_id())
+    hor = [" ".join(text(fake._edge((hx - 3 + c) % w, (hy - 3 + r) % h, 0)) if r < 7
+                    else text(fake._edge((hx - 3 + c) % w, (hy + 3) % h, 2)) for c in range(7)) + "\n"
+           for r in range(8)]
+    ver = [" ".join(text(fake._edge((hx - 3 + c) % w, (hy - 3 + r) % h, 3)) if c < 7
+                    else text(fake._edge((hx + 3) % w, (hy - 3 + r) % h, 1)) for c in range(8)) + "\n"
+           for r in range(7)]
+    game = helper.Game(w, h, fake.unit_limit)
+    real = helper.Controller(fake.dragon_id, fake.team, fake.heading, None, fake.unit_limit, fake.sonar_in)
+    real.length, real.unit_count, real.sonar_echoes = fake.length, fake.unit_count, fake.echoes
+    real.head.position = helper.Position(hx, hy)
+    real.vision = helper.Vision(tile_lines, body_lines, hor + ver, real.head, game)
+    return real
+
+
+def test_fakect_and_real_controller_encode_the_same(monkeypatch):
+    ct, _, _ = build_turn(monkeypatch)
+    assert world.encode_controller(_real_controller(ct)) == world.encode_controller(ct)
+
+
+def test_controller_form():
+    ct = FakeCt(10, 10, (0, 0), dragon_id=2, team=Team.B, heading=Direction.WEST)
+    ct.set_body([(0, 0), (1, 0)])
+    ct.portals[(0, 0, 0)] = 4
+    ct.sonar_in = [2**64 - 1]
+    text = world.encode_controller(ct)
+    assert text.startswith('@Controller{id=2,team=@Team{value="B"},length=2,unit_count=1,position=(0,0),'
+                           'dir=@Direction{value="W"},tiles=[(7,7,F,5,N,((@EdgeType{value=0},-1),')
+    assert ',sonar=[18446744073709551615],echoes=(0,0,0,0,0),unit_limit=10}' in text
+    # the head tile (index 24) holds our own part and the portal on its north edge
+    tiles = decode(text).fields["tiles"]
+    assert tiles[24][:5] == (0, 0, False, 5, (2, decode('@Team{value="B"}'), decode('@Direction{value="W"}'), True))
+    assert tiles[24][5][0] == (decode("@EdgeType{value=2}"), 4)
