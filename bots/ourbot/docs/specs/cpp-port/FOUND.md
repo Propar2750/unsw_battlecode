@@ -28,3 +28,7 @@ Each entry: where, what, and why it is copied as it is. None is fixed in the por
 
 1. **`_enemy_cache` is keyed by `pol.name`, not by the policy's values** (`safety.py:577, 662`). Two policies with the same name but different `fear_all_enemy_heads`, `unsure_enemy_extra`, `avoid_reported_enemies` or `avoid_portal_tiles` share entries within a turn. For example, a `_replace`d copy of NORMAL is still named "NORMAL", so it gets NORMAL's cached answer. The in-view answer depends on `fear_all_enemy_heads` and `unsure_enemy_extra`, so such a hit can be stale. The bot only uses NORMAL and QUEEN, whose names differ, so it can't happen in a game. Ported with the same key (`EnemyKey.name`).
 2. **The three caches leave out mutable inputs** (`safety.py:171, 269, 577, 662, 793`). The occupancy behind `_raw`'s search, the `enemy_length` table, `intel.board.reported` (outside the cache anyway), and the `reaches` that `enemy_check_pre` was given are not in the keys. The docstrings say so ("Needed only if the Map (or the enemy length table) is edited mid-turn"), and a stale hit is current behaviour. Ported as written.
+
+## routes (Task 22)
+
+1. **`candidates` slices `m.nbr[hb:hb + 4]` with no head check** (`routes.py:78-79`). With head -1 the slice is `nbr[-4:0]`, which is empty, so no first step is avoided. With head <= -2 it wraps: the first-step checks run on the last tiles' neighbours instead of the head's. `plan` returns before `candidates` when head < 0, and `candidates` has no other caller, so it can't happen in a game. Ported with Python's slice bounds.
