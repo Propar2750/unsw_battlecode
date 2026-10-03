@@ -18,4 +18,72 @@ std::tuple<int64_t, int64_t, int64_t, int64_t> unpack_occ(int64_t val)
     return {(val >> 1) & 1, (val >> 2) & 1, (val >> 3) & 3, val >> 5};
 }
 
+// mapping.py:142-217
+Map::Map(int w_, int h_, bool lazy)
+{
+    w = w_;
+    h = h_;
+    n = w * h;
+    // static layer
+    edge.assign(static_cast<std::size_t>(4 * n), 0);
+    portal_id.assign(static_cast<std::size_t>(4 * n), -1);
+    spawns.assign(static_cast<std::size_t>(n), 0);
+    // dynamic layer
+    last_seen.assign(static_cast<std::size_t>(n), -1);
+    pearl.assign(static_cast<std::size_t>(n), 0);
+    next_spawn.assign(static_cast<std::size_t>(n), 0);
+    occ.assign(static_cast<std::size_t>(n), 0);
+    // identity, self layer (defaults in the header: my_id = my_team = -1, head_seq = my_length = 0)
+    self_seq.assign(static_cast<std::size_t>(n), -1);
+
+    if (lazy) {
+        // no row built: every slot reads -1 until build_rows / build_all
+        nbr.assign(static_cast<std::size_t>(4 * n), -1);
+        _built.assign(static_cast<std::size_t>(h), 0);
+        _todo = h;
+        complete = false;
+        return;
+    }
+    _built.assign(static_cast<std::size_t>(h), 1);
+    _todo = 0;
+    complete = true;
+
+    // Python builds these with slices (mapping.py:202-216); the values per slot are the same:
+    // N/S the whole board shifted by one row (wrapping), E/W each row shifted by one tile (wrapping in the row).
+    // Python's `for y in range(0, n, w)` raises ValueError for w == 0 (range step 0): kept as a throw.
+    if (w == 0) throw std::invalid_argument("range() arg 3 must not be zero");
+    nbr.assign(static_cast<std::size_t>(4 * n), 0);
+    for (int i = 0; i < n; ++i) {
+        const int x = i % w, y0 = i - x;                 // i >= 0, w > 0
+        nbr[static_cast<std::size_t>(4 * i + N)] = i < w ? n - w + i : i - w;
+        nbr[static_cast<std::size_t>(4 * i + S)] = i < n - w ? i + w : i - (n - w);
+        nbr[static_cast<std::size_t>(4 * i + E)] = x < w - 1 ? i + 1 : y0;
+        nbr[static_cast<std::size_t>(4 * i + W)] = x > 0 ? i - 1 : y0 + w - 1;
+    }
+}
+
+// mapping.py:223-225
+int Map::idx(int x, int y) const
+{
+    return y * w + x;
+}
+
+// mapping.py:227-229
+std::tuple<int, int> Map::xy(int i) const
+{
+    return {py_mod(i, w), py_floordiv(i, w)};
+}
+
+// mapping.py:231-244
+int Map::geo(int slot) const
+{
+    const int i = slot >> 2;
+    const int d = slot & 3;
+    if (d & 1) {                                         // E / W: wrap within the row
+        const int y0 = i - py_mod(i, w);
+        return y0 + py_mod(i - y0 + (d == E ? 1 : -1), w);
+    }
+    return py_mod(i + (d == S ? w : -w), n);             // N / S: wrap top <-> bottom
+}
+
 }  // namespace mapping
