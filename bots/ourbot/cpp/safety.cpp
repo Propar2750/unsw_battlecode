@@ -3,12 +3,14 @@
 #include "safety.hpp"
 #include "config.hpp"
 #include "enemy_length.hpp"
+#include "helper.hpp"
 #include "hyperparameters.hpp"
 #include "intel.hpp"
 #include "portalprobe.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <string>
+#include <unordered_map>
 
 namespace safety {
 
@@ -174,6 +176,103 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
     }
     cache.set(key, SafetyVal(res));
     return res;
+}
+
+// safety.py:307-332. divmod and % with a possibly negative operand: py_floordiv / py_mod (:325, :328).
+int _seen_length(const mapping::Map& m, const std::set<int>& tiles_set, int h)
+{
+    const int w = m.w, bh = m.h;
+    const int hy = py_floordiv(h, w), hx = py_mod(h, w);
+    int count = 0;
+    for (int t : tiles_set) {
+        const int ty = py_floordiv(t, w), tx = py_mod(t, w);
+        const int dx = py_mod(tx - hx, w);
+        if (dx > 3 && w - dx > 3) continue;
+        const int dy = py_mod(ty - hy, bh);
+        if (dy > 3 && bh - dy > 3) continue;
+        count += 1;
+    }
+    return count;
+}
+
+// safety.py:335-393. The layers are insertion-ordered like Python's dicts. n == idx is tested before the
+// last-step and blocked tests.
+bool _can_reach(const mapping::Map& m, int h, int idx, int length, const std::set<int>& post_set, int now)
+{
+    if (h == idx) return false;
+    const std::vector<int>& nbr = m.nbr;
+    const std::vector<int>& occ = m.occ;
+    const std::vector<int>& last_seen = m.last_seen;
+    const std::vector<int>& pearl = m.pearl;
+    const int max_steps = hp::SPRINT_ATTACK_MAX_STEPS;
+    const int free = std::max(1, py_floordiv(length + 3, 4));   // ceil(length/4) free steps; a single step is always free
+    PyDict<int, int> layer;
+    layer.set(h, length);
+    std::unordered_map<int, int> best;                           // tile -> best length on entering it
+    for (int j = 1; j <= max_steps; ++j) {
+        PyDict<int, int> nxt;
+        const int cost = j > free ? 1 : 0;
+        for (const auto& [t, ln] : layer) {
+            if (cost != 0 && ln <= 2) continue;                 // can't pay for step j
+            const int b = t * 4;
+            for (int d = 0; d < 4; ++d) {
+                const int n = nbr[static_cast<std::size_t>(b + d)];
+                if (n < 0) continue;                             // kelp or unlinked portal
+                if (n == idx) return true;
+                const std::size_t ni = static_cast<std::size_t>(n);
+                if (j == max_steps || post_set.count(n) != 0 || (occ[ni] != 0 && last_seen[ni] == now)) continue;
+                const int nl = ln + (pearl[ni] != 0 ? 1 : 0) - cost;
+                const auto f = best.find(n);
+                if (nl > (f == best.end() ? -1 : f->second)) {
+                    best[n] = nl;
+                    nxt.set(n, nl);
+                }
+            }
+        }
+        if (nxt.size() == 0) return false;
+        layer = std::move(nxt);
+    }
+    return false;
+}
+
+// safety.py:396-438. Every tile a step could enter goes in out before the blocked test; h is dropped at the end.
+std::set<int> reach_set(const mapping::Map& m, int h, int length, const std::set<int>& blocked, int now)
+{
+    const std::vector<int>& nbr = m.nbr;
+    const std::vector<int>& occ = m.occ;
+    const std::vector<int>& last_seen = m.last_seen;
+    const std::vector<int>& pearl = m.pearl;
+    const int max_steps = hp::SPRINT_ATTACK_MAX_STEPS;
+    const int free = std::max(1, py_floordiv(length + 3, 4));
+    PyDict<int, int> layer;
+    layer.set(h, length);
+    std::unordered_map<int, int> best;
+    std::set<int> out;
+    for (int j = 1; j <= max_steps; ++j) {
+        PyDict<int, int> nxt;
+        const int cost = j > free ? 1 : 0;
+        for (const auto& [t, ln] : layer) {
+            if (cost != 0 && ln <= 2) continue;
+            const int b = t * 4;
+            for (int d = 0; d < 4; ++d) {
+                const int n = nbr[static_cast<std::size_t>(b + d)];
+                if (n < 0) continue;
+                out.insert(n);
+                const std::size_t ni = static_cast<std::size_t>(n);
+                if (j == max_steps || blocked.count(n) != 0 || (occ[ni] != 0 && last_seen[ni] == now)) continue;
+                const int nl = ln + (pearl[ni] != 0 ? 1 : 0) - cost;
+                const auto f = best.find(n);
+                if (nl > (f == best.end() ? -1 : f->second)) {
+                    best[n] = nl;
+                    nxt.set(n, nl);
+                }
+            }
+        }
+        if (nxt.size() == 0) break;
+        layer = std::move(nxt);
+    }
+    out.erase(h);
+    return out;
 }
 
 }  // namespace safety

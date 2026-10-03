@@ -98,3 +98,21 @@ REGISTER("safety.escape_check", [](cases::CaseCtx& c) -> Val {
     const int now = c.int_arg(2);
     return Val::boolean(safety::escape_check(m, fin, now, pol_of(c)));
 });
+
+REGISTER("safety._seen_length", [](cases::CaseCtx& c) -> Val {
+    return Val::integer(safety::_seen_length(c.arg<Map>(0), c.arg<std::set<int>>(1), c.int_arg(2)));
+});
+
+REGISTER("safety._can_reach", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int h = c.int_arg(1), idx = c.int_arg(2), length = c.int_arg(3);
+    const std::set<int>& post_set = c.arg<std::set<int>>(4);
+    return Val::boolean(safety::_can_reach(m, h, idx, length, post_set, c.int_arg(5)));
+});
+
+REGISTER("safety.reach_set", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int h = c.int_arg(1), length = c.int_arg(2);
+    const std::set<int>& blocked = c.arg<std::set<int>>(3);
+    return c.enc(safety::reach_set(m, h, length, blocked, c.int_arg(4)));
+});
