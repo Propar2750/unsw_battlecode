@@ -105,3 +105,22 @@ The default paths are relative to the repo root, so run from the repo root; from
 - **Blobs** are read with zlib (`gzopen` / `gzread`; `build.sh` links `-lz`).
 - **Test fixture.** `tools/cppport/gen_cases_fixture.py` writes `bots/ourbot/cpptests/fixtures/cases/` (committed; deterministic) from the real `world.encode_world()`: `cpptests.echo` (a match, a wrong AFTER `hp.PEARL_RADIUS`, a Python raise), `cpptests.board_ref` (`&intel.board`), `cpptests.map_ref` / `cpptests.search_ref` (`&arg0` and an implicit map, a keyword), `cpptests.drop` (a match and an inline `pearls.claimed`, dropped), `cpptests.drop_all` (only the drop), `cpptests.no_adapter`, `cpptests.untouched` (an unread list argument Python changed), `cpptests.raise_after` (a raise with a changed AFTER world), `cpptests.inline_enemies` (a fresh `EnemyLengths`, separate from the global). `cpptests/test_cases.cpp` runs them with test-only adapters in a local registry, so `--cases` never sees them.
 - **Edge cases.** A keyword Map is not in the identity list (the tracer's rule), so a world `&arg<i>` can't point at it. A port that writes with `printf` instead of `std::cout` is not captured. A port that catches `...` would swallow a CaseDrop thrown while it decodes; adapters decode before calling the port.
+
+## game cases (spec §7.1, Task 9)
+
+Real engine games played by a traced copy of the reference bot give every function cases from realistic inputs.
+
+```
+.venv/bin/python -m tools.cppport.record_games --seeds 1 [--maps FILE...] [--modes mirror v7-a v7-b] [--every 10] [--jobs 2]
+.venv/bin/python -m tools.cppport.merge_game_cases          # gameraw -> lab/cppport/cases_game/
+```
+
+- **`lab/cppport/pyref_trace`** = `tools/getbot.sh v22` + `game_trace_main.py` as `main.py` (the original is `ref_main.py`) + `debug.flag`. The plain `lab/cppport/pyref` is never touched.
+- **Engine.** `unswbc run` unsandboxed, the 10 s turn wall limit lifted inside the runner process (as `lab/cpucheck/instrument.py`), and `bot.KEEP_ENV` extended so the dragons see the `CPPPORT_*` variables (the engine otherwise gives a dragon only a fixed environment). The dragons run with `PYTHONHASHSEED=0`.
+- **Matrix.** Maps: every `maps/*.map` plus the `arena/ladder/*.map` whose bytes differ from every `maps/` file (today none: all ten are byte-identical to a `maps/` file, and the same map with the same seed is the same game). Per map and seed: `mirror` (traced vs traced, one game: swapping colours is the same game), `v7-a`, `v7-b` (traced vs botv7 on either colour; botv7 is untraced). At most 2 games at once (`--jobs` is clamped), and a launch waits while less than 6 GB of RAM is available.
+- **Sampling** (`trace.sample_turn`): a process records its first two turns (lazy map rows; a split child's first turns, at any round) and every round divisible by `--every` (10). On the other turns the unit is None and the tracer is passive.
+- **Unit:** `game:<map stem>:<seed>:<A|B>:<mirror: ourbot, else botv7>:<dragon id>:<round>`. The id is `ct.get_id()`, never the OS pid.
+- **Layout.** `gameraw/<map>.s<seed>.<mode>/<dragon id>-<pid>/<qualname>.cases` (one folder per dragon process: no two processes append to one file), blobs in the shared `blobs/` (temp file + `os.replace`), logs in `gamelogs/`. A game that ends normally (a result line, no dragon exit with an error code, no timeout) gets `COMPLETE`; re-running skips complete games and wipes and replays an interrupted one.
+- **Merge** (`merge_game_cases.py`): sources in sorted order (game key, process folder name, file order), dedup on (qualname, BEFORE, ARGS) across processes and games (first wins), at most 5000 per function. When more survive, the kept ones are those with the smallest `sha1(qualname\nBEFORE\nARGS)`, in original order, so the sample is spread over all maps. Output `cases_game/<qualname>.cases` and `SUMMARY.tsv` (`recorded`, `dropped_dedup`, `dropped_cap`), byte-identical on a re-run. Games without `COMPLETE` are ignored.
+- The pytest cases stay in `lab/cppport/cases/`; the runner reads both trees.
+- Tests: `test_merge_game_cases.py` (dedup, cap, determinism, summary, incomplete games), `test_record_games.py` (map selection, matrix, env, resume, failures), and in `test_trace.py` the sampling switch, `set_cases_dir` and the game main.

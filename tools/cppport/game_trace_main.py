@@ -10,14 +10,21 @@ world.BOT_ROOTS; module "main", this file, is skipped), then calls the original 
 unwrapped, so main.main itself is never recorded in games.
 
 Units: helper.update is wrapped; after it reads a round, the unit is
-`game:<CPPPORT_MAP>:<CPPPORT_SEED>:<os pid>:<round>` on every CPPPORT_EVERY-th turn of this process
-(1st, 1+EVERY-th, ...; default every turn) and None (nothing recorded) otherwise. The setup before the
-first round (Map(), SelfBody(), policy.for_id) and helper.update itself run with no unit.
+`game:<CPPPORT_MAP>:<CPPPORT_SEED>:<A|B>:<CPPPORT_OPP>:<dragon id>:<round>` (A|B is this dragon's team,
+the id is ct.get_id(), never the OS pid, so sources are reproducible) when trace.sample_turn says so: this
+process's first two turns and every round divisible by CPPPORT_EVERY (default 10), but only in a process that
+trace.process_selected picks (queens, and ids divisible by CPPPORT_STRIDE, default 1: all). On every other
+turn, and in every other process, the unit is None and the tracer is passive (one `is None` test per wrapped
+call). CPPPORT_PROC_CAP (default: trace.TOTAL_CAP) caps the cases of one function in one process. The setup before the first
+round (Map(), SelfBody(), policy.for_id) and helper.update itself run with no unit.
 
-Environment: CPPPORT_OUT (default <repo>/lab/cppport), CPPPORT_REPO (default three directories above
-this file, i.e. the repo when the copy sits at lab/cppport/pyref_trace), CPPPORT_MAP, CPPPORT_SEED,
-CPPPORT_EVERY. At exit the process writes <out>/cases/SUMMARY.game.<pid>.tsv. Caps and dedup are per
-process (see trace.py).
+Environment: CPPPORT_OUT (default <repo>/lab/cppport; the blob store is <out>/blobs, shared), CPPPORT_REPO
+(default three directories above this file, i.e. the repo when the copy sits at lab/cppport/pyref_trace),
+CPPPORT_MAP, CPPPORT_SEED, CPPPORT_OPP, CPPPORT_EVERY, CPPPORT_RAW. With CPPPORT_RAW this process writes its
+case files and SUMMARY.tsv into <CPPPORT_RAW>/<dragon id>-<os pid>/ (its own folder, so two processes never
+append to one file; created at the first round, when the id is known). Without it, cases go to
+<out>/cases and the summary to <out>/cases/SUMMARY.game.<pid>.tsv. Caps and dedup are per process
+(see trace.py); the global cap is applied by merge_game_cases.py.
 """
 import os
 import sys
@@ -35,18 +42,30 @@ def run():
     import helper
     import ref_main
     where, seed = os.environ.get("CPPPORT_MAP", "unknown"), os.environ.get("CPPPORT_SEED", "0")
-    every = max(1, int(os.environ.get("CPPPORT_EVERY", "1")))
+    opp = os.environ.get("CPPPORT_OPP", "unknown")
+    every = max(1, int(os.environ.get("CPPPORT_EVERY", "10")))
+    raw = os.environ.get("CPPPORT_RAW")
+    folder = None
+    stride = max(1, int(os.environ.get("CPPPORT_STRIDE", "1")))
+    if os.environ.get("CPPPORT_PROC_CAP"):
+        trace.TOTAL_CAP = int(os.environ["CPPPORT_PROC_CAP"])
     real_update = helper.update
     turns = 0
 
     def update(ct, game):
-        nonlocal turns
+        nonlocal turns, folder
         trace.set_unit(None)
         more = real_update(ct, game)
         if more:
             turns += 1
-            if (turns - 1) % every == 0:
-                trace.set_unit(f"game:{where}:{seed}:{os.getpid()}:{game.get_round_num()}")
+            rnd = game.get_round_num()
+            if not trace.process_selected(ct.get_id(), stride):
+                return more
+            if raw and folder is None:
+                folder = Path(raw) / f"{ct.get_id()}-{os.getpid()}"
+                trace.set_cases_dir(folder)
+            if trace.sample_turn(turns, rnd, every):
+                trace.set_unit(f"game:{where}:{seed}:{ct.get_team().value}:{opp}:{ct.get_id()}:{rnd}")
         return more
 
     helper.update = update
@@ -54,7 +73,10 @@ def run():
         ref_main.main()
     finally:
         trace.set_unit(None)
-        trace.write_summary(trace._out / "cases" / f"SUMMARY.game.{os.getpid()}.tsv")
+        if folder is not None:
+            trace.write_summary(folder / "SUMMARY.tsv")
+        elif not raw:
+            trace.write_summary(trace._out / "cases" / f"SUMMARY.game.{os.getpid()}.tsv")
 
 
 if __name__ == "__main__":

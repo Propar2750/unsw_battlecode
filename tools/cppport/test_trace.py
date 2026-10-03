@@ -27,10 +27,10 @@ from tools.cppport.pyval import PyObj, Ref, decode  # noqa: E402
 
 # --- helpers ------------------------------------------------------------------------------------
 
-def read_cases(out):
+def read_cases(out, cdir=None):
     """[(qualname, source, before, args, result, after_world, after_args, stdout)] from every case file."""
     cases = []
-    cdir = Path(out) / "cases"
+    cdir = Path(cdir) if cdir else Path(out) / "cases"
     for f in sorted(cdir.glob("*.cases")):
         lines = f.read_text().split("\n")
         assert lines[-1] == ""
@@ -394,23 +394,83 @@ def test_game_trace_main_records_game_cases(tmp_path):
         shutil.copy(f, bot / ("ref_main.py" if f.name == "main.py" else f.name))
     shutil.copy(ROOT / "tools" / "cppport" / "game_trace_main.py", bot / "main.py")
     out = tmp_path / "out"
+    raw = tmp_path / "raw"
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    env.update(CPPPORT_OUT=str(out), CPPPORT_REPO=str(ROOT), CPPPORT_MAP="tiny", CPPPORT_SEED="7")
+    env.update(CPPPORT_OUT=str(out), CPPPORT_REPO=str(ROOT), CPPPORT_MAP="tiny", CPPPORT_SEED="7",
+               CPPPORT_OPP="botv7", CPPPORT_RAW=str(raw))
     r = subprocess.run([sys.executable, "main.py"], cwd=bot, env=env, input=one_turn_stdin(), capture_output=True,
                        text=True, timeout=120)
     assert r.returncode == 0, r.stderr[-3000:]
     assert r.stdout.rstrip().endswith("ENDTURN")              # the engine still gets every line
-    cases = read_cases(out)
-    srcs = {c[1] for c in cases}
-    assert len(srcs) == 1 and srcs.pop().startswith("game:tiny:7:") and cases[0][1].endswith(":1")
+    (proc,) = list(raw.iterdir())                              # one folder per process: <dragon id>-<pid>
+    assert proc.name.startswith("5-") and proc.name[2:].isdigit()
+    assert not (out / "cases").exists()                        # cases went to the process folder, not out/cases
+    assert (out / "blobs").is_dir()                            # blobs go to the shared store
+    cases = read_cases(out, cdir=proc)
+    assert {c[1] for c in cases} == {"game:tiny:7:A:botv7:5:1"}
     qns = {c[0] for c in cases}
     assert {"mapping.Map.update", "normal_turn.execute_turn", "selfbody.SelfBody.update"} <= qns
     assert "main.main" not in qns and "mapping.Map.__init__" not in qns   # main() and its setup run untraced
     (et,) = [c for c in cases if c[0] == "normal_turn.execute_turn"]
     moves = [x for x in decode(et[7]) if x.startswith("MOVE")]
     assert moves and moves[-1] in r.stdout.splitlines()
-    (summ,) = list((out / "cases").glob("SUMMARY.game.*.tsv"))
+    (summ,) = list(proc.glob("SUMMARY.tsv"))
     assert len(summ.read_text().splitlines()) == 1 + 185
+
+
+def test_sample_turn_switch():
+    from tools.cppport import trace
+    # recording turns: the process's first two, then every round that is a multiple of EVERY
+    assert [trace.sample_turn(t, 7, 10) for t in (1, 2, 3, 4)] == [True, True, False, False]
+    assert trace.sample_turn(50, 10, 10) and trace.sample_turn(9, 20, 10) and trace.sample_turn(60, 0, 10)
+    assert not trace.sample_turn(9, 11, 10) and not trace.sample_turn(9, 19, 10)
+    assert trace.sample_turn(3, 3, 1)                       # every=1: every turn
+    assert trace.sample_turn(1, 450, 10)                    # a split child's first turn: round 450, still recorded
+    assert trace.sample_turn(2, 451, 10) and not trace.sample_turn(3, 452, 10)
+
+
+def test_process_selected_stride():
+    from tools.cppport import trace
+    assert all(trace.process_selected(i, 1) for i in range(20))          # stride 1: every process
+    assert [i for i in range(20) if trace.process_selected(i, 8)] == [0, 1, 8, 16]   # queens (ids 0, 1) always
+    assert trace.process_selected(1, 100) and trace.process_selected(200, 100) and not trace.process_selected(50, 100)
+
+
+def test_proc_cap_env_sets_total_cap(tmp_path):
+    import shutil
+    bot = tmp_path / "pyref_trace"
+    bot.mkdir()
+    for f in BOT.glob("*.py"):
+        shutil.copy(f, bot / ("ref_main.py" if f.name == "main.py" else f.name))
+    shutil.copy(ROOT / "tools" / "cppport" / "game_trace_main.py", bot / "main.py")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    base = dict(CPPPORT_OUT=str(tmp_path / "out"), CPPPORT_REPO=str(ROOT), CPPPORT_MAP="tiny", CPPPORT_SEED="7",
+                CPPPORT_RAW=str(tmp_path / "raw"))
+    # dragon 5 with stride 4: not selected, so the process records nothing but still plays
+    r = subprocess.run([sys.executable, "main.py"], cwd=bot, env={**env, **base, "CPPPORT_STRIDE": "4"},
+                       input=one_turn_stdin(), capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0 and r.stdout.rstrip().endswith("ENDTURN")
+    assert not list((tmp_path / "raw").glob("*/*.cases"))
+    # selected (stride 5) with a per-process cap of 1: every function has at most one case
+    r = subprocess.run([sys.executable, "main.py"], cwd=bot, env={**env, **base, "CPPPORT_STRIDE": "5", "CPPPORT_PROC_CAP": "1"},
+                       input=one_turn_stdin(), capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0
+    files = list((tmp_path / "raw").glob("*/*.cases"))
+    assert files and all(f.read_text().count("CASE ") == 1 for f in files)
+
+
+def test_set_cases_dir_redirects_cases_not_blobs(tmp_path, traced):
+    from tools.cppport import trace
+    from mapping import Map
+    trace.set_cases_dir(tmp_path / "mine")
+    try:
+        trace.set_unit("pytest:x")
+        Map(3, 2).idx(1, 1)
+    finally:
+        trace.set_cases_dir(None)
+    assert (tmp_path / "mine" / "mapping.Map.idx.cases").exists()
+    assert not (traced / "cases" / "mapping.Map.idx.cases").exists()
+    assert any((traced / "blobs").rglob("*.gz"))
 
 
 def test_policy_hash_is_never_recorded(traced):
