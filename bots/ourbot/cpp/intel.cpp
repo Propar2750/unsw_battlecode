@@ -1,0 +1,287 @@
+// Port of intel.py: sonar memory (receive) and this turn's word (send). Spec docs/specs/cpp-port/intel.md.
+#include "intel.hpp"
+#include "communication.hpp"
+#include "hyperparameters.hpp"
+#include "merge.hpp"
+#include <algorithm>
+#include <cstdint>
+#include <cstdlib>
+
+namespace intel {
+
+namespace {
+// Python's v[a:b] bounds for a list of size n: a negative bound counts from the end, both clamped to [0, n].
+std::pair<int, int> py_slice_bounds(int n, int a, int b)
+{
+    auto norm = [n](int i) {
+        if (i < 0) { i += n; if (i < 0) i = 0; }
+        else if (i > n) i = n;
+        return i;
+    };
+    return {norm(a), norm(b)};
+}
+}  // namespace
+
+int _cheb(const mapping::Map& m, int a, int b)
+{
+    const int w = m.w, h = m.h;
+    const int ay = py_floordiv(a, w), ax = py_mod(a, w);
+    const int by = py_floordiv(b, w), bx = py_mod(b, w);
+    const int dx = std::abs(ax - bx);
+    const int dy = std::abs(ay - by);
+    return std::max(std::min(dx, w - dx), std::min(dy, h - dy));
+}
+
+int _manh(const mapping::Map& m, int a, int b)
+{
+    const int w = m.w, h = m.h;
+    const int ay = py_floordiv(a, w), ax = py_mod(a, w);
+    const int by = py_floordiv(b, w), bx = py_mod(b, w);
+    const int dx = std::abs(ax - bx);
+    const int dy = std::abs(ay - by);
+    return std::min(dx, w - dx) + std::min(dy, h - dy);
+}
+
+void Intel::reset()
+{
+    merge_msgs.clear();
+    probes.clear();
+    queen.reset();
+    reported.clear();
+    distress.clear();
+    doomed = false;
+    claim = -1;
+    last_claim = -1;
+}
+
+void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const policy::Policy& pol)
+{
+    distress.clear();
+    doomed = false;
+    last_claim = claim;                                  // a new turn: no claim yet (normal_turn sets it)
+    claim = -1;
+    const bool is_queen = &pol == &policy::QUEEN;        // identity: a _replace copy of QUEEN is not her
+    const unswbc::Position pos = ct.get_position();
+    const int w = m.w, h = m.h;
+    std::vector<std::tuple<int, int, int>>& msgs = merge_msgs;
+    msgs.clear();
+    probes.clear();
+    const bool probe_on = hp::PORTAL_PROBE && !is_queen;
+    PyDict<int, bool> rep;                               // Python's `reported` dict: insertion order, value unused
+    const int q_max = hp::QUEEN_POS_MAX_AGE;
+    const int e_max = hp::ENEMY_REPORT_MAX_AGE;
+    const bool claims = hp::PEARL_CLAIMS;
+    for (std::uint64_t word : ct.get_sonar_messages()) {
+        const std::optional<communication::Decoded> dec = communication::decode(word);
+        if (!dec.has_value()) continue;
+        const communication::Decoded& msg = *dec;
+        int typ = static_cast<int>(msg.index()) + 1;
+        // a QUEEN_POS word's (x, y, r4): set by a QUEEN_POS word, or by a QUEEN_CLAIM's queen part
+        int qp_x = 0, qp_y = 0, qp_r4 = 0;
+        if (typ == communication::TYPE_PORTAL_PROBE) {   // portalprobe.read uses it; never a claim (typ >= 5 below)
+            if (probe_on) {
+                const auto& p = std::get<communication::PortalProbeMsg>(msg);
+                probes.emplace_back(p.x, p.y, p.length, p.stuck, p.intent);
+            }
+            continue;
+        }
+        if (typ >= communication::TYPE_PEARL_CLAIM) {    // PEARL_CLAIM (5) or QUEEN_CLAIM (6)
+            if (!claims) continue;                       // switched off: dropped as before the types existed
+            if (typ == communication::TYPE_PEARL_CLAIM) {
+                const auto& c = std::get<communication::PearlClaimMsg>(msg);
+                if (!is_queen) _hear_claim(c.x, c.y, w, h, now);         // msg[-2], msg[-1]
+                continue;
+            }
+            const auto& c = std::get<communication::QueenClaimMsg>(msg);
+            if (!is_queen) _hear_claim(c.cx, c.cy, w, h, now);           // msg[-2], msg[-1]
+            typ = communication::TYPE_QUEEN_POS;         // QUEEN_CLAIM's queen part: a QUEEN_POS word
+            qp_x = c.qx; qp_y = c.qy; qp_r4 = c.qr4;
+        } else if (typ == communication::TYPE_QUEEN_POS) {
+            const auto& q = std::get<communication::QueenPosMsg>(msg);
+            qp_x = q.x; qp_y = q.y; qp_r4 = q.r4;
+        }
+        if (typ == communication::TYPE_DISTRESS) {
+            if (!is_queen) {
+                const std::vector<int>& ids = std::get<communication::DistressMsg>(msg).ids;
+                if (std::find(ids.begin(), ids.end(), ct.get_id()) != ids.end()) doomed = true;
+            }
+            continue;
+        }
+        if (typ == communication::TYPE_STATUS) {
+            const auto& s = std::get<communication::StatusMsg>(msg);
+            if (!(s.x == pos.x && s.y == pos.y)) msgs.emplace_back(s.x, s.y, s.length);
+            continue;
+        }
+        if (typ == communication::TYPE_QUEEN_POS) {
+            const int x = qp_x, y = qp_y;
+            const int age = py_mod(now - qp_r4, 4);
+            if (is_queen || x >= w || y >= h || age > now) continue;   // age > now: a round before 0, garbage
+            if (age == 0) msgs.emplace_back(x, y, communication::MAX_LENGTH);
+            if (age <= q_max) _offer(x, y, now - age);
+        } else if (is_queen) {                            // ENEMIES: the enemy slots
+            const auto& e = std::get<communication::EnemiesMsg>(msg);
+            const int age = py_mod(now - e.r4, 4);
+            if (age <= e_max && age <= now) {
+                for (const auto& [x, y] : e.xys)
+                    if (x < w && y < h) rep.set(y * w + x, true);
+            }
+        } else {                                          // ENEMIES: the queen part, not a merge msg
+            const auto& e = std::get<communication::EnemiesMsg>(msg);
+            const int x = e.qx, y = e.qy;
+            const int age = py_mod(now - e.qr4, 4);
+            if (x < w && y < h && age <= now && age <= q_max) _offer(x, y, now - age);
+        }
+    }
+    if (is_queen) {
+        const int head = m.idx(pos.x, pos.y);
+        const int r = unswbc::Constants::VISION_RADIUS;
+        std::vector<int> kept;
+        for (const auto& kv : rep)
+            if (_cheb(m, kv.first, head) > r) kept.push_back(kv.first);
+        reported = std::move(kept);
+        m.reserved = std::set<int>();                     // never a ring in her own process
+    } else {
+        _look(m, now);
+        m.reserved = ring(m, now);
+    }
+}
+
+void Intel::_hear_claim(int x, int y, int w, int h, int now)
+{
+    if (x >= w || y >= h) return;
+    const int t = y * w + x;
+    if (t == last_claim) return;
+    const int until = now + hp::PEARL_CLAIM_ROUNDS - 1;
+    if ((claimed.contains(t) ? claimed.get(t) : -1) < until) claimed.set(t, until);
+}
+
+std::set<int> Intel::ring(const mapping::Map& m, int now) const
+{
+    if (!queen.has_value() || std::get<2>(*queen) != now) return {};
+    const int b = m.idx(std::get<0>(*queen), std::get<1>(*queen)) * 4;
+    const auto [s, e] = py_slice_bounds(static_cast<int>(m.nbr.size()), b, b + 4);
+    std::set<int> out;
+    for (int i = s; i < e; ++i) {
+        const int t = m.nbr[static_cast<std::size_t>(i)];
+        if (t >= 0) out.insert(t);
+    }
+    return out;
+}
+
+void Intel::_offer(int x, int y, int rnd)
+{
+    if (!queen.has_value() || rnd >= std::get<2>(*queen)) queen = std::make_tuple(x, y, rnd);
+}
+
+void Intel::_look(const mapping::Map& m, int now)
+{
+    const int w = m.w;
+    for (int t : m.ally_heads) {
+        if ((m.occ[static_cast<std::size_t>(t)] >> 5) <= 1) {
+            _offer(py_mod(t, w), py_floordiv(t, w), now);
+            return;
+        }
+    }
+}
+
+void Intel::call_distress(unswbc::Controller& ct, const mapping::Map& m, int head, int now)
+{
+    std::vector<int> ids;
+    if (head >= 0) {
+        const std::vector<int>& nbr = m.nbr;
+        const std::vector<int>& occ = m.occ;
+        const std::vector<int>& last_seen = m.last_seen;
+        const int team = m.my_team, me = ct.get_id();
+        for (int d = 0; d < 4; ++d) {
+            const int t = nbr[static_cast<std::size_t>(head * 4 + d)];
+            if (t < 0) continue;
+            const int v = occ[static_cast<std::size_t>(t)];
+            // Python: (v >> 1) & 1 == team is ((v >> 1) & 1) == team (& binds tighter there, not in C++)
+            if (v != 0 && last_seen[static_cast<std::size_t>(t)] == now && ((v >> 1) & 1) == team) {
+                const int did = v >> 5;
+                if (did != me && std::find(ids.begin(), ids.end(), did) == ids.end()) ids.push_back(did);
+            }
+        }
+    }
+    distress = std::move(ids);
+}
+
+std::optional<std::tuple<int, int>> Intel::queen_xy(int now)
+{
+    if (!queen.has_value()) return std::nullopt;
+    if (now - std::get<2>(*queen) > hp::QUEEN_POS_MAX_AGE) {
+        queen.reset();
+        return std::nullopt;
+    }
+    return std::make_tuple(std::get<0>(*queen), std::get<1>(*queen));
+}
+
+std::vector<std::pair<int, int>> Intel::enemies_near_queen(const mapping::Map& m, const std::tuple<int, int>& q,
+                                                           int now) const
+{
+    const int qt = m.idx(std::get<0>(q), std::get<1>(q));
+    const std::vector<int>& occ = m.occ;
+    const std::vector<int>& last_seen = m.last_seen;
+    const int rad = hp::ENEMY_REPORT_RADIUS;
+    std::vector<std::tuple<int, int, int>> cands;
+    std::set<int> done;
+    for (int t : m.enemy_view) {
+        if (!(occ[static_cast<std::size_t>(t)] & 4) || done.count(t) || last_seen[static_cast<std::size_t>(t)] != now)
+            continue;                                    // bit 2: is_head
+        done.insert(t);
+        const int c = _cheb(m, t, qt);
+        if (c <= rad) cands.emplace_back(c, _manh(m, t, qt), t);
+    }
+    std::sort(cands.begin(), cands.end());               // t is unique: no ties, any sort is Python's
+    std::vector<std::pair<int, int>> out;
+    const std::size_t k = std::min(cands.size(), static_cast<std::size_t>(communication::MAX_REPORTED));
+    for (std::size_t i = 0; i < k; ++i) {
+        const auto [x, y] = m.xy(std::get<2>(cands[i]));
+        out.emplace_back(x, y);
+    }
+    return out;
+}
+
+void Intel::send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now,
+                 const policy::Policy& pol)
+{
+    const bool known = body.predicted.has_value() && !body.predicted->empty();     // `if tiles`: None and [] alike
+    const int head = known ? body.predicted->back() : -1;
+    if (&pol == &policy::QUEEN) {
+        if (!distress.empty()) {
+            communication::send_all(ct, communication::encode_distress(distress));
+        } else if (head >= 0) {
+            const auto [x, y] = m.xy(head);
+            communication::send_all(ct, communication::encode_queen(x, y, now));
+        }
+        return;
+    }
+    if (head >= 0 && merge::merging(now)) {
+        const auto [x, y] = m.xy(head);
+        communication::send_all(ct, communication::encode_status(x, y, static_cast<int>(body.predicted->size())));
+        return;
+    }
+    const std::optional<std::tuple<int, int>> q = queen_xy(now);
+    const int c = claim;
+    if (!q.has_value()) {
+        if (c >= 0) {
+            const auto [cx, cy] = m.xy(c);
+            communication::send_all(ct, communication::encode_claim(cx, cy));
+        }
+        return;
+    }
+    const auto [qx, qy] = *q;
+    const std::vector<std::pair<int, int>> xys = enemies_near_queen(m, *q, now);
+    if (!xys.empty()) {
+        communication::send_all(ct, communication::encode_enemies(xys, now, qx, qy, std::get<2>(*queen)));
+        return;
+    }
+    if (c >= 0) {
+        const auto [cx, cy] = m.xy(c);
+        communication::send_all(ct, communication::encode_queen_claim(qx, qy, std::get<2>(*queen), cx, cy));
+        return;
+    }
+    communication::send_all(ct, communication::encode_queen(qx, qy, std::get<2>(*queen)));
+}
+
+}  // namespace intel
