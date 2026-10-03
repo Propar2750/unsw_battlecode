@@ -213,7 +213,8 @@ def main(argv=None):
     if a.adopt:
         print("adopted:", adopt_finished())
         return 0
-    maps = [(Path(p).stem, Path(p).resolve().relative_to(ROOT)) for p in a.maps] if a.maps else \
+    maps = [(("ladder-" if Path(p).resolve().parent.name == "ladder" else "") + Path(p).stem,
+             Path(p).resolve().relative_to(ROOT)) for p in a.maps] if a.maps else \
         [(s, p.relative_to(ROOT)) for s, p in select_maps()]
     games = build_matrix(maps, a.seeds, a.modes)
     todo = [g for g in games if not is_complete(LAB / "gameraw", g["key"])]
