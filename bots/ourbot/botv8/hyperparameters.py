@@ -46,6 +46,7 @@ SPRINT_MAX_CHECKS = 3  # sprint lengths (longest first) given the end-of-turn en
 EXPLORE = True         # head for unseen tiles or unlinked portals when there is no pearl target (main.py)
 EXPLORE_RADIUS = 20    # walking steps the explorer's BFS looks for unknown tiles / unlinked portals within
 EXPLORE_TRIES = 7      # candidates (nearest first) whose first step is tried before giving up
+EXPLORE_ALLY_PENALTY = 3  # steps added to a candidate an ally head in view (not our queen) is closer to (policy.NORMAL; 0 = off; spec docs/specs/2026-10-02-explore-ally-penalty.md)
 
 # Endgame merge (communication.py, main.py): the longest dragon wins the round-500 tiebreak
 MERGE_ROUNDS = 75      # in the last this-many rounds, broadcast (head, length) by sonar and suicide next to a longer ally
@@ -56,6 +57,10 @@ MERGE_WALK_MAX_NODES = 200  # nodes the merge-walk A* (pathfinding.astar_toward)
 QUEEN_POS_MAX_AGE = 2      # rounds a queen position (seen or heard) stays usable (intel.py)
 ENEMY_REPORT_MAX_AGE = 1   # rounds an enemy report stays usable by the queen (intel.py)
 ENEMY_REPORT_RADIUS = 5    # Chebyshev radius round the queen of the box normal dragons report enemy heads in (11x11)
+
+# Pearl claims over sonar (intel.py, pearls.py, routes.py; spec docs/specs/2026-10-02-pearl-claims.md, issue #16)
+PEARL_CLAIMS = True        # send pearl claims and skip pearls allies claimed (intel, pearls, routes); False = off
+PEARL_CLAIM_ROUNDS = 2     # rounds a heard claim blacklists its pearl: the round it is heard and the next
 
 # Multi-pearl routes (routes.py; spec docs/specs/2026-09-30-multi-pearl-route-design.md)
 ROUTES = True             # plan an order of pearls (routes.plan); False = only the greedy find_nearest_pearl

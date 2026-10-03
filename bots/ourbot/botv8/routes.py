@@ -17,11 +17,15 @@ safety.escape_check passes.
 Every route's first step is one safety.enemy_check and safety.friendly_check
 don't flag (candidates), except that the in-pocket re-plan ignores the
 friendly flag (spec docs/specs/2026-10-02-friendly-check.md §5).
+
+A pearl an ally claimed over sonar (pearls.claimed) is no candidate, except
+in the in-pocket re-plan (spec docs/specs/2026-10-02-pearl-claims.md §4).
 """
 from itertools import permutations
 
 import hyperparameters
 import pathfinding
+import pearls
 import safety
 
 ROOM = 0     # Route.kind: the end state has room to keep moving
@@ -31,6 +35,7 @@ checks = 0        # distinct end states room-checked by the last plan()
 escape_fails = 0  # distinct pocket end states, enough pearls, rejected only by escape_check, last plan()
 
 _NO_BODY = pathfinding.VirtualBody([])
+_NO_CLAIMS: dict[int, int] = {}     # candidates(claims=False): no tile is claimed
 
 
 class Route:
@@ -47,7 +52,7 @@ class Route:
         self.score = score
 
 
-def candidates(m, head: int, now: int, body_tiles, *, pol, friendly: bool = True):
+def candidates(m, head: int, now: int, body_tiles, *, pol, friendly: bool = True, claims: bool = True):
     """(head search, pearls): up to ROUTE_CANDIDATES pearl tiles within PEARL_RADIUS, BFS order.
 
     The search is find_nearest_pearl's: first steps that safety.enemy_check
@@ -57,20 +62,28 @@ def candidates(m, head: int, now: int, body_tiles, *, pol, friendly: bool = True
     (m.probable_pearl(idx, now + t - 1)).
     Without pol.cross_portals (the queen) it never crosses a portal.
 
+    A tile in pearls.claimed (an ally claimed its pearl over sonar) is not a
+    candidate while now <= its round, if claims (spec
+    docs/specs/2026-10-02-pearl-claims.md §4): one dict lookup per candidate.
+
     Edge cases: friendly False (plan's in-pocket re-plan) leaves the friendly
     flag out, so the first steps are enemy_check's only, as before the check
-    existed. The queen's policy never flags a friendly step either.
+    existed. The queen's policy never flags a friendly step either. claims
+    False (the in-pocket re-plan too) ignores pearls.claimed. A claimed pearl
+    is still on the map: a route to another pearl may pass over it and eat it
+    (walk counts it). The queen's process never fills pearls.claimed.
     """
     hb = head * 4
     avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)
              or (friendly and safety.friendly_check(m, n, now, body_tiles, pol=pol))}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
     pearl_tiles, probable, base = m.pearl_tiles, m.probable_pearl, now - 1
+    taken = (pearls.claimed if claims else _NO_CLAIMS).get
     cap = hyperparameters.ROUTE_CANDIDATES
     cands = []
 
     def is_candidate(idx, t):
-        if idx in pearl_tiles and probable(idx, base + t):
+        if idx in pearl_tiles and probable(idx, base + t) and taken(idx, -1) < now:
             cands.append(idx)
             return len(cands) >= cap
         return False
@@ -231,13 +244,16 @@ def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: b
     (candidates), except in_pocket: a tagged dragon's re-plan ignores the
     friendly flag, so it can never miss its route and split early because
     of it (spec docs/specs/2026-10-02-friendly-check.md §5, user: "if pocket
-    flag is on this check does not matter").
+    flag is on this check does not matter"). Pearls allies claimed over sonar
+    (pearls.claimed) are no candidates either, except in_pocket: the same
+    exemption, so a claim can never make a tagged dragon miss its pocket
+    route (spec docs/specs/2026-10-02-pearl-claims.md §4).
     """
     global checks, escape_fails
     checks = escape_fails = 0
     if head < 0 or not body_tiles or not m.pearl_tiles:
         return None
-    s, cands = candidates(m, head, now, body_tiles, pol=pol, friendly=not in_pocket)
+    s, cands = candidates(m, head, now, body_tiles, pol=pol, friendly=not in_pocket, claims=not in_pocket)
     if not cands:
         return None
     need = 1 if in_pocket else hyperparameters.POCKET_MIN_PEARLS

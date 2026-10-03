@@ -428,3 +428,144 @@ def test_first_turn_takes_the_flagged_step_when_it_is_the_only_one():
     ct, m, body = ally_north(kelp={(10, 10, 1), (10, 10, 3)})
     assert normal_turn.execute_turn(ct, m, body, NOW) == "first"
     assert ct.sent == ["MOVE N"]
+
+
+# --- pearl claims (spec docs/specs/2026-10-02-pearl-claims.md §2, §3) ---
+
+import communication  # noqa: E402
+import intel  # noqa: E402
+
+
+def new_turn(ct, m, now):
+    """What main does before execute_turn: intel.board.update (claim -> last_claim, claim = -1)."""
+    intel.board.update(ct, m, now, normal_turn.POL)
+
+
+def sonar_word(ct, m, body, now):
+    """What main does after execute_turn: body.predict, then intel.board.send; the decoded word."""
+    body.predict(ct, m)
+    intel.board.send(ct, m, body, now, normal_turn.POL)
+    words = {int(s.split()[2]) for s in ct.sent if s.startswith("SONAR")}
+    assert len(words) <= 1
+    return communication.decode(words.pop()) if words else None
+
+
+def test_a_sent_route_claims_its_first_pearl():
+    ct, m, body = pocket_setup(AT_MOUTH, DEAD_END)
+    new_turn(ct, m, EARLY)
+    assert normal_turn.execute_turn(ct, m, body, EARLY) == "route"
+    assert intel.board.claim == m.idx(10, 9)
+    assert sonar_word(ct, m, body, EARLY) == (communication.TYPE_PEARL_CLAIM, 10, 9)
+
+
+def test_a_tagged_pocket_route_claims_too():
+    normal_turn.pocket_left = 2
+    ct, m, body = pocket_setup(IN_4, [(10, 7)])
+    new_turn(ct, m, EARLY)
+    assert normal_turn.execute_turn(ct, m, body, EARLY) == "route"
+    assert intel.board.claim == m.idx(10, 7)
+
+
+def test_a_sent_pearl_move_claims_its_pearl(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "ROUTES", False)
+    ct, m, body = setup(BODY3, pearls={(10, 8)})
+    new_turn(ct, m, NOW)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "pearl"
+    assert intel.board.claim == m.idx(10, 8)
+
+
+def test_a_remembered_pearl_move_claims_its_pearl(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "ROUTES", False)
+    ct, m, body = setup(BODY3, pearls={(10, 7)})               # seen, 3 north
+    ct.pearls.clear()
+    monkeypatch.setattr(hyperparameters, "PEARL_RADIUS", 2)    # beyond the near search: the remembered one
+    new_turn(ct, m, NOW)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "pearl"
+    assert intel.board.claim == m.idx(10, 7)
+
+
+def test_explore_fallback_attack_and_split_claim_nothing(monkeypatch):
+    ct, m, body = setup(BODY3)
+    new_turn(ct, m, NOW)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "explore"
+    assert intel.board.claim == -1
+    monkeypatch.setattr(hyperparameters, "EXPLORE", False)
+    ct, m, body = setup(BODY3)
+    new_turn(ct, m, NOW)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "fallback"
+    assert intel.board.claim == -1
+    monkeypatch.setattr(splitting, "decide", lambda *a, **k: 2)
+    ct, m, body = setup(BODY3, pearls={(10, 9)})
+    new_turn(ct, m, NOW)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "split"
+    assert intel.board.claim == -1
+    monkeypatch.setattr(attacking, "find_attack", lambda *a: [0])
+    ct, m, body = setup(BODY3, pearls={(10, 9)})
+    new_turn(ct, m, NOW)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "attack"
+    assert intel.board.claim == -1
+
+
+def test_first_turn_claims_nothing():
+    normal_turn._first = True
+    ct, m, body = setup(BODY3, pearls={(9, 10)})
+    new_turn(ct, m, NOW)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "first"
+    assert intel.board.claim == -1
+
+
+def test_last_claim_rolls_over_and_our_own_claim_coming_back_is_ignored():
+    ct, m, body = pocket_setup(AT_MOUTH, DEAD_END)
+    new_turn(ct, m, EARLY)
+    assert normal_turn.execute_turn(ct, m, body, EARLY) == "route"
+    p = m.idx(10, 9)
+    # next turn: an ally (or our own ray) claims the same pearl: first claim heard wins, ours
+    ct.sonar_in = [communication.encode_claim(10, 9), communication.encode_claim(3, 3)]
+    new_turn(ct, m, EARLY + 1)
+    assert (intel.board.last_claim, intel.board.claim) == (p, -1)
+    assert intel.claimed == {m.idx(3, 3): EARLY + 2}
+
+
+def test_a_heard_claim_makes_us_take_the_next_pearl(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "ROUTES", False)
+    ct, m, body = setup(BODY3, pearls={(10, 8), (12, 10)})     # 2 north, 2 east: north first (BFS order)
+    new_turn(ct, m, NOW)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "pearl"
+    assert intel.board.claim == m.idx(10, 8)
+    actions.take()
+    safety.clear_cache()
+    pathfinding.clear_cache()
+    intel.board.reset()
+    ct, m, body = setup(BODY3, pearls={(10, 8), (12, 10)})
+    ct.sonar_in = [communication.encode_claim(10, 8)]          # an ally heads for the north one
+    new_turn(ct, m, NOW)
+    assert normal_turn.execute_turn(ct, m, body, NOW) == "pearl"
+    assert intel.board.claim == m.idx(12, 10)
+
+
+def test_claims_off_send_todays_words(monkeypatch):
+    monkeypatch.setattr(hyperparameters, "PEARL_CLAIMS", False)
+    ct, m, body = pocket_setup(AT_MOUTH, DEAD_END)
+    ct.sonar_in = [communication.encode_queen(3, 3, EARLY), communication.encode_claim(10, 9)]
+    new_turn(ct, m, EARLY)
+    assert intel.claimed == {}
+    assert normal_turn.execute_turn(ct, m, body, EARLY) == "route"
+    assert ct.sent[0] == "MOVE N"                               # the claim heard didn't change the route
+    assert intel.board.claim == -1
+    assert sonar_word(ct, m, body, EARLY) == (communication.TYPE_QUEEN_POS, 3, 3, EARLY % 4)
+    actions.take()
+    safety.clear_cache()
+    pathfinding.clear_cache()
+    intel.board.reset()
+    ct, m, body = pocket_setup(AT_MOUTH, DEAD_END)
+    new_turn(ct, m, EARLY)
+    assert normal_turn.execute_turn(ct, m, body, EARLY) == "route"
+    assert sonar_word(ct, m, body, EARLY) is None              # no queen, no claim: nothing, as before
+
+
+def test_claims_on_with_a_known_queen_send_queen_claim():
+    ct, m, body = pocket_setup(AT_MOUTH, DEAD_END)
+    ct.sonar_in = [communication.encode_queen(3, 3, EARLY)]
+    new_turn(ct, m, EARLY)
+    assert normal_turn.execute_turn(ct, m, body, EARLY) == "route"
+    assert sonar_word(ct, m, body, EARLY) == (communication.TYPE_QUEEN_CLAIM, 3, 3, EARLY % 4, 10, 9)

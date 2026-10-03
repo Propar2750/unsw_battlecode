@@ -1,4 +1,4 @@
-"""What each dragon learns from sonar, and what it sends: the queen's position, enemy reports, endgame status.
+"""What each dragon learns from sonar, and what it sends: the queen's position, enemy reports, endgame status, pearl claims.
 
 Spec docs/specs/2026-10-02-sonar.md §2 (receive) and §3 (send); the packet
 format is communication.py. One instance per process, `board`: main calls
@@ -32,12 +32,30 @@ include the dragon id which the queen wants to die." The queen, splitting
 because she has no legal step (movement.trapped), names the friendly dragons
 touching her head; her DISTRESS word replaces QUEEN_POS that turn, and a
 named normal dragon reads it the same round and sends nothing (normal_turn).
+
+Pearl claims (spec docs/specs/2026-10-02-pearl-claims.md, issue #16), user,
+2026-10-02: "lets also implement pearl target communication and subsequent
+blacklisting through sonar, the number of turns it is blacklisted for is 2"
+... "first claim heard wins." ... "pearl is the lowest priority
+communication". A normal dragon claims the one pearl it moves towards this
+turn (board.claim, set by normal_turn) and sends it last in priority: as
+QUEEN_CLAIM (the queen relay and the claim in one word) when it knows the
+queen, else as PEARL_CLAIM. A normal dragon that hears a claim skips that
+pearl in its searches for PEARL_CLAIM_ROUNDS rounds (`claimed`, read as
+pearls.claimed), unless it claimed the same pearl last turn. Claims are
+never relayed; the queen never claims and ignores claims.
 """
 import communication
 import hyperparameters
 import merge
 import policy
 from helper import Constants
+
+# tile idx -> last round the pearl searches skip it: an ally claimed its pearl over
+# sonar (spec docs/specs/2026-10-02-pearl-claims.md §4). Per process, like pearls.veto.
+# It lives here, not in pearls, so that board.update can write it on a process's
+# first turn without importing pearls (lazy imports); pearls.claimed is this dict.
+claimed: dict[int, int] = {}
 
 
 def _cheb(m, a: int, b: int) -> int:
@@ -75,6 +93,12 @@ class Intel:
                 instead of QUEEN_POS), else []. Cleared every update.
     doomed      a normal dragon's: True if a DISTRESS word this turn names
                 our id (normal_turn then sends nothing). Cleared every update.
+    claim       a normal dragon's: the pearl tile it is moving towards this
+                turn (normal_turn sets it when a route or pearl move is
+                sent), else -1. The queen's is always -1. Set to -1 every
+                update (spec docs/specs/2026-10-02-pearl-claims.md §2).
+    last_claim  the previous turn's claim (update rolls it over), for "first
+                claim heard wins".
 
     update also writes m.reserved, the ring next to our queen's head this
     round (ring; spec docs/specs/2026-10-02-queen-survival.md §3).
@@ -90,6 +114,8 @@ class Intel:
         self.reported = []
         self.distress = []
         self.doomed = False
+        self.claim = -1
+        self.last_claim = -1
 
     def update(self, ct, m, now: int, pol) -> None:
         """Read this turn's sonar inbox once and refill merge_msgs, queen and reported (spec §2).
@@ -107,10 +133,18 @@ class Intel:
             part (queen x, y, queen r4) is offered like a heard QUEEN_POS
             (age <= QUEEN_POS_MAX_AGE), but never goes into merge_msgs;
           - DISTRESS (normal dragons): doomed if its ids include ct.get_id();
+          - PEARL_CLAIM, and QUEEN_CLAIM's claim part (normal dragons, if
+            PEARL_CLAIMS): the tile (x, y) goes into `claimed` until round
+            now + PEARL_CLAIM_ROUNDS - 1 (this round and the next), keeping a
+            later round already there; dropped if off the map or if it is
+            our last_claim (user: "first claim heard wins": we were heading
+            there already; our own ray coming back is dropped the same way);
+          - QUEEN_CLAIM's queen part: exactly a QUEEN_POS word (x, y, r4);
           - a normal dragon also looks for the queen's head in its own view
             this round (ally head with dragon id 0 or 1, last_seen == now):
             round = now, and it wins a tie with a heard one.
         Newest round wins for the queen's position, the stored one included.
+        First of all, last_claim takes last turn's claim and claim is -1.
         Last, m.reserved is refilled: the ring round the queen's head for a
         normal dragon (ring), always empty for the queen.
 
@@ -123,9 +157,19 @@ class Intel:
         queen part leaves the enemy slots usable, an off-map slot the rest); STATUS outside the endgame is harmless (only
         merge_msgs); the queen ignores DISTRESS; several DISTRESS words naming
         us: doomed once; distress and doomed are cleared first, every turn.
+        Claims (spec docs/specs/2026-10-02-pearl-claims.md §4): the queen
+        ignores PEARL_CLAIM and QUEEN_CLAIM's claim part (her `claimed` stays
+        empty), and a QUEEN_CLAIM's queen part like any QUEEN_POS; a claim
+        heard again extends its window, never shortens it; two allies
+        claiming the same pearl in the same round each claimed before
+        hearing the other, so both keep it; stale entries are never pruned
+        (bounded by the map's tiles). PEARL_CLAIMS False: words of type 5
+        and 6 are dropped whole (as before they existed), so nothing is
+        written.
         """
         self.distress = []
         self.doomed = False
+        self.last_claim, self.claim = self.claim, -1    # a new turn: no claim yet (normal_turn sets it)
         is_queen = pol is policy.QUEEN
         pos = ct.get_position()
         w, h = m.w, m.h
@@ -133,11 +177,20 @@ class Intel:
         reported = {}
         q_max = hyperparameters.QUEEN_POS_MAX_AGE
         e_max = hyperparameters.ENEMY_REPORT_MAX_AGE
+        claims = hyperparameters.PEARL_CLAIMS
         for word in ct.get_sonar_messages():
             msg = communication.decode(word)
             if msg is None:
                 continue
             typ = msg[0]
+            if typ >= communication.TYPE_PEARL_CLAIM:      # PEARL_CLAIM (5) or QUEEN_CLAIM (6)
+                if not claims:
+                    continue                                # switched off: dropped as before the types existed
+                if not is_queen:
+                    self._hear_claim(msg[-2], msg[-1], w, h, now)
+                if typ == communication.TYPE_PEARL_CLAIM:
+                    continue
+                typ = communication.TYPE_QUEEN_POS         # QUEEN_CLAIM's queen part: a QUEEN_POS word
             if typ == communication.TYPE_DISTRESS:
                 if not is_queen and ct.get_id() in msg[1]:
                     self.doomed = True
@@ -174,6 +227,22 @@ class Intel:
         else:
             self._look(m, pos, now)
             m.reserved = self.ring(m, now)
+
+    def _hear_claim(self, x: int, y: int, w: int, h: int, now: int) -> None:
+        """A heard claim for (x, y): `claimed` keeps the tile through round now + PEARL_CLAIM_ROUNDS - 1.
+
+        Edge cases: off the map (x >= w or y >= h: a false-positive word)
+        dropped; our own last_claim dropped (first claim heard wins); an
+        entry with a later round is kept (a repeat extends, never shortens).
+        """
+        if x >= w or y >= h:
+            return
+        t = y * w + x
+        if t == self.last_claim:
+            return
+        until = now + hyperparameters.PEARL_CLAIM_ROUNDS - 1
+        if claimed.get(t, -1) < until:
+            claimed[t] = until
 
     def ring(self, m, now: int) -> set:
         """The tiles next to our queen's head this round: m.reserved for a normal dragon.
@@ -296,20 +365,28 @@ class Intel:
         "Our head" is the head after this turn's move, body.predicted[-1].
         The queen: DISTRESS(distress) on a turn she called one (call_distress),
         else QUEEN_POS(her head, now), endgame included.
-        A normal dragon, the first that applies (merge > enemies > relay):
+        A normal dragon, the first that applies (merge > enemies > relay >
+        pearl claim; spec docs/specs/2026-10-02-pearl-claims.md §3):
           1. endgame (merge.merging) with our head known: STATUS(head, length);
           2. it knows the queen and sees enemy heads within
              ENEMY_REPORT_RADIUS of her: ENEMIES (closest 3), r4 = now, with
              her stored position and stored round as the queen part (the
              position the box was measured from);
-          3. it knows the queen: QUEEN_POS relay with her stored round;
-          4. nothing.
+          3. it knows the queen: QUEEN_CLAIM(her stored position and round,
+             our claim) if we claimed a pearl this turn (claim >= 0, set by
+             normal_turn), else the QUEEN_POS relay with her stored round;
+          4. it claimed a pearl this turn: PEARL_CLAIM(claim);
+          5. nothing.
 
         Edge cases: head unknown (no predicted body, or its head < 0): the
         queen sends nothing; a normal dragon in the endgame falls through to
-        2/3. In the endgame normal dragons send only STATUS, so reports and
-        relays stop. The box is measured from the queen's stored position
-        (up to QUEEN_POS_MAX_AGE rounds old).
+        2/3/4. In the endgame normal dragons send only STATUS, so reports,
+        relays and claims stop. The box is measured from the queen's stored
+        position (up to QUEEN_POS_MAX_AGE rounds old). A claim never goes out
+        with ENEMIES or STATUS (those turns it is lost), and claims are never
+        relayed: only our own claim of this turn. The queen's claim is always
+        -1 and her branch never reads it. PEARL_CLAIMS False: normal_turn
+        never sets a claim, so the words are the same as before claims.
         """
         tiles = body.predicted
         head = tiles[-1] if tiles else -1
@@ -325,11 +402,19 @@ class Intel:
             communication.send_all(ct, communication.encode_status(x, y, len(tiles)))
             return
         q = self.queen_xy(now)
+        claim = self.claim
         if q is None:
+            if claim >= 0:
+                cx, cy = m.xy(claim)
+                communication.send_all(ct, communication.encode_claim(cx, cy))
             return
         xys = self.enemies_near_queen(m, q, now)
         if xys:
             communication.send_all(ct, communication.encode_enemies(xys, now, q[0], q[1], self.queen[2]))
+            return
+        if claim >= 0:
+            cx, cy = m.xy(claim)
+            communication.send_all(ct, communication.encode_queen_claim(q[0], q[1], self.queen[2], cx, cy))
             return
         communication.send_all(ct, communication.encode_queen(q[0], q[1], self.queen[2]))
 
