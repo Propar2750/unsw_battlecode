@@ -22,7 +22,9 @@
   outputs. Totals per corpus: processes and turns identical out of all. Exit code 0 only at 100%.
 - Split-child first turns: processes whose first round (procs.tsv, else the .in) is > 0; the run asserts there
   are at least 50 (skipped when --only or --max-procs narrows the run).
-- A timeout, a crash (non-zero exit) or a binary that cannot run counts as a difference; the exit status and the
+- The end of a recording cut off by the engine's kill (no ENDGAME): the C++ helper throws "unexpected end of
+  controller input" at that EOF, which is accepted (Python was blocked in readline there).
+- A timeout, a crash (other non-zero exit) or a binary that cannot run counts as a difference; the exit status and the
   tail of stderr are printed.
 """
 import argparse
@@ -137,7 +139,11 @@ def run_bin(binary, in_path, debug, timeout=TIMEOUT_S):
             return (e.stdout or b"").decode(errors="replace"), f"timeout after {timeout}s"
         except OSError as e:
             return "", f"cannot run binary: {e}"
-    note = "" if r.returncode == 0 else f"exit status {r.returncode}: {r.stderr.decode(errors='replace')[-300:].strip()}"
+    err = r.stderr.decode(errors="replace")
+    # a recording of a process the engine killed ends without ENDGAME: helper.hpp's update throws at the EOF,
+    # exactly where the Python process was blocked on its next readline. Not a difference.
+    benign = r.returncode != 0 and "unexpected end of controller input" in err
+    note = "" if r.returncode == 0 or benign else f"exit status {r.returncode}: {err[-300:].strip()}"
     return r.stdout.decode(errors="replace"), note
 
 

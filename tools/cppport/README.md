@@ -149,3 +149,23 @@ Same seeded game, two bots in the same seat, engine logs diffed. Used later to c
   Bot stdout (MOVE, SONAR, SPLIT, PROTOCOL, LOG lines), deaths, and all round numbers are compared as printed.
 - **Edge cases.** Trailing blank lines are ignored. Logs of different length differ at the first line past the shorter one. If the opponent folder shares a folder name with a word in the log (a folder called `main`), that word is rewritten in both logs alike, so it cannot hide a difference but can look odd in a report. Without `--sandbox` the engine says the seed does not fix the bots' own random numbers; pyref does not use them (two runs matched), a bot that does would show up as `DIFFERENT`.
 - Tests: `test_lockstep.py` (normaliser snippets, diff report, fake-runner errors, and two real one-seed games on `maps/default_small.map`: pyref vs pyref all identical, pyref vs botv7 differing with a readable first difference). Needs `lab/cppport/pyref` and `lab/opp/botv7` (`tools/getbot.sh`); the real tests skip without them.
+
+## open-loop corpus and replay (spec §7.2, Task 10)
+
+> "switch to c++ make the entire ourbot into c++ ,make a proper spec and plan on how you should go about switching our entire bot to c++"
+>
+> "the portingn should work module by module helper function by helper function with reviews and specs in between at each level. making sure that there are no changes in any logic, it should work move to move identical (Later we will imrpove but after first port it shd behave exactly the same)"
+
+The raw stdin and stdout of every dragon process of real games, so the native C++ bot can be fed each recorded stdin and its stdout compared with Python's, turn by turn (the whole-bot check, no tracer).
+
+```
+.venv/bin/python -m tools.cppport.record_io [--corpus debug nodebug] [--seeds 1 2 3] [--estimate]   # resumable
+.venv/bin/python -m tools.cppport.replay --bot-src bots/ourbot/cpp --bin lab/cppport/bin/ourbot [--io lab/cppport/io] [--sanitize] [--only KEY] [--max-procs N]
+```
+
+- **Recording copies.** `lab/cppport/pyref_io` (no `debug.flag`) and `pyref_io_debug` (with it) = v22 + `io_tee_main.py` as `main.py` (original: `ref_main.py`). The tee wraps exactly `sys.stdin.readline` and `sys.stdout.write/flush` before `helper` is imported, appends to `<pid>.in` / `<pid>.out` and flushes both at every ENDTURN. After the first turn it appends `<pid> <dragon id> <first round>` to `procs.tsv` with O_APPEND. `lab/cppport/pyref` stays pristine (a test diffs it against a fresh v22 unpack).
+- **Engine and layout.** As the game cases (unsandboxed, wall limit lifted, `record_games` runner, 2 games at most, RAM gate, resume by `COMPLETE`). Output in the main checkout's `lab/cppport/io/{debug,nodebug}/<map>__<seed>__<A|B|AB>__<opponent>/` (mirror games hold both colours: `AB`; against botv7 the colour is ours). A crashed Python dragon is restarted by the engine: its new pid shows up in `procs.tsv` and both files are kept.
+- **Matrix.** debug: mirror + botv7 on both colours, seed 1 on all 23 maps, seeds 2-3 on the 10 maps/ twins of the arena/ladder maps (the ladder files are byte-identical); nodebug: mirror, seed 1.
+- **replay.py** splits both stdouts after each `ENDTURN` (that line stays in its turn; the tail after the last one is a final partial turn and is compared too). It reports per process the first differing turn (1-based), its round (k-th `ROUND` line of the `.in`), the Python `LOG TURN` line, and the first differing line with +-3 lines of both sides; totals of processes and turns identical per corpus; exit 0 only at 100%. It asserts at least 50 split-child first turns (processes whose first round > 0) unless narrowed by `--only` / `--max-procs`.
+- **Edge cases.** A recording cut by the engine's kill ends without ENDGAME: the C++ helper aborts with "unexpected end of controller input" there, which is accepted. Any other non-zero exit, a timeout (10 s) or a missing/extra turn is a difference. The binary runs in a temp cwd that holds `debug.flag` only for the debug corpus. Build flags are unswbc's (`-std=c++20 -O2`); `--sanitize` adds `-fsanitize=address,undefined` (binary `<bin>_san`).
+- Tests: `test_replay.py` (splitting, diff rendering, a shell-script fake bot echoing the expected output = 100%, debug.flag, timeout, the tee, matrix, pristine pyref).

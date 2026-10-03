@@ -142,3 +142,12 @@ def test_pristine_pyref_equals_fresh_v22(tmp_path):
         assert r.returncode == 0, r.stdout
     finally:
         subprocess.run(["rm", "-rf", str(record_io.ROOT / fresh)])
+
+
+def test_eof_abort_is_benign_but_other_crash_is_not(tmp_path, capsys):
+    make_corpus(tmp_path)
+    ok = script(tmp_path, f"cat <<'EOF'\n{OUT}EOF\necho 'what(): unexpected end of controller input' >&2\nexit 134\n")
+    assert replay.main(["--bin", str(ok), "--io", str(tmp_path), "--only", "m__1__AB__ourbot"]) == 0
+    bad = script(tmp_path, f"cat <<'EOF'\n{OUT}EOF\necho boom >&2\nexit 3\n")
+    assert replay.main(["--bin", str(bad), "--io", str(tmp_path), "--only", "m__1__AB__ourbot"]) == 1
+    assert "exit status 3: boom" in capsys.readouterr().out
