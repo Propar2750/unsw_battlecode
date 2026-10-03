@@ -22,7 +22,7 @@ What it does
 - Cost control: encoding a case takes time proportional to the map area, and an unthinned 64x64 game would
   take hours. So a map records only the queens and the dragons whose id is a multiple of
   round(area / 512) (stride_for; 1 up to 32x16, 8 for 64x64), and one process keeps at most PROC_CAP cases per
-  function (the merge keeps 5000 per function in all).
+  function (proc_cap_for: 150 // stride, at least 20; the merge keeps 5000 per function in all).
 - Output: lab/cppport/gameraw/<game key>/<dragon id>-<pid>/<qualname>.cases (one folder per dragon process,
   written by game_trace_main.py), blobs in the shared lab/cppport/blobs, logs in lab/cppport/gamelogs.
   A game that ends normally gets gameraw/<key>/COMPLETE (json: result, seconds). Re-running skips complete
@@ -49,7 +49,8 @@ VENV_PY = ROOT / ".venv" / "bin" / "python"
 MODES = ("mirror", "v7-a", "v7-b")
 MAX_JOBS = 2
 WALL_LIMIT_S = 3600.0
-PROC_CAP = 150          # cases of one function in one dragon process (the merge keeps 5000 per function in all)
+PROC_CAP = 150          # cases of one function in one dragon process on a map with stride 1, divided by the stride (at least MIN_PROC_CAP)
+MIN_PROC_CAP = 20       # = trace.UNIT_CAP: a recorded process always gets one full unit
 AREA_PER_STRIDE = 512   # a map records the dragons whose id is a multiple of round(area / 512) (and the queens)
 RESULT_RE = re.compile(r"(team (\w) wins after (\d+) rounds|draw after (\d+) rounds)")
 BAD_RE = re.compile(r"exited with code|ran out of time")      # a crashed tracer or a killed turn: not a usable game
@@ -82,6 +83,12 @@ def stride_for(map_path):
     raise ValueError(f"{map_path}: no MAP line")
 
 
+def proc_cap_for(stride):
+    """Per-process cap of one function: PROC_CAP // stride, at least MIN_PROC_CAP. A bigger map has costlier
+    cases and records fewer processes, so each one records less (the merge keeps 5000 per function in all)."""
+    return max(MIN_PROC_CAP, PROC_CAP // stride)
+
+
 def build_matrix(maps, seeds, modes=MODES, trace_dir="lab/cppport/pyref_trace", v7_dir="lab/opp/botv7"):
     """One dict per game: key, stem, map, seed, mode, a, b (bot folders), opp (what the unit calls the opponent)."""
     games = []
@@ -104,7 +111,7 @@ def game_env(game, repo=ROOT, out=LAB, every=10, base=None):
         env.pop(k, None)
     env.update(UNSWBC_PYTHON=str(VENV_PY), NO_COLOR="1", CPPPORT_OUT=str(out), CPPPORT_REPO=str(repo),
                CPPPORT_MAP=game["stem"], CPPPORT_SEED=str(game["seed"]), CPPPORT_OPP=game["opp"],
-               CPPPORT_EVERY=str(every), CPPPORT_STRIDE=str(stride_for(game["map"])), CPPPORT_PROC_CAP=str(PROC_CAP),
+               CPPPORT_EVERY=str(every), CPPPORT_STRIDE=str(stride_for(game["map"])), CPPPORT_PROC_CAP=str(proc_cap_for(stride_for(game["map"]))),
                CPPPORT_RAW=str(Path(out) / "gameraw" / game["key"]))
     return env
 

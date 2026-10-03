@@ -106,4 +106,8 @@ def game_env_has(tmp_path):
     f = tmp_path / "64x64.map"
     g = rg.build_matrix([("big", f)], [1])[0]
     env = rg.game_env(g, repo=tmp_path, out=tmp_path, base={})
-    return env["CPPPORT_STRIDE"] == "8" and env["CPPPORT_PROC_CAP"] == str(rg.PROC_CAP)
+    return env["CPPPORT_STRIDE"] == "8" and env["CPPPORT_PROC_CAP"] == "20"
+
+
+def test_proc_cap_shrinks_with_the_stride():
+    assert [rg.proc_cap_for(s) for s in (1, 2, 5, 8, 100)] == [150, 75, 30, 20, 20]
