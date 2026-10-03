@@ -227,33 +227,47 @@ def _remembered_in_reach(m, head: int, now: int, free: int) -> bool:
     Map.update sets it, adding the tile), not vetoed, not claimed, more than
     PEARL_RADIUS steps away (t >= PEARL_RADIUS + 1, so ceil(t / free) >=
     ceil((PEARL_RADIUS + 1) / free)) with ceil(t / free) - last_seen <=
-    MEMORY_PEARL_BUDGET - now. No tile passing the round tests -> False.
+    MEMORY_PEARL_BUDGET - now. No tile passing these tests ("qualifying") -> False.
 
     D1': the BFS walks m.nbr: geometric steps plus linked portals (never an
     unlinked one). A walk of t steps without a portal ends within wrapped
     Manhattan t of the head; one through a portal first reaches a tile next
-    to a linked portal edge, then crosses (+1). So when no such tile is
-    within MEMORY_PEARL_RADIUS - 1 of the head, only pearls within
-    MEMORY_PEARL_RADIUS (wrapped Manhattan) can be reached: none -> False.
+    to a linked portal edge, then crosses (+1). So a qualifying pearl farther
+    than MEMORY_PEARL_RADIUS (wrapped Manhattan) is only reachable when such
+    a tile is within MEMORY_PEARL_RADIUS - 1 of the head.
 
-    Edge cases: a linked portal side within MEMORY_PEARL_RADIUS - 1 -> D1'
-    never says False (the BFS decides). The queen (no portals at all) gets
-    the same bound, weaker than it could be but still exact. Cost: one pass
-    over m.pearl_tiles, then one wrapped distance per listed pearl and per
-    linked portal side.
+    One pass over m.pearl_tiles: True at the first qualifying pearl within
+    MEMORY_PEARL_RADIUS (usually early: the scan then costs little); after
+    the pass, False if none qualified, else the portal test. The full pass
+    (up to ~600 tiles, ~3M points on help) happens only when the answer is
+    False, so the 12-step BFS it saves pays for it, or when every
+    qualifying pearl is far.
+
+    Edge cases: a linked portal side within MEMORY_PEARL_RADIUS - 1 and a far
+    qualifying pearl -> True (the BFS decides). The queen (no portals at
+    all) gets the same bound, weaker than it could be but still exact.
     """
     pearl, last_seen = m.pearl, m.last_seen
     lo = -(-(hyperparameters.PEARL_RADIUS + 1) // free) + now - hyperparameters.MEMORY_PEARL_BUDGET
     vetoed, taken = veto.get, claimed.get
-    listed = [i for i in m.pearl_tiles if pearl[i] and last_seen[i] >= lo
-              and vetoed(i, -1) < now and taken(i, -1) < now]
-    if not listed:
-        return False
     R = hyperparameters.MEMORY_PEARL_RADIUS
+    w, h = m.w, m.h
+    hy, hx = divmod(head, w)
+    far = False
+    for i in m.pearl_tiles:
+        if pearl[i] and last_seen[i] >= lo and vetoed(i, -1) < now and taken(i, -1) < now:
+            iy, ix = divmod(i, w)
+            dx = abs(ix - hx)
+            dy = abs(iy - hy)
+            if min(dx, w - dx) + min(dy, h - dy) <= R:
+                return True
+            far = True
+    if not far:
+        return False
     td = pathfinding.torus_dist
     for ends in m._portals.values():
         if len(ends) == 2:
             for c in ends:
                 if td(m, head, c >> 2) < R or td(m, head, m.geo(c)) < R:
                     return True
-    return any(td(m, head, i) <= R for i in listed)
+    return False

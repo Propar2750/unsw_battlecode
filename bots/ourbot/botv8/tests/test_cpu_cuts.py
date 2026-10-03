@@ -295,3 +295,30 @@ def test_e_fewer_candidates_than_the_cap_are_all_judged(monkeypatch):
     monkeypatch.setattr(safety, "safe_check", lambda *a, **k: calls.append(1) or safety.NO_WAY_BACK)
     assert pearls.find_nearest_pearl(m, head, now, body, pol=NORMAL) is None
     assert len(calls) == 5
+
+
+def _reference_in_reach(m, head, now, free):
+    """The plain form of the D1/D1' test: list every qualifying pearl, then decide."""
+    import hyperparameters as hp
+    lo = -(-(hp.PEARL_RADIUS + 1) // free) + now - hp.MEMORY_PEARL_BUDGET
+    listed = [i for i in m.pearl_tiles if m.pearl[i] and m.last_seen[i] >= lo
+              and pearls.veto.get(i, -1) < now and pearls.claimed.get(i, -1) < now]
+    if not listed:
+        return False
+    R = hp.MEMORY_PEARL_RADIUS
+    td = pathfinding.torus_dist
+    if any(td(m, head, c >> 2) < R or td(m, head, m.geo(c)) < R
+           for ends in m._portals.values() if len(ends) == 2 for c in ends):
+        return True
+    return any(td(m, head, i) <= R for i in listed)
+
+
+def test_d1_single_pass_matches_the_plain_form():
+    rng = random.Random(31)
+    for i in range(500):
+        w, h = rng.choice([(9, 9), (14, 11), (30, 30), (40, 12)])
+        now = rng.randrange(5, 400)
+        m, head, body = random_board(rng, w, h, now, pearls_n=rng.choice([0, 1, 2, 4, 8, None]),
+                                     portals=rng.random() < 0.6)
+        free = pathfinding.free_steps(len(body))
+        assert pearls._remembered_in_reach(m, head, now, free) == _reference_in_reach(m, head, now, free), i
