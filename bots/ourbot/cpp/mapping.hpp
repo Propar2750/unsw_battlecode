@@ -3,13 +3,51 @@
 // A default-constructed Map equals Python's Map(0, 0): every array empty, eager (complete, nothing to build).
 #pragma once
 #include "pyutil.hpp"
+#include <cstdint>
 #include <set>
+#include <tuple>
 #include <vector>
+
+namespace unswbc { class Controller; }
 
 namespace mapping {
 
+// Direction ints (mapping.py:32): N=0 E=1 S=2 W=3, opposite = (d + 2) & 3.
+inline constexpr int N = 0, E = 1, S = 2, W = 3;
+
+// mapping.py:87-94. bit 0 occupied, bit 1 team, bit 2 is_head, bits 3-4 direction, bits 5+ dragon id (int64: id << 5).
+int64_t pack_occ(int64_t team, int64_t is_head, int64_t d, int64_t dragon_id);
+std::tuple<int64_t, int64_t, int64_t, int64_t> unpack_occ(int64_t val);
+
 class Map {
 public:
+    Map() = default;                    // the world codec's empty Map (then filled field by field)
+    Map(int w, int h, bool lazy = false);   // mapping.py:142
+
+    // index helpers (mapping.py:223-244)
+    int idx(int x, int y) const;
+    std::tuple<int, int> xy(int idx) const;
+    int geo(int slot) const;
+    // lazy nbr rows (mapping.py:250-313); _build_row's ids are always 0..n-1, so ids[k] == k
+    void build_rows(int y, int r);
+    void build_all();
+    void _build_row(int y);
+    void _build_rows_of(const std::vector<int>& tiles);
+    // static edge writing (mapping.py:319-472)
+    void set_edge(int idx, int d, int edge_type, int pid);
+    void _register_portal(int pid, int slot1, int slot2, int d);
+    void _link_portal_pair(int canon_a, int canon_b, int d_hint);
+    // read helpers (mapping.py:478-513)
+    bool probable_pearl(int idx, int now) const;
+    bool is_self(int idx) const;
+    int self_index(int idx) const;
+    bool is_friend(int idx, int now, int max_age) const;
+    bool is_enemy(int idx, int now, int max_age) const;
+    bool blocked_by_dragon(int idx, int now, int max_age) const;
+    // per-turn update: Python's raw-lines path (mapping.py:550-628) on the C++ helper's objects;
+    // also serves _update_objects (one path, spec §5)
+    void update(unswbc::Controller& ct, int round_num);
+
     int w = 0;
     int h = 0;
     int n = 0;                          // w * h

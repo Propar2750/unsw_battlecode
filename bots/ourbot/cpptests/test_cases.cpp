@@ -319,5 +319,5 @@ TEST(cases_list_and_global_register)
     cases::list(o, test_registry(), out);
     CHECK(has(out.str(), "cpptests.echo\t3\n"));
     CHECK(has(out.str(), "cpptests.listed\t0\n"));
-    CHECK(cases::registry().count("mapping.pack_occ") == 1);  // adapters_smoke.cpp, through REGISTER
+    CHECK(cases::registry().count("mapping.pack_occ") == 1);  // adapters_mapping.cpp, through REGISTER
 }
