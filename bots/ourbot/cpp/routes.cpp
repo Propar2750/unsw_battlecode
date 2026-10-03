@@ -2,6 +2,8 @@
 #include "routes.hpp"
 #include "hyperparameters.hpp"
 #include <algorithm>
+#include <functional>
+#include <stdexcept>
 #include <utility>
 
 namespace routes {
@@ -17,6 +19,63 @@ Route::Route(std::vector<int> path_, std::vector<int> targets_, int kind_, int p
     steps = steps_;
     final = std::move(final_);
     score = score_;
+}
+
+std::vector<Ranked> ranked(const mapping::Map& m, const pathfinding::Search& s, const std::vector<int>& cands)
+{
+    const PyDict<int, int>& dist = s.dist;
+    const int nc = static_cast<int>(cands.size());
+    // pair: {(a, b): torus_dist(a, b) for a in cands for b in cands if a != b}, by candidate position.
+    // pair_ok false where a == b: Python has no such key (a KeyError if a permutation asked for it).
+    std::vector<std::vector<int>> pair(static_cast<std::size_t>(nc), std::vector<int>(static_cast<std::size_t>(nc), 0));
+    std::vector<std::vector<bool>> pair_ok(static_cast<std::size_t>(nc), std::vector<bool>(static_cast<std::size_t>(nc), false));
+    for (int i = 0; i < nc; ++i)
+        for (int j = 0; j < nc; ++j) {
+            const int a = cands[static_cast<std::size_t>(i)], b = cands[static_cast<std::size_t>(j)];
+            if (a != b) {
+                pair[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] = pathfinding::torus_dist(m, a, b);
+                pair_ok[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] = true;
+            }
+        }
+    PyDict<int, int> rank;                       // {c: i for i, c in enumerate(cands)}: the last index wins
+    for (int i = 0; i < nc; ++i) rank.set(cands[static_cast<std::size_t>(i)], i);
+    std::vector<Ranked> out;
+    const int rmax = std::min(hp::ROUTE_MAX_PEARLS, nc);
+    // itertools.permutations(cands, r): positions in lexicographic order
+    std::vector<int> pos;
+    std::vector<bool> used(static_cast<std::size_t>(nc), false);
+    for (int r = 1; r <= rmax; ++r) {
+        std::function<void()> rec = [&]() {
+            if (static_cast<int>(pos.size()) == r) {
+                std::vector<int> seq;
+                seq.reserve(pos.size());
+                for (const int p : pos) seq.push_back(cands[static_cast<std::size_t>(p)]);
+                int steps = dist.get(seq[0]);    // dist[seq[0]]: KeyError if unreached
+                for (int i = 1; i < r; ++i) {
+                    const auto pi = static_cast<std::size_t>(pos[static_cast<std::size_t>(i - 1)]);
+                    const auto pj = static_cast<std::size_t>(pos[static_cast<std::size_t>(i)]);
+                    if (!pair_ok[pi][pj]) throw std::out_of_range("KeyError: pair");
+                    steps += pair[pi][pj];
+                }
+                if (steps == 0) throw std::domain_error("ZeroDivisionError: division by zero");
+                const double est = static_cast<double>(r) / static_cast<double>(steps);
+                out.emplace_back(est, r, -rank.get(seq[0]), std::move(seq));
+                return;
+            }
+            for (int p = 0; p < nc; ++p) {
+                if (used[static_cast<std::size_t>(p)]) continue;
+                used[static_cast<std::size_t>(p)] = true;
+                pos.push_back(p);
+                rec();
+                pos.pop_back();
+                used[static_cast<std::size_t>(p)] = false;
+            }
+        };
+        rec();
+    }
+    // out.sort(reverse=True): (est, r, -rank, seq) descending, seq compared lexicographically
+    std::stable_sort(out.begin(), out.end(), [](const Ranked& x, const Ranked& y) { return x > y; });
+    return out;
 }
 
 std::optional<std::vector<int>> _leg(const mapping::Map& m, int a, int b, int now, Legs& legs,

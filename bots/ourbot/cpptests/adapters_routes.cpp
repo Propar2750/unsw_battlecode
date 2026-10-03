@@ -85,3 +85,19 @@ REGISTER("routes._leg", [](cases::CaseCtx& c) -> Val {
     const bool portals = bool_param(c, 6, "portals", true);
     return c.enc(routes::_leg(m, a, b, now, legs, body, portals));
 });
+
+namespace {
+// ranked's list of (est, r, -rank, seq): seq is a tuple
+Val enc_ranked(const std::vector<routes::Ranked>& xs)
+{
+    std::vector<Val> out;
+    for (const auto& [est, r, nrank, seq] : xs)
+        out.push_back(Val::tuple({world::codec::Codec<double>::enc(est), Val::integer(r), Val::integer(nrank),
+                                  world::codec::enc_int_tuple(seq)}));
+    return Val::list(std::move(out));
+}
+}  // namespace
+
+REGISTER("routes.ranked", [](cases::CaseCtx& c) -> Val {
+    return enc_ranked(routes::ranked(c.arg<Map>(0), c.arg<Search>(1), seq_arg(c, 2)));
+});
