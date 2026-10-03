@@ -318,4 +318,120 @@ bool portal_side(const mapping::Map& m, int idx)
     return edge[b] == 3 || edge[b + 1] == 3 || edge[b + 2] == 3 || edge[b + 3] == 3;
 }
 
+namespace {
+// post_set of enemy_check / enemy_check_pre (safety.py:581-585, 669-673): our body after the move, -1 left out
+std::set<int> post_set_of(const mapping::Map& m, int idx, const std::vector<int>& body_tiles)
+{
+    std::set<int> post_set;
+    if (!body_tiles.empty()) {
+        const std::vector<int> post = final_body(body_tiles, {idx}, m.pearl[static_cast<std::size_t>(idx)] != 0);
+        for (int t : post)
+            if (t >= 0) post_set.insert(t);
+    } else {
+        post_set.insert(idx);
+    }
+    return post_set;
+}
+// _enemy_m is not m or _enemy_now != now: a new turn (safety.py:573-576, 658-661)
+void enemy_turn(const mapping::Map& m, int now)
+{
+    if (_enemy_m != &m || _enemy_now != now) {
+        _enemy_cache.clear();
+        _enemy_m = &m;
+        _enemy_now = now;
+    }
+}
+bool contains(const std::vector<int>& xs, int x) { return std::find(xs.begin(), xs.end(), x) != xs.end(); }
+}  // namespace
+
+// safety.py:508-604. The extra dangers come before the no-enemy exit and the cache; the key holds
+// tuple(sorted(ignore_heads)) (a sorted copy, duplicates kept). Early break on the first reaching head.
+bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
+                 const policy::Policy& pol, const std::vector<int>& ignore_heads)
+{
+    if (idx < 0) return false;
+    if (pol.avoid_reported_enemies && reported_danger(m, idx)) return true;
+    if (pol.avoid_portal_tiles && portal_side(m, idx)) return true;
+    const std::vector<int>& enemy_view = m.enemy_view;
+    if (enemy_view.empty()) return false;
+    enemy_turn(m, now);
+    std::vector<int> ignore_sorted(ignore_heads);
+    std::sort(ignore_sorted.begin(), ignore_sorted.end());
+    const EnemyKey key{idx, body_tiles, pol.name, ignore_sorted};
+    if (_enemy_cache.contains(key)) return _enemy_cache.get(key);
+    const std::set<int> post_set = post_set_of(m, idx, body_tiles);
+    const std::vector<int>& occ = m.occ;
+    const std::vector<int>& last_seen = m.last_seen;
+    const bool fear_all = pol.fear_all_enemy_heads;
+    std::set<int> done;
+    bool res = false;
+    for (int h : enemy_view) {
+        const int v = occ[static_cast<std::size_t>(h)];
+        if (!(v & 4) || done.count(h) != 0 || h == idx || last_seen[static_cast<std::size_t>(h)] != now
+            || contains(ignore_heads, h))                        // bit 2: is_head
+            continue;
+        done.insert(h);
+        const std::optional<int> length = reach_length(m, h, pol);
+        if (!length) continue;
+        if (!fear_all && _seen_length(m, post_set, h) <= *length) continue;
+        if (_can_reach(m, h, idx, *length, post_set, now)) {
+            res = true;
+            break;
+        }
+    }
+    _enemy_cache.set(key, res);
+    return res;
+}
+
+// safety.py:607-626
+std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<int>& blocked,
+                                 const policy::Policy& pol, const std::vector<int>& ignore_heads)
+{
+    const std::vector<int>& occ = m.occ;
+    const std::vector<int>& last_seen = m.last_seen;
+    std::vector<Reach> out;
+    std::set<int> done;
+    for (int h : m.enemy_view) {
+        if (!(occ[static_cast<std::size_t>(h)] & 4) || done.count(h) != 0
+            || last_seen[static_cast<std::size_t>(h)] != now || contains(ignore_heads, h))   // bit 2: is_head
+            continue;
+        done.insert(h);
+        const std::optional<int> length = reach_length(m, h, pol);
+        if (!length) continue;
+        out.emplace_back(h, *length, reach_set(m, h, *length, blocked, now));
+    }
+    return out;
+}
+
+// safety.py:629-682. Same cache as enemy_check, key with ignore ().
+bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
+                     const std::vector<Reach>& reaches, const policy::Policy& pol, bool reported)
+{
+    if (idx < 0) return false;
+    if (reported && ((pol.avoid_reported_enemies && reported_danger(m, idx))
+                     || (pol.avoid_portal_tiles && portal_side(m, idx))))
+        return true;
+    if (m.enemy_view.empty()) return false;
+    enemy_turn(m, now);
+    const EnemyKey key{idx, body_tiles, pol.name, {}};
+    if (_enemy_cache.contains(key)) return _enemy_cache.get(key);
+    std::vector<std::tuple<int, int>> cands;
+    for (const auto& [h, length, reach] : reaches)
+        if (reach.count(idx) != 0) cands.emplace_back(h, length);
+    bool res = false;
+    if (!cands.empty()) {
+        const std::set<int> post_set = post_set_of(m, idx, body_tiles);
+        const bool fear_all = pol.fear_all_enemy_heads;
+        for (const auto& [h, length] : cands) {
+            if (!fear_all && _seen_length(m, post_set, h) <= length) continue;
+            if (_can_reach(m, h, idx, length, post_set, now)) {
+                res = true;
+                break;
+            }
+        }
+    }
+    _enemy_cache.set(key, res);
+    return res;
+}
+
 }  // namespace safety

@@ -38,6 +38,39 @@ Val enc_safety_cache(const PyDict<safety::SafetyKey, safety::SafetyVal, safety::
 }
 }  // namespace
 
+// ignore_heads: any iterable of tiles in Python; recorded as a tuple, list or set. The adapter keeps the
+// container kind so the AFTER args re-encode as recorded; the port gets the values in their order.
+struct IntIterable {
+    std::vector<int> v;
+    Val::Kind kind = Val::Kind::Tuple;
+};
+namespace cases {
+template <> struct ArgCodec<IntIterable> {
+    static IntIterable dec(const Val& v, CaseCtx&)
+    {
+        if (v.kind() == Val::Kind::Tuple) return IntIterable{world::codec::dec_int_tuple(v), Val::Kind::Tuple};
+        if (v.kind() == Val::Kind::Set) {
+            const std::set<int> s = world::codec::Codec<std::set<int>>::dec(v);
+            return IntIterable{std::vector<int>(s.begin(), s.end()), Val::Kind::Set};
+        }
+        return IntIterable{world::codec::Codec<std::vector<int>>::dec(v), Val::Kind::List};
+    }
+    static Val enc(const IntIterable& x, const world::Args&)
+    {
+        if (x.kind == Val::Kind::Tuple) return world::codec::enc_int_tuple(x.v);
+        if (x.kind == Val::Kind::Set) return world::codec::Codec<std::set<int>>::enc(std::set<int>(x.v.begin(), x.v.end()));
+        return world::codec::Codec<std::vector<int>>::enc(x.v);
+    }
+};
+}  // namespace cases
+
+namespace {
+std::vector<int> ignore_of(cases::CaseCtx& c)
+{
+    return c.has_kw("ignore_heads") ? c.kw<IntIterable>("ignore_heads").v : std::vector<int>{};
+}
+}  // namespace
+
 REGISTER("safety.final_body", [](cases::CaseCtx& c) -> Val {
     const bool eat = bool_param(c, 2, "eat", true);
     return c.enc(safety::final_body(c.arg<std::vector<int>>(0), c.arg<std::vector<int>>(1), eat));
@@ -129,4 +162,27 @@ REGISTER("safety.reported_danger", [](cases::CaseCtx& c) -> Val {
 
 REGISTER("safety.portal_side", [](cases::CaseCtx& c) -> Val {
     return Val::boolean(safety::portal_side(c.arg<Map>(0), c.int_arg(1)));
+});
+
+REGISTER("safety.enemy_check", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int idx = c.int_arg(1), now = c.int_arg(2);
+    const std::vector<int>& body = c.arg<std::vector<int>>(3);
+    return Val::boolean(safety::enemy_check(m, idx, now, body, pol_of(c), ignore_of(c)));
+});
+
+REGISTER("safety.enemy_reaches", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int now = c.int_arg(1);
+    const std::set<int>& blocked = c.arg<std::set<int>>(2);
+    return c.enc(safety::enemy_reaches(m, now, blocked, pol_of(c), ignore_of(c)));
+});
+
+REGISTER("safety.enemy_check_pre", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int idx = c.int_arg(1), now = c.int_arg(2);
+    const std::vector<int>& body = c.arg<std::vector<int>>(3);
+    const std::vector<safety::Reach>& reaches = c.arg<std::vector<safety::Reach>>(4);
+    const bool reported = c.has_kw("reported") ? c.kw<bool>("reported") : true;
+    return Val::boolean(safety::enemy_check_pre(m, idx, now, body, reaches, pol_of(c), reported));
 });
