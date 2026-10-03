@@ -167,7 +167,7 @@ def test_merge_target_ages_out_after_max_age():
 
 def test_merge_target_longest_of_this_turn_ties_last_read():
     assert _heard([(1, 1, 8), (2, 2, 12), (3, 3, 9)], 100).get(100, 5) == (2, 2)
-    assert _heard([(1, 1, 8), (2, 2, 8)], 100).get(100, 5) == (2, 2)
+    assert _heard([(1, 1, 8), (2, 2, 8)], 100).get(100, 5) == (2, 2)      # same length, same round
 
 
 def test_merge_target_newer_shorter_but_longer_than_us_overrides():
@@ -195,6 +195,65 @@ def test_merge_target_empty_msgs_keep_old():
     t.hear([], 103, 5)
     assert t.get(103, 5) == (1, 1)
     assert comm.MergeTarget().get(0, 0) is None
+
+
+# --- merge target with relays (spec docs/specs/2026-10-03-merge-v2.md §2) ---
+
+def _relayed(relays, now, msgs=(), length=5):
+    t = comm.MergeTarget()
+    t.hear(list(msgs), now, length, relays)
+    return t
+
+
+def test_merge_target_stores_the_sighting_round():
+    assert _heard([(3, 4, 10)], 100).best == (3, 4, 10, 100)                # direct: the round heard
+    assert _relayed([(3, 4, 10, 97)], 100).best == (3, 4, 10, 97)           # relay: its sighting round
+
+
+def test_merge_target_longest_wins_over_direct_and_relayed():
+    assert _relayed([(1, 1, 30, 95)], 100, msgs=[(2, 2, 20)]).get(100, 5) == (1, 1)
+    assert _relayed([(1, 1, 10, 100)], 100, msgs=[(2, 2, 20)]).get(100, 5) == (2, 2)
+    assert _relayed([(1, 1, 10, 99), (3, 3, 12, 94)], 100).get(100, 5) == (3, 3)
+
+
+def test_merge_target_equal_length_newest_sighting_wins():
+    assert _relayed([(1, 1, 20, 99), (2, 2, 20, 97)], 100).get(100, 5) == (1, 1)
+    assert _relayed([(2, 2, 20, 97), (1, 1, 20, 99)], 100).get(100, 5) == (1, 1)
+    assert _relayed([(1, 1, 20, 99)], 100, msgs=[(2, 2, 20)]).get(100, 5) == (2, 2)   # direct: round 100
+
+
+def test_merge_target_relay_older_than_max_age_is_ignored_on_hearing():
+    import hyperparameters
+    age = hyperparameters.MERGE_TARGET_MAX_AGE
+    assert _relayed([(1, 1, 20, 100 - age)], 100).best == (1, 1, 20, 100 - age)
+    assert _relayed([(1, 1, 20, 100 - age - 1)], 100).best is None
+    t = _heard([(2, 2, 8)], 99)
+    t.hear([], 100, 5, [(1, 1, 20, 100 - age - 1)])                           # the old target stays
+    assert t.get(100, 5) == (2, 2)
+
+
+def test_merge_target_expiry_counts_from_the_sighting_round():
+    import hyperparameters
+    age = hyperparameters.MERGE_TARGET_MAX_AGE
+    t = _relayed([(1, 1, 20, 95)], 100)
+    assert t.get(95 + age, 5) == (1, 1)
+    assert t.get(95 + age + 1, 5) is None
+    t.hear([], 95 + age + 1, 5)
+    assert t.best is None
+
+
+def test_merge_target_relay_not_longer_than_us_is_ignored():
+    assert _relayed([(1, 1, 5, 100), (2, 2, 4, 100)], 100).best is None
+    t = _heard([(3, 3, 9)], 99)
+    t.hear([], 100, 5, [(1, 1, 5, 100)])
+    assert t.get(100, 5) == (3, 3)
+
+
+def test_merge_target_a_relay_replaces_the_remembered_target():
+    """New signals win, relayed ones too, even a shorter one with an older sighting."""
+    t = _heard([(3, 3, 30)], 100)
+    t.hear([], 101, 5, [(1, 1, 8, 98)])
+    assert t.best == (1, 1, 8, 98)
 
 
 # --- pearl claims (spec docs/specs/2026-10-02-pearl-claims.md §1) ---

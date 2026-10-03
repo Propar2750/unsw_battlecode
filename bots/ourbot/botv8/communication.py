@@ -230,37 +230,54 @@ def should_suicide(msgs, x: int, y: int, length: int, w: int, h: int) -> bool:
 class MergeTarget:
     """The ally we last heard that is longer than us: where a shorter dragon walks to merge into it.
 
-    best is (x, y, length, round heard), or None.
+    best is (x, y, length, sighting round), or None. The sighting round is
+    the round the position was true (spec docs/specs/2026-10-03-merge-v2.md
+    §2): the round heard for a direct message (STATUS, or the queen's
+    QUEEN_POS of age 0), the carried round for a relayed TARGET.
 
     Edge cases:
-      - new signals override old ones: any message this turn from an ally
-        longer than us replaces the remembered one, even a longer one;
-      - among this turn's such messages the longest wins, ties the last read;
+      - new signals override old ones: any message this turn (direct or
+        relayed) from an ally longer than us replaces the remembered one,
+        even a longer or newer one;
+      - among this turn's such messages the longest wins; on equal length
+        the newest sighting round wins; on equal length and round the last
+        read (direct messages are read before relays);
       - messages from allies not longer than us are ignored, so they never
         cancel a valid target;
-      - no such message: the remembered ally is kept until it is older than
-        MERGE_TARGET_MAX_AGE rounds, then dropped;
+      - a relay whose sighting round is more than MERGE_TARGET_MAX_AGE
+        rounds old is ignored on hearing (intel drops those already);
+      - no such message: the remembered ally is kept until its sighting
+        round is more than MERGE_TARGET_MAX_AGE rounds old, then dropped;
       - lengths are capped at 1023 in the message, like should_suicide.
     """
 
     def __init__(self) -> None:
         self.best = None
 
-    def hear(self, msgs, now: int, length: int) -> None:
-        """Remember the longest ally in msgs ((x, y, length) heard this turn) longer than
-        length (ours), heard at round now; keep the old one if there is none."""
+    def hear(self, msgs, now: int, length: int, relays=()) -> None:
+        """Remember the longest ally longer than length (ours) heard this turn, newest
+        sighting first on equal length; keep the old one if there is none.
+
+        msgs: (x, y, length) heard directly this turn, true in round now.
+        relays: (x, y, length, sighting round) from TARGET words (intel.board.relay_msgs).
+        """
+        max_age = hyperparameters.MERGE_TARGET_MAX_AGE
         new = None
         for x, y, n in msgs:
-            if n > length and (new is None or n >= new[2]):
+            if n > length and (new is None or n > new[2] or (n == new[2] and now >= new[3])):
                 new = (x, y, n, now)
+        for x, y, n, rnd in relays:
+            if n > length and now - rnd <= max_age and (
+                    new is None or n > new[2] or (n == new[2] and rnd >= new[3])):
+                new = (x, y, n, rnd)
         if new is not None:
             self.best = new
-        elif self.best is not None and now - self.best[3] > hyperparameters.MERGE_TARGET_MAX_AGE:
+        elif self.best is not None and now - self.best[3] > max_age:
             self.best = None
 
     def get(self, now: int, length: int):
-        """(x, y) of the remembered ally's head if it was heard within MERGE_TARGET_MAX_AGE
-        rounds and is longer than length (ours), else None."""
+        """(x, y) of the remembered ally's head if its sighting round is within
+        MERGE_TARGET_MAX_AGE rounds and it is longer than length (ours), else None."""
         b = self.best
         if b is None or now - b[3] > hyperparameters.MERGE_TARGET_MAX_AGE or b[2] <= length:
             return None
