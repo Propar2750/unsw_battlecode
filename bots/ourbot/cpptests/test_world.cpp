@@ -1,0 +1,161 @@
+// World codec tests (Task 7a; spec §7.1, task-7-addendum.md). The fixtures come from
+// tools/cppport/test_world.py (run the Python test first): one Python turn's world, its
+// controller, Map and SelfBody, the defaults, and NORMAL / QUEEN inline.
+#include "check.hpp"
+#include "world.hpp"
+#include <fstream>
+#include <stdexcept>
+
+namespace {
+std::string fixture(const std::string& name, int line_no = 0)
+{
+    std::ifstream in("lab/cppport/fixtures/" + name);
+    if (!in) throw std::runtime_error("missing lab/cppport/fixtures/" + name + ": run tools/cppport/test_world.py first");
+    std::string line;
+    for (int i = 0; i <= line_no; ++i)
+        if (!std::getline(in, line)) throw std::runtime_error("short fixture " + name);
+    return line;
+}
+// text with the one occurrence of `from` replaced by `to` (throws unless exactly one)
+std::string replace1(const std::string& text, const std::string& from, const std::string& to)
+{
+    auto at = text.find(from);
+    if (at == std::string::npos || text.find(from, at + 1) != std::string::npos)
+        throw std::runtime_error("replace1: not exactly one '" + from + "'");
+    return text.substr(0, at) + to + text.substr(at + from.size());
+}
+// puts the world back as it was (tests share the globals)
+struct WorldGuard {
+    std::string saved = world::encode_world();
+    ~WorldGuard() { world::load_world(Val::parse(saved)); }
+};
+bool load_throws(const std::string& text)
+{
+    try { world::load_world(Val::parse(text)); } catch (const std::runtime_error&) { return true; }
+    return false;
+}
+}  // namespace
+
+TEST(world_initial_state_matches_python_defaults)
+{
+    // hp defaults, config::DEBUG false, and every singleton's import-time value
+    CHECK_EQ(world::encode_world(), fixture("world_default.txt"));
+}
+
+TEST(world1_load_then_encode_is_byte_equal)
+{
+    WorldGuard g;
+    std::string w1 = fixture("world1.txt");
+    world::load_world(Val::parse(w1));
+    CHECK_EQ(world::encode_world(), w1);
+}
+
+TEST(world1_fields_are_wired)
+{
+    WorldGuard g;
+    std::string w1 = fixture("world1.txt");
+    world::load_world(Val::parse(w1));
+    CHECK(config::DEBUG);
+    CHECK(actions::_sent.has_value() && actions::_sent->kind == "split" && actions::_sent->k == 2);
+    CHECK((communication::merge_target.best == std::tuple<int, int, int, int>(1, 7, 1023, 10)));
+    CHECK((enemy_length::enemies.table.get(7) == std::tuple<int, bool, int>(10, false, 2)));
+    CHECK((intel::board.queen == std::tuple<int, int, int>(1, 7, 10)));
+    CHECK_EQ(intel::claimed.get(29), 11);
+    CHECK_EQ(&pearls::claimed, &intel::claimed);
+    CHECK_EQ(pearls::veto.get(3), 30);
+    CHECK((portalprobe::probe.wall_dirs == std::set<int>{3}));
+    CHECK_EQ(std::get<std::string>(portalprobe::probe.log.at(0).at(0)), std::string("PORTAL peer"));
+    CHECK_EQ(std::get<int>(explorer::ally_log.at(0).at(1)), 10);
+    // one hp and one singleton field changed: the re-encode differs exactly there
+    hp::PEARL_RADIUS = 6;
+    intel::board.claim = 40;
+    std::string want = replace1(replace1(w1, "{\"PEARL_RADIUS\":5,", "{\"PEARL_RADIUS\":6,"),
+                                "doomed=F,claim=-1,", "doomed=F,claim=40,");
+    CHECK_EQ(world::encode_world(), want);
+}
+
+TEST(world_pearls_claimed_inline_breaks_aliasing)
+{
+    WorldGuard g;
+    std::string w1 = fixture("world1.txt");
+    std::string before = world::encode_world();
+    CHECK(load_throws(replace1(w1, "claimed=&intel.claimed", "claimed={29:11}")));
+    CHECK_EQ(world::encode_world(), before);         // a failed load changes nothing
+}
+
+TEST(world_rejects_unknown_or_reordered_fields)
+{
+    WorldGuard g;
+    std::string w1 = fixture("world1.txt");
+    CHECK(load_throws(replace1(w1, "doomed=F", "doomedx=F")));
+    CHECK(load_throws(replace1(w1, "\"PEARL_RADIUS\":5,", "\"PEARL_RADIUSX\":5,")));
+    CHECK(load_throws(replace1(w1, "\"IDLE_SPLIT\":T", "\"IDLE_SPLIT\":1")));      // bool hp given an int
+    CHECK(load_throws(replace1(w1, "wall_dirs=s{3}", "wall_dirs=[3]")));           // a set must stay a set
+    CHECK(load_throws(replace1(w1, "sent=(),", "sent=[],")));                      // a tuple must stay a tuple
+    CHECK(load_throws(replace1(w1, "_sent=(\"split\",2)", "_sent=(\"jump\",2)")));
+    CHECK(load_throws(w1.substr(0, w1.size() - 1) + ",extra=1}"));
+}
+
+TEST(map1_round_trip_and_mutation)
+{
+    std::string text = fixture("map1.txt");
+    mapping::Map m;
+    world::decode(Val::parse(text), m);
+    CHECK_EQ(world::encode(m).str(), text);
+    CHECK_EQ(m.w, 12); CHECK_EQ(m.h, 14); CHECK(!m.complete);
+    CHECK_EQ(m._portals.get(9).size(), static_cast<std::size_t>(2));
+    m.my_length = 9;
+    CHECK_EQ(world::encode(m).str(), replace1(text, ",my_length=4,", ",my_length=9,"));
+}
+
+TEST(map_default_is_python_map_0x0)
+{
+    // Python: encode_value(Map(0, 0))
+    CHECK_EQ(world::encode(mapping::Map{}).str(),
+             "@Map{w=0,h=0,n=0,edge=[],portal_id=[],nbr=[],spawns=[],last_seen=[],pearl=[],next_spawn=[],occ=[],"
+             "pearl_tiles=s{},enemy_view=[],ally_heads=[],reserved=s{},my_id=-1,my_team=-1,self_seq=[],head_seq=0,"
+             "my_length=0,self_view={},complete=T,_portals={},_built=[],_todo=0}");
+}
+
+TEST(body1_round_trip)
+{
+    std::string text = fixture("body1.txt");
+    selfbody::SelfBody b;
+    world::decode(Val::parse(text), b);
+    CHECK_EQ(world::encode(b).str(), text);
+    CHECK(b.predicted.has_value());
+    CHECK(b.last_action.has_value() && b.last_action->kind == "move" && b.last_action->dirs.size() == 2);
+    // None and [] stay different
+    b.predicted.reset();
+    CHECK_EQ(world::encode(b).str().find("predicted=N,") != std::string::npos, true);
+    b.predicted = std::vector<int>{};
+    CHECK_EQ(world::encode(b).str().find("predicted=[],") != std::string::npos, true);
+    CHECK_EQ(world::encode(selfbody::SelfBody{}).str(),
+             "@SelfBody{tiles=[],length=0,head_seq=0,predicted=N,predicted_seq=0,last_action=N,eaten=[],_added=0,_dropped=[]}");
+}
+
+TEST(policy_singletons_match_python)
+{
+    CHECK_EQ(world::encode(policy::NORMAL).str(), fixture("policy1.txt", 0));
+    CHECK_EQ(world::encode(policy::QUEEN).str(), fixture("policy1.txt", 1));
+}
+
+TEST(policy_arg_identity)
+{
+    std::optional<policy::Policy> local;
+    CHECK_EQ(&world::decode_policy_arg(Val::parse("&QUEEN"), local), &policy::QUEEN);
+    CHECK_EQ(&world::decode_policy_arg(Val::parse("&NORMAL"), local), &policy::NORMAL);
+    CHECK(!local.has_value());
+    CHECK_EQ(world::encode_policy_arg(policy::QUEEN).str(), std::string("&QUEEN"));
+    CHECK_EQ(world::encode_policy_arg(policy::NORMAL).str(), std::string("&NORMAL"));
+    // an inline Policy (a _replace copy) is a different object, even with QUEEN's values
+    std::string q = fixture("policy1.txt", 1);
+    const policy::Policy& p = world::decode_policy_arg(Val::parse(q), local);
+    CHECK(local.has_value());
+    CHECK_EQ(&p, &*local);
+    CHECK(&p != &policy::QUEEN);
+    CHECK_EQ(world::encode_policy_arg(p).str(), q);
+    bool threw = false;
+    try { world::decode_policy_arg(Val::parse("&KING"), local); } catch (const std::runtime_error&) { threw = true; }
+    CHECK(threw);
+}

@@ -1,0 +1,210 @@
+"""The world codec, Python side (spec §7.1; Task 7a, task-7-addendum.md).
+
+> "switch to c++ make the entire ourbot into c++ ,make a proper spec and plan on how you should go about switching our entire bot to c++"
+>
+> "the portingn should work module by module helper function by helper function with reviews and specs in between at each level. making sure that there are no changes in any logic, it should work move to move identical (Later we will imrpove but after first port it shd behave exactly the same)"
+
+The world is the bot's complete mutable, cross-call state: every hyperparameter plus a
+fixed list of module globals. Golden cases encode it before and after each recorded
+call; the C++ twin (bots/ourbot/cpptests/world.cpp) must load and re-encode it byte for
+byte. Text format: pyval (tools/cppport/pyval.py).
+
+    encode_world(modules=None) -> str     the world, from sys.modules (or the given dict)
+    encode_value(obj) -> str              an argument object (Map, SelfBody, Policy, ...)
+
+Shape (7a; 7b appends pathfinding, routes, safety, normal_turn, queen_turn):
+
+    @World{hp={"PEARL_RADIUS":5,...},config=@config{DEBUG=F},actions=@actions{_sent=N},
+           communication=@communication{merge_target=@MergeTarget{best=N}},
+           enemy_length=@enemy_length{enemies=@EnemyLengths{table={}}},
+           intel=@intel{claimed={},board=@Intel{...}},pearls=@pearls{veto={},claimed=&intel.claimed},
+           portalprobe=@portalprobe{probe=@Probe{...}},explorer=@explorer{ally_log=[]}}
+
+Rules and edge cases:
+  - a module missing from `modules` (not imported in this process) is written with its
+    import-time values, hard-coded below; nothing is imported here;
+  - hp values are read live from the module (tests patch them); a name in
+    hyperparameters.py that is not in HP (or the reverse) raises ValueError;
+  - a singleton whose attributes differ from its declared field list (a test added one)
+    raises ValueError: a field the C++ side can't hold must never be dropped silently;
+  - pearls.claimed is written `&intel.claimed` while it is the same dict, inline otherwise;
+  - Map._built (a bytearray) is written as a list of ints;
+  - a Policy that `is` policy.QUEEN / policy.NORMAL is written `&QUEEN` / `&NORMAL`,
+    any other Policy inline with its 16 fields.
+
+Not world (compile-time constants, never written by the bot; mirrored in world.cpp):
+  - mapping._DX, _DY, _DIR_BY_TEXT, _TEAM_BY_TEXT, and _DIR_MAP, _TEAM_MAP, _EDGE_MAP,
+    _DIR_LIST (lazily built lookup tables of the test-only helper-enum path)
+  - communication._DIRS, portalprobe._DIRS, selfbody._DIR_INDEX
+  - pathfinding._SKIP, queen_turn._CODE_RANK, routes._NO_BODY, routes._NO_CLAIMS
+  - policy.NORMAL, policy.QUEEN (built from hp on import, never reassigned; encoded only as
+    argument references &NORMAL / &QUEEN)
+config.DEBUG IS world: tests patch it and it changes output.
+"""
+import sys
+
+from tools.cppport.pyval import PyObj, Ref, _obj_fields, encode
+
+# Every hyperparameter, in hyperparameters.py definition order, with its default.
+HP = (
+    ("PEARL_RADIUS", 5),                # hyperparameters.py:7
+    ("MEMORY_PEARL_RADIUS", 12),        # hyperparameters.py:8
+    ("MEMORY_PEARL_BUDGET", 25),        # hyperparameters.py:9
+    ("PEARL_VETO_ROUNDS", 20),          # hyperparameters.py:10
+    ("ROOM_TILES", 50),                 # hyperparameters.py:11
+    ("QUEEN_ROOM_TILES", 75),           # hyperparameters.py:12
+    ("QUEEN_UNSURE_EXTRA", 4),          # hyperparameters.py:13
+    ("QUEEN_FOG_TILES", 25),            # hyperparameters.py:14
+    ("QUEEN_SPRINT_RADIUS", 1),         # hyperparameters.py:15
+    ("QUEEN_FALLBACK_SPLIT", 2),        # hyperparameters.py:16
+    ("QUEEN_SPLIT_UNTIL_ROUND", 75),    # hyperparameters.py:17
+    ("DEFENSE_MAX_STEPS", 4),           # hyperparameters.py:18
+    ("DEFENSE_DIST_CAP", 20),           # hyperparameters.py:19
+    ("DEFENSE_ROOM_CHECKS", 8),         # hyperparameters.py:20
+    ("PATROL_RADIUS", 15),              # hyperparameters.py:21
+    ("SPLIT_UNTIL_ROUND", 350),         # hyperparameters.py:24
+    ("SPLIT_MIN_LEN", 4),               # hyperparameters.py:25
+    ("SPLIT_CHILD_LEN", 2),             # hyperparameters.py:26
+    ("EAT_FIRST_MARGIN", 1),            # hyperparameters.py:27
+    ("PAST_FEW_ROUNDS", 3),             # hyperparameters.py:28
+    ("EAT_FIRST_MAX_STEPS", 4),         # hyperparameters.py:29
+    ("TRAIL_GAP", 1),                   # hyperparameters.py:30
+    ("IDLE_SPLIT", True),               # hyperparameters.py:31
+    ("SPLIT_BEFORE_ROUND", 350),        # hyperparameters.py:32
+    ("SPLIT_MIN_LENGTH", 4),            # hyperparameters.py:33
+    ("SPRINT_ATTACK_MAX_STEPS", 5),     # hyperparameters.py:36
+    ("CHASE_RADIUS", 20),               # hyperparameters.py:37
+    ("FRIENDLY_CHECK", True),           # hyperparameters.py:40
+    ("SPRINT_MAX_CHECKS", 3),           # hyperparameters.py:44
+    ("EXPLORE", True),                  # hyperparameters.py:46
+    ("EXPLORE_RADIUS", 20),             # hyperparameters.py:47
+    ("EXPLORE_TRIES", 7),               # hyperparameters.py:48
+    ("EXPLORE_ALLY_PENALTY", 3),        # hyperparameters.py:49
+    ("MERGE_ROUNDS", 75),               # hyperparameters.py:52
+    ("MERGE_TARGET_MAX_AGE", 7),        # hyperparameters.py:53
+    ("MERGE_WALK_MAX_NODES", 200),      # hyperparameters.py:54
+    ("QUEEN_POS_MAX_AGE", 2),           # hyperparameters.py:57
+    ("ENEMY_REPORT_MAX_AGE", 1),        # hyperparameters.py:58
+    ("ENEMY_REPORT_RADIUS", 5),         # hyperparameters.py:59
+    ("PEARL_CLAIMS", True),             # hyperparameters.py:62
+    ("PEARL_CLAIM_ROUNDS", 2),          # hyperparameters.py:63
+    ("PORTAL_PROBE", True),             # hyperparameters.py:66
+    ("PORTAL_SMALL_LENGTH", 3),         # hyperparameters.py:67
+    ("ROUTES", True),                   # hyperparameters.py:70
+    ("ROUTE_MAX_PEARLS", 4),            # hyperparameters.py:71
+    ("ROUTE_CANDIDATES", 5),            # hyperparameters.py:72
+    ("ROUTE_CHECKS", 4),                # hyperparameters.py:73
+    ("ROUTE_WALKS", 12),                # hyperparameters.py:74
+    ("ROUTE_LEG_SLACK", 4),             # hyperparameters.py:75
+    ("ROUTE_LEG_MAX_TILES", 40),        # hyperparameters.py:76
+    ("POCKET_ROUTES", True),            # hyperparameters.py:77
+    ("POCKET_MIN_PEARLS", 3),           # hyperparameters.py:78
+    ("ESCAPE_FOG_TILES", 8),            # hyperparameters.py:79
+    ("FIRST_TURN_ROWS", 5),             # hyperparameters.py:82
+)
+
+# Attribute lists of the world's object types, in Python attribute order (__slots__ or __init__ order).
+FIELDS = {
+    "MergeTarget": ("best",),                                             # communication.py:242-243
+    "EnemyLengths": ("table",),                                           # enemy_length.py:61-63
+    "Intel": ("merge_msgs", "probes", "queen", "reported", "distress",    # intel.py:112-121 (reset)
+              "doomed", "claim", "last_claim"),
+    "Probe": ("sent", "sent_from", "self_expected", "wall_dirs",          # portalprobe.py:49, 54-63 (reset)
+              "avoid_dirs", "peers", "next_dir", "log"),
+}
+
+
+def _defaults():
+    """A fresh copy of every module's import-time state (used for modules not imported)."""
+    return {
+        "config": {"DEBUG": False},                                       # config.py:29 (flag file; C++ default false)
+        "actions": {"_sent": None},                                       # actions.py:14
+        "communication": {"merge_target": PyObj("MergeTarget", {"best": None})},   # communication.py:267
+        "enemy_length": {"enemies": PyObj("EnemyLengths", {"table": {}})},          # enemy_length.py:133
+        "intel": {"claimed": {},                                          # intel.py:60
+                  "board": PyObj("Intel", {"merge_msgs": [], "probes": [], "queen": None, "reported": [],
+                                           "distress": [], "doomed": False, "claim": -1,
+                                           "last_claim": -1})},           # intel.py:427
+        "pearls": {"veto": {}, "claimed": Ref("intel.claimed")},          # pearls.py:17-18
+        "portalprobe": {"probe": PyObj("Probe", {"sent": (), "sent_from": -1, "self_expected": 0,
+                                                 "wall_dirs": set(), "avoid_dirs": set(), "peers": [],
+                                                 "next_dir": -1, "log": []})},   # portalprobe.py:185
+        "explorer": {"ally_log": []},                                     # explorer.py:26
+    }
+
+
+# module -> its world globals, in order
+MODULES = (
+    ("config", ("DEBUG",)),
+    ("actions", ("_sent",)),
+    ("communication", ("merge_target",)),
+    ("enemy_length", ("enemies",)),
+    ("intel", ("claimed", "board")),
+    ("pearls", ("veto", "claimed")),
+    ("portalprobe", ("probe",)),
+    ("explorer", ("ally_log",)),
+)
+
+
+def _check_fields(obj):
+    """Raise ValueError if a world object's attributes differ from its declared field list."""
+    name = type(obj).__name__
+    want = FIELDS.get(name)
+    if want is None:
+        return
+    got = tuple(k for k, _ in _obj_fields(obj))
+    if got != want:
+        raise ValueError(f"world: {name} fields {got} != declared {want}")
+
+
+def _hook(modules):
+    pol = modules.get("policy")
+
+    def hook(o):
+        t = type(o)
+        if t is bytearray:                         # Map._built
+            return "[" + ",".join(str(b) for b in o) + "]"
+        if pol is not None and t is pol.Policy:
+            if o is pol.QUEEN:
+                return "&QUEEN"
+            if o is pol.NORMAL:
+                return "&NORMAL"
+        if t.__name__ in FIELDS:
+            _check_fields(o)
+        return None
+    return hook
+
+
+def encode_value(obj, modules=None) -> str:
+    """An argument object (Map, SelfBody, Policy, ...) in pyval, with the world's identity rules."""
+    return encode(obj, hook=_hook(sys.modules if modules is None else modules))
+
+
+def _hp(mod):
+    if mod is None:
+        return dict(HP)
+    names = [n for n, _ in HP]
+    extra = sorted(set(k for k in vars(mod) if not k.startswith("_")) - set(names))
+    if extra:
+        raise ValueError(f"world: hyperparameters {extra} are not in world.HP")
+    return {n: getattr(mod, n) for n in names}
+
+
+def encode_world(modules=None) -> str:
+    """The whole world. modules: name -> module (default sys.modules); a missing name gets its defaults."""
+    modules = sys.modules if modules is None else modules
+    defaults = _defaults()
+    out = {"hp": _hp(modules.get("hyperparameters"))}
+    for name, globs in MODULES:
+        mod = modules.get(name)
+        if mod is None:
+            vals = defaults[name]
+        else:
+            vals = {g: getattr(mod, g) for g in globs}
+            if name == "pearls":
+                intel = modules.get("intel")
+                if intel is not None and vals["claimed"] is intel.claimed:
+                    vals["claimed"] = Ref("intel.claimed")
+        out[name] = PyObj(name, vals)
+    return encode(PyObj("World", out), hook=_hook(modules))
+

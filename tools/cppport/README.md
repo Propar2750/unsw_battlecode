@@ -24,3 +24,14 @@ Resolution limits (best effort): `m`/`mp` parameters resolve to `mapping.Map` an
 - Edge cases: malformed input (unbalanced brackets, trailing junk, trailing commas other than the 1-tuple, bad escapes, bad numbers) throws in both languages.
 - Fixture `fixtures/pyval_samples.txt` has one value per line; both test suites round-trip every line.
 - Sets: all-int or all-str sets sort by value; all-tuple sets sort by value only if every pair is comparable; anything else sorts the whole set by encoded text (never hash-order dependent). `decode` raises `ValueError` for sets and dict keys that are unhashable (objects, lists, sets, dicts); state sets hold only ints or int tuples. `encode` raises `TypeError` for types with neither `__slots__` nor `__dict__` (bytes, deque, range, ...). `\r` is escaped like `\n`.
+
+## world (spec §7.1, Task 7)
+
+`world.py` and `bots/ourbot/cpptests/world.{hpp,cpp}` (test-only) encode the bot's complete mutable cross-call state, the **world**, in pyval, byte-equal in both languages. Golden cases record it before and after each call.
+
+- `encode_world(modules=None)`: `@World{hp={...},config=..,actions=..,communication=..,enemy_length=..,intel=..,pearls=..,portalprobe=..,explorer=..}` (7b appends pathfinding, routes, safety, normal_turn, queen_turn). `hp` holds every name of `hyperparameters.py` in definition order (`world.HP`, checked against the source by the test). Modules missing from `modules` (default `sys.modules`) are written with their import-time values; nothing is imported.
+- `encode_value(obj)`: an argument object (`Map`, `SelfBody`, `Policy`). `Map._built` (a bytearray) is written as a list of ints; a Policy that `is` `policy.QUEEN`/`NORMAL` is `&QUEEN`/`&NORMAL`, any other inline with its 16 fields.
+- `pearls.claimed` is `&intel.claimed` while it is the same dict, inline otherwise; C++ always aliases it, so its `load_world` throws on an inline one.
+- Strictness: a world singleton with attributes other than its declared list, or a hyperparameter missing from `world.HP`, raises `ValueError` in Python; the C++ decoders throw on any wrong type name, field name or order, container kind (list / tuple / set) or scalar kind, and `load_world` assigns nothing unless everything decoded.
+- Excluded compile-time constants are listed in `world.py`'s docstring and `world.cpp`'s header.
+- `test_world.py` plays one FakeCt turn in main.py's order and writes the fixtures `lab/cppport/fixtures/{world1,world_default,map1,body1,policy1}.txt` that `cpptests/test_world.cpp` loads (run the Python test first).
