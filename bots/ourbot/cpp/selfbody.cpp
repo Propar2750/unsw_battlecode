@@ -192,7 +192,8 @@ void SelfBody::update(unswbc::Controller& ct, mapping::Map& m)
     }
 
     // 5. write the self layer. NOTE: this loop variable is the same Python name `i` as step 4's, so it
-    // overwrites it (selfbody.py:212 vs :226); step 6 below sees i == n - 1 whenever tiles is non-empty.
+    // overwrites it (selfbody.py:212 vs :226). Python's enumerate leaves i == n - 1 after the last
+    // iteration (n > 0 here: n == 0 already threw at step 3), so step 6's guard is len(view) > 1.
     for (i = 0; i < n; ++i) {
         t = tiles_[static_cast<std::size_t>(i)];
         if (t >= 0) {
@@ -201,6 +202,7 @@ void SelfBody::update(unswbc::Controller& ct, mapping::Map& m)
             py_at(m.pearl, t) = 0;
         }
     }
+    i = n - 1;                              // where Python's loop variable ends up
     m.head_seq = seq;
     m.my_length = length_;
 
