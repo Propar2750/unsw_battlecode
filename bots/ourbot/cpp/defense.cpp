@@ -52,4 +52,23 @@ Ends end_tiles(const mapping::Map& m, const std::vector<int>& tiles, int head, i
     return ends;
 }
 
+std::vector<int> threat_heads(const mapping::Map& m, const Ends& ends, int now,
+                              const std::vector<safety::Reach>& reaches)
+{
+    std::vector<int> out;
+    for (const auto& [h, length, reach] : reaches) {
+        for (const auto& [e, end] : ends) {
+            if (!reach.count(e)) continue;
+            std::set<int> after;
+            for (int t : std::get<2>(end))
+                if (t >= 0) after.insert(t);
+            if (safety::_can_reach(m, h, e, length, after, now)) {
+                out.push_back(h);
+                break;
+            }
+        }
+    }
+    return out;
+}
+
 }  // namespace defense

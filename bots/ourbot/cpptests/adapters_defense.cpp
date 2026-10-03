@@ -8,3 +8,8 @@ REGISTER("defense.end_tiles", [](cases::CaseCtx& c) -> Val {
     return c.enc(defense::end_tiles(c.arg<Map>(0), c.arg<std::vector<int>>(1), c.int_arg(2), c.int_arg(3),
                                     c.int_arg(4)));
 });
+
+REGISTER("defense.threat_heads", [](cases::CaseCtx& c) -> Val {
+    return c.enc(defense::threat_heads(c.arg<Map>(0), c.arg<defense::Ends>(1), c.int_arg(2),
+                                       c.arg<std::vector<safety::Reach>>(3)));
+});
