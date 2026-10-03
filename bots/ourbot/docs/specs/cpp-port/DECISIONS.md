@@ -49,3 +49,10 @@ Every decision Claude took on your behalf during the port, in order. **B** = it 
 ## Decisions taken from here on
 (Appended as the port proceeds.)
 17. **B: Boards narrower or shorter than 7 tiles crash the C++ bot but not the Python one.** On such a board the 7×7 window contains the same tile twice. The unchanged C++ engine helper (`helper.hpp`, kept byte-identical by rule) throws "duplicate tile position" there; Python's helper doesn't. No official or ladder map is smaller than 11×11, so this can't happen in practice. The `enemy_length.update` golden case recorded on a narrow test board uses a stand-in controller in its adapter. Cost if wrong: only if the organisers add a map under 7 wide or tall.
+18. **B: Some C++ indexing is unchecked where Python would raise IndexError** (in `mapping`), because no bot caller can pass a bad index. Spec §5 prefers `py_at`, which keeps a Python crash a crash. Cost if wrong: a C++ crash or garbage value where Python would have crashed. Both kill the turn, but differently. The final replay and lockstep checks would show it.
+19. **P: `FOUND.md`** (same folder) lists Python oddities found while porting, all copied unchanged into C++:
+    - `_link_portal_pair` uses the first endpoint's side for both ends;
+    - a third endpoint for one portal id leaves its own edge open;
+    - eager `Map(0, h)` raises.
+    
+    Fixing them is a later, separate change.
