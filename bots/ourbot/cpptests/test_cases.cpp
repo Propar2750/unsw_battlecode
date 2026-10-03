@@ -258,6 +258,17 @@ TEST(cases_strict_fails_a_selected_case_file_without_adapter)
     CHECK_EQ(x.code, 1);
 }
 
+TEST(cases_no_adapter_listed_in_no_cases_is_skipped_and_unlisted_fails_strict)
+{
+    Run l = run_exact("cpptests.skip_listed", test_registry(), true);
+    CHECK_EQ(l.code, 0);
+    CHECK(has(l.out, "cpptests.skip_listed: skipped (no_cases.txt: test-only: case file without an adapter, cases not replayable)\n"));
+    CHECK(!has(l.out, "no adapter registered yet"));
+    Run u = run_exact("cpptests.no_adapter", test_registry(), true);
+    CHECK_EQ(u.code, 1);
+    CHECK(has(u.out, "cpptests.no_adapter: no adapter registered yet (1 cases)\n"));
+}
+
 TEST(cases_unread_argument_changed_by_python_is_a_mismatch)
 {
     Run r = run_exact("cpptests.untouched", test_registry());

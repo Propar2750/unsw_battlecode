@@ -18,6 +18,7 @@ writes them (each top-level value through world.encode_value, a world singleton 
                          can't load it -> dropped
   cpptests.drop_all      only that dropped case (a function with cases and 0 matches fails the run)
   cpptests.no_adapter    a case file with no adapter registered
+  cpptests.skip_listed   a case file with no adapter whose qualname is in no_cases.txt (skipped, passes)
   cpptests.untouched     arg 0 a list the adapter never reads; Python appended to it (AFTER [1,2,3]): the
                          re-emitted recorded value differs -> mismatch at args[0]
   cpptests.raise_after   Python set PEARL_RADIUS 7 and then raised; the echo adapter throws first -> the
@@ -142,12 +143,14 @@ def main():
     add("cpptests.inline_enemies", _case("cpptests.inline_enemies", "fixture:inline_enemies", w0, ae0, "T", w0,
                                          ae1, []))
     add("cpptests.no_adapter", _case("cpptests.no_adapter", "fixture:no_adapter", w0, a0, "N", w0, a0, []))
+    add("cpptests.skip_listed", _case("cpptests.skip_listed", "fixture:skip_listed", w0, a0, "N", w0, a0, []))
 
     for qn, text in files.items():
         (OUT / f"{qn}.cases").write_text(text, encoding="utf-8")
     (OUT / "no_cases.txt").write_text(
         "# test no_cases list (test_cases.cpp): qualname, then the reason\n"
-        "cpptests.listed test-only: registered with no cases and listed here\n", encoding="utf-8")
+        "cpptests.listed test-only: registered with no cases and listed here\n"
+        "cpptests.skip_listed test-only: case file without an adapter, cases not replayable\n", encoding="utf-8")
     print(f"wrote {len(files)} case files to {OUT.relative_to(ROOT)}")
 
 

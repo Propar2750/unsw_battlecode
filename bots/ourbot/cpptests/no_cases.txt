@@ -8,4 +8,4 @@ policy.Policy.__repr__ never called by the test suite
 policy.Policy.__hash__ never recorded: its result depends on PYTHONHASHSEED; the C++ hash only has to agree with __eq__
 main.main not called in-process by pytest; in games the original runs unwrapped by design
 portalprobe.Probe.send pending the game cases (Task 9): every pytest call passes test_portalprobe's Body test double; hand-tested in test_portalprobe.cpp
-config._debug_enabled its golden cases depend on temp directories that no longer exist; covered by the hand tests in test_config.cpp (Task 4)
+config._debug_enabled golden cases depend on temp directories that no longer exist (not replayable); covered by the hand tests in test_config.cpp (Task 4)

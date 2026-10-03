@@ -660,6 +660,11 @@ int run(const Options& o, const Registry& reg, std::ostream& out)
         }
         const auto a = reg.find(qn);
         if (a == reg.end()) {
+            const auto skip = no_cases.find(qn);
+            if (skip != no_cases.end()) {        // listed in no_cases.txt: hand-tested, not replayable; never fails
+                out << qn << ": skipped (no_cases.txt: " << skip->second << ")\n";
+                continue;
+            }
             out << qn << ": no adapter registered yet (" << all.size() << " cases)\n";
             ++n_no_adapter;
             if (o.strict && !all.empty()) fail = true;
