@@ -119,6 +119,28 @@ std::string first_turn(unswbc::Controller& ct, const mapping::Map& m, const std:
     return movement::trapped(ct, m, head, now, POL);
 }
 
+std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
+                      int now, int heading)
+{
+    int d = (head >= 0 && !tiles.empty()) ? fallback::fallback_dir(m, tiles, head, now, heading, true, POL) : -1;
+    if (d >= 0) {
+        movement::step(ct, m, head, d, now, POL);
+        return "fallback";
+    }
+    if (d == fallback::SPLIT) {
+        d = _least_risky(m, tiles, head, now);   // every step in an enemy's reach: run
+        if (d >= 0) {
+            if (config::DEBUG) ct.output_log("QUEEN fallback", now, "risky", d, ct.get_length());
+            movement::step(ct, m, head, d, now, POL);
+            return "risky";
+        }
+    }
+    const std::string what = movement::trapped(ct, m, head, now, POL);   // 4.3-4.5
+    if (what == "split" && config::DEBUG)
+        ct.output_log("QUEEN fallback", now, "split", hp::QUEEN_FALLBACK_SPLIT, ct.get_length());
+    return what;
+}
+
 int _least_risky(const mapping::Map& m, const std::vector<int>& tiles, int head, int now)
 {
     if (head < 0) return -1;
