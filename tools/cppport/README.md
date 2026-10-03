@@ -124,3 +124,25 @@ Real engine games played by a traced copy of the reference bot give every functi
 - **Merge** (`merge_game_cases.py`): sources in sorted order (game key, process folder name, file order), dedup on (qualname, BEFORE, ARGS) across processes and games (first wins), at most 5000 per function. When more survive, the kept ones are those with the smallest `sha1(qualname\nBEFORE\nARGS)`, in original order, so the sample is spread over all maps. Output `cases_game/<qualname>.cases` and `SUMMARY.tsv` (`recorded`, `dropped_dedup`, `dropped_cap`), byte-identical on a re-run. Games without `COMPLETE` are ignored.
 - The pytest cases stay in `lab/cppport/cases/`; the runner reads both trees.
 - Tests: `test_merge_game_cases.py` (dedup, cap, determinism, summary, incomplete games), `test_record_games.py` (map selection, matrix, env, resume, failures), and in `test_trace.py` the sampling switch, `set_cases_dir` and the game main.
+
+## lockstep (spec §7.3, Task 11)
+
+Same seeded game, two bots in the same seat, engine logs diffed. Used later to check that the C++ bot plays exactly like the Python reference in closed loop, and that the native and wasm32 (`--sandbox`) builds agree.
+
+```
+.venv/bin/python -m tools.cppport.lockstep --a lab/cppport/pyref --b bots/ourbot --vs lab/cppport/pyref \
+    --maps maps/default_small.map --seeds 1 2 [--sandbox-b] [--jobs 1]
+```
+
+- **Games.** Per map, seed and colour (bot X as team A, then as team B): `env -u FORCE_COLOR unswbc run -v --no-replay --seed N <map> <X> <VS>` (arguments swapped for team B), once with X = `--a` and once with X = `--b`. `--sandbox-b` adds `--sandbox` to the B runs only. `--vs` is the same opponent folder in both runs.
+- **Output.** One line per game: `identical (n lines)`, or `DIFFERENT` with the first differing normalised line, the 5 shared lines before it, and 5 lines from A and from B starting at it (`<end of log>` if one log ends early). A run that exits non-zero or prints no result line is `ERROR` (never "identical"). Last line `identical games: n/N`. Exit code 0 only if all are identical.
+- **RAM.** `--jobs` defaults to 1 and is clamped to 2; it is the number of runs of one game played side by side. Each launch waits while `MemAvailable` is below `--min-free-gb` (6).
+- **Normalisation** (`lockstep.normalise`; each rule was found by running pyref vs pyref twice with seed 1, then pyref sandboxed once; nothing else differed):
+  1. Bot identifiers: the given path, the resolved path and the folder name of the bot under test become `<US>`, of the opponent `<VS>`, whole-word only. Today's engine prints neither (it prints `loaded python vs python`), so this is defensive and changes nothing in current logs.
+  2. Progress lines `running round N/500 --  last: 49ms  eta: 24.9s  dragons: 2 vs 2`: `last` and `eta` become `<T>`; the dragon counts stay (they are game state).
+  3. Result line `team A wins after 265 rounds (by elimination) (4.9s)`: the wall time becomes `(<T>)`; winner, rounds and reason stay.
+  4. `--sandbox` only: `points 62429933 memory 21954560` becomes `points <N> memory <N>` (CPU points and memory are runtime-specific: native vs wasm differ by design), and `team A points per turn: p50 .. (5305 turns)` keeps only the turn count.
+  5. `loaded <kind> vs <kind>`: the line becomes `loaded <kinds>` (a C++ bot is not "python"; whether a run was sandboxed is the harness's choice).
+  Bot stdout (MOVE, SONAR, SPLIT, PROTOCOL, LOG lines), deaths, and all round numbers are compared as printed.
+- **Edge cases.** Trailing blank lines are ignored. Logs of different length differ at the first line past the shorter one. If the opponent folder shares a folder name with a word in the log (a folder called `main`), that word is rewritten in both logs alike, so it cannot hide a difference but can look odd in a report. Without `--sandbox` the engine says the seed does not fix the bots' own random numbers; pyref does not use them (two runs matched), a bot that does would show up as `DIFFERENT`.
+- Tests: `test_lockstep.py` (normaliser snippets, diff report, fake-runner errors, and two real one-seed games on `maps/default_small.map`: pyref vs pyref all identical, pyref vs botv7 differing with a readable first difference). Needs `lab/cppport/pyref` and `lab/opp/botv7` (`tools/getbot.sh`); the real tests skip without them.
