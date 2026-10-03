@@ -2,6 +2,7 @@
 #include "intel.hpp"
 #include "communication.hpp"
 #include "hyperparameters.hpp"
+#include "merge.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -181,6 +182,106 @@ void Intel::_look(const mapping::Map& m, int now)
             return;
         }
     }
+}
+
+void Intel::call_distress(unswbc::Controller& ct, const mapping::Map& m, int head, int now)
+{
+    std::vector<int> ids;
+    if (head >= 0) {
+        const std::vector<int>& nbr = m.nbr;
+        const std::vector<int>& occ = m.occ;
+        const std::vector<int>& last_seen = m.last_seen;
+        const int team = m.my_team, me = ct.get_id();
+        for (int d = 0; d < 4; ++d) {
+            const int t = nbr[static_cast<std::size_t>(head * 4 + d)];
+            if (t < 0) continue;
+            const int v = occ[static_cast<std::size_t>(t)];
+            // Python: (v >> 1) & 1 == team is ((v >> 1) & 1) == team (& binds tighter there, not in C++)
+            if (v != 0 && last_seen[static_cast<std::size_t>(t)] == now && ((v >> 1) & 1) == team) {
+                const int did = v >> 5;
+                if (did != me && std::find(ids.begin(), ids.end(), did) == ids.end()) ids.push_back(did);
+            }
+        }
+    }
+    distress = std::move(ids);
+}
+
+std::optional<std::tuple<int, int>> Intel::queen_xy(int now)
+{
+    if (!queen.has_value()) return std::nullopt;
+    if (now - std::get<2>(*queen) > hp::QUEEN_POS_MAX_AGE) {
+        queen.reset();
+        return std::nullopt;
+    }
+    return std::make_tuple(std::get<0>(*queen), std::get<1>(*queen));
+}
+
+std::vector<std::pair<int, int>> Intel::enemies_near_queen(const mapping::Map& m, const std::tuple<int, int>& q,
+                                                           int now) const
+{
+    const int qt = m.idx(std::get<0>(q), std::get<1>(q));
+    const std::vector<int>& occ = m.occ;
+    const std::vector<int>& last_seen = m.last_seen;
+    const int rad = hp::ENEMY_REPORT_RADIUS;
+    std::vector<std::tuple<int, int, int>> cands;
+    std::set<int> done;
+    for (int t : m.enemy_view) {
+        if (!(occ[static_cast<std::size_t>(t)] & 4) || done.count(t) || last_seen[static_cast<std::size_t>(t)] != now)
+            continue;                                    // bit 2: is_head
+        done.insert(t);
+        const int c = _cheb(m, t, qt);
+        if (c <= rad) cands.emplace_back(c, _manh(m, t, qt), t);
+    }
+    std::sort(cands.begin(), cands.end());               // t is unique: no ties, any sort is Python's
+    std::vector<std::pair<int, int>> out;
+    const std::size_t k = std::min(cands.size(), static_cast<std::size_t>(communication::MAX_REPORTED));
+    for (std::size_t i = 0; i < k; ++i) {
+        const auto [x, y] = m.xy(std::get<2>(cands[i]));
+        out.emplace_back(x, y);
+    }
+    return out;
+}
+
+void Intel::send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now,
+                 const policy::Policy& pol)
+{
+    const bool known = body.predicted.has_value() && !body.predicted->empty();     // `if tiles`: None and [] alike
+    const int head = known ? body.predicted->back() : -1;
+    if (&pol == &policy::QUEEN) {
+        if (!distress.empty()) {
+            communication::send_all(ct, communication::encode_distress(distress));
+        } else if (head >= 0) {
+            const auto [x, y] = m.xy(head);
+            communication::send_all(ct, communication::encode_queen(x, y, now));
+        }
+        return;
+    }
+    if (head >= 0 && merge::merging(now)) {
+        const auto [x, y] = m.xy(head);
+        communication::send_all(ct, communication::encode_status(x, y, static_cast<int>(body.predicted->size())));
+        return;
+    }
+    const std::optional<std::tuple<int, int>> q = queen_xy(now);
+    const int c = claim;
+    if (!q.has_value()) {
+        if (c >= 0) {
+            const auto [cx, cy] = m.xy(c);
+            communication::send_all(ct, communication::encode_claim(cx, cy));
+        }
+        return;
+    }
+    const auto [qx, qy] = *q;
+    const std::vector<std::pair<int, int>> xys = enemies_near_queen(m, *q, now);
+    if (!xys.empty()) {
+        communication::send_all(ct, communication::encode_enemies(xys, now, qx, qy, std::get<2>(*queen)));
+        return;
+    }
+    if (c >= 0) {
+        const auto [cx, cy] = m.xy(c);
+        communication::send_all(ct, communication::encode_queen_claim(qx, qy, std::get<2>(*queen), cx, cy));
+        return;
+    }
+    communication::send_all(ct, communication::encode_queen(qx, qy, std::get<2>(*queen)));
 }
 
 }  // namespace intel

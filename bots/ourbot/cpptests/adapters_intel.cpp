@@ -48,3 +48,25 @@ REGISTER("intel.Intel.update", [](cases::CaseCtx& c) -> Val {
     c.arg<Intel>(0).update(c.arg<unswbc::Controller>(1), c.arg<Map>(2), c.int_arg(3), c.pol_arg(4));
     return Val::none();
 });
+
+REGISTER("intel.Intel.call_distress", [](cases::CaseCtx& c) -> Val {
+    c.arg<Intel>(0).call_distress(c.arg<unswbc::Controller>(1), c.arg<Map>(2), c.int_arg(3), c.int_arg(4));
+    return Val::none();
+});
+
+REGISTER("intel.Intel.queen_xy", [](cases::CaseCtx& c) -> Val {
+    return c.enc(c.arg<Intel>(0).queen_xy(c.int_arg(1)));
+});
+
+REGISTER("intel.Intel.enemies_near_queen", [](cases::CaseCtx& c) -> Val {
+    const auto xys = c.arg<Intel>(0).enemies_near_queen(c.arg<Map>(1), c.arg<std::tuple<int, int>>(2), c.int_arg(3));
+    std::vector<std::tuple<int, int>> out;                 // Python: a list of (x, y) tuples
+    for (const auto& [x, y] : xys) out.emplace_back(x, y);
+    return c.enc(out);
+});
+
+REGISTER("intel.Intel.send", [](cases::CaseCtx& c) -> Val {
+    c.arg<Intel>(0).send(c.arg<unswbc::Controller>(1), c.arg<Map>(2), c.arg<selfbody::SelfBody>(3), c.int_arg(4),
+                         c.pol_arg(5));
+    return Val::none();
+});
