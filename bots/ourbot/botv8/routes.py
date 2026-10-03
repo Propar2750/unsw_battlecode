@@ -33,6 +33,7 @@ POCKET = 1   # Route.kind: the end state is (or may be) a trap; the tail half sp
 
 checks = 0        # distinct end states room-checked by the last plan()
 escape_fails = 0  # distinct pocket end states, enough pearls, rejected only by escape_check, last plan()
+no_pearl = False  # the last plan() returned early with no pearl candidate (spec docs/specs/2026-10-03-cpu-cuts.md §D2)
 
 _NO_BODY = pathfinding.VirtualBody([])
 _NO_CLAIMS: dict[int, int] = {}     # candidates(claims=False): no tile is claimed
@@ -248,14 +249,23 @@ def plan(m, head: int, now: int, body_tiles, in_pocket: bool, can_split_later: b
     (pearls.claimed) are no candidates either, except in_pocket: the same
     exemption, so a claim can never make a tagged dragon miss its pocket
     route (spec docs/specs/2026-10-02-pearl-claims.md §4).
+
+    Sets no_pearl: True when it returns None early (no head, no body, no
+    pearl tiles, or no candidate), else False. A plan with in_pocket False
+    searches exactly as find_nearest_pearl does (same avoid first steps,
+    same PEARL_RADIUS, same candidate test with claims), so no_pearl then
+    means find_nearest_pearl would return None too: step 3 of normal_turn
+    and step 2 of queen_turn skip it (spec docs/specs/2026-10-03-cpu-cuts.md §D2).
     """
-    global checks, escape_fails
+    global checks, escape_fails, no_pearl
     checks = escape_fails = 0
+    no_pearl = True
     if head < 0 or not body_tiles or not m.pearl_tiles:
         return None
     s, cands = candidates(m, head, now, body_tiles, pol=pol, friendly=not in_pocket, claims=not in_pocket)
     if not cands:
         return None
+    no_pearl = False
     need = 1 if in_pocket else hyperparameters.POCKET_MIN_PEARLS
     max_checks, max_walks = hyperparameters.ROUTE_CHECKS, hyperparameters.ROUTE_WALKS
     legs, seen = {}, set()

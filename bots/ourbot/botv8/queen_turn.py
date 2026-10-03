@@ -68,6 +68,7 @@ fresh process's first turn doesn't pay for them.
 """
 import actions
 import config
+import gc
 import hyperparameters
 import movement
 import policy
@@ -86,6 +87,7 @@ def _load_rest() -> None:
     if _rest:
         return
     _rest = True
+    gc.disable()                                   # no GC pass while importing (spec cpu-cuts §G2)
     import defense
     import explorer
     import fallback
@@ -93,6 +95,8 @@ def _load_rest() -> None:
     import pearls
     import routes
     import splitting
+    gc.freeze()                                    # the modules live all game: never scanned again
+    gc.enable()
 
 
 def execute_turn(ct, m, body, now: int) -> str:
@@ -141,7 +145,10 @@ def execute_turn(ct, m, body, now: int) -> str:
             if r is not None and movement.sprint(ct, m, tiles, head, r.path, now,
                                                  targets=set(r.targets), pol=POL):
                 return "route"
-        t = (pearls.find_nearest_pearl(m, head, now, tiles, pol=POL)
+        # routes.no_pearl: no candidate in the plan just run, so find_nearest_pearl would find
+        # none either: skip it (spec docs/specs/2026-10-03-cpu-cuts.md §D2)
+        t = ((None if hyperparameters.ROUTES and routes.no_pearl
+              else pearls.find_nearest_pearl(m, head, now, tiles, pol=POL))
              or pearls.find_remembered_pearl(m, head, now, tiles, pol=POL))
         if t and movement.sprint(ct, m, tiles, head, t[2], now, targets={t[0]}, pol=POL):
             return "pearl"

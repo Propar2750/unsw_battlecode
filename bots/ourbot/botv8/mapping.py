@@ -35,6 +35,10 @@ N, E, S, W = 0, 1, 2, 3
 _DX = (0, 1, 0, -1)   # N  E  S  W
 _DY = (-1, 0, 1, 0)
 
+# protocol text -> int, for Map.update's raw-line path (same values as _DIR_MAP / _TEAM_MAP)
+_DIR_BY_TEXT = {"N": N, "E": E, "S": S, "W": W}
+_TEAM_BY_TEXT = {"A": 0, "B": 1}
+
 # ---------------------------------------------------------------------------
 # Helper enum → int mapping  (lazy-built on first use so we don't import
 # helper at module level — the helper sets global state we don't want here)
@@ -515,8 +519,116 @@ class Map:
     def update(self, ct: object, round_num: int) -> None:
         """Read the 49 visible tiles from the controller and update all layers.
 
-        ct: a helper.Controller (or any object with .get_tiles() returning Tile objects)
-        round_num: the current round number
+        ct: a helper.Controller, read through its raw protocol lines (spec
+        docs/specs/2026-10-03-cpu-cuts.md §A); any other object (the tests'
+        FakeCt: .get_tiles() returning Tile objects) goes through
+        _update_objects. round_num: the current round number.
+
+        The raw path makes the same writes, in the same tile order, as
+        _update_objects, without the helper's 49 Position / Tile objects and
+        their getters (6.8M -> 3.3M points a turn):
+          - tile i of the window, row-major from the top left, is at
+            ((hx - 3 + i % 7) % w, (hy - 3 + i // 7) % h): the helper's own
+            window formula round our head (hx, hy);
+          - has_pearl and pearl_time come from one split of the joined tile
+            lines ("x y hasPearl pearlTime" each);
+          - dragon parts are parsed from the body lines ("team id x y facing
+            isHead") only if there are any;
+          - the edge lines (8 rows of horizontal edges, then 7 of vertical
+            ones; "." open, "w" kelp, a number a portal id) are parsed only
+            when a tile in view still has an unknown edge, and go through
+            set_edge as before.
+
+        Edge cases: our own head takes its facing from the controller
+        (ct.head.dir, the DIR line), as the helper's own head object does;
+        our other segments take their body line's facing. Maps are at least
+        7x7 (the engine refuses smaller), so the window never repeats a
+        tile; if it did, tiles are still written in window order. The raw
+        lines are helper internals (Vision._tile_lines, _body_lines,
+        _edge_lines), fixed by PROTOCOL 3.
+        """
+        vis = getattr(ct, "vision", None)
+        if vis is None or not hasattr(vis, "_tile_lines"):
+            self._update_objects(ct, round_num)
+            return
+        w, h = self.w, self.h
+        head = ct.head
+        my_id = self.my_id = head.dragon_id
+        my_team = self.my_team = _TEAM_BY_TEXT[head.team.value]
+        self_view = self.self_view = {}
+        enemy_view = self.enemy_view = []
+        ally_heads = self.ally_heads = []
+        last_seen, pearl_arr, next_spawn, spawns_arr = self.last_seen, self.pearl, self.next_spawn, self.spawns
+        occ_arr, pearl_tiles, edge = self.occ, self.pearl_tiles, self.edge
+
+        pos = head.position
+        x0, y0 = pos.x - 3, pos.y - 3
+        cols = [(x0 + c) % w for c in range(7)]
+        idxs = [((y0 + r) % h) * w + cx for r in range(7) for cx in cols]
+        tok = "".join(vis._tile_lines).split()
+        hps = tok[2::4]
+        pts = tok[3::4]
+        parts = None
+        if vis._body_lines:
+            parts = {}
+            for line in vis._body_lines:
+                team, did, x, y, facing, is_head = line.split()
+                parts[int(y) * w + int(x)] = (int(did), team, facing, is_head == "1")
+        hor = ver = None
+
+        for i in range(49):
+            idx = idxs[i]
+            last_seen[idx] = round_num
+            has_pearl = hps[i] == "1"
+            pearl_arr[idx] = 1 if has_pearl else 0
+            pt = pts[i]
+            if pt == "-1":
+                next_spawn[idx] = -1
+                spawns_arr[idx] = 2
+                if has_pearl:
+                    pearl_tiles.add(idx)
+                else:
+                    pearl_tiles.discard(idx)
+            else:
+                next_spawn[idx] = round_num + int(pt)
+                if spawns_arr[idx] == 0:
+                    spawns_arr[idx] = 1
+                pearl_tiles.add(idx)
+
+            p = parts.get(idx) if parts else None
+            if p is None:
+                occ_arr[idx] = 0
+            elif p[0] == my_id:
+                occ_arr[idx] = 0
+                self_view[idx] = _DIR_BY_TEXT[head.dir.value] if p[3] else _DIR_BY_TEXT[p[2]]
+            else:
+                team = _TEAM_BY_TEXT[p[1]]
+                is_head = 1 if p[3] else 0
+                occ_arr[idx] = pack_occ(team, is_head, _DIR_BY_TEXT[p[2]], p[0])
+                if team != my_team:
+                    enemy_view.append(idx)
+                elif is_head:
+                    ally_heads.append(idx)
+
+            # static layer: as _update_objects, a tile whose four edges are known has nothing to add
+            base = idx * 4
+            if edge[base] and edge[base + 1] and edge[base + 2] and edge[base + 3]:
+                continue
+            if hor is None:
+                el = vis._edge_lines
+                hor = "".join(el[:8]).split()
+                ver = "".join(el[8:]).split()
+            west = i + i // 7
+            for d, t in ((N, hor[i]), (E, ver[west + 1]), (S, hor[i + 7]), (W, ver[west])):
+                if t == ".":
+                    self.set_edge(idx, d, 1, -1)
+                elif t == "w":
+                    self.set_edge(idx, d, 2, -1)
+                else:
+                    self.set_edge(idx, d, 3, int(t))
+
+    def _update_objects(self, ct: object, round_num: int) -> None:
+        """Map.update through the helper's Tile objects (ct.get_tiles()): for objects without raw lines.
 
         Also rebuilds enemy_view (every enemy segment in view) and ally_heads
         (every ally head in view: our team, not our id, is_head), one append

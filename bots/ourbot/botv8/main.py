@@ -1,3 +1,5 @@
+import gc
+gc.disable()                                 # no GC pass while importing: main() freezes, then re-enables (spec docs/specs/2026-10-03-cpu-cuts.md §G2)
 import config
 import enemy_length
 import helper as unswbc
@@ -24,6 +26,12 @@ def main() -> None:
     the head's row (wrapped; a map at most 2*FIRST_TURN_ROWS+1 high gets every
     row), the next turn every other row, both before m.update. On that first
     turn a slot in an unbuilt row reads -1 (blocked, like kelp).
+
+    GC (spec docs/specs/2026-10-03-cpu-cuts.md §G2): cyclic GC is off from
+    the first import until the planner is imported; then everything made so
+    far is frozen (gc.freeze: never scanned again) and GC is back on for the
+    game. The planners' _load_rest does the same round the second turn's
+    imports.
     """
     global ct, game, m, body
     ct, game = unswbc.init()
@@ -36,6 +44,8 @@ def main() -> None:
     else:
         import normal_turn as planner
         planner.unit_limit = game.get_unit_limit()   # pocket routes: "team below the unit limit"
+    gc.freeze()                              # what startup made lives all game: never scanned by a GC pass
+    gc.enable()
 
     first = True
     while unswbc.update(ct, game):
