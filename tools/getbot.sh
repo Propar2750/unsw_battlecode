@@ -8,9 +8,9 @@
 #   tools/getbot.sh 4a9ab63 lab/opp/old -> lab/opp/old            (any commit)
 #
 # Where the bot is inside <ref>, first match wins:
-#   bots/ourbot/<ref>/  old version tags (botv1..botv7, botv3_split150)
-#   bots/ourbot/        the working bot, from the move on (has bot.toml)
-#   bots/ourbot/botv8/  commits and branches from before the move
+#   'path: <dir>' line   in an annotated tag's message (version tags and ladder tags carry one)
+#   bots/ourbot/         the working bot, from the move on (has bot.toml)
+#   bots/ourbot/botv8/   commits and branches from before the move
 #
 # Only committed files are unpacked: uncommitted edits are never in the copy. dest is relative
 # to the repo root, is wiped and rebuilt every run, and must not hold tracked files. The arena
@@ -29,8 +29,13 @@ dest=${2:-lab/opp/${ref//\//-}}
 commit=$(git rev-parse -q --verify "$ref^{commit}") || { echo "getbot: no such tag, branch or commit: $ref" >&2; exit 1; }
 
 has() { git cat-file -e "$commit:$1" 2>/dev/null; }
-if [[ $ref != */* ]] && has "bots/ourbot/$ref/bot.toml"; then
-    path=bots/ourbot/$ref
+tagpath=
+if [[ $(git cat-file -t "refs/tags/$ref" 2>/dev/null) == tag ]]; then
+    tagpath=$(git cat-file -p "refs/tags/$ref" | sed -n 's/^path: *//p' | head -1)
+fi
+if [[ -n $tagpath ]]; then
+    has "$tagpath/bot.toml" || { echo "getbot: tag $ref says path: $tagpath, but $commit has no bot there" >&2; exit 1; }
+    path=$tagpath
 elif has bots/ourbot/bot.toml; then
     path=bots/ourbot
 elif has bots/ourbot/botv8/bot.toml; then
