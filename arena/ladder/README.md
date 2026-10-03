@@ -6,7 +6,7 @@ Request (verbatim):
 
 The ten maps active on the ladder, written verbatim from the `mapText` of the official API
 (`GET /api/v1/maps`, fetched 2026-09-29; a copy of the response is in the git-ignored
-`replays/ladder/api/maps.json`). Play them with
+`ladder_replays/_api/maps.json`). Play them with
 `arena/tournament.py A B --mapdir arena/ladder --maps all`.
 
 | file | ladder map id | size |
