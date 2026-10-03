@@ -125,4 +125,55 @@ int safe_check(const mapping::Map& m, const std::vector<int>& body_tiles, const 
     return std::get<0>(_safety(m, body_tiles, path_tiles, now, eat, pol));
 }
 
+// safety.py:234-304. Direction order heading, +1, +3, +2.
+bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, int now, const policy::Policy& pol)
+{
+    const int L = static_cast<int>(final_tiles.size());
+    if (L < 4 || final_tiles[0] < 0) return false;
+    auto& cache = _turn_cache(m, now);
+    SafetyKey key;
+    key.escape = true;
+    key.body = final_tiles;
+    key.room_tiles = pol.room_tiles;
+    key.unseen_counts_as_room = pol.unseen_counts_as_room;
+    key.cross_portals = pol.cross_portals;
+    if (cache.contains(key)) return std::get<bool>(cache.get(key));
+    const int ch = final_tiles[0];
+    std::vector<int> child;                                  // final_tiles[L-3::-1]: tail first; its head is our old tail
+    for (int i = L - 3; i >= 0; --i) child.push_back(final_tiles[static_cast<std::size_t>(i)]);
+    const std::set<int> child_set(child.begin(), child.end());
+    std::set<int> parent;                                    // final_tiles[L-2:], t >= 0
+    for (int i = L - 2; i < L; ++i)
+        if (final_tiles[static_cast<std::size_t>(i)] >= 0) parent.insert(final_tiles[static_cast<std::size_t>(i)]);
+    const std::vector<int>& nbr = m.nbr;
+    const std::vector<int>& pearl = m.pearl;
+    const int neck = final_tiles[1];
+    int heading = 0;
+    if (neck >= 0) {
+        for (int d = 0; d < 4; ++d) {
+            if (nbr[static_cast<std::size_t>(neck * 4 + d)] == ch) {
+                heading = d;
+                break;
+            }
+        }
+    }
+    bool res = false;
+    const int base = ch * 4;
+    const int dirs[4] = {heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3};
+    for (int d : dirs) {
+        const int nxt = nbr[static_cast<std::size_t>(base + d)];
+        if (nxt == -1) continue;                             // kelp
+        if (nxt == -2) break;                                // first_turn_dir takes an unlinked portal: can't follow
+        if (child_set.count(nxt) != 0 || parent.count(nxt) != 0) continue;
+        const std::vector<int> after = final_body(child, {nxt}, pearl[static_cast<std::size_t>(nxt)] != 0);
+        pathfinding::VirtualBody vb(after);
+        for (int p : parent) vb.seg.set(p, BLOCKED);
+        const auto [code, count] = _room_search(m, vb, nxt, now, -1, pol.room_tiles, pol.cross_portals);
+        res = code == ROOM || (pol.unseen_counts_as_room && code == UNKNOWN_NO_PATH && count >= hp::ESCAPE_FOG_TILES);
+        break;
+    }
+    cache.set(key, SafetyVal(res));
+    return res;
+}
+
 }  // namespace safety

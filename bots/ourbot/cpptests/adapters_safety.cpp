@@ -91,3 +91,10 @@ REGISTER("safety.safe_check", [](cases::CaseCtx& c) -> Val {
     const bool eat = bool_param(c, 4, "eat", true);
     return Val::integer(safety::safe_check(m, body, path, now, eat, pol_of(c)));
 });
+
+REGISTER("safety.escape_check", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const std::vector<int>& fin = c.arg<std::vector<int>>(1);
+    const int now = c.int_arg(2);
+    return Val::boolean(safety::escape_check(m, fin, now, pol_of(c)));
+});
