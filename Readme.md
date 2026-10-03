@@ -43,6 +43,7 @@
 ├── maps/                          # Official game maps (as shipped by unswbc)
 ├── tools/
 │   ├── getbot.sh                  # Unpack our bot at a tag/branch/commit into lab/opp/<ref>
+│   ├── submit.sh                  # Upload bots/ourbot at HEAD to the ladder as <name>, tag + push <name>
 │   └── replayview/                # Read .replay files as text (python -m tools.replayview)
 ├── ladder_replays/                # Downloaded ladder replays, one folder per submission (git-ignored; see its README.md)
 ├── lab/                           # Scratch experiments and analysis tools (git-ignored)
