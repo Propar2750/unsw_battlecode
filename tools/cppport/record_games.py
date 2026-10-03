@@ -19,10 +19,10 @@ What it does
   Maps: every maps/*.map (all official; the genmaps live in arena/genmaps and are not included) plus the
   arena/ladder/*.map whose bytes differ from every maps/ file (a byte-identical map with the same seed is
   the same game); a ladder-only map is named ladder-<stem>.
-- Cost control: encoding a case takes time proportional to the map area, and an unthinned 64x64 game would
-  take hours. So a map records only the queens and the dragons whose id is a multiple of
-  round(area / 512) (stride_for; 1 up to 32x16, 8 for 64x64), and one process keeps at most PROC_CAP cases per
-  function (the merge keeps 5000 per function in all).
+- Cost control: encoding a case takes time proportional to the map area (the baseline australia game takes 1
+  minute, the traced one more than an hour), so a map records only the queens and the dragons whose id is a
+  multiple of max(2, round(area / 256)) (stride_for: 2 for 16x16, 4 for 32x32, 16 for 64x64), and one process keeps at most PROC_CAP cases per
+  function (proc_cap_for: 150 // stride, at least 20; the merge keeps 5000 per function in all).
 - Output: lab/cppport/gameraw/<game key>/<dragon id>-<pid>/<qualname>.cases (one folder per dragon process,
   written by game_trace_main.py), blobs in the shared lab/cppport/blobs, logs in lab/cppport/gamelogs.
   A game that ends normally gets gameraw/<key>/COMPLETE (json: result, seconds). Re-running skips complete
@@ -49,8 +49,11 @@ VENV_PY = ROOT / ".venv" / "bin" / "python"
 MODES = ("mirror", "v7-a", "v7-b")
 MAX_JOBS = 2
 WALL_LIMIT_S = 3600.0
-PROC_CAP = 150          # cases of one function in one dragon process (the merge keeps 5000 per function in all)
-AREA_PER_STRIDE = 512   # a map records the dragons whose id is a multiple of round(area / 512) (and the queens)
+PROC_CAP = 150          # cases of one function in one dragon process, divided by the stride (at least MIN_PROC_CAP)
+MIN_PROC_CAP = 5
+UNIT_CAP = 20           # = trace.UNIT_CAP; also cut to the process cap
+AREA_PER_STRIDE = 256   # a map records the dragons whose id is a multiple of its stride (and the queens)
+MIN_STRIDE = 2
 RESULT_RE = re.compile(r"(team (\w) wins after (\d+) rounds|draw after (\d+) rounds)")
 BAD_RE = re.compile(r"exited with code|ran out of time")      # a crashed tracer or a killed turn: not a usable game
 # python -c program: the engine's CLI with the wall limit lifted. The engine hands a dragon only a fixed
@@ -73,13 +76,25 @@ def select_maps(root=ROOT):
 
 
 def stride_for(map_path):
-    """Process thinning stride of a map: round(width * height / 512), at least 1. Encoding cost grows with the
-    area, so a 64x64 map records every 8th dragon (and the queens), a 16x16 one all of them."""
+    """Process thinning stride of a map: round(width * height / 256), at least 2. Encoding a case takes time
+    proportional to the map area (a 64x64 case costs ~100 ms), and an unthinned 64x64 game ran for hours, so a
+    64x64 map records every 16th dragon (and the queens), a 16x16 or smaller one every 2nd."""
     for line in (ROOT / map_path).read_text().splitlines():
         if line.startswith("MAP "):
             _, w, h = line.split()[:3]
-            return max(1, int(int(w) * int(h) / AREA_PER_STRIDE + 0.5))
+            return max(MIN_STRIDE, int(int(w) * int(h) / AREA_PER_STRIDE + 0.5))
     raise ValueError(f"{map_path}: no MAP line")
+
+
+def proc_cap_for(stride):
+    """Per-process cap of one function: PROC_CAP // stride, at least MIN_PROC_CAP. A bigger map has costlier
+    cases and records fewer processes, so each one records less (the merge keeps 5000 per function in all)."""
+    return max(MIN_PROC_CAP, PROC_CAP // stride)
+
+
+def unit_cap_for(stride):
+    """Cases of one function in one recorded turn: UNIT_CAP, but never above the process cap."""
+    return min(UNIT_CAP, proc_cap_for(stride))
 
 
 def build_matrix(maps, seeds, modes=MODES, trace_dir="lab/cppport/pyref_trace", v7_dir="lab/opp/botv7"):
@@ -104,7 +119,8 @@ def game_env(game, repo=ROOT, out=LAB, every=10, base=None):
         env.pop(k, None)
     env.update(UNSWBC_PYTHON=str(VENV_PY), NO_COLOR="1", CPPPORT_OUT=str(out), CPPPORT_REPO=str(repo),
                CPPPORT_MAP=game["stem"], CPPPORT_SEED=str(game["seed"]), CPPPORT_OPP=game["opp"],
-               CPPPORT_EVERY=str(every), CPPPORT_STRIDE=str(stride_for(game["map"])), CPPPORT_PROC_CAP=str(PROC_CAP),
+               CPPPORT_EVERY=str(every), CPPPORT_STRIDE=str(stride_for(game["map"])), CPPPORT_PROC_CAP=str(proc_cap_for(stride_for(game["map"]))),
+               CPPPORT_UNIT_CAP=str(unit_cap_for(stride_for(game["map"]))),
                CPPPORT_RAW=str(Path(out) / "gameraw" / game["key"]))
     return env
 
@@ -166,6 +182,22 @@ def play(game, out=LAB, repo=ROOT, every=10, min_free_gb=6.0, runner=subprocess.
     return rec
 
 
+def adopt_finished(out=LAB):
+    """Mark COMPLETE every game folder that has no marker but whose log shows a clean finish (the runner that
+    started it was stopped while the engine went on). Only call it when no engine is running."""
+    out = Path(out)
+    adopted = []
+    for d in sorted((out / "gameraw").iterdir()):
+        log = out / "gamelogs" / f"{d.name}.log"
+        if d.is_dir() and not (d / "COMPLETE").exists() and log.exists():
+            text = log.read_text(errors="replace")
+            m = RESULT_RE.search(text)
+            if m and not BAD_RE.search(text):
+                (d / "COMPLETE").write_text(json.dumps({"key": d.name, "result": m[1], "seconds": 0}))
+                adopted.append(d.name)
+    return adopted
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--maps", nargs="+", help="map files (default: every official map + differing ladder maps)")
@@ -175,8 +207,14 @@ def main(argv=None):
     ap.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
     ap.add_argument("--min-free-gb", type=float, default=6.0)
     ap.add_argument("--no-prepare", action="store_true", help="reuse pyref_trace as it is")
+    ap.add_argument("--stop-after-min", type=float, help="launch no new game after this many minutes")
+    ap.add_argument("--adopt", action="store_true", help="mark cleanly finished unmarked games COMPLETE, then exit")
     a = ap.parse_args(argv)
-    maps = [(Path(p).stem, Path(p).resolve().relative_to(ROOT)) for p in a.maps] if a.maps else \
+    if a.adopt:
+        print("adopted:", adopt_finished())
+        return 0
+    maps = [(("ladder-" if Path(p).resolve().parent.name == "ladder" else "") + Path(p).stem,
+             Path(p).resolve().relative_to(ROOT)) for p in a.maps] if a.maps else \
         [(s, p.relative_to(ROOT)) for s, p in select_maps()]
     games = build_matrix(maps, a.seeds, a.modes)
     todo = [g for g in games if not is_complete(LAB / "gameraw", g["key"])]
@@ -186,7 +224,12 @@ def main(argv=None):
         prepare_bots()
     t0 = time.monotonic()
     with ThreadPoolExecutor(jobs) as pool:
-        recs = list(pool.map(lambda g: play(g, every=a.every, min_free_gb=a.min_free_gb), todo))
+        def one(g):
+            if a.stop_after_min is not None and time.monotonic() - t0 > a.stop_after_min * 60:
+                print(f"not started (time is up): {g['key']}", flush=True)
+                return None
+            return play(g, every=a.every, min_free_gb=a.min_free_gb)
+        recs = list(pool.map(one, todo))
     done = [r for r in recs if r]
     print(f"played {len(done)} of {len(todo)} games in {time.monotonic() - t0:.0f}s; "
           f"{len(todo) - len(done)} failed", flush=True)
