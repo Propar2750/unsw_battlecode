@@ -198,3 +198,43 @@ def test_d1_prime_far_pearls_without_portals_skip():
     m.pearl[near] = 1
     m.pearl_tiles.add(near)
     assert pearls._remembered_in_reach(m, head, now, 1)
+
+
+def _fresh(code, stdin=""):
+    import os
+    import subprocess
+    import sys
+    tests = os.path.dirname(os.path.abspath(__file__))
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    out = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {tests!r}); import conftest\n" + code],
+                         input=stdin, capture_output=True, text=True, env=env, cwd=tests, timeout=60)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip().endswith("OK"), out.stdout
+
+
+@pytest.mark.parametrize("did,planner", [(5, "normal_turn"), (0, "queen_turn")])
+def test_g2_main_imports_with_gc_off_then_freezes_and_enables(did, planner):
+    """spec cpu-cuts §G2: GC is off while main.py imports, on (startup frozen) once main() set up."""
+    _fresh(f"""
+import gc
+import main
+assert not gc.isenabled()
+main.main()                                   # the init block, then ENDGAME: no turn played
+assert gc.isenabled() and gc.get_freeze_count() > 0
+assert "{planner}" in sys.modules
+print("OK")
+""", stdin=f"ID {did}\nTEAM A\nMAP 20 20\nLIMIT 10\nENDGAME\n")
+
+
+@pytest.mark.parametrize("planner", ["normal_turn", "queen_turn"])
+def test_g2_load_rest_leaves_gc_on_and_freezes_the_modules(planner):
+    _fresh(f"""
+import gc
+import {planner} as p
+n = gc.get_freeze_count()
+p._load_rest()
+assert gc.isenabled() and gc.get_freeze_count() > n and "pearls" in sys.modules
+p._load_rest()                                # second call: nothing to do
+assert gc.isenabled()
+print("OK")
+""")

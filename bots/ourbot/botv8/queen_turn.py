@@ -68,6 +68,7 @@ fresh process's first turn doesn't pay for them.
 """
 import actions
 import config
+import gc
 import hyperparameters
 import movement
 import policy
@@ -86,6 +87,7 @@ def _load_rest() -> None:
     if _rest:
         return
     _rest = True
+    gc.disable()                                   # no GC pass while importing (spec cpu-cuts §G2)
     import defense
     import explorer
     import fallback
@@ -93,6 +95,8 @@ def _load_rest() -> None:
     import pearls
     import routes
     import splitting
+    gc.freeze()                                    # the modules live all game: never scanned again
+    gc.enable()
 
 
 def execute_turn(ct, m, body, now: int) -> str:
