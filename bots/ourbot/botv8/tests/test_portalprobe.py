@@ -4,11 +4,12 @@ import pytest
 import communication
 import hyperparameters
 import intel
+import movement
 import portalprobe
 from conftest import FakeCt
 from helper import SonarEchoes
 from policy import NORMAL, QUEEN
-from trapboard import blank, see_all
+from trapboard import blank, see_all, stamp_self
 
 NOW = 7
 N, E, S, W = 0, 1, 2, 3
@@ -182,3 +183,33 @@ def test_read_switch_off(monkeypatch):
     intel.board.probes = [(*m.xy(ex), 3, 0, 1)]
     portalprobe.probe.read(ct, m, NOW, NORMAL)
     assert portalprobe.probe.wall_dirs == set() and ex not in m.reserved
+
+
+# --- movement hooks
+def test_why_not_wall_dir():
+    m, h, ex = board()
+    assert movement.can_move(m, h, N, NOW, pol=NORMAL)
+    portalprobe.probe.wall_dirs = {N}
+    assert movement.why_not(m, h, N, NOW, pol=NORMAL) == "portal"
+    assert not movement.can_move(m, h, N, NOW, pol=NORMAL)
+    assert movement.can_move(m, h, E, NOW, pol=NORMAL)
+    portalprobe.probe.wall_dirs = set()
+
+
+def test_sprint_sets_next_dir_to_first_unsent_step():
+    m = see_all(blank(16, 16, now=NOW)); m.my_team = 0
+    h = m.idx(5, 5); stamp_self(m, [m.idx(5, 7), m.idx(5, 6), h])
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
+    tiles = [m.idx(5, 7), m.idx(5, 6), h]
+    sent = movement.sprint(ct, m, tiles, h, [N, N, N, E], NOW, pol=NORMAL)
+    assert portalprobe.probe.next_dir == ([N, N, N, E][len(sent)] if len(sent) < 4 else -1)
+    assert len(sent) < 4 and portalprobe.probe.next_dir != -1
+
+
+def test_sprint_whole_path_sent_next_dir_none():
+    m = see_all(blank(16, 16, now=NOW)); m.my_team = 0
+    h = m.idx(5, 5); stamp_self(m, [m.idx(5, 7), m.idx(5, 6), h])
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
+    portalprobe.probe.next_dir = 2
+    movement.sprint(ct, m, [m.idx(5, 7), m.idx(5, 6), h], h, [N], NOW, pol=NORMAL)
+    assert portalprobe.probe.next_dir == -1
