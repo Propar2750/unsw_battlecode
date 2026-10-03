@@ -377,3 +377,29 @@ def test_step_p_longest_crossing_peer_decides():
 def test_no_peers_no_effect():
     got, ct = _step_p(5, [])
     assert got not in ("portal-suicide", "portal-aside")
+
+
+def test_step_p_aside_prefers_a_step_that_is_not_an_avoided_portal():
+    import actions, normal_turn, pathfinding, safety
+    actions.take(); safety.clear_cache(); pathfinding.clear_cache()
+    normal_turn._first = False
+    normal_turn._load_rest()
+    m, h, ex = board()
+    m.set_edge(h, E, 3, 11); m.set_edge(m.idx(12, 2), W, 3, 11)     # a second portal, E; W stays plain
+    tiles = [m.idx(5, 5 + i) for i in range(4, -1, -1)]
+    stamp_self(m, tiles)
+    ct = FakeCt(16, 16, head=(5, 5), length=5, dragon_id=5)
+    portalprobe.probe.peers = [(N, 3, 0, 1)]
+    portalprobe.probe.wall_dirs = {N}
+    portalprobe.probe.avoid_dirs = {E}                               # E is first in heading order after N
+    assert normal_turn.execute_turn(ct, m, TilesBody(tiles), NOW) == "portal-aside"
+    assert ct.sent == ["MOVE W"]
+
+
+def test_step_p_debug_logs_run(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DEBUG", True)
+    for our_len, peer, expect in ((5, (N, 3, 0, 1), "portal-aside"), (3, (N, 5, 1, 0), "portal-suicide")):
+        got, ct = _step_p(our_len, [peer])
+        assert got == expect
+        assert any(l.startswith(f"PORTAL {expect[7:]} {NOW} {our_len} ") for l in ct.logs), ct.logs

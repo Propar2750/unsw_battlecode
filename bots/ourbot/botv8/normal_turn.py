@@ -139,8 +139,8 @@ def _portal_yield(ct, m, tiles, head: int, now: int, heading: int) -> str:
       - otherwise step aside now with a real move -> "portal-aside": never a split, which would
         leave our head on the tile for a crossing peer to hit (both would die).
     The portal edges with peers are already walls (portalprobe.read), so can_move refuses them.
-    Step aside = the first legal step in heading order that enemy_check and friendly_check
-    don't flag, else the first legal step.
+    Step aside = the first legal step in heading order that portal_check (a portal to avoid),
+    enemy_check and friendly_check don't flag, else the first legal step.
     """
     small = hyperparameters.PORTAL_SMALL_LENGTH
     crossing = [p for p in portalprobe.probe.peers if p[2] or (p[1] <= small and p[3])]
@@ -148,16 +148,17 @@ def _portal_yield(ct, m, tiles, head: int, now: int, heading: int) -> str:
     legal = [d for d in order if movement.can_move(m, head, d, now, pol=POL)]
     if crossing and (not legal or ct.get_length() < max(p[1] for p in crossing)):
         if config.DEBUG:
-            ct.output_log("PORTAL suicide", now, crossing)
+            ct.output_log("PORTAL suicide", now, ct.get_length(), legal, crossing)
         return "portal-suicide"
     if not legal:
         return ""
     base = head * 4
-    pick = next((d for d in legal if not safety.enemy_check(m, m.nbr[base + d], now, tiles, pol=POL)
+    pick = next((d for d in legal if not safety.portal_check(d)
+                 and not safety.enemy_check(m, m.nbr[base + d], now, tiles, pol=POL)
                  and not safety.friendly_check(m, m.nbr[base + d], now, tiles, pol=POL)), legal[0])
     actions.move(ct, movement.DIRS[pick])
     if config.DEBUG:
-        ct.output_log("PORTAL aside", now, pick, crossing)
+        ct.output_log("PORTAL aside", now, ct.get_length(), pick, crossing)
     return "portal-aside"
 
 
