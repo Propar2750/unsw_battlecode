@@ -79,8 +79,60 @@ REGISTER("pathfinding.can_enter", [](cases::CaseCtx& c) -> Val {
     return Val::boolean(pathfinding::can_enter(m, idx, t, now, max_age, body));
 });
 
+// VirtualBody(tiles) keeps the very sequence it was given, and a pytest (test_virtual_body_matches_the_old_
+// loops_on_random_bodies) passes a tuple: Python's self then holds tiles=(..). The bot passes a list at every
+// call site, and C++'s tiles is a vector. These two adapter-only types remember the container kind, so such
+// a case compares every field (tiles' values included) instead of being dropped; the port is untouched.
+struct IntSeq {                 // a Python list or tuple of ints
+    std::vector<int> v;
+    bool tuple = false;
+};
+struct VirtualBodyInit {        // a constructed VirtualBody, and whether Python's tiles is a tuple
+    VirtualBody vb;
+    bool tuple = false;
+};
+namespace cases {
+template <> struct ArgCodec<IntSeq> {
+    static IntSeq dec(const Val& v, CaseCtx&)
+    {
+        if (v.kind() == Val::Kind::Tuple) return IntSeq{world::codec::dec_int_tuple(v), true};
+        return IntSeq{world::codec::Codec<std::vector<int>>::dec(v), false};
+    }
+    static Val enc(const IntSeq& x, const world::Args&)
+    {
+        return x.tuple ? world::codec::enc_int_tuple(x.v) : world::codec::Codec<std::vector<int>>::enc(x.v);
+    }
+};
+template <> struct ArgCodec<VirtualBodyInit> {
+    static VirtualBodyInit dec(const Val& v, CaseCtx&)
+    {
+        Val::Fields fields = v.fields();
+        bool tuple = false;
+        for (auto& f : fields)
+            if (f.first == "tiles" && f.second.kind() == Val::Kind::Tuple) {
+                f.second = world::codec::Codec<std::vector<int>>::enc(world::codec::dec_int_tuple(f.second));
+                tuple = true;
+            }
+        VirtualBodyInit out;
+        world::decode(Val::obj(v.obj_type(), std::move(fields)), out.vb);
+        out.tuple = tuple;
+        return out;
+    }
+    static Val enc(const VirtualBodyInit& x, const world::Args&)
+    {
+        const Val v = world::encode(x.vb);
+        if (!x.tuple) return v;
+        Val::Fields fields = v.fields();
+        for (auto& f : fields)
+            if (f.first == "tiles") f.second = world::codec::enc_int_tuple(x.vb.tiles);
+        return Val::obj(v.obj_type(), std::move(fields));
+    }
+};
+}  // namespace cases
+
 REGISTER("pathfinding.VirtualBody.__init__", [](cases::CaseCtx& c) -> Val {
-    c.init_self(VirtualBody(c.arg<std::vector<int>>(1)));
+    const IntSeq& tiles = c.arg<IntSeq>(1);
+    c.init_self(VirtualBodyInit{VirtualBody(tiles.v), tiles.tuple});
     return Val::none();
 });
 
