@@ -3,7 +3,7 @@
 Date: 2026-10-02
 Branch: `feat/botv7-explore-ally-penalty` (worktree `../unsw_battlecode-explore`), off main 435e756 (friendly_check + pearl veto merged).
 Issue: #16. Phase 1 (friendly_check) is merged: docs/specs/2026-10-02-friendly-check.md.
-Status: approved by the user ("implement it"); implementing.
+Status: implemented and merged into botv7 (user, 2026-10-03: "merge both into botv7"); results in §9.
 
 ## What the user said (verbatim)
 
@@ -129,3 +129,28 @@ Merging is the user's call.
 3. `explorer.explore_dir` sort + its docstring + tests;
 4. DEBUG log;
 5. results + spec status.
+
+## 9. Results (2026-10-03) and decision
+
+Regression by §7 on fbc24c9 vs botv7 main 435e756. Results: `arena/results/20261002-230059-ex-ab.md`, `20261002-230944-ex-v5.md`, `20261002-231636-ex-log.md`, `20261002-234602-ex-dbg.md`, CPU `lab/cpucheck/out/ex-australia/summary.md`, analysis `lab/ex/` (lab is local only).
+
+| | branch | main |
+|---|---|---|
+| A/B, 64 games | 37-0-27 (57.8%, CI 46–69%) | |
+| vs botv5, 32 games | 19-13 (59.4%) | – |
+| deaths per 1k dragon-turns | 38.4 | 40.3 |
+| box events / ally-closed deaths per 1k | 9.43 / 6.07 | 9.82 / 6.28 |
+| stand-offs ≥3 / ≥6 rounds per 1k | 4.52 / 0.36 | 4.87 / 0.52 |
+| fallback share (16 logged games) | 10.12% | 10.80% |
+| explore overlap pairs per 1k explore turns (all / heads within 3 and target nearer the other) | 345 / 89.4 | 335 / 99.0 |
+| map seen r100 / r200 (A/B) | 87.4% / 92.0% | 86.5% / 90.8% |
+| hidden restarts (australia + help) | 422 (australia 0) | 505 (australia 0) |
+
+- **Met:** the A/B is not worse; stand-offs, fallback share and CPU are no worse.
+- **Not met:** explore overlap. It fell about 10% in the cases the penalty can see, but two-thirds of the overlapping pairs have their heads outside each other's view.
+- **The penalty's reach:** it changed the first candidate on 13.5% of explore turns (DEBUG run).
+- **Caveats:**
+  - Team A won 41 of 64 A/B games, and most of the branch's edge came from playing as A.
+  - Portals went 0/4 for the branch. The queen doesn't use the penalty, so this is indirect or noise.
+
+Decision (user, verbatim): "merge both into botv7". Merged.
