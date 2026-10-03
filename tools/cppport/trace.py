@@ -107,6 +107,7 @@ _aliases = []        # (module, name, original, wrapper): re-bound `from X impor
 _checks = ()         # (namespace, name, expected object): the monkeypatch identity checks
 _added_roots = ()    # what install() added to world.BOT_ROOTS
 _unit = None
+_cases_dir = None    # where case files go (None: <out>/cases); blobs always go to <out>/blobs
 _unit_counts = {}    # qualname -> cases recorded (or in flight) in the current unit
 _seen = set()        # (qualname, before sha, args sha)
 _blobs = set()       # shas known to be on disk
@@ -225,6 +226,19 @@ def set_unit(unit):
     global _unit
     _unit = unit
     _unit_counts.clear()
+
+
+def set_cases_dir(path):
+    """Write case files into path (None: back to <out>/cases). Blobs stay in the shared <out>/blobs."""
+    global _cases_dir
+    _cases_dir = Path(path) if path is not None else None
+
+
+def sample_turn(turn_no, rnd, every=10):
+    """The game sampling switch: record a process's first two turns (turn_no 1 and 2: lazy map rows, and a
+    split child's first turns, whatever round they fall in) and every round divisible by `every`. All other
+    turns stay passive: the caller leaves the unit None and the wrappers only test `_unit is None`."""
+    return turn_no <= 2 or rnd % every == 0
 
 
 def capture_line(line):
@@ -451,7 +465,7 @@ def _finish(qn, st, unit, key, args, kwargs, implicit, ids, result, raised, line
         after_args = _put(_encode_args(args, kwargs, implicit, ids))
         text = (f"CASE {qn} {unit}\nBEFORE {key[1]}\nARGS {key[2]}\nRESULT {res}\n"
                 f"AFTER {after} {after_args}\nSTDOUT {encode(lines)}\n")
-        _append(_out / "cases" / f"{qn}.cases", text)
+        _append((_cases_dir or _out / "cases") / f"{qn}.cases", text)
     except Exception as e:      # noqa: BLE001
         _release(qn, st, key)
         _skip_error(st, e)
