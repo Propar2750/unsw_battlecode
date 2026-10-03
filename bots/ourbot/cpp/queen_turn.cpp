@@ -26,10 +26,68 @@ namespace {
 const policy::Policy& POL = policy::QUEEN;
 
 // _CODE_RANK (queen_turn.py:80): a dict lookup; any other code is a KeyError.
+int _code_rank(int code)
+{
+    if (code == safety::ROOM) return 0;
+    if (code == safety::UNKNOWN_NO_PATH) return 1;
+    if (code == safety::NO_WAY_BACK) return 2;
+    throw std::out_of_range("_CODE_RANK");
+}
+}  // namespace
+
 void _load_rest()
 {
     if (_rest) return;
     _rest = true;   // the lazy imports and gc calls have no C++ counterpart
+}
+
+std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
+{
+    const bool fresh = _first;
+    _first = false;
+    if (!fresh) _load_rest();   // every turn but the first: planning modules
+    const unswbc::Position pos = ct.get_position();
+    const int head = m.idx(pos.x, pos.y);
+    const std::vector<int>& tiles = body.tiles;
+    const int heading = movement::DIR_INT[ct.get_dir()];
+    if (fresh) return first_turn(ct, m, tiles, head, now, heading);
+    if (defense::defend(ct, m, body, now)) return "defense";
+    if (head >= 0 && !tiles.empty()) {
+        if (now < hp::QUEEN_SPLIT_UNTIL_ROUND) {
+            const int k = splitting::decide(ct, m, body, now, POL);
+            if (k != 0 && _split_safe(m, tiles, head, k, now)) {
+                if (config::DEBUG) ct.output_log("QUEEN split", now, k, ct.get_length());
+                actions::split(ct, k);
+                return "split";
+            }
+        }
+        if (hp::ROUTES) {
+            const std::optional<routes::Route> r = routes::plan(m, head, now, tiles, false, false, POL);
+            if (r.has_value() &&
+                !movement::sprint(ct, m, tiles, head, r->path, now,
+                                  std::set<int>(r->targets.begin(), r->targets.end()), false, POL)
+                     .empty())
+                return "route";
+        }
+        // routes.no_pearl: no candidate in the plan just run, so find_nearest_pearl would find
+        // none either: skip it (spec docs/specs/2026-10-03-cpu-cuts.md §D2)
+        pearls::PearlResult t;
+        if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL);
+        if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL);
+        if (t.has_value() &&
+            !movement::sprint(ct, m, tiles, head, std::get<2>(*t), now, std::set<int>{std::get<0>(*t)}, false, POL)
+                 .empty())
+            return "pearl";
+        if (hp::EXPLORE) {
+            const std::optional<std::vector<int>> p = explorer::explore_dir(m, tiles, head, now, heading, POL);
+            if (p.has_value() && !p->empty() &&
+                !movement::sprint(ct, m, tiles, head, *p, now, std::set<int>{}, true, POL).empty())
+                return "explore";
+        }
+        if (_patrol(ct, m, tiles, head, now)) return "patrol";
+        if (_idle(ct, m, tiles, head, now, heading)) return "idle";
+    }
+    return _fallback(ct, m, tiles, head, now, heading);
 }
 
 bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head, int k, int now)
