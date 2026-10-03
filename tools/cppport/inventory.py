@@ -19,7 +19,7 @@ STAGES = [
     ["fallback", "explorer", "patrol", "splitting", "pearls"], ["routes"],
     ["attacking", "merge", "defense", "defendqueen"], ["normal_turn", "queen_turn"], ["main"],
 ]
-# stage 0 is policy/config/hyperparameters; the list above is indexed so that mapping is 1.
+# MODULE_STAGE is the index in STAGES: policy/config/hyperparameters = 0, mapping = 1, ..., main = 13.
 MODULE_STAGE = {m: i for i, grp in enumerate(STAGES) for m in grp}
 STAGE_OVERRIDE = {"merge.merging": 5}
 SINGLETONS = {("intel", "board"): "intel.Intel", ("enemy_length", "enemies"): "enemy_length.EnemyLengths",
@@ -50,14 +50,15 @@ def _collect(mods):
 
 
 def _imports(tree, mods):
-    """alias -> module for `import x [as y]`; name -> (module, name) for `from x import Y [as Z]`.
-    Lazy imports inside functions count too."""
+    """alias -> set of modules for `import x [as y]` (one alias may bind several modules, e.g. main's
+    `import queen_turn as planner` / `import normal_turn as planner`); name -> (module, name) for
+    `from x import Y [as Z]`. Lazy imports inside functions count too."""
     mod_alias, from_names = {}, {}
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
             for a in n.names:
                 if a.name in mods:
-                    mod_alias[a.asname or a.name] = a.name
+                    mod_alias.setdefault(a.asname or a.name, set()).add(a.name)
         elif isinstance(n, ast.ImportFrom) and n.module in mods:
             for a in n.names:
                 from_names[a.asname or a.name] = (n.module, a.name)
@@ -77,6 +78,7 @@ def _callees(funcs, imports, qn):
     mod, cls, _, _, node = funcs[qn]
     mod_alias, from_names = imports[mod]
     out = []
+    classes = {(m2, c2) for (m2, c2, *_r) in funcs.values() if c2}
 
     def method_of(clsq, meth):
         return f"{clsq}.{meth}" if f"{clsq}.{meth}" in funcs else None
@@ -97,17 +99,20 @@ def _callees(funcs, imports, qn):
                 if b == "self" and cls:
                     t = method_of(f"{mod}.{cls}", attr)
                 elif b in mod_alias:
-                    t = _resolve_target(funcs, mod_alias[b], attr)
+                    for am in sorted(mod_alias[b]):
+                        extra = _resolve_target(funcs, am, attr)
+                        if extra and extra != qn and extra not in out:
+                            out.append(extra)
                 elif (mod, b) in SINGLETONS:
                     t = method_of(SINGLETONS[(mod, b)], attr)
-                elif b in from_names and (from_names[b][1] in {c2 for (m2, c2, *_r) in funcs.values() if c2 and m2 == from_names[b][0]}):
+                elif b in from_names and from_names[b] in classes:
                     t = method_of(f"{from_names[b][0]}.{from_names[b][1]}", attr)  # Class.method(...)
                 elif b in ("s", "search"):
                     t = method_of("pathfinding.Search", attr)
                 elif b == "m" or b == "mp":
                     t = method_of("mapping.Map", attr)
             elif isinstance(base, ast.Attribute) and isinstance(base.value, ast.Name):
-                m2 = mod_alias.get(base.value.id)
+                m2 = next(iter(mod_alias.get(base.value.id, ())), None)
                 if m2 and (m2, base.attr) in SINGLETONS:
                     t = method_of(SINGLETONS[(m2, base.attr)], attr)
                 elif m2 and f"{m2}.{base.attr}.{attr}" in funcs:
