@@ -163,4 +163,45 @@ int _advance(const mapping::Map& m, std::vector<int>& body, std::set<int>& eaten
     return t;
 }
 
+std::optional<Walk> walk(const mapping::Map& m, const pathfinding::Search& s, const std::vector<int>& seq,
+                         const std::vector<int>& body_tiles, int now, Legs& legs, bool portals)
+{
+    std::vector<int> body(body_tiles);
+    std::set<int> eaten;
+    std::vector<int> walked;
+    int t = 0;
+    int cur = -1;
+    for (std::size_t i = 0; i < seq.size(); ++i) {
+        const int p = seq[i];
+        if (eaten.count(p) != 0) return std::nullopt;
+        std::vector<int> path;
+        if (i == 0) {
+            path = s.path_tiles(p).value();   // None would crash in Python's _advance (TypeError)
+            t = _advance(m, body, eaten, path, t, now);
+        } else {
+            std::optional<std::vector<int>> leg = _leg(m, cur, p, now, legs, nullptr, portals);
+            if (!leg) return std::nullopt;     // ignoring our body can only help: round it can't reach p either
+            path = std::move(*leg);
+            std::vector<int> b2(body);
+            std::set<int> e2(eaten);
+            int nt = _advance(m, b2, e2, path, t, now);
+            if (nt < 0) {
+                leg = _leg(m, cur, p, now, legs, &body, portals);
+                if (!leg) return std::nullopt;
+                path = std::move(*leg);
+                b2 = body;
+                e2 = eaten;
+                nt = _advance(m, b2, e2, path, t, now);
+            }
+            body = std::move(b2);
+            eaten = std::move(e2);
+            t = nt;
+        }
+        if (t < 0) return std::nullopt;
+        walked.insert(walked.end(), path.begin(), path.end());
+        cur = p;
+    }
+    return Walk(static_cast<int>(eaten.size()), t, std::move(body), std::move(walked));
+}
+
 }  // namespace routes

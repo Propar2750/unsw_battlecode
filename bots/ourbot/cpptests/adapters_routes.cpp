@@ -111,3 +111,14 @@ REGISTER("routes.candidates", [](cases::CaseCtx& c) -> Val {
     const auto [s, cands] = routes::candidates(m, head, now, body, c.pol_kw("pol"), friendly, claims);
     return Val::tuple({c.enc(*s), c.enc(cands)});
 });
+
+REGISTER("routes.walk", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const Search& s = c.arg<Search>(1);
+    const std::vector<int>& seq = seq_arg(c, 2);
+    const std::vector<int>& body = seq_arg(c, 3);
+    const int now = c.int_arg(4);
+    routes::Legs& legs = c.arg<routes::Legs>(5);
+    const bool portals = bool_param(c, 6, "portals", true);
+    return c.enc(routes::walk(m, s, seq, body, now, legs, portals));
+});
