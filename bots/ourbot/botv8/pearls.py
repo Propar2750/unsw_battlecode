@@ -164,6 +164,10 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
         (bounded by the map's pearl tiles);
       - veto is per process: no sharing between allies, a split child starts empty;
         so is `claimed` (filled only from sonar words heard by this process);
+      - when no pearl can be a candidate (_remembered_in_reach False: none recent
+        enough, unvetoed and unclaimed, or all out of walking reach) it returns None
+        before the enemy/friendly checks and the BFS: the same answer, no veto written
+        (spec docs/specs/2026-10-03-cpu-cuts.md §D1, §D1');
       - only candidates looked at are vetoed: those before the returned one whose first
         direction failed (also when ok[d] is cached False), none after it; all of them if None;
       - only NO_WAY_BACK vetoes: a pearl behind an enemy_check / friendly_check first step
@@ -179,6 +183,8 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
     near = hyperparameters.PEARL_RADIUS
     budget = hyperparameters.MEMORY_PEARL_BUDGET - now
     free = pathfinding.free_steps(len(body_tiles))
+    if not _remembered_in_reach(m, head, now, free):
+        return None                             # no pearl can be a candidate: no BFS (spec cpu-cuts §D1)
     hb = head * 4
     avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)
              or safety.friendly_check(m, n, now, body_tiles, pol=pol)}
@@ -205,3 +211,43 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
             return idx, s.dist[idx], s.path(idx)
         veto[idx] = until                        # refused: don't circle back for it next turn
     return None
+
+
+def _remembered_in_reach(m, head: int, now: int, free: int) -> bool:
+    """False if find_remembered_pearl's BFS can't find a candidate, so it can skip it (spec
+    docs/specs/2026-10-03-cpu-cuts.md §D1, §D1'). True means "maybe": the search runs as before.
+
+    D1: a candidate is a seen pearl (m.pearl; always in m.pearl_tiles, as only
+    Map.update sets it, adding the tile), not vetoed, not claimed, more than
+    PEARL_RADIUS steps away (t >= PEARL_RADIUS + 1, so ceil(t / free) >=
+    ceil((PEARL_RADIUS + 1) / free)) with ceil(t / free) - last_seen <=
+    MEMORY_PEARL_BUDGET - now. No tile passing the round tests -> False.
+
+    D1': the BFS walks m.nbr: geometric steps plus linked portals (never an
+    unlinked one). A walk of t steps without a portal ends within wrapped
+    Manhattan t of the head; one through a portal first reaches a tile next
+    to a linked portal edge, then crosses (+1). So when no such tile is
+    within MEMORY_PEARL_RADIUS - 1 of the head, only pearls within
+    MEMORY_PEARL_RADIUS (wrapped Manhattan) can be reached: none -> False.
+
+    Edge cases: a linked portal side within MEMORY_PEARL_RADIUS - 1 -> D1'
+    never says False (the BFS decides). The queen (no portals at all) gets
+    the same bound, weaker than it could be but still exact. Cost: one pass
+    over m.pearl_tiles, then one wrapped distance per listed pearl and per
+    linked portal side.
+    """
+    pearl, last_seen = m.pearl, m.last_seen
+    lo = -(-(hyperparameters.PEARL_RADIUS + 1) // free) + now - hyperparameters.MEMORY_PEARL_BUDGET
+    vetoed, taken = veto.get, claimed.get
+    listed = [i for i in m.pearl_tiles if pearl[i] and last_seen[i] >= lo
+              and vetoed(i, -1) < now and taken(i, -1) < now]
+    if not listed:
+        return False
+    R = hyperparameters.MEMORY_PEARL_RADIUS
+    td = pathfinding.torus_dist
+    for ends in m._portals.values():
+        if len(ends) == 2:
+            for c in ends:
+                if td(m, head, c >> 2) < R or td(m, head, m.geo(c)) < R:
+                    return True
+    return any(td(m, head, i) <= R for i in listed)

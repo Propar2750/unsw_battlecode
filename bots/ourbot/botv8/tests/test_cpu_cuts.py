@@ -22,8 +22,10 @@ from trapboard import stamp_self
 N, E, S, W = 0, 1, 2, 3
 
 
-def random_board(rng, w, h, now):
-    """(m, head, body tail first) on a random but consistent board; caches cleared."""
+def random_board(rng, w, h, now, pearls_n=None, portals=True):
+    """(m, head, body tail first) on a random but consistent board; caches cleared.
+
+    pearls_n: how many seen pearls (default about n / 6); portals False: no portal edges."""
     m = Map(w, h)
     m.my_id, m.my_team = 5, 0
     for idx in range(m.n):
@@ -36,10 +38,10 @@ def random_board(rng, w, h, now):
                 m.set_edge(idx, d, 2, -1)
             elif r > 0.25:
                 m.set_edge(idx, d, 1, -1)                # else: never seen (optimistic open)
-    slots = rng.sample(range(m.n * 4), 6)
+    slots = rng.sample(range(m.n * 4), 6) if portals else []
     for pid, slot in enumerate(slots, 1):
         m.set_edge(slot >> 2, slot & 3, 3, pid // 2 + 1)  # pids 1, 2, 2, 3, 3, 4: 2 and 3 link, 1 and 4 stay unlinked
-    for idx in rng.sample(range(m.n), m.n // 6):
+    for idx in rng.sample(range(m.n), m.n // 6 if pearls_n is None else pearls_n):
         if m.last_seen[idx] >= 0:
             m.pearl[idx] = 1
             m.pearl_tiles.add(idx)
@@ -123,3 +125,76 @@ def test_d2_plan_sets_no_pearl_on_every_early_return():
     routes.no_pearl = False
     routes.plan(m, 3, 5, [1, 2, 3], False, True, pol=NORMAL)     # no pearl tiles
     assert routes.no_pearl
+
+
+@pytest.mark.parametrize("pol", [NORMAL, QUEEN])
+def test_d1_skip_only_when_the_search_finds_nothing(pol, monkeypatch):
+    """find_remembered_pearl with its pre-check == without it: same answer, same veto writes."""
+    rng = random.Random(23)
+    skipped = ran = 0
+    for i in range(500):
+        w, h = rng.choice([(9, 9), (14, 11), (30, 30), (40, 12)])
+        now = rng.randrange(5, 400)
+        m, head, body = random_board(rng, w, h, now, pearls_n=rng.choice([0, 1, 2, 4, 8, None]),
+                                     portals=rng.random() < 0.6)
+        free = pathfinding.free_steps(len(body))
+        skip = not pearls._remembered_in_reach(m, head, now, free)
+        veto0 = dict(pearls.veto)
+        got = pearls.find_remembered_pearl(m, head, now, body, pol=pol)
+        veto1 = dict(pearls.veto)
+        pearls.veto.clear()
+        pearls.veto.update(veto0)
+        safety.clear_cache()
+        pathfinding.clear_cache()
+        with monkeypatch.context() as mp:
+            mp.setattr(pearls, "_remembered_in_reach", lambda *a: True)
+            ref = pearls.find_remembered_pearl(m, head, now, body, pol=pol)
+        assert got == ref, i
+        assert pearls.veto == veto1, i
+        if skip:
+            skipped += 1
+            assert ref is None, i
+        else:
+            ran += 1
+    assert skipped > 30 and ran > 30, (skipped, ran)
+
+
+def test_d1_prime_portal_shortcut_keeps_the_search():
+    """A pearl 20 steps away by torus distance but 3 steps through a linked portal next to us is still found."""
+    w, h = 40, 40
+    m = Map(w, h)
+    m.my_id, m.my_team = 5, 0
+    now = 50
+    m.last_seen = [now] * m.n
+    m.next_spawn = [-1] * m.n
+    for idx in range(m.n):
+        for d in (N, W):
+            m.set_edge(idx, d, 1, -1)
+    head = m.idx(5, 5)
+    body = [m.idx(5, 7), m.idx(5, 6), head]
+    stamp_self(m, body)
+    m.set_edge(m.idx(5, 4), N, 3, 7)                     # portal 7: north edge of (5, 4) ...
+    m.set_edge(m.idx(25, 25), N, 3, 7)                   # ... linked to the north edge of (25, 25)
+    target = m.idx(25, 19)                               # (5,5)->(5,4)->cross->(25,24)->...->(25,19): 7 steps
+    m.pearl[target] = 1
+    m.pearl_tiles.add(target)
+    assert pathfinding.torus_dist(m, head, target) > 12
+    assert pearls._remembered_in_reach(m, head, now, 1)
+    got = pearls.find_remembered_pearl(m, head, now, body, pol=NORMAL)
+    assert got is not None and got[0] == target
+
+
+def test_d1_prime_far_pearls_without_portals_skip():
+    w, h = 40, 40
+    m = Map(w, h)
+    now = 50
+    m.last_seen = [now] * m.n
+    head = m.idx(5, 5)
+    far = m.idx(25, 25)
+    m.pearl[far] = 1
+    m.pearl_tiles.add(far)
+    assert not pearls._remembered_in_reach(m, head, now, 1)
+    near = m.idx(5, 13)                                  # 8 away: a candidate
+    m.pearl[near] = 1
+    m.pearl_tiles.add(near)
+    assert pearls._remembered_in_reach(m, head, now, 1)
