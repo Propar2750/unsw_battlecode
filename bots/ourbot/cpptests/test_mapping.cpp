@@ -107,3 +107,14 @@ TEST(mapping_eager_zero_width_raises_lazy_does_not) {
     CHECK(!lazy.complete);
     CHECK_EQ(lazy._todo, 5);
 }
+
+// mapping.py:204: an eager Map with w > 0 and h == 0 raises ValueError (Python: "attempt to assign sequence of
+// size 3 to extended slice of size 0"); a lazy one does not.
+TEST(mapping_eager_zero_height_raises_lazy_does_not) {
+    bool threw = false;
+    try { Map m(3, 0); } catch (const std::invalid_argument&) { threw = true; }
+    CHECK(threw);
+    Map lazy(3, 0, true);
+    CHECK(!lazy.complete);
+    CHECK_EQ(lazy._todo, 0);
+}

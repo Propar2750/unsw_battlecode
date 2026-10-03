@@ -52,6 +52,8 @@ Map::Map(int w_, int h_, bool lazy)
     // N/S the whole board shifted by one row (wrapping), E/W each row shifted by one tile (wrapping in the row).
     // Python's `for y in range(0, n, w)` raises ValueError for w == 0 (range step 0): kept as a throw.
     if (w == 0) throw std::invalid_argument("range() arg 3 must not be zero");
+    // h == 0 with w > 0: nbr[N::4] = <w values> into an empty extended slice raises ValueError (mapping.py:204).
+    if (h == 0) throw std::invalid_argument("attempt to assign sequence to extended slice of size 0");
     nbr.assign(static_cast<std::size_t>(4 * n), 0);
     for (int i = 0; i < n; ++i) {
         const int x = i % w, y0 = i - x;                 // i >= 0, w > 0
