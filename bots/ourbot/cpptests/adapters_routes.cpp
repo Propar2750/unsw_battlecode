@@ -101,3 +101,13 @@ Val enc_ranked(const std::vector<routes::Ranked>& xs)
 REGISTER("routes.ranked", [](cases::CaseCtx& c) -> Val {
     return enc_ranked(routes::ranked(c.arg<Map>(0), c.arg<Search>(1), seq_arg(c, 2)));
 });
+
+REGISTER("routes.candidates", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int head = c.int_arg(1), now = c.int_arg(2);
+    const std::vector<int>& body = seq_arg(c, 3);
+    const bool friendly = c.has_kw("friendly") ? c.kw<bool>("friendly") : true;
+    const bool claims = c.has_kw("claims") ? c.kw<bool>("claims") : true;
+    const auto [s, cands] = routes::candidates(m, head, now, body, c.pol_kw("pol"), friendly, claims);
+    return Val::tuple({c.enc(*s), c.enc(cands)});
+});

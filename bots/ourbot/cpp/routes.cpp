@@ -1,6 +1,8 @@
 // Port of routes.py. Spec docs/specs/cpp-port/routes.md.
 #include "routes.hpp"
 #include "hyperparameters.hpp"
+#include "pearls.hpp"
+#include "safety.hpp"
 #include <algorithm>
 #include <functional>
 #include <stdexcept>
@@ -19,6 +21,46 @@ Route::Route(std::vector<int> path_, std::vector<int> targets_, int kind_, int p
     steps = steps_;
     final = std::move(final_);
     score = score_;
+}
+
+std::tuple<std::shared_ptr<pathfinding::Search>, std::vector<int>> candidates(
+    const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, const policy::Policy& pol,
+    bool friendly, bool claims)
+{
+    const int hb = head * 4;
+    // m.nbr[hb:hb + 4] with Python's slice bounds (a negative start or stop counts from the end, then clamps)
+    const int len = static_cast<int>(m.nbr.size());
+    auto clamp = [len](int i) {
+        if (i < 0) i += len;
+        return i < 0 ? 0 : (i > len ? len : i);
+    };
+    const int lo = clamp(hb), hi = clamp(hb + 4);
+    std::set<int> avoid;
+    for (int k = lo; k < hi; ++k) {
+        const int d = k - lo;   // enumerate's index within the slice
+        const int n = m.nbr[static_cast<std::size_t>(k)];
+        if ((friendly && safety::portal_check(d)) || safety::enemy_check(m, n, now, body_tiles, pol) ||
+            (friendly && safety::friendly_check(m, n, now, body_tiles, pol)))
+            avoid.insert(n);
+    }
+    std::shared_ptr<pathfinding::Search> s =
+        pathfinding::bfs(m, head, now, {}, 0, 0, nullptr, false, {}, &avoid, pol.cross_portals);
+    const int base = now - 1;
+    const int cap = hp::ROUTE_CANDIDATES;
+    std::vector<int> cands;
+    // taken(idx, -1): pearls.claimed.get, or _NO_CLAIMS.get (always -1) without claims
+    auto taken = [claims](int idx) {
+        return (claims && pearls::claimed.contains(idx)) ? pearls::claimed.get(idx) : -1;
+    };
+    const pathfinding::Goal is_candidate = [&](int idx, int t) {
+        if (m.pearl_tiles.count(idx) != 0 && m.probable_pearl(idx, base + t) && taken(idx) < now) {
+            cands.push_back(idx);
+            return static_cast<int>(cands.size()) >= cap;
+        }
+        return false;
+    };
+    s->run(is_candidate, hp::PEARL_RADIUS);
+    return {s, cands};
 }
 
 std::vector<Ranked> ranked(const mapping::Map& m, const pathfinding::Search& s, const std::vector<int>& cands)
