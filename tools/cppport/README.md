@@ -11,3 +11,15 @@ Tools for the move-for-move C++ port of `bots/ourbot` (spec `bots/ourbot/docs/sp
 - `test_inventory.py` checks the row count, a few known rows, and that no back-edge exists beyond the allowed cycles.
 
 Resolution limits (best effort): `m`/`mp` parameters resolve to `mapping.Map` and `s`/`search` to `pathfinding.Search` when the method exists on that class; any other parameter name is left unresolved. An `import X as Y` alias that is bound to several modules (main's `planner` = `normal_turn` or `queen_turn`) resolves `Y.f` to every bound module that defines `f`. Calls through other objects, callbacks and `getattr` are not resolved.
+
+## pyval (spec §7.1)
+
+`pyval.py` and `bots/ourbot/cpptests/pyval.hpp` (test-only) are the shared text encoding of Python values used by the golden cases: Python writes it, C++ reads and writes it, and the two must be byte-equal. One value per line, no whitespace outside strings.
+
+- Scalars: `N`, `T`, `F` (bool is checked before int), integers as decimal text (unbounded; `-0` and leading zeros are rejected), floats `f<repr>` (`f0.5`, `finf`, `fnan`), strings `"..."` (only `\\`, `\"`, `\n` are escaped; UTF-8 is literal).
+- Containers: `[a,b]`, `(a,b)`, 1-tuple `(a,)`, `{k:v}` in insertion order, `s{a,b}` sorted ascending (by Python value; if elements are not comparable, by encoded text). Empty: `[]`, `()`, `{}`, `s{}`.
+- Objects `@Type{f=v,...}`: any `__slots__` (MRO base-first) or `__dict__` object; Enum members encode as `@Direction{value="N"}`. References `&name`. Decoding gives `PyObj(type, fields)` / `Ref(name)`.
+- Python: `encode(obj, hook=None)` (if `hook(obj)` returns a str it is used for that node, at any depth), `decode(str)` (raises `ValueError` with the offset).
+- C++: `Val::parse` / `Val::str()`; parse then str reproduces the input exactly (sets keep parsed order). Integers are kept as text; `as_int()`, `as_int64()`, `as_u64()` throw `std::runtime_error` on overflow or sign mismatch. Builders: `Val::none/boolean/integer/integer_u64/flt/str_/list/tuple/dict/set/obj/ref` (the caller gives sets in canonical order).
+- Edge cases: malformed input (unbalanced brackets, trailing junk, trailing commas other than the 1-tuple, bad escapes, bad numbers) throws in both languages.
+- Fixture `fixtures/pyval_samples.txt` has one value per line; both test suites round-trip every line.
