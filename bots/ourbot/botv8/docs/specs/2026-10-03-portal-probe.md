@@ -262,3 +262,24 @@ Same 124 games. Not a re-simulation: B's reaction is played with a 1-step check 
 - **All portal collisions:** our deaths 3,149 (25.4 per game) now -> 1,859 (15.0 per game) under either rule. If B crossed only when it was facing the portal, 1,412 (11.4 per game). Only 26% of Bs were facing the portal, so "B will cross" over-predicts.
 - The earlier report's 1,281 assumed a step-aside saved both dragons; playing B out gives 1,859.
 - Same pattern on all 271 botv8 ladder games now downloaded (`out_v2_all.txt`).
+
+## 13. Results (2026-10-03, branch HEAD 96183a4)
+
+- **Tests:** 889 pass. **Switch off = main:** same-seed logs identical to main on portals, islands, schooltime and devil (seed 7).
+- **Local A/B, probe on vs probe off** (same code, `PORTAL_PROBE` True/False), 3 repeats x both colours, 0 errors (`arena/results/20261003-171612-portal-ab-ladder`, `20261003-172155-portal-ab-maps`):
+
+| map | probe on wins |
+|---|---|
+| portals | 3/6 |
+| schooltime | 5/6 |
+| default | 4/6 |
+| slithery_fight | 4/6 |
+| queen_of_spades | 5/6 |
+| islands | 4/6 |
+| australia | 3/6 |
+| **total** | **28/42 = 66.7% (Wilson 95% CI 51.7-79.1%)** |
+
+- **Portal deaths on those replays** (`lab/portalprobe/analyze.py`, 42 games per arm): 48.1 -> 37.0 per game; ally head-on double deaths 981 -> 72; ally body hits 467 -> 992 (the designed trade: one dragon dies instead of two); enemy collisions 542 -> 445.
+- **Step-P suicides** (2 DEBUG games on portals, 74 suicides, 5 step-asides): 65 had no legal step left (only the walled portal edges), 9 were shorter than a stuck peer; mostly our length 2-4 against short peers with intent.
+- **CPU (sandboxed, lab/cpucheck):** portals max 67.6M, 0 hidden restarts. Schooltime: probe on 5 hidden restarts (one dragon, rounds 436-442, one game), probe off 3; max 96.8M vs 97.6M; no turn over 100M in either arm. Late-game restarts exist on main too (see the botv8 CPU notes); not attributed to the probe.
+- Local wins don't predict the ladder; the deciding check is the ladder re-run of `lab/portalprobe` after upload (§10.4).
