@@ -35,3 +35,6 @@ Behaviour and edge cases of the reorganisation:
 
 Download more: see the `ladder-replay-download` notes (`curl -sI .../api/matches/<id>/replay` → presigned
 URL → gzip). Put new games under the matching submission folder with the same names.
+
+**Since 2026-10-03:** use the `/ladder-pull` skill (`.claude/skills/ladder-pull/pull.py`, then optionally `analyze.py`):
+it fills `<subid>-<subname>/` for the newest submission in parallel; summaries go to `analysis/ladder-pull/`.
