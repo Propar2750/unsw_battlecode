@@ -41,5 +41,21 @@ std::tuple<std::string, int> _trapped(unswbc::Controller& ct, const mapping::Map
                                       const policy::Policy& pol);
 // :214. The direction sent, or -1.
 int step(unswbc::Controller& ct, const mapping::Map& m, int head, int d, int now, const policy::Policy& pol);
+// :242. The prefix of dirs to send this turn. Python's targets=() and room_check=False come before the
+// keyword-only pol, so they have no C++ default; targets is only tested for membership.
+std::vector<int> sprint_steps(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
+                              const std::vector<int>& dirs, int now, const std::set<int>& targets, bool room_check,
+                              const policy::Policy& pol, const std::vector<int>& ignore_heads = {},
+                              bool friendly = true);
+// :346. dirs[:k] for the longest k <= top whose end passes _end_ok, or []. Throws (Python's IndexError on
+// ks[-1]) when hp::SPRINT_MAX_CHECKS <= 0.
+std::vector<int> _shorter(const mapping::Map& m, const std::vector<int>& body_tiles,
+                          const std::vector<std::vector<int>>& bodies, int top, const std::vector<int>& dirs, int now,
+                          const std::set<int>& targets, bool room_check, const policy::Policy& pol,
+                          const std::vector<int>& ignore_heads = {}, bool friendly = true);
+// :360. Whether a sprint of k steps (bodies[k - 1] after it) may end the turn there.
+bool _end_ok(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<std::vector<int>>& bodies,
+             int k, int now, const std::set<int>& targets, bool room_check, const policy::Policy& pol,
+             const std::vector<int>& ignore_heads = {}, bool friendly = true);
 
 }  // namespace movement
