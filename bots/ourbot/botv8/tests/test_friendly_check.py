@@ -374,12 +374,13 @@ def test_explore_rejects_a_flagged_direction(monkeypatch):
     m.last_seen[m.idx(4, 5)] = -1                            # 3 steps: N, W, N (or W, N, N)
     m.last_seen[m.idx(8, 7)] = -1                            # 3 steps east
     head = m.idx(5, 7)
-    path = explorer.explore_dir(m, body, head, NOW, N, pol=NORMAL)
+    pol = NORMAL._replace(explore_ally_penalty=0)            # the ally is closer to (4, 5): its penalty alone would pick E
+    path = explorer.explore_dir(m, body, head, NOW, N, pol=pol)
     assert path is not None and path[0] == E                 # N (onto (5, 6)) boxes the ally in
     monkeypatch.setattr(hyperparameters, "FRIENDLY_CHECK", False)
     pathfinding.clear_cache()
     safety.clear_cache()
-    assert explorer.explore_dir(m, body, head, NOW, N, pol=NORMAL)[0] == N
+    assert explorer.explore_dir(m, body, head, NOW, N, pol=pol)[0] == N
 
 
 def test_explore_gives_up_when_every_candidate_is_flagged():

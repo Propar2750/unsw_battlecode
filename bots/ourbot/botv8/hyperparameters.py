@@ -46,6 +46,7 @@ SPRINT_MAX_CHECKS = 3  # sprint lengths (longest first) given the end-of-turn en
 EXPLORE = True         # head for unseen tiles or unlinked portals when there is no pearl target (main.py)
 EXPLORE_RADIUS = 20    # walking steps the explorer's BFS looks for unknown tiles / unlinked portals within
 EXPLORE_TRIES = 7      # candidates (nearest first) whose first step is tried before giving up
+EXPLORE_ALLY_PENALTY = 3  # steps added to a candidate an ally head in view (not our queen) is closer to (policy.NORMAL; 0 = off; spec docs/specs/2026-10-02-explore-ally-penalty.md)
 
 # Endgame merge (communication.py, main.py): the longest dragon wins the round-500 tiebreak
 MERGE_ROUNDS = 75      # in the last this-many rounds, broadcast (head, length) by sonar and suicide next to a longer ally

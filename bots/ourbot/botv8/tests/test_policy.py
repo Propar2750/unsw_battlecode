@@ -17,6 +17,8 @@ def test_values():
     assert not policy.QUEEN.may_trade and policy.QUEEN.may_split and policy.NORMAL.may_split
     assert policy.QUEEN.avoid_reported_enemies and not policy.NORMAL.avoid_reported_enemies
     assert policy.QUEEN.avoid_portal_tiles and not policy.NORMAL.avoid_portal_tiles
+    assert policy.NORMAL.explore_ally_penalty == hyperparameters.EXPLORE_ALLY_PENALTY == 3
+    assert policy.QUEEN.explore_ally_penalty == 0
 
 
 def test_for_id_queens_are_0_and_1():
