@@ -27,10 +27,29 @@ class Ref:
 
 
 def _str(s):
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r") + '"'
+
+
+def _sorted_texts(items, enc):
+    """Canonical set order, independent of hash order: all ints or all strs sort by value; all tuples sort by
+    value only if every pair is comparable; anything else sorts the whole set by encoded text."""
+    if all(type(x) is int for x in items) or all(type(x) is str for x in items):
+        return [enc(x) for x in sorted(items)]
+    if all(type(x) is tuple for x in items):
+        try:
+            for a in items:
+                for b in items:
+                    a < b
+            return [enc(x) for x in sorted(items)]
+        except TypeError:
+            pass
+    return sorted(enc(x) for x in items)
 
 
 def _obj_fields(obj):
+    cls = type(obj)
+    if not hasattr(obj, "__dict__") and not any("__slots__" in c.__dict__ for c in cls.__mro__ if c is not object):
+        raise TypeError(f"pyval: cannot encode value of type {cls.__name__}")
     out = []
     for cls in reversed(type(obj).__mro__):
         slots = cls.__dict__.get("__slots__", ())
@@ -78,12 +97,7 @@ def encode(obj, hook=None):
         if isinstance(o, dict):
             return "{" + ",".join(enc(k) + ":" + enc(v) for k, v in o.items()) + "}"
         if isinstance(o, (set, frozenset)):
-            try:
-                items = sorted(o)
-                texts = [enc(x) for x in items]
-            except TypeError:
-                texts = sorted(enc(x) for x in o)
-            return "s{" + ",".join(texts) + "}"
+            return "s{" + ",".join(_sorted_texts(list(o), enc)) + "}"
         return "@" + type(o).__name__ + "{" + ",".join(k + "=" + enc(v) for k, v in _obj_fields(o)) + "}"
     return enc(obj)
 
@@ -175,6 +189,7 @@ class _Parser:
             items, trailing = self.seq("}", self.value)
             if trailing:
                 self.err("trailing comma in set")
+            self.hashable(items)
             return set(items)
         if c == "@":
             self.i += 1
@@ -205,7 +220,15 @@ class _Parser:
         items, trailing = self.seq("}", self.pair)
         if trailing:
             self.err("trailing comma in dict")
+        self.hashable([k for k, _ in items])
         return dict(items)
+
+    def hashable(self, xs):
+        for x in xs:
+            try:
+                hash(x)
+            except TypeError:
+                self.err("unhashable set element / dict key")
 
     def string(self):
         self.eat('"')
@@ -222,6 +245,8 @@ class _Parser:
                 self.i += 1
                 if e == "n":
                     out.append("\n")
+                elif e == "r":
+                    out.append("\r")
                 elif e in ('"', "\\"):
                     out.append(e)
                 else:

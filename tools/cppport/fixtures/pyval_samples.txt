@@ -40,3 +40,4 @@ s{"a","b"}
 [&map0,&claimed]
 @Holder{ref=&NORMAL,items=[&a,1]}
 (18446744073709551615,-1,f2.5,"s",N)
+"a\rb\r\n"

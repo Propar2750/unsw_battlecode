@@ -101,7 +101,7 @@ private:
             case Kind::Str:
                 o += '"';
                 for (char c : text_) {
-                    if (c == '\\') o += "\\\\"; else if (c == '"') o += "\\\""; else if (c == '\n') o += "\\n"; else o += c;
+                    if (c == '\\') o += "\\\\"; else if (c == '"') o += "\\\""; else if (c == '\n') o += "\\n"; else if (c == '\r') o += "\\r"; else o += c;
                 }
                 o += '"'; break;
             case Kind::List: seq(o, "[", "]"); break;
@@ -226,7 +226,7 @@ private:
                 if (c == '\\') {
                     if (at_end()) fail("unterminated string");
                     char e = s[i++];
-                    if (e == 'n') out += '\n'; else if (e == '"' || e == '\\') out += e; else { --i; fail("bad escape"); }
+                    if (e == 'n') out += '\n'; else if (e == 'r') out += '\r'; else if (e == '"' || e == '\\') out += e; else { --i; fail("bad escape"); }
                 } else out += c;
             }
         }
