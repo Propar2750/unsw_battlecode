@@ -18,3 +18,8 @@ Each entry: where, what, and why it is copied as it is. None is fixed in the por
 
 1. **Loop variable `i` is shadowed between step 4 and step 6** (`selfbody.py:181-194` vs `:212` vs `:226`). Step 4 counts the linked parts in `i`; the step-5 `for i, t in enumerate(tiles)` overwrites it with `n - 1`; step 6's guard `len(view) > n - i` was meant as "more parts in view than the chain linked" but always evaluates `len(view) > 1`. Effect: step 6 usually runs its loop. The loop body only writes `occ` for unstamped parts, which are none when everything was linked, so the result is the same and only CPU differs. Ported with a single shared `i`; `t` is shadowed the same way (unused afterwards).
 2. **`length == 0` crashes `update`** (`selfbody.py:138, 162, 169`). `[-1]*(-1)` is empty, so tiles = `[head]`, then `del tiles[:1]` empties it and `tiles[-1]` raises IndexError, after `self.predicted` was cleared. C++ throws `std::out_of_range` at the same point. The engine never reports length 0.
+
+## pathfinding (Task 14)
+
+1. **`Search.dist_to` leaves `found` alone when it doesn't search** (`pathfinding.py:192-203`). The docstring says it "overwrites .found like any other query". But it calls `run` only when idx is unreached and the queue is non-empty. When idx is already reached, or the search is complete, `found` keeps the previous query's answer. Ported as written.
+2. **`Search(start=-1)` (head unknown) has a reachable tile -1** (`pathfinding.py:144-148`): `dist = {-1: 0}`, so `reached(-1)` is True, `dist_to(-1)` is 0, and `path(-1)` / `path_tiles(-1)` are `[]`. `bfs(m, -1, now)` caches this empty Search under the key `(-1, max_age, portals)`. Callers check `head < 0` before asking, so it doesn't show. Ported as written.

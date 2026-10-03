@@ -25,6 +25,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <memory>
 #include <stdexcept>
 #include <tuple>
 #include <unordered_map>
@@ -352,7 +353,7 @@ std::string encode_world(const Args& args)
     w.emplace_back("portalprobe", Val::obj("portalprobe", {{"probe", encode(portalprobe::probe)}}));
     w.emplace_back("explorer", Val::obj("explorer", {{"ally_log", E(explorer::ally_log)}}));
     Val::DictItems cache;
-    for (const auto& kv : pathfinding::_cache) cache.emplace_back(E(kv.first), encode(kv.second, args));
+    for (const auto& kv : pathfinding::_cache) cache.emplace_back(E(kv.first), encode(*kv.second, args));
     w.emplace_back("pathfinding", Val::obj("pathfinding", {{"_cache", Val::dict(std::move(cache))},
                                                            {"_cache_m", enc_map_ref(pathfinding::_cache_m, args)},
                                                            {"_cache_now", E(pathfinding::_cache_now)}}));
@@ -413,7 +414,7 @@ void load_world(const Val& v, const Args& args)
     { Reader m(r.val("portalprobe"), "portalprobe"); decode(m.val("probe"), probe); m.done(); }
     std::vector<PyLogLine> ally_log;
     { Reader m(r.val("explorer"), "explorer"); m.next("ally_log", ally_log); m.done(); }
-    PyDict<pathfinding::CacheKey, pathfinding::Search, PyHash> cache;
+    PyDict<pathfinding::CacheKey, std::shared_ptr<pathfinding::Search>, PyHash> cache;
     const mapping::Map* cache_m;
     std::optional<int> cache_now;
     {
@@ -423,8 +424,8 @@ void load_world(const Val& v, const Args& args)
         for (const auto& kv : cv.dict_items()) {
             const pathfinding::CacheKey k = Codec<pathfinding::CacheKey>::dec(kv.first);
             if (cache.contains(k)) fail("duplicate dict key");
-            pathfinding::Search s;
-            decode(kv.second, s, args);                 // no body store: a cached Search has no body
+            auto s = std::make_shared<pathfinding::Search>();
+            decode(kv.second, *s, args);                // no body store: a cached Search has no body
             cache.set(k, std::move(s));
         }
         cache_m = dec_map_ref(m.val("_cache_m"), args);
