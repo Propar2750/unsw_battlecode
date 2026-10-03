@@ -20,6 +20,8 @@ bool bool_param(cases::CaseCtx& c, int i, const char* name, bool dflt)
     if (c.n_args() > i) return c.bool_arg(i);
     return c.has_kw(name) ? c.kw<bool>(name) : dflt;
 }
+// pol: keyword-only in Python, positional only in _raw
+const policy::Policy& pol_of(cases::CaseCtx& c) { return c.pol_kw("pol"); }
 
 // _turn_cache's result, the dict itself written inline: keys as the world writes them, a (code, count)
 // under a room key and a bool under an escape key.
@@ -48,4 +50,44 @@ REGISTER("safety.clear_cache", [](cases::CaseCtx&) -> Val {
 
 REGISTER("safety._turn_cache", [](cases::CaseCtx& c) -> Val {
     return enc_safety_cache(safety::_turn_cache(c.arg<Map>(0), c.int_arg(1)));
+});
+
+REGISTER("safety._room_search", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const pathfinding::VirtualBody& vb = c.arg<pathfinding::VirtualBody>(1);
+    const int head = c.int_arg(2), now = c.int_arg(3), max_age = c.int_arg(4), room = c.int_arg(5);
+    const bool portals = bool_param(c, 6, "portals", true);
+    return c.enc(safety::_room_search(m, vb, head, now, max_age, room, portals));
+});
+
+REGISTER("safety._safety", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const std::vector<int>& body = c.arg<std::vector<int>>(1);
+    const std::vector<int>& path = c.arg<std::vector<int>>(2);
+    const int now = c.int_arg(3);
+    const bool eat = bool_param(c, 4, "eat", true);
+    return c.enc(safety::_safety(m, body, path, now, eat, pol_of(c)));
+});
+
+REGISTER("safety._raw", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const std::vector<int>& fin = c.arg<std::vector<int>>(1);
+    const int now = c.int_arg(2);
+    return c.enc(safety::_raw(m, fin, now, c.pol_arg(3)));
+});
+
+REGISTER("safety.trap_class", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const std::vector<int>& body = c.arg<std::vector<int>>(1);
+    const int now = c.int_arg(2);
+    return c.enc(safety::trap_class(m, body, now, pol_of(c)));
+});
+
+REGISTER("safety.safe_check", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const std::vector<int>& body = c.arg<std::vector<int>>(1);
+    const std::vector<int>& path = c.arg<std::vector<int>>(2);
+    const int now = c.int_arg(3);
+    const bool eat = bool_param(c, 4, "eat", true);
+    return Val::integer(safety::safe_check(m, body, path, now, eat, pol_of(c)));
 });
