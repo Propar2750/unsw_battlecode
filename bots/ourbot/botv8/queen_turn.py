@@ -141,7 +141,10 @@ def execute_turn(ct, m, body, now: int) -> str:
             if r is not None and movement.sprint(ct, m, tiles, head, r.path, now,
                                                  targets=set(r.targets), pol=POL):
                 return "route"
-        t = (pearls.find_nearest_pearl(m, head, now, tiles, pol=POL)
+        # routes.no_pearl: no candidate in the plan just run, so find_nearest_pearl would find
+        # none either: skip it (spec docs/specs/2026-10-03-cpu-cuts.md §D2)
+        t = ((None if hyperparameters.ROUTES and routes.no_pearl
+              else pearls.find_nearest_pearl(m, head, now, tiles, pol=POL))
              or pearls.find_remembered_pearl(m, head, now, tiles, pol=POL))
         if t and movement.sprint(ct, m, tiles, head, t[2], now, targets={t[0]}, pol=POL):
             return "pearl"

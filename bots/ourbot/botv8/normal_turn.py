@@ -204,7 +204,10 @@ def execute_turn(ct, m, body, now: int) -> str:
                             hyperparameters.POCKET_ROUTES and _below_limit(ct), pol=POL)
             if _send_route(ct, m, tiles, head, now, r):
                 return "route"
-        t = (pearls.find_nearest_pearl(m, head, now, tiles, pol=POL)
+        # routes.no_pearl: the plan just run found no candidate, so find_nearest_pearl (the same
+        # search and test) would return None: skip it (spec docs/specs/2026-10-03-cpu-cuts.md §D2)
+        t = ((None if hyperparameters.ROUTES and routes.no_pearl
+              else pearls.find_nearest_pearl(m, head, now, tiles, pol=POL))
              or pearls.find_remembered_pearl(m, head, now, tiles, pol=POL))
         if t and movement.sprint(ct, m, tiles, head, t[2], now, targets={t[0]}, pol=POL):
             _claim(t[0])
