@@ -275,4 +275,47 @@ std::set<int> reach_set(const mapping::Map& m, int h, int length, const std::set
     return out;
 }
 
+// safety.py:441-455. occ >> 5: dragon id. None: std::nullopt.
+std::optional<int> reach_length(const mapping::Map& m, int h, const policy::Policy& pol)
+{
+    const auto& table = enemy_length::enemies.table;
+    const int id = m.occ[static_cast<std::size_t>(h)] >> 5;
+    if (!table.contains(id)) {
+        if (pol.fear_all_enemy_heads) return 4 * hp::SPRINT_ATTACK_MAX_STEPS;
+        return std::nullopt;
+    }
+    const auto& rec = table.get(id);                             // (last_seen, sure, est_length_min)
+    int length = std::get<2>(rec);
+    if (!std::get<1>(rec)) length += pol.unsure_enemy_extra;
+    return length;
+}
+
+// safety.py:458-486. dx is a plain abs difference (no modulo), wrapped by the w - dx test.
+bool reported_danger(const mapping::Map& m, int idx)
+{
+    const std::vector<int>& rep = intel::board.reported;
+    if (idx < 0 || rep.empty()) return false;
+    const int w = m.w, h = m.h;
+    const int iy = py_floordiv(idx, w), ix = py_mod(idx, w);
+    const int r = unswbc::Constants::VISION_RADIUS;
+    for (int t : rep) {
+        const int ty = py_floordiv(t, w), tx = py_mod(t, w);
+        const int dx = std::abs(tx - ix);
+        if (dx > r && w - dx > r) continue;
+        const int dy = std::abs(ty - iy);
+        if (dy > r && h - dy > r) continue;
+        return true;
+    }
+    return false;
+}
+
+// safety.py:489-505
+bool portal_side(const mapping::Map& m, int idx)
+{
+    if (idx < 0) return false;
+    const std::vector<int>& edge = m.edge;
+    const std::size_t b = static_cast<std::size_t>(idx) * 4;
+    return edge[b] == 3 || edge[b + 1] == 3 || edge[b + 2] == 3 || edge[b + 3] == 3;
+}
+
 }  // namespace safety

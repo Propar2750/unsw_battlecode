@@ -116,3 +116,17 @@ REGISTER("safety.reach_set", [](cases::CaseCtx& c) -> Val {
     const std::set<int>& blocked = c.arg<std::set<int>>(3);
     return c.enc(safety::reach_set(m, h, length, blocked, c.int_arg(4)));
 });
+
+REGISTER("safety.reach_length", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int h = c.int_arg(1);
+    return c.enc(safety::reach_length(m, h, c.pol_arg(2)));
+});
+
+REGISTER("safety.reported_danger", [](cases::CaseCtx& c) -> Val {
+    return Val::boolean(safety::reported_danger(c.arg<Map>(0), c.int_arg(1)));
+});
+
+REGISTER("safety.portal_side", [](cases::CaseCtx& c) -> Val {
+    return Val::boolean(safety::portal_side(c.arg<Map>(0), c.int_arg(1)));
+});
