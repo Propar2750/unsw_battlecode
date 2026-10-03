@@ -227,3 +227,29 @@ def test_route_carries_the_whole_path_and_its_pearls():
     for d in r.path:
         t = m.nbr[t * 4 + d]
     assert t == m.idx(9, 5)                         # the walk ends on the last pearl
+
+
+# --- portal probe avoid (spec 2026-10-03-portal-probe §5.2)
+def _portal_pocket_world():
+    """Head (5,5) facing N with a pearl row only through a portal on its north edge."""
+    import portalprobe
+    m = see_all(blank(12, 12)); m.my_team = 0
+    b = body_at(m, [(5, 7), (5, 6), (5, 5)])
+    h = m.idx(5, 5)
+    m.set_edge(h, N, 3, 9); m.set_edge(m.idx(9, 9), S, 3, 9)
+    return m, b, h, portalprobe
+
+
+def test_plan_in_pocket_ignores_avoid_but_friendly_plan_skips_it():
+    m, b, h, pp = _portal_pocket_world()
+    ex = m.nbr[h * 4 + N]
+    put_pearl(m, *m.xy(ex))
+    pp.probe.avoid_dirs = {N}
+    try:
+        r = routes.plan(m, h, 1, b, True, True, pol=NORMAL)       # in a pocket: ignores avoid
+        assert r is not None and r.first_dir == N
+        pathfinding.clear_cache(); safety.clear_cache()
+        r = routes.plan(m, h, 1, b, False, True, pol=NORMAL)      # friendly: skips the portal first step
+        assert r is None or r.first_dir != N
+    finally:
+        pp.probe.avoid_dirs = set()
