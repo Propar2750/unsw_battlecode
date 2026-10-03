@@ -41,3 +41,34 @@ REGISTER("mapping.Map.xy", [](cases::CaseCtx& c) -> Val {
 REGISTER("mapping.Map.geo", [](cases::CaseCtx& c) -> Val {
     return Val::integer(c.arg<Map>(0).geo(c.int_arg(1)));
 });
+
+REGISTER("mapping.Map.build_rows", [](cases::CaseCtx& c) -> Val {
+    c.arg<Map>(0).build_rows(c.int_arg(1), c.int_arg(2));
+    return Val::none();
+});
+
+REGISTER("mapping.Map.build_all", [](cases::CaseCtx& c) -> Val {
+    c.arg<Map>(0).build_all();
+    return Val::none();
+});
+
+// Python's ids (range(n) / list(range(n)), recorded as a list) is always 0..n-1 in the bot; the C++
+// _build_row takes ids[k] == k, so any other ids can't be expressed: an AdapterError (a loud mismatch).
+REGISTER("mapping.Map._build_row", [](cases::CaseCtx& c) -> Val {
+    Map& m = c.arg<Map>(0);
+    const int y = c.int_arg(1);
+    const std::vector<int>& ids = c.arg<std::vector<int>>(2);
+    if (static_cast<int>(ids.size()) != m.n) throw cases::AdapterError{"_build_row: ids is not range(n)"};
+    for (int k = 0; k < m.n; ++k)
+        if (ids[static_cast<std::size_t>(k)] != k) throw cases::AdapterError{"_build_row: ids is not range(n)"};
+    m._build_row(y);
+    return Val::none();
+});
+
+REGISTER("mapping.Map._build_rows_of", [](cases::CaseCtx& c) -> Val {
+    Map& m = c.arg<Map>(0);
+    std::vector<int> tiles;
+    for (int i = 1; i < c.n_args(); ++i) tiles.push_back(c.int_arg(i));
+    m._build_rows_of(tiles);
+    return Val::none();
+});

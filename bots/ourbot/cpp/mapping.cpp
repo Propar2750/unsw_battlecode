@@ -86,4 +86,58 @@ int Map::geo(int slot) const
     return py_mod(i + (d == S ? w : -w), n);             // N / S: wrap top <-> bottom
 }
 
+// mapping.py:250-266
+void Map::build_rows(int y, int r)
+{
+    if (complete) return;
+    if (2 * r + 1 >= h) {
+        build_all();
+        return;
+    }
+    for (int yy = y - r; yy < y + r + 1; ++yy) {
+        const int row = py_mod(yy, h);
+        if (!_built[static_cast<std::size_t>(row)]) _build_row(row);
+    }
+}
+
+// mapping.py:268-279
+void Map::build_all()
+{
+    if (complete) return;
+    for (int y = 0; y < h; ++y)
+        if (!_built[static_cast<std::size_t>(y)]) _build_row(y);
+}
+
+// mapping.py:281-305. Python's ids is range(n) or list(range(n)) at every call, so ids[k] == k.
+// Overwrites the whole row and marks it built; no "already built" check, as in Python (_todo drops every call).
+void Map::_build_row(int y)
+{
+    const int y0 = y * w;
+    const int b = 4 * y0;
+    const int up = py_mod(y - 1, h) * w;
+    const int down = py_mod(y + 1, h) * w;
+    for (int x = 0; x < w; ++x) {
+        nbr[static_cast<std::size_t>(b + 4 * x + N)] = up + x;      // nbr[b+N:e:4] = ids[up:up+w]
+        nbr[static_cast<std::size_t>(b + 4 * x + S)] = down + x;    // nbr[b+S:e:4] = ids[down:down+w]
+    }
+    for (int x = 0; x < w - 1; ++x)
+        nbr[static_cast<std::size_t>(b + 4 * x + E)] = y0 + 1 + x;  // x = 0 .. w-2: one east
+    nbr[static_cast<std::size_t>(b + 4 * (w - 1) + E)] = y0;        // x = w-1 wraps to x = 0
+    for (int x = 1; x < w; ++x)
+        nbr[static_cast<std::size_t>(b + 4 * x + W)] = y0 + x - 1;  // x = 1 .. w-1: one west
+    nbr[static_cast<std::size_t>(b + W)] = y0 + w - 1;              // x = 0 wraps to x = w-1
+    _built[static_cast<std::size_t>(y)] = 1;
+    _todo -= 1;
+    if (!_todo) complete = true;
+}
+
+// mapping.py:307-313 (tiles >= 0 at every call: t // w is plain division)
+void Map::_build_rows_of(const std::vector<int>& tiles)
+{
+    for (const int t : tiles) {
+        const int y = t / w;
+        if (!_built[static_cast<std::size_t>(y)]) _build_row(y);
+    }
+}
+
 }  // namespace mapping
