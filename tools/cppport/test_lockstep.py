@@ -42,6 +42,16 @@ def test_sandbox_points_per_turn_summary_keeps_turn_count():
     assert norm(t) == ["team A points per turn: <N> (5305 turns)"]
 
 
+def test_native_vs_sandbox_drops_runtime_only_lines():
+    nat = "seed 0x1\nwithout --sandbox the seed repeats the pearls but not the bots' own random numbers\nMOVE N"
+    sb = ("seed 0x1\nround 0: bot 0 (team A) points 32288158 memory 22085632\nMOVE N\n"
+          "team A points per turn: p50 4.7M  p99 5.6M  mean 4.6M  max 6.5M  (5305 turns)")
+    assert ls.drop_runtime_only(norm(nat)) == ls.drop_runtime_only(norm(sb)) == ["seed 0x1", "MOVE N"]
+    # game lines that merely mention points are kept
+    assert ls.drop_runtime_only(["round 3: bot 7 (team B) died: points", "MOVE N"]) == \
+        ["round 3: bot 7 (team B) died: points", "MOVE N"]
+
+
 def test_loaded_line_kinds_are_stripped():
     assert norm("loaded python vs python in the judge's sandbox") == ["loaded <kinds>"]
     assert norm("loaded cpp vs python") == norm("loaded python vs python")
@@ -96,6 +106,20 @@ def test_differing_fake_runs_report_first_line():
     fake = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=next(outs))
     ok, rep = ls.compare_game("a", "b", "v", "A", "m.map", 1, runner=fake, min_free_gb=0)
     assert not ok and "DIFFERENT" in rep and "team B wins" in rep
+
+
+def test_sandbox_b_runs_compare_without_runtime_only_lines():
+    nat = "without --sandbox the seed repeats the pearls\nMOVE N\nteam A wins after 5 rounds (1s)\n"
+    sb = "round 0: bot 0 (team A) points 5 memory 6\nMOVE N\nteam A wins after 5 rounds (1s)\n" \
+         "team A points per turn: p50 1M  (1 turns)\n"
+    fake = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=sb if "--sandbox" in cmd else nat)
+    ok, rep = ls.compare_game("a", "b", "v", "A", "m.map", 1, sandbox_b=True, runner=fake, min_free_gb=0)
+    assert ok, rep
+    # without --sandbox-b the same lines still count (both runs are native there)
+    outs = iter([nat, sb])
+    fake2 = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=next(outs))
+    ok, rep = ls.compare_game("a", "b", "v", "A", "m.map", 1, runner=fake2, min_free_gb=0)
+    assert not ok
 
 
 needs_real = pytest.mark.skipif(not (PYREF.is_dir() and BOTV7.is_dir() and MAP.is_file()),
