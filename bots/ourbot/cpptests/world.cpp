@@ -27,6 +27,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -595,7 +596,13 @@ unswbc::Controller decode_controller(const Val& v)
     const int unit_limit = Codec<int>::dec(ul);
     r.done();
 
-    unswbc::Controller ct(id, team, dir, unswbc::Vision(std::move(tiles)), unit_limit, std::move(sonar));
+    // The position index is built here, first tile wins, because Vision's own constructor throws on a
+    // repeated position: a FakeCt window on a board narrower or lower than 7 repeats tiles (test-only; the
+    // engine refuses such maps). The tiles are kept as given, so get_tiles() and the re-encode are unchanged.
+    std::unordered_map<unswbc::Position, std::size_t, unswbc::PositionHash> by_pos;
+    for (std::size_t i = 0; i < tiles.size(); ++i) by_pos.emplace(tiles[i].position, i);
+    unswbc::Controller ct(id, team, dir, unswbc::Vision(std::move(tiles), std::move(by_pos)), unit_limit,
+                          std::move(sonar));
     ct.length = length;
     ct.unit_count = unit_count;
     ct.head.position = unswbc::Position(std::get<0>(pos), std::get<1>(pos));
