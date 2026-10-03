@@ -237,7 +237,8 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
     onto a pearl (m.pearl) if any, so a child split off for a pearl next to
     our old tail eats it; else the first. Every clear step friendly-flagged:
     clear as it is (our survival first; spec
-    docs/specs/2026-10-02-friendly-check.md §5). CPU: at most 4
+    docs/specs/2026-10-02-friendly-check.md §5); a step into a portal the probe
+    flags (safety.portal_check) counts like a friendly-flagged one. CPU: at most 4
     friendly_checks over the ~2 ally heads in view, no search.
     Every legal step flagged by enemy_check: split off all but 2 if legal, else
     movement.first_safe. No legal step: movement.trapped (split, else
@@ -252,7 +253,7 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
     legal = [d for d in order if movement.can_move(m, head, d, now, pol=POL)]
     clear = [d for d in legal if not safety.enemy_check(m, m.nbr[base + d], now, tiles, pol=POL)]
     if clear:
-        unboxed = [d for d in clear if not safety.friendly_check(m, m.nbr[base + d], now, tiles, pol=POL)]
+        unboxed = [d for d in clear if not safety.portal_check(d) and not safety.friendly_check(m, m.nbr[base + d], now, tiles, pol=POL)]
         if unboxed:
             clear = unboxed                        # else every clear step boxes an ally in: take one anyway
         pearl = m.pearl

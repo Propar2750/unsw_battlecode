@@ -46,7 +46,9 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
     reached another way round, or skipped. The same goes for a first step
     safety.friendly_check flags (it takes an ally head's last free
     neighbour; NORMAL only): another first step to the pearl, another
-    pearl, or None (spec docs/specs/2026-10-02-friendly-check.md §5).
+    pearl, or None (spec docs/specs/2026-10-02-friendly-check.md §5). So does
+    a first step safety.portal_check flags (the probe's avoid_dirs; spec
+    docs/specs/2026-10-03-portal-probe.md §5.2).
 
     A tile in `claimed` (an ally's PEARL_CLAIM / QUEEN_CLAIM heard lately)
     is not a candidate while now <= its round, so the BFS goes on to the
@@ -90,7 +92,8 @@ def find_nearest_pearl(m, head: int, now: int, body_tiles, *, pol):
     if not pearl_tiles:
         return None
     hb = head * 4
-    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)
+    avoid = {n for d, n in enumerate(m.nbr[hb:hb + 4]) if safety.portal_check(d)
+             or safety.enemy_check(m, n, now, body_tiles, pol=pol)
              or safety.friendly_check(m, n, now, body_tiles, pol=pol)}
     # no danger: this turn's shared search (no new work yet); else a fresh one without those first steps
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
@@ -186,7 +189,8 @@ def find_remembered_pearl(m, head: int, now: int, body_tiles, *, pol):
     if not _remembered_in_reach(m, head, now, free):
         return None                             # no pearl can be a candidate: no BFS (spec cpu-cuts §D1)
     hb = head * 4
-    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)
+    avoid = {n for d, n in enumerate(m.nbr[hb:hb + 4]) if safety.portal_check(d)
+             or safety.enemy_check(m, n, now, body_tiles, pol=pol)
              or safety.friendly_check(m, n, now, body_tiles, pol=pol)}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
     cands = []

@@ -213,3 +213,86 @@ def test_sprint_whole_path_sent_next_dir_none():
     portalprobe.probe.next_dir = 2
     movement.sprint(ct, m, [m.idx(5, 7), m.idx(5, 6), h], h, [N], NOW, pol=NORMAL)
     assert portalprobe.probe.next_dir == -1
+
+
+# --- safety.portal_check at the first-step filters (spec §5.2)
+import fallback
+import explorer
+import normal_turn
+import pathfinding
+import safety
+import pearls
+from trapboard import put_pearl
+
+
+def _fresh():
+    pathfinding.clear_cache(); safety.clear_cache()
+
+
+def test_portal_check_empty_is_false():
+    assert safety.portal_check(N) is False
+    portalprobe.probe.avoid_dirs = {N}
+    assert safety.portal_check(N) is True and safety.portal_check(E) is False
+
+
+def test_pearl_search_skips_avoided_portal_first_step():
+    m, h, ex = board()
+    tiles = [m.idx(5, 7), m.idx(5, 6), h]
+    stamp_self(m, tiles)
+    put_pearl(m, *m.xy(ex))                           # the pearl is right through the portal
+    t = pearls.find_nearest_pearl(m, h, NOW, tiles, pol=NORMAL)
+    assert t is not None and t[2][0] == N             # today: through the portal
+    _fresh()
+    portalprobe.probe.avoid_dirs = {N}
+    t = pearls.find_nearest_pearl(m, h, NOW, tiles, pol=NORMAL)
+    assert t is None or t[2][0] != N
+
+
+def test_fallback_prefers_non_portal_but_takes_it_if_only_one():
+    m, h, ex = board()
+    tiles = [m.idx(5, 7), m.idx(5, 6), h]
+    stamp_self(m, tiles)
+    assert fallback.fallback_dir(m, tiles, h, NOW, N, pol=NORMAL) == N     # heading, open ground
+    _fresh()
+    portalprobe.probe.avoid_dirs = {N}
+    assert fallback.fallback_dir(m, tiles, h, NOW, N, pol=NORMAL) != N
+    for dd in (E, W):
+        m.set_edge(h, dd, 2, -1)
+    _fresh()
+    assert fallback.fallback_dir(m, tiles, h, NOW, N, pol=NORMAL) == N     # the only way: still taken
+
+
+def test_explorer_rejects_avoided_portal_direction():
+    m, h, ex = board()
+    tiles = [m.idx(5, 7), m.idx(5, 6), h]
+    stamp_self(m, tiles)
+    for x in range(16):
+        for y in range(16):
+            if x >= 8 and y >= 8:
+                m.last_seen[m.idx(x, y)] = -1        # only the far corner (behind the portal) is unseen
+    path = explorer.explore_dir(m, tiles, h, NOW, N, pol=NORMAL)
+    assert path and path[0] == N                     # today: through the portal to the unseen corner
+    _fresh()
+    portalprobe.probe.avoid_dirs = {N}
+    path = explorer.explore_dir(m, tiles, h, NOW, N, pol=NORMAL)
+    assert path is None or path[0] != N
+
+
+def test_first_turn_prefers_non_portal_step_but_takes_it_if_only_one():
+    m, h, ex = board()
+    tiles = [m.idx(5, 7), m.idx(5, 6), h]
+    stamp_self(m, tiles)
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
+    assert normal_turn.first_turn(ct, m, tiles, h, NOW, N) == "first"
+    assert ct.sent[-1].startswith("MOVE N")
+    _fresh()
+    portalprobe.probe.avoid_dirs = {N}
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
+    normal_turn.first_turn(ct, m, tiles, h, NOW, N)
+    assert not ct.sent[-1].startswith("MOVE N")
+    for dd in (E, W):
+        m.set_edge(h, dd, 2, -1)
+    _fresh()
+    ct = FakeCt(16, 16, head=(5, 5), length=3, dragon_id=5)
+    normal_turn.first_turn(ct, m, tiles, h, NOW, N)
+    assert ct.sent[-1].startswith("MOVE N")

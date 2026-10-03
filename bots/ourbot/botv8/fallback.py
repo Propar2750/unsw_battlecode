@@ -88,7 +88,7 @@ def fallback_dir(m, body_tiles, head: int, now: int, heading: int = 0, avoid_hea
         return -1
     if pol.avoid_boxing_allies:
         base = head * 4
-        unboxed = [d for d in dirs if not safety.friendly_check(m, m.nbr[base + d], now, body_tiles, pol=pol)]
+        unboxed = [d for d in dirs if not safety.portal_check(d) and not safety.friendly_check(m, m.nbr[base + d], now, body_tiles, pol=pol)]
         if unboxed and len(unboxed) < len(dirs):
             d, code = _decide(m, body_tiles, head, now, unboxed, avoid_heads, pol)
             if code == safety.ROOM or code == safety.UNKNOWN_NO_PATH:
