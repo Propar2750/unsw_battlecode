@@ -17,12 +17,15 @@
 #include "hyperparameters.hpp"
 #include "intel.hpp"
 #include "mapping.hpp"
+#include "normal_turn.hpp"
 #include "pathfinding.hpp"
 #include "pearls.hpp"
 #include "policy.hpp"
 #include "portalprobe.hpp"
 #include "pyval.hpp"
+#include "queen_turn.hpp"
 #include "routes.hpp"
+#include "safety.hpp"
 #include "selfbody.hpp"
 #include <optional>
 #include <string>

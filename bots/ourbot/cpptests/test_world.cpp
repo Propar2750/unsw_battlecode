@@ -283,3 +283,64 @@ TEST(float_repr_matches_python)
     CHECK(v.items().size() > 400);
     for (const Val& x : v.items()) CHECK_EQ("f" + world::py_float_repr(x.as_double()), x.str());
 }
+
+TEST(world2_safety_and_planner_fields_are_wired)
+{
+    WorldGuard g;
+    std::string w2 = fixture("world2.txt");
+    world::load_world(Val::parse(w2));
+    // one PyDict, both key shapes interleaved in insertion order; the value shape follows the tag
+    std::vector<bool> tags;
+    for (const auto& kv : safety::_safety_cache) {
+        tags.push_back(kv.first.escape);
+        CHECK_EQ(std::holds_alternative<bool>(kv.second), kv.first.escape);
+        if (!kv.first.escape) CHECK(!kv.first.unseen_counts_as_room);
+    }
+    CHECK(tags.size() >= 3 && !tags[0] && tags[1] && !tags[2]);
+    CHECK(safety::_safety_now == std::optional<int>(10));
+    bool ignored = false;
+    for (const auto& kv : safety::_enemy_cache) {
+        CHECK_EQ(kv.first.name, std::string("NORMAL"));
+        ignored = ignored || !kv.first.ignore.empty();
+    }
+    CHECK(ignored);
+    CHECK(safety::_friendly_cache.size() > 0);
+    CHECK(!safety::_friendly_heads.empty());
+    CHECK_EQ(std::get<std::string>(safety::friendly_log.at(0).at(0)), std::string("FRIENDLY"));
+    CHECK(!normal_turn::_first && !normal_turn::_rest);
+    CHECK_EQ(normal_turn::pocket_left, 3);
+    CHECK_EQ(normal_turn::unit_limit, 10);
+    CHECK(!queen_turn::_first);
+    // a key lookup by value finds the entry the text holds
+    safety::FriendlyKey fk = safety::_friendly_cache.begin()->first;
+    CHECK(safety::_friendly_cache.contains(fk));
+    fk.body.push_back(-7);
+    CHECK(!safety::_friendly_cache.contains(fk));
+    // two planner globals changed: the re-encode differs exactly there
+    normal_turn::pocket_left = 4;
+    queen_turn::_rest = true;
+    std::string want = replace1(w2, ",pocket_left=3,unit_limit=10},", ",pocket_left=4,unit_limit=10},");
+    want = replace1(want, "queen_turn=@queen_turn{_first=F,_rest=F}}", "queen_turn=@queen_turn{_first=F,_rest=T}}");
+    CHECK_EQ(world::encode_world(), want);
+}
+
+TEST(world_safety_value_shape_must_match_its_key)
+{
+    WorldGuard g;
+    world::load_world(Val::parse(fixture("world2.txt")));
+    safety::SafetyKey k;
+    k.escape = true;
+    k.body = {1, 2, 3, 4};
+    k.room_tiles = 50;
+    safety::_safety_cache.set(k, safety::SafetyVal(std::tuple<int, int>(0, 9)));   // an escape key holds a bool
+    std::string bad = world::encode_world();
+    CHECK(bad.find("(\"escape\",(1,2,3,4),50,F,F):(0,9)") != std::string::npos);
+    CHECK(load_throws(bad));
+    safety::_safety_cache.erase(k);
+    k.escape = false;
+    k.cross_portals = true;
+    safety::_safety_cache.set(k, safety::SafetyVal(true));                         // a room key holds (code, count)
+    bad = world::encode_world();
+    CHECK(bad.find("((1,2,3,4),50,T):T") != std::string::npos);
+    CHECK(load_throws(bad));
+}

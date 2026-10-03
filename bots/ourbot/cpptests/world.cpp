@@ -254,7 +254,84 @@ template <> struct Codec<actions::Action> {
     }
 };
 
+// safety._safety_cache's tagged key: (tuple(final), room_tiles, cross_portals) or
+// ("escape", tuple(final_tiles), room_tiles, unseen_counts_as_room, cross_portals)
+template <> struct Codec<safety::SafetyKey> {
+    static Val enc(const safety::SafetyKey& k)
+    {
+        if (k.escape)
+            return Val::tuple({Val::str_("escape"), enc_int_tuple(k.body), Codec<int>::enc(k.room_tiles),
+                               Codec<bool>::enc(k.unseen_counts_as_room), Codec<bool>::enc(k.cross_portals)});
+        if (k.unseen_counts_as_room) fail("a room key has no unseen_counts_as_room");
+        return Val::tuple({enc_int_tuple(k.body), Codec<int>::enc(k.room_tiles), Codec<bool>::enc(k.cross_portals)});
+    }
+    static safety::SafetyKey dec(const Val& v)
+    {
+        const auto& it = items_of(v, Kind::Tuple, "tuple");
+        safety::SafetyKey k;
+        if (it.size() == 5) {
+            if (Codec<std::string>::dec(it[0]) != "escape") fail("a 5-tuple safety key must start with \"escape\"");
+            k.escape = true;
+            k.body = dec_int_tuple(it[1]);
+            k.room_tiles = Codec<int>::dec(it[2]);
+            k.unseen_counts_as_room = Codec<bool>::dec(it[3]);
+            k.cross_portals = Codec<bool>::dec(it[4]);
+        } else if (it.size() == 3) {
+            k.body = dec_int_tuple(it[0]);
+            k.room_tiles = Codec<int>::dec(it[1]);
+            k.cross_portals = Codec<bool>::dec(it[2]);
+        } else {
+            fail("a safety key is a 3-tuple or an \"escape\" 5-tuple");
+        }
+        return k;
+    }
+};
+// (idx, tuple(body_tiles), pol.name, tuple(sorted(ignore_heads)))
+template <> struct Codec<safety::EnemyKey> {
+    static Val enc(const safety::EnemyKey& k)
+    {
+        return Val::tuple({Codec<int>::enc(k.idx), enc_int_tuple(k.body), Codec<std::string>::enc(k.name),
+                           enc_int_tuple(k.ignore)});
+    }
+    static safety::EnemyKey dec(const Val& v)
+    {
+        const auto& it = items_of(v, Kind::Tuple, "tuple");
+        if (it.size() != 4) fail("an enemy_check key is a 4-tuple");
+        safety::EnemyKey k;
+        k.idx = Codec<int>::dec(it[0]);
+        k.body = dec_int_tuple(it[1]);
+        k.name = Codec<std::string>::dec(it[2]);
+        k.ignore = dec_int_tuple(it[3]);
+        return k;
+    }
+};
+// (idx, tuple(body_tiles))
+template <> struct Codec<safety::FriendlyKey> {
+    static Val enc(const safety::FriendlyKey& k) { return Val::tuple({Codec<int>::enc(k.idx), enc_int_tuple(k.body)}); }
+    static safety::FriendlyKey dec(const Val& v)
+    {
+        const auto& it = items_of(v, Kind::Tuple, "tuple");
+        if (it.size() != 2) fail("a friendly_check key is a 2-tuple");
+        safety::FriendlyKey k;
+        k.idx = Codec<int>::dec(it[0]);
+        k.body = dec_int_tuple(it[1]);
+        return k;
+    }
+};
+
 template <class T> Val E(const T& x) { return Codec<T>::enc(x); }
+
+// a _safety_cache value: (code, tiles reached) under a room key, a bool under an escape key
+Val enc_safety_val(const safety::SafetyVal& x)
+{
+    if (const bool* b = std::get_if<bool>(&x)) return Codec<bool>::enc(*b);
+    return Codec<std::tuple<int, int>>::enc(std::get<std::tuple<int, int>>(x));
+}
+safety::SafetyVal dec_safety_val(const Val& v, bool escape)
+{
+    if (escape) return safety::SafetyVal(Codec<bool>::dec(v));      // throws on a tuple: shape follows the key
+    return safety::SafetyVal(Codec<std::tuple<int, int>>::dec(v));
+}
 
 // The fields of an @Type{...} object, checked name by name in order.
 class Reader {
@@ -551,6 +628,19 @@ std::string encode_world()
                                                            {"_cache_now", E(pathfinding::_cache_now)}}));
     w.emplace_back("routes", Val::obj("routes", {{"checks", E(routes::checks)}, {"escape_fails", E(routes::escape_fails)},
                                                  {"no_pearl", E(routes::no_pearl)}}));
+    Val::DictItems sc;
+    for (const auto& kv : safety::_safety_cache) sc.emplace_back(E(kv.first), enc_safety_val(kv.second));
+    w.emplace_back("safety", Val::obj("safety", {
+        {"_safety_cache", Val::dict(std::move(sc))}, {"_safety_m", enc_map_ref(safety::_safety_m)},
+        {"_safety_now", E(safety::_safety_now)}, {"_enemy_cache", E(safety::_enemy_cache)},
+        {"_enemy_m", enc_map_ref(safety::_enemy_m)}, {"_enemy_now", E(safety::_enemy_now)},
+        {"_friendly_cache", E(safety::_friendly_cache)}, {"_friendly_heads", E(safety::_friendly_heads)},
+        {"_friendly_m", enc_map_ref(safety::_friendly_m)}, {"_friendly_now", E(safety::_friendly_now)},
+        {"friendly_log", E(safety::friendly_log)}}));
+    w.emplace_back("normal_turn", Val::obj("normal_turn", {{"_first", E(normal_turn::_first)}, {"_rest", E(normal_turn::_rest)},
+                                                           {"pocket_left", E(normal_turn::pocket_left)},
+                                                           {"unit_limit", E(normal_turn::unit_limit)}}));
+    w.emplace_back("queen_turn", Val::obj("queen_turn", {{"_first", E(queen_turn::_first)}, {"_rest", E(queen_turn::_rest)}}));
     return Val::obj("World", std::move(w)).str();
 }
 
@@ -620,6 +710,45 @@ void load_world(const Val& v)
         m.next("no_pearl", no_pearl);
         m.done();
     }
+    PyDict<safety::SafetyKey, safety::SafetyVal, safety::SafetyKey::Hash> safety_cache;
+    const mapping::Map *safety_m, *enemy_m, *friendly_m;
+    std::optional<int> safety_now, enemy_now, friendly_now;
+    PyDict<safety::EnemyKey, bool, safety::EnemyKey::Hash> enemy_cache;
+    PyDict<safety::FriendlyKey, bool, safety::FriendlyKey::Hash> friendly_cache;
+    std::vector<std::tuple<int, std::vector<int>>> friendly_heads;
+    std::vector<PyLogLine> friendly_log;
+    {
+        Reader m(r.val("safety"), "safety");
+        const Val& cv = m.val("_safety_cache");
+        if (cv.kind() != Kind::Dict) fail("safety._safety_cache: expected a dict");
+        for (const auto& kv : cv.dict_items()) {
+            const safety::SafetyKey k = Codec<safety::SafetyKey>::dec(kv.first);
+            if (safety_cache.contains(k)) fail("duplicate dict key");
+            safety_cache.set(k, dec_safety_val(kv.second, k.escape));
+        }
+        safety_m = dec_map_ref(m.val("_safety_m"));
+        m.next("_safety_now", safety_now);
+        m.next("_enemy_cache", enemy_cache);
+        enemy_m = dec_map_ref(m.val("_enemy_m"));
+        m.next("_enemy_now", enemy_now);
+        m.next("_friendly_cache", friendly_cache);
+        m.next("_friendly_heads", friendly_heads);
+        friendly_m = dec_map_ref(m.val("_friendly_m"));
+        m.next("_friendly_now", friendly_now);
+        m.next("friendly_log", friendly_log);
+        m.done();
+    }
+    bool nt_first, nt_rest, qt_first, qt_rest;
+    int pocket_left, unit_limit;
+    {
+        Reader m(r.val("normal_turn"), "normal_turn");
+        m.next("_first", nt_first);
+        m.next("_rest", nt_rest);
+        m.next("pocket_left", pocket_left);
+        m.next("unit_limit", unit_limit);
+        m.done();
+    }
+    { Reader m(r.val("queen_turn"), "queen_turn"); m.next("_first", qt_first); m.next("_rest", qt_rest); m.done(); }
     r.done();
 
     for (std::size_t i = 0; i < n_hp; ++i) {
@@ -641,6 +770,23 @@ void load_world(const Val& v)
     routes::checks = checks;
     routes::escape_fails = escape_fails;
     routes::no_pearl = no_pearl;
+    safety::_safety_cache = std::move(safety_cache);
+    safety::_safety_m = safety_m;
+    safety::_safety_now = safety_now;
+    safety::_enemy_cache = std::move(enemy_cache);
+    safety::_enemy_m = enemy_m;
+    safety::_enemy_now = enemy_now;
+    safety::_friendly_cache = std::move(friendly_cache);
+    safety::_friendly_heads = std::move(friendly_heads);
+    safety::_friendly_m = friendly_m;
+    safety::_friendly_now = friendly_now;
+    safety::friendly_log = std::move(friendly_log);
+    normal_turn::_first = nt_first;
+    normal_turn::_rest = nt_rest;
+    normal_turn::pocket_left = pocket_left;
+    normal_turn::unit_limit = unit_limit;
+    queen_turn::_first = qt_first;
+    queen_turn::_rest = qt_rest;
 }
 
 // ---- the controller ----

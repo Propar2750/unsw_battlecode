@@ -28,11 +28,14 @@ import explorer  # noqa: E402
 import helper  # noqa: E402
 import hyperparameters  # noqa: E402
 import intel  # noqa: E402
+import normal_turn  # noqa: E402
 import pathfinding  # noqa: E402
 import pearls  # noqa: E402
 import policy  # noqa: E402
 import portalprobe  # noqa: E402
+import queen_turn  # noqa: E402
 import routes  # noqa: E402
+import safety  # noqa: E402
 from conftest import FakeCt  # noqa: E402
 from helper import Direction, SonarEchoes, Team  # noqa: E402
 from mapping import Map  # noqa: E402
@@ -65,6 +68,10 @@ def fresh_singletons(monkeypatch):
         pathfinding.clear_cache()
         routes.checks = routes.escape_fails = 0
         routes.no_pearl = False
+        safety.clear_cache()
+        safety.friendly_log.clear()
+        normal_turn._first, normal_turn._rest, normal_turn.pocket_left, normal_turn.unit_limit = True, False, 0, 0
+        queen_turn._first, queen_turn._rest = True, False
     reset()
     yield
     reset()
@@ -170,7 +177,11 @@ def test_unimported_modules_encode_fresh_defaults():
     assert "board=" + encode(intel.Intel()) in d
     assert "probe=" + encode(portalprobe.Probe()) in d
     assert ",pathfinding=@pathfinding{_cache={},_cache_m=N,_cache_now=N}," in d
-    assert ",routes=@routes{checks=0,escape_fails=0,no_pearl=F}" in d
+    assert ",routes=@routes{checks=0,escape_fails=0,no_pearl=F}," in d
+    assert (",safety=@safety{_safety_cache={},_safety_m=N,_safety_now=N,_enemy_cache={},_enemy_m=N,_enemy_now=N,"
+            "_friendly_cache={},_friendly_heads=[],_friendly_m=N,_friendly_now=N,friendly_log=[]},") in d
+    assert d.endswith(",normal_turn=@normal_turn{_first=T,_rest=F,pocket_left=0,unit_limit=0},"
+                      "queen_turn=@queen_turn{_first=T,_rest=F}}")
     assert d == world.encode_world()                     # fixture reset = import values
     assert "config=@config{DEBUG=F}" in d
 
@@ -291,7 +302,17 @@ def build_world2(monkeypatch):
     head = m.idx(4, 4)
     pathfinding.bfs(m, head, NOW)                                   # complete: queue empty
     pathfinding.bfs(m, head, NOW, max_dist=2, max_age=1)            # stopped at depth 2: queue left
+    step = m.idx(4, 3)                                              # north of our head
+    safety.safe_check(m, body.tiles, [step], NOW, pol=policy.NORMAL)                 # (body, room, portals)
+    safety.escape_check(m, safety.final_body(body.tiles, [step], eat=False), NOW, pol=policy.NORMAL)  # "escape"
+    safety.trap_class(m, body.tiles, NOW, pol=policy.QUEEN)                          # (body, room, portals)
+    safety.enemy_check(m, step, NOW, body.tiles, pol=policy.NORMAL)
+    safety.enemy_check(m, step, NOW, body.tiles, pol=policy.NORMAL, ignore_heads=[m.idx(7, 3)])
+    safety.friendly_check(m, step, NOW, body.tiles, pol=policy.NORMAL)
+    safety.friendly_log.append(("FRIENDLY", NOW, step, "2,2"))     # as a flagged move would add it
     route = routes.plan(m, head, NOW, body.tiles, True, True, pol=policy.NORMAL)
+    normal_turn._first, normal_turn.pocket_left, normal_turn.unit_limit = False, 3, 10   # a played turn, main.py
+    queen_turn._first = False
     return ct, m, body, route
 
 
@@ -301,10 +322,21 @@ def test_world2_fixture(monkeypatch):
     assert len(pathfinding._cache) >= 2 and pathfinding._cache_m is m and pathfinding._cache_now == NOW
     assert any(s.queue for s in pathfinding._cache.values()) and any(not s.queue for s in pathfinding._cache.values())
     assert route is not None and routes.checks > 0 and routes.no_pearl is False
+    tags = ["escape" if k[0] == "escape" else "room" for k in safety._safety_cache]
+    assert tags[:3] == ["room", "escape", "room"]                   # both key shapes, interleaved
+    assert safety._safety_m is m and safety._enemy_m is m and safety._friendly_m is m
+    assert any(k[3] for k in safety._enemy_cache) and any(not k[3] for k in safety._enemy_cache)
+    assert safety._friendly_cache and safety._friendly_heads and safety.friendly_log
     w2 = world.encode_world()
     assert world.encode_world() == w2 and encode(decode(w2)) == w2
     assert ",pathfinding=@pathfinding{_cache={(" in w2 and ",_cache_now=10}" in w2
-    assert ",routes=@routes{checks=" in w2 and "no_pearl=F}" in w2
+    assert ",routes=@routes{checks=" in w2 and "no_pearl=F}," in w2
+    assert ",safety=@safety{_safety_cache={(([" not in w2 and ",safety=@safety{_safety_cache={((" in w2
+    assert ',("escape",(' in w2 and ",_safety_m=N,_safety_now=10," in w2
+    assert ',_enemy_cache={((' not in w2 and ',_enemy_cache={(' in w2 and ',"NORMAL",()):' in w2
+    assert ",_friendly_cache={(" in w2 and ",_friendly_heads=[(" in w2 and ',friendly_log=[("FRIENDLY",10,' in w2
+    assert w2.endswith(",normal_turn=@normal_turn{_first=F,_rest=F,pocket_left=3,unit_limit=10},"
+                       "queen_turn=@queen_turn{_first=F,_rest=F}}")
     assert "@Search{m=N,start=" in w2 and ",queue=[]," in w2 and ",queue=[" in w2.replace(",queue=[],", "")
     route1 = world.encode_value(route)
     assert route1.startswith("@Route{first_dir=") and ",score=f" in route1 and ",targets=(" in route1

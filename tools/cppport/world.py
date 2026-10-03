@@ -21,7 +21,12 @@ Shape:
            intel=@intel{claimed={},board=@Intel{...}},pearls=@pearls{veto={},claimed=&intel.claimed},
            portalprobe=@portalprobe{probe=@Probe{...}},explorer=@explorer{ally_log=[]},
            pathfinding=@pathfinding{_cache={},_cache_m=N,_cache_now=N},
-           routes=@routes{checks=0,escape_fails=0,no_pearl=F}}
+           routes=@routes{checks=0,escape_fails=0,no_pearl=F},
+           safety=@safety{_safety_cache={},_safety_m=N,_safety_now=N,_enemy_cache={},_enemy_m=N,
+                          _enemy_now=N,_friendly_cache={},_friendly_heads=[],_friendly_m=N,
+                          _friendly_now=N,friendly_log=[]},
+           normal_turn=@normal_turn{_first=T,_rest=F,pocket_left=0,unit_limit=0},
+           queen_turn=@queen_turn{_first=T,_rest=F}}
 
 Rules and edge cases:
   - a module missing from `modules` (not imported in this process) is written with its
@@ -38,6 +43,9 @@ Rules and edge cases:
     as a list;
   - a Map held inside the value being encoded (Search.m, the caches' _cache_m ...) is a
     reference, written N; only the encoded value itself is ever a Map written inline;
+  - safety._safety_cache holds two key shapes in one dict, (tuple(final), room_tiles,
+    cross_portals) -> (code, count) and ("escape", tuple, room_tiles, unseen_counts_as_room,
+    cross_portals) -> bool, written in insertion order (C++: one PyDict, tagged key);
   - a Policy that `is` policy.QUEEN / policy.NORMAL is written `&QUEEN` / `&NORMAL`,
     any other Policy inline with its 16 fields. The singleton's values must still be its
     import-time values (POLICY_AT_IMPORT, the ones C++ builds at start-up), else ValueError:
@@ -176,6 +184,12 @@ def _defaults():
         "explorer": {"ally_log": []},                                     # explorer.py:26
         "pathfinding": {"_cache": {}, "_cache_m": None, "_cache_now": None},          # pathfinding.py:325-327
         "routes": {"checks": 0, "escape_fails": 0, "no_pearl": False},                # routes.py:34-36
+        "safety": {"_safety_cache": {}, "_safety_m": None, "_safety_now": None,       # safety.py:47-49
+                   "_enemy_cache": {}, "_enemy_m": None, "_enemy_now": None,          # safety.py:54-56
+                   "_friendly_cache": {}, "_friendly_heads": [], "_friendly_m": None,  # safety.py:62-65
+                   "_friendly_now": None, "friendly_log": []},                        # safety.py:69
+        "normal_turn": {"_first": True, "_rest": False, "pocket_left": 0, "unit_limit": 0},   # normal_turn.py:106-109
+        "queen_turn": {"_first": True, "_rest": False},                                       # queen_turn.py:78-79
     }
 
 
@@ -191,6 +205,10 @@ MODULES = (
     ("explorer", ("ally_log",)),
     ("pathfinding", ("_cache", "_cache_m", "_cache_now")),
     ("routes", ("checks", "escape_fails", "no_pearl")),
+    ("safety", ("_safety_cache", "_safety_m", "_safety_now", "_enemy_cache", "_enemy_m", "_enemy_now",
+                "_friendly_cache", "_friendly_heads", "_friendly_m", "_friendly_now", "friendly_log")),
+    ("normal_turn", ("_first", "_rest", "pocket_left", "unit_limit")),
+    ("queen_turn", ("_first", "_rest")),
 )
 
 
