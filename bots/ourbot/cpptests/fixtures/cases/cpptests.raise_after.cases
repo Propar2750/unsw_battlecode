@@ -1,0 +1,6 @@
+CASE cpptests.raise_after fixture:raise_after
+BEFORE 26bd5387250395d90e25330cd64281f00baec41b
+ARGS e8556c5304cbdaa87cd228af2d1c6e05d552c376
+RESULT !raise ValueError
+AFTER 737d0209cef4ccf64136035076e7144863b37ff5 e8556c5304cbdaa87cd228af2d1c6e05d552c376
+STDOUT []

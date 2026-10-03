@@ -14,8 +14,16 @@ writes them (each top-level value through world.encode_value, a world singleton 
                          whether they are the same object and sets my_length = 9 (AFTER args show it)
   cpptests.search_ref    arg 0 is a Search whose m is the implicit map (&arg1), which _cache_m also is;
                          keyword k=3; the adapter returns (s.m is _cache_m, k)
-  cpptests.drop          BEFORE has pearls.claimed inline (aliasing broken): C++ can't load it -> dropped
+  cpptests.drop          2 cases: a match, and a BEFORE with pearls.claimed inline (aliasing broken): C++
+                         can't load it -> dropped
+  cpptests.drop_all      only that dropped case (a function with cases and 0 matches fails the run)
   cpptests.no_adapter    a case file with no adapter registered
+  cpptests.untouched     arg 0 a list the adapter never reads; Python appended to it (AFTER [1,2,3]): the
+                         re-emitted recorded value differs -> mismatch at args[0]
+  cpptests.raise_after   Python set PEARL_RADIUS 7 and then raised; the echo adapter throws first -> the
+                         AFTER world differs -> mismatch even though both raised
+  cpptests.inline_enemies  arg 0 a fresh EnemyLengths (inline, not &enemy_length.enemies); the adapter
+                         adds an entry: the AFTER args show it, the world's enemies stay empty
 
 Deterministic: the blobs are gzip with mtime 0, so a re-run writes identical bytes.
 """
@@ -35,12 +43,13 @@ def _bot():
         sys.path.insert(0, str(BOT))
     import config
     config.DEBUG = False            # a local debug.flag would make it True at import
+    import enemy_length
     import hyperparameters
     import intel
     import mapping
     import pathfinding
     import pearls
-    return hyperparameters, intel, mapping, pathfinding, pearls
+    return hyperparameters, intel, mapping, pathfinding, pearls, enemy_length
 
 
 def _put(text):
@@ -67,7 +76,7 @@ def _case(qn, source, before, args, result, after, after_args, stdout):
 
 def main():
     from tools.cppport import world
-    hp, intel, mapping, pathfinding, pearls = _bot()
+    hp, intel, mapping, pathfinding, pearls, enemy_length = _bot()
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
@@ -118,7 +127,20 @@ def main():
     pearls.claimed = intel.claimed
     assert "claimed={}}" in wd and world.encode_world() == w0
     a0 = _args([])
+    add("cpptests.drop", _case("cpptests.drop", "fixture:drop_match", w0, a0, "N", w0, a0, []))
     add("cpptests.drop", _case("cpptests.drop", "fixture:drop", wd, a0, "N", wd, a0, []))
+    add("cpptests.drop_all", _case("cpptests.drop_all", "fixture:drop_all", wd, a0, "N", wd, a0, []))
+    add("cpptests.untouched", _case("cpptests.untouched", "fixture:untouched", w0, _args(["[1,2]"]), "N", w0,
+                                    _args(["[1,2,3]"]), []))
+    add("cpptests.raise_after", _case("cpptests.raise_after", "fixture:raise_after", w0, am, "!raise ValueError",
+                                      w7, am, []))
+    el = enemy_length.EnemyLengths()
+    ae0 = _args([world.encode_value(el)])
+    el.table[7] = (3, True, 4)
+    ae1 = _args([world.encode_value(el)])
+    assert world.encode_world() == w0 and "@EnemyLengths{table={}}" in ae0
+    add("cpptests.inline_enemies", _case("cpptests.inline_enemies", "fixture:inline_enemies", w0, ae0, "T", w0,
+                                         ae1, []))
     add("cpptests.no_adapter", _case("cpptests.no_adapter", "fixture:no_adapter", w0, a0, "N", w0, a0, []))
 
     for qn, text in files.items():

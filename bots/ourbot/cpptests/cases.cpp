@@ -109,8 +109,13 @@ const policy::Policy& CaseCtx::policy_of(Slot& s)
     } catch (const std::exception& e) {
         throw CaseDrop{s.what + ": " + e.what()};
     }
-    if (world::encode_policy_arg(*s.pol).str() != s.orig->str())
-        throw CaseDrop{s.what + ": the C++ codec does not round-trip it"};
+    bool same = false;
+    try {                                        // an encoder throw here must never pass as "C++ threw"
+        same = world::encode_policy_arg(*s.pol).str() == s.orig->str();
+    } catch (const std::exception& e) {
+        throw CaseDrop{s.what + ": the C++ codec can't re-encode it: " + e.what()};
+    }
+    if (!same) throw CaseDrop{s.what + ": the C++ codec does not round-trip it"};
     s.own = local;
     s.type = typeid(policy::Policy);
     const policy::Policy* p = s.pol;
@@ -287,7 +292,8 @@ std::vector<Case> read_cases(const fs::path& path, const std::string& qualname)
     return out;
 }
 
-// The blob's text, or nullopt if no blob dir has it. Throws std::runtime_error if it is unreadable.
+// The blob's text, or nullopt if no blob dir has it. Throws std::runtime_error if it can't be opened, is
+// not gzip (zlib would read it transparently), or fails to decompress (truncated, bad CRC).
 std::optional<std::string> read_blob(const std::vector<std::string>& dirs, const std::string& sha)
 {
     for (const auto& d : dirs) {
@@ -299,9 +305,13 @@ std::optional<std::string> read_blob(const std::vector<std::string>& dirs, const
         char buf[1 << 16];
         int n;
         while ((n = gzread(f, buf, sizeof buf)) > 0) text.append(buf, static_cast<std::size_t>(n));
-        const bool err = n < 0;
-        gzclose(f);
-        if (err) throw std::runtime_error("gzip error in " + p.string());
+        int errnum = Z_OK;
+        const std::string zmsg = gzerror(f, &errnum);
+        const bool direct = gzdirect(f) != 0;
+        const int closed = gzclose(f);
+        if (n < 0 || errnum != Z_OK || closed != Z_OK)
+            throw std::runtime_error("gzip error in " + p.string() + (zmsg.empty() ? "" : ": " + zmsg));
+        if (direct) throw std::runtime_error(p.string() + " is not gzip");
         return text;
     }
     return std::nullopt;
@@ -312,7 +322,15 @@ class CoutCapture {
     std::ostringstream buf_;
     std::streambuf* old_;
 public:
-    CoutCapture() : old_(std::cout.rdbuf(buf_.rdbuf())) {}
+    CoutCapture() : old_(std::cout.rdbuf(buf_.rdbuf()))
+    {
+        // the stream state an earlier case's port code may have left (std::hex, a fill, a bad bit)
+        std::cout.clear();
+        std::cout.flags(std::ios_base::skipws | std::ios_base::dec);
+        std::cout.precision(6);
+        std::cout.width(0);
+        std::cout.fill(' ');
+    }
     ~CoutCapture() { std::cout.rdbuf(old_); }
     CoutCapture(const CoutCapture&) = delete;
     CoutCapture& operator=(const CoutCapture&) = delete;
@@ -418,16 +436,19 @@ std::string args_diff_text(const std::string& py, const std::string& cpp)
 }
 
 struct Outcome {
-    enum Kind { Match, Mismatch, Drop } kind;
-    std::string detail;                     // the mismatch report, or the drop reason
+    enum Kind { Match, Mismatch, Drop, Error } kind;
+    std::string detail;                     // the mismatch report, the drop reason, or the error
 };
+
+// A blob that is missing, unreadable or corrupt: the gate is misconfigured, so this is no drop.
+struct CaseError { std::string msg; };
 
 Val parse_blob(const std::string& text, const char* what)
 {
     try {
         return Val::parse(text);
     } catch (const std::exception& e) {
-        throw CaseDrop{std::string(what) + ": " + e.what()};
+        throw CaseError{std::string(what) + ": corrupt blob: " + e.what()};
     }
 }
 
@@ -439,15 +460,22 @@ Outcome run_case(const Case& c, const Adapter& adapter, const Options& o)
             try {
                 t = read_blob(o.blobs, sha);
             } catch (const std::exception& e) {
-                throw CaseDrop{std::string(what) + ": " + e.what()};
+                throw CaseError{std::string(what) + ": " + e.what()};
             }
-            if (!t) throw CaseDrop{std::string(what) + ": blob " + sha + " not found"};
+            if (!t) throw CaseError{std::string(what) + ": blob " + sha + " not found"};
             return *t;
         };
         const std::string before = blob(c.before, "BEFORE"), args = blob(c.args, "ARGS");
         const std::string after = blob(c.after, "AFTER"), after_args = blob(c.after_args, "AFTER args");
         const Val before_v = parse_blob(before, "BEFORE");
         CaseCtx ctx(c.qualname, parse_blob(args, "ARGS"));
+        // Port code may reach the engine through helper.hpp's unswbc::ct / unswbc::game, which nothing in a
+        // case sets: null them (and the storage helper's init() owns) so a pointer left by an earlier case
+        // or test can't leak into this one. An adapter that needs them points them at its own objects.
+        unswbc::ct = nullptr;
+        unswbc::game = nullptr;
+        unswbc::parse_util::controller_storage.reset();
+        unswbc::parse_util::game_storage.reset();
         try {
             world::load_world(before_v, ctx.identity());     // resets every world global
         } catch (const std::exception& e) {
@@ -516,6 +544,12 @@ Outcome run_case(const Case& c, const Adapter& adapter, const Options& o)
         return {Outcome::Mismatch, r.str()};
     } catch (const CaseDrop& d) {
         return {Outcome::Drop, d.reason};
+    } catch (const CaseError& e) {
+        return {Outcome::Error, e.msg};
+    } catch (const std::exception& e) {         // outside the adapter call: a runner fault, never a pass
+        return {Outcome::Error, std::string("runner: ") + e.what()};
+    } catch (const AdapterError& e) {            // outside the adapter call (CaseCtx construction): a runner fault
+        return {Outcome::Error, "runner: " + e.msg};
     }
 }
 
@@ -538,6 +572,7 @@ std::map<std::string, std::string> read_no_cases(const std::string& path)
 }
 
 bool has_prefix(const std::string& s, const std::string& p) { return s.compare(0, p.size(), p) == 0; }
+bool selected(const Options& o, const std::string& qn) { return o.exact ? qn == o.prefix : has_prefix(qn, o.prefix); }
 
 // qualname -> its .cases files over the roots (those with the prefix); notes a missing root
 std::map<std::string, std::vector<fs::path>> case_files(const Options& o, std::ostream& out)
@@ -554,7 +589,7 @@ std::map<std::string, std::vector<fs::path>> case_files(const Options& o, std::o
         std::sort(found.begin(), found.end());
         for (const auto& p : found) {
             const std::string qn = p.stem().string();
-            if (has_prefix(qn, o.prefix)) files[qn].push_back(p);
+            if (selected(o, qn)) files[qn].push_back(p);
         }
     }
     return files;
@@ -574,16 +609,17 @@ int run(const Options& o, const Registry& reg, std::ostream& out)
     const auto files = case_files(o, out);
     std::set<std::string> names;
     for (const auto& kv : reg)
-        if (has_prefix(kv.first, o.prefix)) names.insert(kv.first);
+        if (selected(o, kv.first)) names.insert(kv.first);
     for (const auto& kv : files) names.insert(kv.first);
     if (names.empty()) {
-        out << "no registered function and no case file starts with \"" << o.prefix << "\"\n";
+        out << "no registered function and no case file " << (o.exact ? "is" : "starts with") << " \"" << o.prefix
+            << "\"\n";
         return 1;
     }
 
     const std::string saved = world::encode_world();
     bool fail = false;
-    std::size_t n_fn = 0, n_total = 0, n_match = 0, n_mismatch = 0, n_drop = 0, n_no_adapter = 0;
+    std::size_t n_fn = 0, n_total = 0, n_match = 0, n_mismatch = 0, n_drop = 0, n_no_adapter = 0, n_error = 0;
     for (const auto& qn : names) {
         const auto f = files.find(qn);
         std::vector<Case> all;
@@ -602,6 +638,7 @@ int run(const Options& o, const Registry& reg, std::ostream& out)
         if (a == reg.end()) {
             out << qn << ": no adapter registered yet (" << all.size() << " cases)\n";
             ++n_no_adapter;
+            if (o.strict && !all.empty()) fail = true;
             continue;
         }
         ++n_fn;
@@ -616,10 +653,14 @@ int run(const Options& o, const Registry& reg, std::ostream& out)
             continue;
         }
         std::size_t match = 0, drop = 0, pytest = 0, game = 0;
-        std::string first_mismatch, first_drop;
+        std::string first_mismatch, first_drop, error;
         for (const auto& c : all) {
             ++(has_prefix(c.source, "game:") ? game : pytest);
             const Outcome r = run_case(c, a->second, o);
+            if (r.kind == Outcome::Error) {
+                error = c.source + ": " + r.detail;
+                break;
+            }
             if (r.kind == Outcome::Match) {
                 ++match;
             } else if (r.kind == Outcome::Drop) {
@@ -628,11 +669,21 @@ int run(const Options& o, const Registry& reg, std::ostream& out)
                 first_mismatch = r.detail;
             }
         }
+        if (!error.empty()) {                    // a hard error: this function's counts mean nothing
+            out << qn << ": case error: " << error << "\n";
+            ++n_error;
+            fail = true;
+            continue;
+        }
         const std::size_t mismatch = all.size() - match - drop;
         out << qn << ": " << match << "/" << all.size() << " match, " << drop << " dropped (" << pytest << "/" << game
             << ")\n";
         out << first_mismatch;
         if (drop > 0) out << "  first drop: " << first_drop << "\n";
+        if (match == 0) {                        // nothing compared is never a pass, --strict or not
+            out << "  FAIL: no case matched\n";
+            fail = true;
+        }
         if (nc != no_cases.end()) out << "  note: listed in no_cases.txt but has cases\n";
         n_total += all.size();
         n_match += match;
@@ -641,8 +692,8 @@ int run(const Options& o, const Registry& reg, std::ostream& out)
     }
     world::load_world(Val::parse(saved));
     out << "total: " << n_fn << " functions, " << n_match << "/" << n_total << " match, " << n_mismatch
-        << " mismatched, " << n_drop << " dropped" << (o.strict ? " (strict)" : "") << "; " << n_no_adapter
-        << " case files without an adapter\n";
+        << " mismatched, " << n_drop << " dropped" << (o.strict ? " (strict)" : "") << ", " << n_error
+        << " with errors; " << n_no_adapter << " case files without an adapter\n";
     return (fail || n_mismatch > 0 || (o.strict && n_drop > 0)) ? 1 : 0;
 }
 
@@ -659,7 +710,7 @@ int list(const Options& o, const Registry& reg, std::ostream& out)
     const auto files = case_files(o, notes);
     int code = 0;
     for (const auto& kv : reg) {
-        if (!has_prefix(kv.first, o.prefix)) continue;
+        if (!selected(o, kv.first)) continue;
         out << kv.first << "\t";
         try {
             std::size_t n = 0;
@@ -684,14 +735,17 @@ int cli(int argc, char** argv)
     Options o;
     bool do_cases = false, do_list = false, roots_set = false, blobs_set = false;
     auto usage = [] {
-        std::cerr << "usage: tests --cases <qualname-prefix> | --list [--cases-root DIR]... [--blobs DIR]... [--strict]\n";
+        std::cerr << "usage: tests --cases <qualname-prefix> | --case <qualname> | --list [--cases-root DIR]... "
+                     "[--blobs DIR]... [--strict]\n";
         return 2;
     };
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         const bool has_value = i + 1 < argc;
-        if (a == "--cases" && has_value) {
+        if ((a == "--cases" || a == "--case") && has_value) {
+            if (do_cases) return usage();        // one selector
             do_cases = true;
+            o.exact = a == "--case";
             o.prefix = argv[++i];
         } else if (a == "--list") {
             do_list = true;

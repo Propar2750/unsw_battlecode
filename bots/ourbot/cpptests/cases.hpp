@@ -19,7 +19,9 @@
 //     AdapterError (an adapter misusing CaseCtx);
 //   - dropped: the C++ codecs can't represent the case (BEFORE, ARGS, or, on a mismatch, AFTER doesn't
 //     decode, or a value doesn't round-trip). Never silent: counted and reasoned per function, totalled,
-//     and a failure with --strict.
+//     and a failure with --strict; a function with cases of which none matched fails the run anyway.
+//   - error: a blob is missing, unreadable or corrupt (gzip or pyval): a misconfigured gate. The
+//     function stops there and the run fails.
 #pragma once
 #include "pyval.hpp"
 #include "world.hpp"
@@ -182,8 +184,13 @@ private:
             return *static_cast<T*>(s.ptr);
         }
         auto own = std::make_shared<T>(decode_as<T>(v, s.what));
-        if (ArgCodec<T>::enc(*own, ids_).str() != v.str())
-            throw CaseDrop{s.what + ": the C++ codec does not round-trip it"};
+        bool same = false;
+        try {                                    // an encoder throw here must never pass as "C++ threw"
+            same = ArgCodec<T>::enc(*own, ids_).str() == v.str();
+        } catch (const std::exception& e) {
+            throw CaseDrop{s.what + ": the C++ codec can't re-encode it: " + e.what()};
+        }
+        if (!same) throw CaseDrop{s.what + ": the C++ codec does not round-trip it"};
         T* p = own.get();
         s.own = std::move(own);
         s.ptr = p;
@@ -229,20 +236,24 @@ struct Reg { Reg(const char* qualname, Adapter fn); };
 
 // ---- runner ----
 struct Options {
-    std::string prefix;                  // qualname prefix ("" = all)
+    std::string prefix;                  // qualname prefix ("" = all), or the exact qualname if `exact`
+    bool exact = false;                  // --case <qualname>: only that function
     std::vector<std::string> roots{"lab/cppport/cases", "lab/cppport/cases_game"};   // a missing one is noted
     std::vector<std::string> blobs{"lab/cppport/blobs"};                             // searched in order
     std::string no_cases = "bots/ourbot/cpptests/no_cases.txt";
-    bool strict = false;                 // a drop fails
+    bool strict = false;                 // a drop, or a selected case file without an adapter, fails
 };
+// Default paths are relative to the repo root: run from there (from a worktree, pass absolute
+// --cases-root / --blobs).
 // Runs every case of every selected function; one line per function, the first mismatch in full, the
-// first drop's reason, a total line. Returns 1 on any mismatch, a registered function with no cases that
-// isn't in no_cases.txt, an unreadable case file or no_cases.txt, an empty selection, or (strict) a drop;
-// else 0. The world is put back as it was.
+// first drop's reason, a total line. Returns 1 on: any mismatch; a selected function with cases and none
+// matched; a missing, unreadable or corrupt blob, or an unreadable case file or no_cases.txt (hard
+// errors); a registered function with no cases that isn't in no_cases.txt; an empty selection; and with
+// strict, any drop or a selected case file without an adapter. Else 0. The world is put back as it was.
 int run(const Options& o, const Registry& reg, std::ostream& out);
-// `<qualname>\t<cases>` for each registered qualname with the prefix (+ `\tno_cases: <reason>`).
+// `<qualname>\t<cases>` for each selected registered qualname (+ `\tno_cases: <reason>`).
 int list(const Options& o, const Registry& reg, std::ostream& out);
-// tests --cases <prefix> | --list [--cases-root DIR]... [--blobs DIR]... [--strict]
+// tests --cases <prefix> | --case <qualname> | --list [--cases-root DIR]... [--blobs DIR]... [--strict]
 int cli(int argc, char** argv);
 // Printed text as the tracer's tee keeps it: complete lines, then a final partial line if any.
 std::vector<std::string> stdout_lines(const std::string& text);
