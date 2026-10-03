@@ -1,10 +1,11 @@
 """Endgame merge with the queen first: in the last MERGE_ROUNDS rounds, dragons give their length to longer allies.
 
 Spec docs/specs/2026-10-02-attack-merge.md §2 (botv3/botv4's merge, reworked);
-sonar v2, docs/specs/2026-10-02-sonar.md.
-  - Every normal dragon sonars a STATUS word (its head after this turn's
-    move, its length) each endgame turn (intel.board.send, called by main
-    after body.predict).
+sonar v2, docs/specs/2026-10-02-sonar.md; merge v2 (equal lengths, target
+relays), docs/specs/2026-10-03-merge-v2.md.
+  - Every normal dragon without a merge target sonars a STATUS word (its
+    head after this turn's move, its length) each endgame turn
+    (intel.board.send, called by main after body.predict).
   - The queen sends her QUEEN_POS every turn; heard the round it was sent it
     counts as communication.MAX_LENGTH (1023), not her real length
     (intel.board.merge_msgs), so every other dragon hears her as the longest
@@ -12,8 +13,19 @@ sonar v2, docs/specs/2026-10-02-sonar.md.
     walks to anyone.
   - A normal dragon within vision range of a longer ally's head sends no
     action (suicide), so its dropped pearls feed that ally (suicide_now).
+    User, 2026-10-03: "in equal length bots the one that hears the message
+    should die": with MERGE_EQUAL_DIES an ally as long as us in range kills
+    us too, but only if we have no merge target.
   - A normal dragon that heard a longer ally lately walks towards its head
     (walk), MergeTarget keeping the longest one heard: the queen when heard.
+  - User, 2026-10-03: "if a snake is walking towards a longer snake, instead
+    of relaying its position on those turns, it should relay the longer
+    snake's known position and the round". With MERGE_RELAY a dragon with a
+    merge target sends TARGET (the target's head, length and sighting round)
+    instead of STATUS; a dragon hearing it takes it as a merge target (walk
+    only, never a suicide) and relays it on with the same round, so it
+    spreads hop by hop and dies MERGE_TARGET_MAX_AGE rounds after the
+    sighting. The queen's position spreads this way too (length 1023).
 """
 import communication
 import config

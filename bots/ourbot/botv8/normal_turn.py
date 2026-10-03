@@ -11,6 +11,10 @@ Order (the first step that sends an action wins):
   E. endgame (merge.merging): a longer ally's head within vision range ->
      send nothing, so it eats our pearls (merge.suicide_now); the queen
      always counts as longest (her QUEEN_POS word counts as the max length);
+     an equal ally's head counts too when we have no merge target
+     (MERGE_EQUAL_DIES); a relayed target (TARGET word) never makes us
+     suicide, it only sets the walk target of 2b (spec
+     docs/specs/2026-10-03-merge-v2.md);
   0. a process's first turn, round 0 included (the dragons the game starts
      with, and split children): a cheap first turn (first_turn), since its
      imports already cost ~50M of the judge's 100M; full planning on top ran
@@ -31,7 +35,9 @@ Order (the first step that sends an action wins):
      turn goes on at 2b; anything else -> the planned split, all but 2
      segments ("POCKET split"), or, if that isn't legal, "POCKET split
      blocked", the tag cleared and the turn goes on at 2b;
-  2b. endgame: walk towards the longer ally heard lately, the queen first (merge.walk);
+  2b. endgame: walk towards the longer ally heard lately, directly or by a
+     walker's TARGET relay, the queen first (merge.walk); while we hold a
+     target, intel.board.send relays it as TARGET instead of our STATUS;
   3. pearl or split: splitting.decide (rule E inside it decides between
      eating and splitting); with no split, routes.plan (room routes, and
      pocket routes if POCKET_ROUTES and our team is below the unit limit),

@@ -44,6 +44,13 @@ queen, else as PEARL_CLAIM. A normal dragon that hears a claim skips that
 pearl in its searches for PEARL_CLAIM_ROUNDS rounds (`claimed`, read as
 pearls.claimed), unless it claimed the same pearl last turn. Claims are
 never relayed; the queen never claims and ignores claims.
+
+Merge relays (spec docs/specs/2026-10-03-merge-v2.md §2, issue #10), user,
+2026-10-03: "all the bots who are walking towards a longer friendly should
+now relay the longer friendlies position so everyone walks towards the
+longer friendly". In the endgame a normal dragon with a merge target sends
+TARGET (the target's head, length and sighting round) instead of STATUS;
+heard TARGET words go into relay_msgs, which only set the walk target.
 """
 import communication
 import hyperparameters
@@ -180,8 +187,8 @@ class Intel:
         TARGET: the queen ignores it; off the map or a round before 0
         dropped; never into merge_msgs (a relay never triggers a suicide);
         a relay of our own old position is ignored later by MergeTarget
-        (its length is not longer than ours). MERGE_RELAY False: words of
-        type 7 are dropped whole.
+        when its length is not longer than ours now. MERGE_RELAY False:
+        words of type 7 are dropped whole.
         """
         self.distress = []
         self.doomed = False

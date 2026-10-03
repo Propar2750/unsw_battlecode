@@ -47,6 +47,10 @@ Sonars are cast after the sender's action, so the sender describes its head
 after this turn's move (intel.board.send, after body.predict). The receiver
 reads them at the start of its turn (intel.board.update).
 
+Endgame merge v2 (docs/specs/2026-10-03-merge-v2.md): should_suicide takes
+an equal-length tie rule (ties), and MergeTarget keeps the round a target's
+position was true and hears TARGET relays as well as direct messages.
+
 Edge cases handled here:
     - words from the other team or garbage: dropped unless the check matches
       and the type is 1..7 (an ENEMIES or a DISTRESS with n-1 = 3,
