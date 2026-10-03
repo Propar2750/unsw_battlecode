@@ -58,3 +58,13 @@ Every decision Claude took on your behalf during the port, in order. **B** = it 
     Fixing them is a later, separate change.
 20. **B: `Map.occ` holds `int`.** `pack_occ` is computed in `int64` and narrowed on store. That differs from Python only for dragon ids >= 2^26, which never occur because ids are sequential.
 21. **P: A Search case with a cached twin runs both ways** (`cached_twin`, `cpptests/adapters_pathfinding.cpp`). When a fresh Search encodes identically to the cached Search on the same key, the recorded case can't say which object Python ran (a fresh one from `bfs` with `avoid_first` leaves the cache untouched). The runner therefore runs `Search.run` / `Search.dist_to` cases of that kind twice, as the cached object and as a separate fresh copy, each from a clean reload of BEFORE, and the case passes if either interpretation fully matches. Cost: a case could pass on the wrong interpretation. The replay corpus would still catch a real divergence.
+22. **P: Game-case recording was cut short.** Traced games took 8-20 minutes each, and the full matrix would have needed about 10 more hours. So:
+    - 26 seed-1 games were recorded: mirror plus both botv7 colours on 5 maps, mirror only on 9 more, including portals and dilemma.
+    - The remaining big maps (queen_of_spades, maze, stronghold, trauma, islands, slithery_fight, schooltime, help, unsw) have no game cases.
+    - On big maps the sampling was thinned by map area: on 64×64, only queens and every 16th dragon are recorded.
+    
+    This gives 420,045 game cases across 151 functions. Why: the replay corpus (Task 10) checks every turn of every process on every map, so game cases only need to sample realistic inputs. Cost: a bug that only shows on the unrecorded maps is caught later, at replay, instead of at the function gate.
+23. **P: Port order and parallelism.** Modules were ported in parallel worktrees whenever their callees were already merged: 7 waves.
+    - The per-function golden-case gate ran on the test-suite cases first. The game cases were replayed in one sweep after all modules were in.
+    - Level reviews (perception; decision engines; planners) ran once, read-only. The engines review also fuzzed pathfinding/safety/movement on 1,820 random boards (439,730/439,738 cases matched; the 8 misses were a case-runner ambiguity, since fixed).
+    - Their findings went out in one fix wave: 7 fixes, none reachable in real games, made for exactness.
