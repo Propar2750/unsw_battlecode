@@ -34,6 +34,13 @@ inline std::string py_dir_repr(unswbc::Direction d)
         default: return "<Direction.WEST: 'W'>";
     }
 }
+// repr of a list of Directions: [<Direction.NORTH: 'N'>, ...]
+inline std::string py_dirs_repr(const std::vector<unswbc::Direction>& ds)
+{
+    std::string s = "[";
+    for (std::size_t i = 0; i < ds.size(); ++i) { if (i) s += ", "; s += py_dir_repr(ds[i]); }
+    return s + "]";
+}
 // print("LOG", *parts): space-joined, one line.
 inline void log_line(unswbc::Controller&, std::initializer_list<std::string> parts)
 {
