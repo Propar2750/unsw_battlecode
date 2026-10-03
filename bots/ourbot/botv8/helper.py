@@ -1,6 +1,5 @@
 import sys
 from enum import Enum
-from typing import NamedTuple
 
 INT_SIZE = 64
 PROTOCOL_MAJOR = 3
@@ -348,12 +347,25 @@ class _Edges(dict):
 _HORIZONTAL_EDGES = _Edges(True)
 _VERTICAL_EDGES = _Edges(False)
 
-class SonarEchoes(NamedTuple):
-    kelp: int = 0
-    ally: int = 0
-    ally_head: int = 0
-    enemy: int = 0
-    enemy_head: int = 0
+class SonarEchoes:
+    """The ECHOES counts, as attributes (kelp, ally, ally_head, enemy, enemy_head; 0 by default).
+
+    A plain class rather than a NamedTuple: creating a NamedTuple class
+    compiles generated code in every process (spec
+    docs/specs/2026-10-03-cpu-cuts.md §P). Not a tuple: nothing in the bot
+    reads it."""
+    __slots__ = ("kelp", "ally", "ally_head", "enemy", "enemy_head")
+
+    def __init__(self, kelp: int = 0, ally: int = 0, ally_head: int = 0, enemy: int = 0, enemy_head: int = 0):
+        self.kelp = kelp
+        self.ally = ally
+        self.ally_head = ally_head
+        self.enemy = enemy
+        self.enemy_head = enemy_head
+
+    def __repr__(self) -> str:
+        return (f"SonarEchoes(kelp={self.kelp}, ally={self.ally}, ally_head={self.ally_head}, "
+                f"enemy={self.enemy}, enemy_head={self.enemy_head})")
 
 class Controller:
     """Your dragon: what it sees, how long it is, and the commands it sends this turn."""

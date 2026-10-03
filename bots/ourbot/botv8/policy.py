@@ -17,30 +17,63 @@ Normal dragons' explorer prefers fog no ally head in view is closer to
 (explore_ally_penalty); the queen's sort is unchanged (0):
 docs/specs/2026-10-02-explore-ally-penalty.md §2.
 """
-from typing import NamedTuple
-
 import hyperparameters as hp
 from helper import Constants
 
 
-class Policy(NamedTuple):
-    name: str                      # "NORMAL" / "QUEEN", for logs
-    may_split: bool                # strategic splits, splitting.decide (True for both; the queen's trapped fallback split is separate)
-    may_trade: bool                # trades: movement.last_resort into an enemy head, attacks, merges
-    room_tiles: int                # tiles the safety room search must reach to call it room
-    unseen_counts_as_room: bool    # safety.escape_check may count unseen tiles as room (ESCAPE_FOG_TILES)
-    allow_unknown_no_path: bool    # safe_check may answer UNKNOWN_NO_PATH (else ROOM or NO_WAY_BACK, by fog_room_tiles)
-    fog_room_tiles: int            # without allow_unknown_no_path: UNKNOWN_NO_PATH after this many tiles counts as ROOM
-    cross_unknown_portals: bool    # step into a portal whose exit we haven't seen
-    fear_all_enemy_heads: bool     # enemy_check: every head in reach, not only ones that see us as longer
-    unsure_enemy_extra: int        # added to an unsure enemy length ("at least n") in enemy_check
-    avoid_reported_enemies: bool   # enemy_check also flags tiles a sonar-reported enemy head could see (safety.reported_danger)
-    sprint_radius: int             # movement.sprint_steps never enters a tile farther than this (wrapped Chebyshev) from the turn's start head
-    cross_portals: bool            # step across any portal, linked or not (False: why_not, sprints, path and room searches all refuse)
-    avoid_portal_tiles: bool       # enemy_check also flags a tile with a portal edge (safety.portal_side): an enemy can come out next to her unseen
-    avoid_boxing_allies: bool      # safety.friendly_check runs: planners avoid a move that takes an ally head's last free neighbour
-    explore_ally_penalty: int      # explorer.explore_dir adds this to a candidate an ally head in view is closer to (0 = off)
+class Policy:
+    """A dragon's rule settings. A plain class with __slots__ rather than a
+    NamedTuple: creating a NamedTuple class compiles generated code, a few
+    million points in every process (spec docs/specs/2026-10-03-cpu-cuts.md §P).
 
+    Built positionally in _fields order, like the NamedTuple it replaces.
+    Kept from it: attribute access, _fields, _replace(**changes) (tests), ==
+    and hash by value. Not a tuple any more: nothing indexes or unpacks a
+    Policy. NORMAL and QUEEN are compared by identity (pol is policy.QUEEN).
+    """
+    __slots__ = _fields = (
+        "name",                    # "NORMAL" / "QUEEN", for logs
+        "may_split",               # strategic splits, splitting.decide (True for both; the queen's trapped fallback split is separate)
+        "may_trade",               # trades: movement.last_resort into an enemy head, attacks, merges
+        "room_tiles",              # tiles the safety room search must reach to call it room
+        "unseen_counts_as_room",   # safety.escape_check may count unseen tiles as room (ESCAPE_FOG_TILES)
+        "allow_unknown_no_path",   # safe_check may answer UNKNOWN_NO_PATH (else ROOM or NO_WAY_BACK, by fog_room_tiles)
+        "fog_room_tiles",          # without allow_unknown_no_path: UNKNOWN_NO_PATH after this many tiles counts as ROOM
+        "cross_unknown_portals",   # step into a portal whose exit we haven't seen
+        "fear_all_enemy_heads",    # enemy_check: every head in reach, not only ones that see us as longer
+        "unsure_enemy_extra",      # added to an unsure enemy length ("at least n") in enemy_check
+        "avoid_reported_enemies",  # enemy_check also flags tiles a sonar-reported enemy head could see (safety.reported_danger)
+        "sprint_radius",           # movement.sprint_steps never enters a tile farther than this (wrapped Chebyshev) from the turn's start head
+        "cross_portals",           # step across any portal, linked or not (False: why_not, sprints, path and room searches all refuse)
+        "avoid_portal_tiles",      # enemy_check also flags a tile with a portal edge (safety.portal_side): an enemy can come out next to her unseen
+        "avoid_boxing_allies",     # safety.friendly_check runs: planners avoid a move that takes an ally head's last free neighbour
+        "explore_ally_penalty",    # explorer.explore_dir adds this to a candidate an ally head in view is closer to (0 = off)
+    )
+
+    def __init__(self, *values) -> None:
+        if len(values) != len(self._fields):
+            raise TypeError(f"Policy takes {len(self._fields)} values, got {len(values)}")
+        for f, v in zip(self._fields, values):
+            setattr(self, f, v)
+
+    def _values(self) -> tuple:
+        return tuple(getattr(self, f) for f in self._fields)
+
+    def _replace(self, **changes) -> "Policy":
+        """A copy with the given fields changed (as NamedTuple._replace)."""
+        bad = set(changes) - set(self._fields)
+        if bad:
+            raise ValueError(f"unknown Policy fields {sorted(bad)}")
+        return Policy(*(changes.get(f, getattr(self, f)) for f in self._fields))
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, Policy) and self._values() == other._values()
+
+    def __hash__(self) -> int:
+        return hash(self._values())
+
+    def __repr__(self) -> str:
+        return "Policy(" + ", ".join(f"{f}={getattr(self, f)!r}" for f in self._fields) + ")"
 
 NORMAL = Policy("NORMAL", True, True, hp.ROOM_TILES, True, True, 0, True, False, 0, False,
                 Constants.VISION_RADIUS, True, False, True, hp.EXPLORE_ALLY_PENALTY)
