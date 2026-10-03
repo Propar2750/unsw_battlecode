@@ -223,4 +223,47 @@ void Map::_link_portal_pair(int canon_a, int canon_b, int d_hint)
     }
 }
 
+// mapping.py:478-483
+bool Map::probable_pearl(int i, int now) const
+{
+    if (pearl[static_cast<std::size_t>(i)]) return true;
+    const int ns = next_spawn[static_cast<std::size_t>(i)];
+    return 0 < ns && ns <= now && last_seen[static_cast<std::size_t>(i)] < ns;
+}
+
+// mapping.py:489-492
+bool Map::is_self(int i) const
+{
+    const int s = self_seq[static_cast<std::size_t>(i)];
+    return s >= 0 && head_seq - s < my_length;
+}
+
+// mapping.py:494-496
+int Map::self_index(int i) const
+{
+    return head_seq - self_seq[static_cast<std::size_t>(i)];
+}
+
+// mapping.py:498-501
+bool Map::is_friend(int i, int now, int max_age) const
+{
+    const int v = occ[static_cast<std::size_t>(i)];
+    return v != 0 && ((v >> 1) & 1) == my_team && now - last_seen[static_cast<std::size_t>(i)] <= max_age;
+}
+
+// mapping.py:503-506
+bool Map::is_enemy(int i, int now, int max_age) const
+{
+    const int v = occ[static_cast<std::size_t>(i)];
+    return v != 0 && ((v >> 1) & 1) != my_team && now - last_seen[static_cast<std::size_t>(i)] <= max_age;
+}
+
+// mapping.py:508-513
+bool Map::blocked_by_dragon(int i, int now, int max_age) const
+{
+    if (is_self(i)) return true;
+    const int v = occ[static_cast<std::size_t>(i)];
+    return v != 0 && now - last_seen[static_cast<std::size_t>(i)] <= max_age;
+}
+
 }  // namespace mapping

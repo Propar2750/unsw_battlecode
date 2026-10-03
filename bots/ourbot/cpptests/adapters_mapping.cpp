@@ -8,6 +8,12 @@
 
 using mapping::Map;
 
+// Positional i, else keyword `name` (the tests pass now= / max_age= by keyword).
+static int int_param(cases::CaseCtx& c, int i, const char* name)
+{
+    return c.n_args() > i ? c.int_arg(i) : c.kw<int>(name);
+}
+
 REGISTER("mapping.pack_occ", [](cases::CaseCtx& c) -> Val {
     return Val::integer(mapping::pack_occ(c.int_arg(0), c.int_arg(1), c.int_arg(2), c.int_arg(3)));
 });
@@ -86,4 +92,28 @@ REGISTER("mapping.Map._register_portal", [](cases::CaseCtx& c) -> Val {
 REGISTER("mapping.Map._link_portal_pair", [](cases::CaseCtx& c) -> Val {
     c.arg<Map>(0)._link_portal_pair(c.int_arg(1), c.int_arg(2), c.int_arg(3));
     return Val::none();
+});
+
+REGISTER("mapping.Map.probable_pearl", [](cases::CaseCtx& c) -> Val {
+    return Val::boolean(c.arg<Map>(0).probable_pearl(int_param(c, 1, "idx"), int_param(c, 2, "now")));
+});
+
+REGISTER("mapping.Map.is_self", [](cases::CaseCtx& c) -> Val {
+    return Val::boolean(c.arg<Map>(0).is_self(c.int_arg(1)));
+});
+
+REGISTER("mapping.Map.self_index", [](cases::CaseCtx& c) -> Val {
+    return Val::integer(c.arg<Map>(0).self_index(c.int_arg(1)));
+});
+
+REGISTER("mapping.Map.is_friend", [](cases::CaseCtx& c) -> Val {
+    return Val::boolean(c.arg<Map>(0).is_friend(int_param(c, 1, "idx"), int_param(c, 2, "now"), int_param(c, 3, "max_age")));
+});
+
+REGISTER("mapping.Map.is_enemy", [](cases::CaseCtx& c) -> Val {
+    return Val::boolean(c.arg<Map>(0).is_enemy(int_param(c, 1, "idx"), int_param(c, 2, "now"), int_param(c, 3, "max_age")));
+});
+
+REGISTER("mapping.Map.blocked_by_dragon", [](cases::CaseCtx& c) -> Val {
+    return Val::boolean(c.arg<Map>(0).blocked_by_dragon(int_param(c, 1, "idx"), int_param(c, 2, "now"), int_param(c, 3, "max_age")));
 });
