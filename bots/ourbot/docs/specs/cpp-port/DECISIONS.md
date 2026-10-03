@@ -68,3 +68,9 @@ Every decision Claude took on your behalf during the port, in order. **B** = it 
     - The per-function golden-case gate ran on the test-suite cases first. The game cases were replayed in one sweep after all modules were in.
     - Level reviews (perception; decision engines; planners) ran once, read-only. The engines review also fuzzed pathfinding/safety/movement on 1,820 random boards (439,730/439,738 cases matched; the 8 misses were a case-runner ambiguity, since fixed).
     - Their findings went out in one fix wave: 7 fixes, none reachable in real games, made for exactness.
+24. **B, important for ladder comparisons: on the judge, the C++ bot does NOT behave like v22 did on heavy maps.**
+    - Identity holds against unsandboxed Python, which is what "identical" means (spec §2.4).
+    - On the judge, Python v22 was silently restarted whenever a turn went over 100M points. Locally, sandboxed on help.map, that was 208 restarts in one game, and a restarted dragon loses all its memory. The C++ never gets restarted: worst turn 16.5M points, median 4.4-5.5M (Python's median was 17-27.5M).
+    - So on CPU-heavy maps (help, 64×64 maps), the C++ plays the way the Python *meant* to play, and results can differ from v22's ladder games there. One sandboxed help.map game ended with a different winner depending on colour order.
+    - This is expected, and it is the point of the port. Compare ladder results with that in mind.
+25. **P: Map name in the plan.** The plan's `maps/around_unsw.map` doesn't exist, so the checks used `maps/unsw.map` and australia instead.
