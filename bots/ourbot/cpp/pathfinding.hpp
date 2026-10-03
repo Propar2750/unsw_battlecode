@@ -1,32 +1,68 @@
-// Port of pathfinding.py (state only so far): VirtualBody, Search, and the per-turn BFS cache.
-// Field names and order follow the Python __slots__. The member defaults carry Python's defaults where
-// __init__ has them (Search: max_age 0, body None, known_only False, portals True, found -1,
-// unseen_skipped False), else zero / empty; Search's and VirtualBody's constructors are port functions
-// of the pathfinding task.
+// Port of pathfinding.py (module spec docs/specs/cpp-port/pathfinding.md): which tiles the head can enter,
+// BFS (Search, bfs and its per-turn cache) and A*.
+// Field names and order follow the Python __slots__ (Task 7a; the world codec depends on them). The member
+// defaults carry Python's defaults where __init__ has them (Search: max_age 0, body None, known_only False,
+// portals True, found -1, unseen_skipped False), else zero / empty; the default constructors are the world
+// codec's empty shells.
+//
+// Python's None: an empty Goal / Cross; nullptr for body and avoid_first (avoid_first is only tested for
+// truthiness, so nullptr and an empty set both mean "none"); std::nullopt for a path.
 #pragma once
 #include "mapping.hpp"
 #include "pyutil.hpp"
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <tuple>
 #include <vector>
 
 namespace pathfinding {
 
+inline constexpr int N = 0, E = 1, S = 2, W = 3;
+
+// astar result codes (pathfinding.py:52-54)
+inline constexpr int FOUND = 0;
+inline constexpr int UNREACHABLE = 1;
+inline constexpr int TOO_COSTLY = 2;
+
 // pathfinding.py:77-104, __slots__ = (tiles, length, seg, known_prefix).
 class VirtualBody {
 public:
+    VirtualBody() = default;                       // the world codec's empty shell
+    explicit VirtualBody(std::vector<int> tiles);  // pathfinding.py:94
+
     std::vector<int> tiles;      // tail first, head last; -1 unknown (a Python list at every bot call site)
     int length = 0;
     PyDict<int, int> seg;        // tile -> segment index (0 = head): first-occurrence order, head-side index
     int known_prefix = 0;        // segments from the head before the first -1 (length if none)
 };
 
-// pathfinding.py:107-152, __slots__ order. A Search stores no callable: goal and cross are arguments of
-// run() only (pathfinding.py:227), so nothing here needs a function type.
+// pathfinding.py:57: True if the head can step onto idx as step t of a path started in round now.
+bool can_enter(const mapping::Map& m, int idx, int t, int now, int max_age = 0, const VirtualBody* body = nullptr);
+
+// goal(idx, t) and cross(cur, nxt) (pathfinding.py:227); an empty function is None.
+using Goal = std::function<bool(int, int)>;
+using Cross = std::function<bool(int, int)>;
+
+// pathfinding.py:107-317, __slots__ order. A Search stores no callable: goal and cross are arguments of
+// run() only. m and body are references the caller keeps alive while it uses the Search.
 class Search {
 public:
+    Search() = default;                            // the world codec's empty shell
+    // pathfinding.py:135
+    Search(const mapping::Map& m, int start, int now, int max_age = 0, const VirtualBody* body = nullptr,
+           bool known_only = false, const std::set<int>* avoid_first = nullptr, bool portals = true);
+
+    void _expand_start(const std::set<int>& avoid);                     // pathfinding.py:154
+    bool reached(int idx) const;                                        // pathfinding.py:185
+    bool complete() const;                                              // pathfinding.py:188
+    int dist_to(int idx);                                               // pathfinding.py:192
+    std::optional<std::vector<int>> path_tiles(int idx) const;          // pathfinding.py:205
+    std::optional<std::vector<int>> path(int idx) const;                // pathfinding.py:216
+    Search& run(const Goal& goal = {}, int max_dist = -1, const Cross& cross = {});   // pathfinding.py:227
+
     const mapping::Map* m = nullptr;          // a reference, compared by identity (the world writes &arg<i> / N)
     int start = 0;
     int now = 0;
@@ -50,5 +86,22 @@ using CacheKey = std::tuple<int, int, bool>;
 inline PyDict<CacheKey, std::shared_ptr<Search>, PyHash> _cache;
 inline const mapping::Map* _cache_m = nullptr;   // None, or the Map the cache was filled for
 inline std::optional<int> _cache_now;             // None, or the round
+
+void clear_cache();                                                     // pathfinding.py:330
+// pathfinding.py:338. The cached Search itself, or a fresh uncached one (body, known_only, avoid_first).
+std::shared_ptr<Search> bfs(const mapping::Map& m, int start, int now, const Goal& goal = {}, int max_dist = -1,
+                            int max_age = 0, const VirtualBody* body = nullptr, bool known_only = false,
+                            const Cross& cross = {}, const std::set<int>* avoid_first = nullptr,
+                            bool portals = true);
+int free_steps(int length);                                             // pathfinding.py:378
+std::optional<std::vector<int>> tiles_to_dirs(const mapping::Map& m, int start,
+                                              const std::vector<int>& tiles);   // pathfinding.py:388
+int torus_dist(const mapping::Map& m, int a, int b);                    // pathfinding.py:409
+// pathfinding.py:417: (code, path), path None unless code is FOUND.
+std::tuple<int, std::optional<std::vector<int>>> astar(const mapping::Map& m, int start, int target, int now,
+                                                       int max_age = 0, int max_nodes = -1);
+// pathfinding.py:486: goal(idx).
+int astar_toward(const mapping::Map& m, int start, int target, int now, const std::function<bool(int)>& goal,
+                 int max_nodes, const std::set<int>* avoid_first = nullptr);
 
 }  // namespace pathfinding
