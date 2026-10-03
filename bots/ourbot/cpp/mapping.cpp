@@ -266,4 +266,87 @@ bool Map::blocked_by_dragon(int i, int now, int max_age) const
     return v != 0 && now - last_seen[static_cast<std::size_t>(i)] <= max_age;
 }
 
+namespace {
+int dir_int(unswbc::Direction d)
+{
+    switch (d.value) {
+    case unswbc::Direction::NORTH: return N;
+    case unswbc::Direction::EAST: return E;
+    case unswbc::Direction::SOUTH: return S;
+    default: return W;
+    }
+}
+}  // namespace
+
+// mapping.py:550-628, the raw-lines path, on the C++ helper's objects:
+//   - tile i of the window is idxs[i] (row-major from the top left, wrapped round the head);
+//   - has_pearl / pearl_time come from the i-th tile in get_tiles() (the i-th tile line);
+//   - the dragon part and the edges are the tile at idxs[i]'s position (Python's parts dict is keyed by
+//     position; the helper attaches the edge-line tokens by window position);
+//   - our own head's facing is ct.get_dir() (the DIR line, mapping.py:603), never the part's facing.
+void Map::update(unswbc::Controller& ct, int round_num)
+{
+    const int my_id_ = my_id = ct.get_id();
+    const int my_team_ = my_team = ct.get_team().value == unswbc::Team::A ? 0 : 1;
+    self_view.clear();
+    enemy_view.clear();
+    ally_heads.clear();
+
+    const unswbc::Position pos = ct.get_position();
+    const int x0 = pos.x - 3, y0 = pos.y - 3;
+    int cols[7], rows[7];
+    for (int c = 0; c < 7; ++c) cols[c] = py_mod(x0 + c, w);
+    for (int r = 0; r < 7; ++r) rows[r] = py_mod(y0 + r, h);
+    const std::vector<unswbc::Tile>& tiles = ct.get_tiles();
+
+    for (int i = 0; i < 49; ++i) {
+        const int x = cols[i % 7], y = rows[i / 7];
+        const int ix = y * w + x;
+        const std::size_t u = static_cast<std::size_t>(ix);
+        last_seen[u] = round_num;
+        const unswbc::Tile& line = tiles.at(static_cast<std::size_t>(i));   // Python: hps[i] / pts[i]
+        const bool has_pearl = line.has_pearl();
+        pearl[u] = has_pearl ? 1 : 0;
+        const int pt = line.get_pearl_time();
+        if (pt == -1) {
+            next_spawn[u] = -1;
+            spawns[u] = 2;
+            if (has_pearl) pearl_tiles.insert(ix);
+            else pearl_tiles.erase(ix);
+        } else {
+            next_spawn[u] = round_num + pt;              // 0 here also reads as "unknown" (copied)
+            if (spawns[u] == 0) spawns[u] = 1;
+            pearl_tiles.insert(ix);
+        }
+
+        const unswbc::Tile* tile = ct.get_tile(unswbc::Position(x, y));
+        if (tile == nullptr) throw std::runtime_error("vision is missing expected tile");
+        const unswbc::DragonPart* p = tile->get_dragon();
+        if (p == nullptr) {
+            occ[u] = 0;
+        } else if (p->get_id() == my_id_) {
+            occ[u] = 0;
+            self_view.set(ix, p->is_head() ? dir_int(ct.get_dir()) : dir_int(p->get_dir()));
+        } else {
+            const int team = p->get_team().value == unswbc::Team::A ? 0 : 1;
+            const int is_head = p->is_head() ? 1 : 0;
+            occ[u] = static_cast<int>(pack_occ(team, is_head, dir_int(p->get_dir()), p->get_id()));
+            if (team != my_team_) enemy_view.push_back(ix);
+            else if (is_head) ally_heads.push_back(ix);
+        }
+
+        // static layer: a tile whose four edges are known has nothing to add
+        const std::size_t base = u * 4;
+        if (edge[base] && edge[base + 1] && edge[base + 2] && edge[base + 3]) continue;
+        for (int d = 0; d < 4; ++d) {                    // N, E, S, W
+            const unswbc::Edge& e = tile->edges[static_cast<std::size_t>(d)];
+            switch (e.get_edge_type()) {
+            case unswbc::EdgeType::EMPTY: set_edge(ix, d, 1, -1); break;
+            case unswbc::EdgeType::KELP: set_edge(ix, d, 2, -1); break;
+            case unswbc::EdgeType::PORTAL: set_edge(ix, d, 3, e.get_portal_id()); break;
+            }
+        }
+    }
+}
+
 }  // namespace mapping

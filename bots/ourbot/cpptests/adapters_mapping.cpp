@@ -117,3 +117,15 @@ REGISTER("mapping.Map.is_enemy", [](cases::CaseCtx& c) -> Val {
 REGISTER("mapping.Map.blocked_by_dragon", [](cases::CaseCtx& c) -> Val {
     return Val::boolean(c.arg<Map>(0).blocked_by_dragon(int_param(c, 1, "idx"), int_param(c, 2, "now"), int_param(c, 3, "max_age")));
 });
+
+// Both Python update paths (the raw lines and _update_objects, the tests' FakeCt) run the one C++
+// Map::update (spec §5; controller ruling for Task 13).
+static Val update_adapter(cases::CaseCtx& c)
+{
+    Map& m = c.arg<Map>(0);
+    unswbc::Controller& ct = c.arg<unswbc::Controller>(1);
+    m.update(ct, c.int_arg(2));
+    return Val::none();
+}
+REGISTER("mapping.Map.update", update_adapter);
+REGISTER("mapping.Map._update_objects", update_adapter);
