@@ -64,7 +64,9 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
     longer than itself and can sprint onto it this turn; fallback_dir decides
     between such a step and a split), and safety.friendly_check doesn't flag
     it (the step takes an ally head's last free neighbour; spec
-    docs/specs/2026-10-02-friendly-check.md §5). Order: can_move,
+    docs/specs/2026-10-02-friendly-check.md §5), and safety.portal_check doesn't
+    flag the direction (the probe's avoid_dirs, also for an unknown exit;
+    spec docs/specs/2026-10-03-portal-probe.md §5.2). Order: can_move,
     enemy_check, friendly_check, safe_check (cheap first). Crossing an
     unlinked portal from the head tile only needs can_move: where we land
     can't be simulated, so it is never flagged as in reach of an enemy head,
@@ -121,7 +123,7 @@ def explore_dir(m, body_tiles, head: int, now: int, heading: int, *, pol):
         if d in rejected:
             continue
         nxt = nbr[base + d]
-        if movement.can_move(m, head, d, now, pol=pol) and (
+        if movement.can_move(m, head, d, now, pol=pol) and not safety.portal_check(d) and (
                 nxt == -2 or (not safety.enemy_check(m, nxt, now, body_tiles, pol=pol)     # cheaper than safe_check, so first
                               and not safety.friendly_check(m, nxt, now, body_tiles, pol=pol)
                               and safety.safe_check(m, body_tiles, [nxt], now, eat=False, pol=pol) != safety.NO_WAY_BACK)):

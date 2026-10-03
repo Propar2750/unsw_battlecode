@@ -58,7 +58,8 @@ def candidates(m, head: int, now: int, body_tiles, *, pol, friendly: bool = True
 
     The search is find_nearest_pearl's: first steps that safety.enemy_check
     flags are left out, and so are those safety.friendly_check flags (taking
-    an ally head's last free neighbour) if friendly; a tile at distance t
+    an ally head's last free neighbour) if friendly, and those safety.portal_check
+    flags (a portal the probe says to avoid this turn), both only if friendly; a tile at distance t
     counts if it has a pearl, or one is due by our t-th step
     (m.probable_pearl(idx, now + t - 1)).
     Without pol.cross_portals (the queen) it never crosses a portal.
@@ -68,14 +69,15 @@ def candidates(m, head: int, now: int, body_tiles, *, pol, friendly: bool = True
     docs/specs/2026-10-02-pearl-claims.md §4): one dict lookup per candidate.
 
     Edge cases: friendly False (plan's in-pocket re-plan) leaves the friendly
-    flag out, so the first steps are enemy_check's only, as before the check
+    and portal_check (probe avoid) out, so the first steps are enemy_check's only, as before the check
     existed. The queen's policy never flags a friendly step either. claims
     False (the in-pocket re-plan too) ignores pearls.claimed. A claimed pearl
     is still on the map: a route to another pearl may pass over it and eat it
     (walk counts it). The queen's process never fills pearls.claimed.
     """
     hb = head * 4
-    avoid = {n for n in m.nbr[hb:hb + 4] if safety.enemy_check(m, n, now, body_tiles, pol=pol)
+    avoid = {n for d, n in enumerate(m.nbr[hb:hb + 4]) if (friendly and safety.portal_check(d))
+             or safety.enemy_check(m, n, now, body_tiles, pol=pol)
              or (friendly and safety.friendly_check(m, n, now, body_tiles, pol=pol))}
     s = pathfinding.bfs(m, head, now, max_dist=0, avoid_first=avoid, portals=pol.cross_portals)
     pearl_tiles, probable, base = m.pearl_tiles, m.probable_pearl, now - 1

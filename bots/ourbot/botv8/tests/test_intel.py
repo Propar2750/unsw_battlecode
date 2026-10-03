@@ -478,3 +478,30 @@ def test_the_queens_word_ignores_a_claim():
     ct, m, body = update(100, pol=QUEEN)
     intel.board.claim = m.idx(4, 5)                              # can't happen; her branch never reads it
     assert send(ct, m, body, 100, QUEEN) == (comm.TYPE_QUEEN_POS, 10, 9, 100 % 4)
+
+
+# --- portal probes (spec docs/specs/2026-10-03-portal-probe.md §3-4) ---
+
+def test_probe_words_are_collected(monkeypatch):
+    monkeypatch.setattr(hp, "PORTAL_PROBE", True)
+    update(100, sonar=[comm.encode_probe(3, 4, 5, 1, 0)])
+    assert intel.board.probes == [(3, 4, 5, 1, 0)]
+    update(101)
+    assert intel.board.probes == []                    # emptied every turn
+
+
+def test_probe_word_is_not_a_claim(monkeypatch):
+    monkeypatch.setattr(hp, "PORTAL_PROBE", True)
+    update(100, sonar=[comm.encode_probe(3, 4, 5, 1, 0)])
+    assert intel.claimed == {}
+    assert intel.board.queen is None
+    assert intel.board.merge_msgs == []
+
+
+def test_queen_and_switch_off_ignore_probes(monkeypatch):
+    update(100, pol=QUEEN, sonar=[comm.encode_probe(3, 4, 5, 1, 0)])
+    assert intel.board.probes == []
+    monkeypatch.setattr(hp, "PORTAL_PROBE", False)
+    update(100, sonar=[comm.encode_probe(3, 4, 5, 1, 0)])
+    assert intel.board.probes == []
+    assert intel.claimed == {}

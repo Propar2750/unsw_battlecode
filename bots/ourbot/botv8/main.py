@@ -6,6 +6,7 @@ import helper as unswbc
 import hyperparameters
 import intel
 import policy
+import portalprobe
 from mapping import Map
 from selfbody import SelfBody
 ct: unswbc.Controller
@@ -60,15 +61,20 @@ def main() -> None:
         body.update(ct, m)                   # last turn's prediction, checked -> self layer
         enemy_length.enemies.update(ct, m)   # enemy segments in view -> length estimates
         intel.board.update(ct, m, now, pol)  # sonar inbox -> queen position, enemy reports, merge messages, claimed pearls
+        portalprobe.probe.read(ct, m, now, pol)   # portal probes: walls / avoid / peers for this turn
         did = planner.execute_turn(ct, m, body, now)
         if config.DEBUG:
             import safety                    # DEBUG only: friendly_check's flags this turn (safety has no ct)
             for line in safety.friendly_log:
                 ct.output_log(*line)         # FRIENDLY <round> <idx> <ally head x,y>
             safety.friendly_log.clear()
+            for line in portalprobe.probe.log:
+                ct.output_log(*line)
+            portalprobe.probe.log.clear()
             ct.output_log("TURN", now, role, did)   # what the turn did: pearl, explore, fallback, split, ...
         body.predict(ct, m)                  # replay this turn's action for next turn
-        intel.board.send(ct, m, body, now, pol)   # one sonar word: queen position, merge status, enemies, relay or pearl claim
+        if not portalprobe.probe.send(ct, m, body, now, pol):   # next to a portal: probes only (echo counts are totals)
+            intel.board.send(ct, m, body, now, pol)   # one sonar word: queen position, merge status, enemies, relay or pearl claim
         unswbc.end_turn()
 
 

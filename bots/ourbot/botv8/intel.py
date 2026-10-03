@@ -44,6 +44,8 @@ queen, else as PEARL_CLAIM. A normal dragon that hears a claim skips that
 pearl in its searches for PEARL_CLAIM_ROUNDS rounds (`claimed`, read as
 pearls.claimed), unless it claimed the same pearl last turn. Claims are
 never relayed; the queen never claims and ignores claims.
+
+Portal probes (spec docs/specs/2026-10-03-portal-probe.md §3-4): PORTAL_PROBE words go to `probes` for portalprobe.read; the queen drops them.
 """
 import communication
 import hyperparameters
@@ -110,6 +112,7 @@ class Intel:
     def reset(self) -> None:
         """Forget everything (a new process, and tests)."""
         self.merge_msgs = []
+        self.probes = []
         self.queen = None
         self.reported = []
         self.distress = []
@@ -174,6 +177,8 @@ class Intel:
         pos = ct.get_position()
         w, h = m.w, m.h
         msgs = self.merge_msgs = []
+        probes = self.probes = []
+        probe_on = hyperparameters.PORTAL_PROBE and not is_queen
         reported = {}
         q_max = hyperparameters.QUEEN_POS_MAX_AGE
         e_max = hyperparameters.ENEMY_REPORT_MAX_AGE
@@ -183,6 +188,10 @@ class Intel:
             if msg is None:
                 continue
             typ = msg[0]
+            if typ == communication.TYPE_PORTAL_PROBE:     # portalprobe.read uses it; never a claim (typ >= 5 below)
+                if probe_on:
+                    probes.append(msg[1:])
+                continue
             if typ >= communication.TYPE_PEARL_CLAIM:      # PEARL_CLAIM (5) or QUEEN_CLAIM (6)
                 if not claims:
                     continue                                # switched off: dropped as before the types existed

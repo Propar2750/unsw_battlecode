@@ -20,6 +20,7 @@ import enemy_length
 import hyperparameters
 import intel
 import pathfinding
+import portalprobe
 from helper import Constants
 
 ROOM = 0
@@ -717,6 +718,18 @@ def _ally_heads(m, now: int) -> list:
         if any(n < 0 or not is_self(n) for n in open_):
             out.append((h, open_))
     return out
+
+
+def portal_check(d: int) -> bool:
+    """True if a first step in direction d crosses a portal the probe says to avoid this turn.
+
+    Spec docs/specs/2026-10-03-portal-probe.md §5.2: level 1 (our probe echoed off
+    a dragon) and we are longer than PORTAL_SMALL_LENGTH. Callers treat it like
+    friendly_check: skip the step if anything else exists, else still take it.
+    One emptiness test when nothing is flagged (almost every turn).
+    """
+    avoid = portalprobe.probe.avoid_dirs
+    return bool(avoid) and d in avoid
 
 
 def friendly_check(m, idx: int, now: int, body_tiles, *, pol) -> bool:

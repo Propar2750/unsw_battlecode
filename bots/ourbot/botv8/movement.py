@@ -34,6 +34,7 @@ import config
 import hyperparameters
 import pathfinding
 import policy
+import portalprobe
 import safety
 from helper import Constants, Direction
 from pathfinding import can_enter
@@ -45,7 +46,9 @@ DIR_INT = {d: i for i, d in enumerate(DIRS)}
 def why_not(m, head: int, d: int, now: int, *, pol) -> str:
     """Why stepping from head in direction d is unsafe, or "" if it's fine.
 
-    "kelp", then "portal", then "self", then "dragon", then "queen". A portal edge
+    "portal" first if d is in portalprobe.probe.wall_dirs (the probe says a
+    dragon's head or body is on that portal's exit; spec
+    2026-10-03-portal-probe §5.1); else "kelp", then "portal", then "self", then "dragon", then "queen". A portal edge
     (m.edge == 3) is "portal" for the queen (pol.cross_portals False)
     whether its exit is linked or unknown; for NORMAL an unknown exit is ""
     (pol.cross_unknown_portals) and a linked one is checked like any step,
@@ -59,6 +62,9 @@ def why_not(m, head: int, d: int, now: int, *, pol) -> str:
     Edge cases: m.reserved is empty in the queen's own process, so she never
     gets "queen". A ring tile holding a dragon is "dragon".
     """
+    walls = portalprobe.probe.wall_dirs
+    if walls and d in walls:
+        return "portal"                     # the portal probe says: a dragon's head or body is on the exit (spec 2026-10-03-portal-probe §5.1)
     slot = head * 4 + d
     nxt = m.nbr[slot]
     if nxt == -1:
@@ -296,7 +302,7 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
     (every end flagged, say) -> [], and sprint's one-step net sends dirs[0]
     anyway. A first step out of
     the bubble (possible only through a portal, which the queen never
-    crosses) -> []. Boards narrower than the
+    crosses) -> []. An unknown-exit first step in portalprobe.probe.wall_dirs -> []. Boards narrower than the
     bubble wrap: every tile is then inside it along that axis.
     """
     if head < 0 or not dirs or not body_tiles:
@@ -319,7 +325,7 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
             break                                # the queen never crosses a portal, linked or not
         if nxt == -2 and i == 0:
             # unknown landing: a 1-step sprint, nothing to check after it; never for the queen
-            return [d] if pol.cross_unknown_portals else []
+            return [d] if pol.cross_unknown_portals and d not in portalprobe.probe.wall_dirs else []
         if (nxt < 0 or (i and edge[slot] == 0) or last_seen[nxt] != now or nxt in body
                 or occ[nxt] or nxt in reserved):  # in view, so occ is this round's; the queen's ring
             break
@@ -383,6 +389,9 @@ def sprint(ct, m, body_tiles, head: int, dirs, now: int, targets=(), room_check:
     passing (the board changed since the planner ran), goes through step()
     with dirs[0], which keeps the one-step safety net and its replacement.
     friendly: passed to sprint_steps (False: the end may box in an ally).
+    Sets portalprobe.probe.next_dir: the first planned direction not sent this
+    turn (-1 if none, or if step() replaced the direction); it is the probe's
+    intent bit.
     """
     k = sprint_steps(m, body_tiles, head, dirs, now, targets, room_check, pol=pol, ignore_heads=ignore_heads,
                      friendly=friendly)
@@ -390,8 +399,10 @@ def sprint(ct, m, body_tiles, head: int, dirs, now: int, targets=(), room_check:
         if config.DEBUG:
             ct.output_log("SPRINT", now, k)
         actions.moves(ct, [DIRS[d] for d in k])
+        portalprobe.probe.next_dir = dirs[len(k)] if len(k) < len(dirs) else -1
         return k
     if not dirs:
         return []
     sent = step(ct, m, head, k[0] if k else dirs[0], now, pol=pol)
+    portalprobe.probe.next_dir = dirs[1] if sent == dirs[0] and len(dirs) >= 2 else -1
     return [] if sent < 0 else [sent]

@@ -11,6 +11,11 @@ Order (the first step that sends an action wins):
   E. endgame (merge.merging): a longer ally's head within vision range ->
      send nothing, so it eats our pearls (merge.suicide_now); the queen
      always counts as longest (her QUEEN_POS word counts as the max length);
+  P. portal peer (docs/specs/2026-10-03-portal-probe.md §2.3, §5.3): a level-2
+     probe was heard (portalprobe.probe.peers; a peer's head is on the exit of
+     a portal next to us): a crossing peer (stuck, or short with its intent
+     bit) and no legal step or we are shorter -> send nothing; else step
+     aside with a real move, never a split (_portal_yield);
   0. a process's first turn, round 0 included (the dragons the game starts
      with, and split children): a cheap first turn (first_turn), since its
      imports already cost ~50M of the judge's 100M; full planning on top ran
@@ -94,6 +99,7 @@ import intel
 import merge
 import movement
 import policy
+import portalprobe
 import safety
 
 POL = policy.NORMAL
@@ -122,10 +128,44 @@ def _load_rest() -> None:
     gc.enable()
 
 
+def _portal_yield(ct, m, tiles, head: int, now: int, heading: int) -> str:
+    """Step P (spec docs/specs/2026-10-03-portal-probe.md §2.3, §5.3): a level-2 peer's head is on
+    the exit of a portal next to us (its probe reached us, and it hasn't acted since).
+
+    A peer "will cross" if it is stuck, or short (<= PORTAL_SMALL_LENGTH) with its intent bit.
+      - a crossing peer and (no legal step, or we are shorter than the longest crossing peer):
+        send nothing -> "portal-suicide" (it comes through and eats our head pearl);
+      - no legal step and no crossing peer: "" (the turn goes on; the trapped handling decides);
+      - otherwise step aside now with a real move -> "portal-aside": never a split, which would
+        leave our head on the tile for a crossing peer to hit (both would die).
+    The portal edges with peers are already walls (portalprobe.read), so can_move refuses them.
+    Step aside = the first legal step in heading order that portal_check (a portal to avoid),
+    enemy_check and friendly_check don't flag, else the first legal step.
+    """
+    small = hyperparameters.PORTAL_SMALL_LENGTH
+    crossing = [p for p in portalprobe.probe.peers if p[2] or (p[1] <= small and p[3])]
+    order = (heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3)
+    legal = [d for d in order if movement.can_move(m, head, d, now, pol=POL)]
+    if crossing and (not legal or ct.get_length() < max(p[1] for p in crossing)):
+        if config.DEBUG:
+            ct.output_log("PORTAL suicide", now, ct.get_length(), legal, crossing)
+        return "portal-suicide"
+    if not legal:
+        return ""
+    base = head * 4
+    pick = next((d for d in legal if not safety.portal_check(d)
+                 and not safety.enemy_check(m, m.nbr[base + d], now, tiles, pol=POL)
+                 and not safety.friendly_check(m, m.nbr[base + d], now, tiles, pol=POL)), legal[0])
+    actions.move(ct, movement.DIRS[pick])
+    if config.DEBUG:
+        ct.output_log("PORTAL aside", now, ct.get_length(), pick, crossing)
+    return "portal-aside"
+
+
 def execute_turn(ct, m, body, now: int) -> str:
     """Play a normal dragon's turn. Returns what it did, for logs and tests:
     "first", "attack", "defendqueen", "split", "route", "pearl", "explore",
-    "fallback", "trapped", "none", "merge-suicide" or "distress-die".
+    "fallback", "trapped", "none", "merge-suicide", "portal-suicide", "portal-aside" or "distress-die".
 
     Pocket routes (module docstring, steps 2c and 3): a tagged turn
     (pocket_left > 0 at its start) takes 1 off the tag before step 1, then,
@@ -135,7 +175,8 @@ def execute_turn(ct, m, body, now: int) -> str:
     unit limit" is ct.get_unit_count() < unit_limit.
 
     Edge cases: the first-turn flag is used up first, even by a turn that
-    ends in distress or merge-suicide; every later turn loads the planning
+    ends in distress or merge-suicide; step P (_portal_yield) returns before
+    the pocket tag is decremented, like D, E and the first turn; every later turn loads the planning
     modules (_load_rest) before anything else, so a second turn that dies
     by distress has loaded them too. Distress, merge-suicide and first
     turns leave the tag as it is (a fresh process's is 0). Tagged with an
@@ -162,6 +203,10 @@ def execute_turn(ct, m, body, now: int) -> str:
     head = m.idx(pos.x, pos.y)
     tiles = body.tiles
     heading = movement.DIR_INT[ct.get_dir()]
+    if portalprobe.probe.peers and head >= 0:
+        did = _portal_yield(ct, m, tiles, head, now, heading)
+        if did:
+            return did
     if fresh:
         return first_turn(ct, m, tiles, head, now, heading)
     tagged = pocket_left > 0
@@ -237,7 +282,8 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
     onto a pearl (m.pearl) if any, so a child split off for a pearl next to
     our old tail eats it; else the first. Every clear step friendly-flagged:
     clear as it is (our survival first; spec
-    docs/specs/2026-10-02-friendly-check.md §5). CPU: at most 4
+    docs/specs/2026-10-02-friendly-check.md §5); a step into a portal the probe
+    flags (safety.portal_check) counts like a friendly-flagged one. CPU: at most 4
     friendly_checks over the ~2 ally heads in view, no search.
     Every legal step flagged by enemy_check: split off all but 2 if legal, else
     movement.first_safe. No legal step: movement.trapped (split, else
@@ -252,7 +298,7 @@ def first_turn(ct, m, tiles, head: int, now: int, heading: int) -> str:
     legal = [d for d in order if movement.can_move(m, head, d, now, pol=POL)]
     clear = [d for d in legal if not safety.enemy_check(m, m.nbr[base + d], now, tiles, pol=POL)]
     if clear:
-        unboxed = [d for d in clear if not safety.friendly_check(m, m.nbr[base + d], now, tiles, pol=POL)]
+        unboxed = [d for d in clear if not safety.portal_check(d) and not safety.friendly_check(m, m.nbr[base + d], now, tiles, pol=POL)]
         if unboxed:
             clear = unboxed                        # else every clear step boxes an ally in: take one anyway
         pearl = m.pearl

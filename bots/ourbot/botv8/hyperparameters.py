@@ -62,6 +62,10 @@ ENEMY_REPORT_RADIUS = 5    # Chebyshev radius round the queen of the box normal 
 PEARL_CLAIMS = True        # send pearl claims and skip pearls allies claimed (intel, pearls, routes); False = off
 PEARL_CLAIM_ROUNDS = 2     # rounds a heard claim blacklists its pearl: the round it is heard and the next
 
+# Portal probe (portalprobe.py; spec docs/specs/2026-10-03-portal-probe.md, issues #30, #24)
+PORTAL_PROBE = True        # probe through portal edges next to our head and act on it; False = off (A/B, kill switch)
+PORTAL_SMALL_LENGTH = 3    # level 1: this length or shorter crosses anyway; a heard peer this short with intent "will cross"
+
 # Multi-pearl routes (routes.py; spec docs/specs/2026-09-30-multi-pearl-route-design.md)
 ROUTES = True             # plan an order of pearls (routes.plan); False = only the greedy find_nearest_pearl
 ROUTE_MAX_PEARLS = 4      # pearls in one route at most
