@@ -384,3 +384,29 @@ def test_a_map_inside_a_value_is_a_reference():
     assert world.encode_value(s, args=[Map(12, 14)]).startswith("@Search{m=N,")
     assert world.encode_value(m, args=[m]).startswith("@Map{w=12,")       # the value itself stays inline
     assert world.encode_value(m).startswith("@Map{w=12,")              # the value itself stays inline
+
+
+def test_encode_controller_without_helper_raises_clearly(monkeypatch):
+    ct = FakeCt(10, 10, (0, 0))
+    monkeypatch.delitem(sys.modules, "helper")
+    with pytest.raises(ValueError, match="helper not imported"):
+        world.encode_controller(ct)
+
+
+def test_module_root_check_is_cached(monkeypatch):
+    """Tracing encodes the world twice per call: each module file is resolved against BOT_ROOTS once."""
+    world.encode_world()
+
+    class NoPath:
+        def __init__(self, *a):
+            raise AssertionError("Path resolved again")
+    monkeypatch.setattr(world, "Path", NoPath)
+    world.encode_world()
+    fake = types.ModuleType("actions")
+    fake.__file__ = "/elsewhere/actions.py"
+    monkeypatch.setattr(world, "Path", Path)
+    with pytest.raises(ValueError, match="actions"):          # a new file is still checked
+        world.encode_world(modules={"actions": fake})
+    monkeypatch.setattr(world, "BOT_ROOTS", ())              # and new roots re-check
+    with pytest.raises(ValueError, match="not under"):
+        world.encode_world()

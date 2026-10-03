@@ -227,13 +227,20 @@ def _check_fields(obj):
         raise ValueError(f"world: {name} fields {got} != declared {want}")
 
 
+_UNDER_ROOTS = {}    # (__file__, BOT_ROOTS) -> bool: the tracer encodes twice per call, resolve each file once
+
+
 def _module(modules, name):
     """modules[name], or None if absent; ValueError unless its __file__ is under BOT_ROOTS."""
     mod = modules.get(name)
     if mod is None:
         return None
     f = getattr(mod, "__file__", None)
-    if f is None or not any(Path(f).resolve().is_relative_to(r) for r in BOT_ROOTS):
+    ok = _UNDER_ROOTS.get((f, BOT_ROOTS))
+    if ok is None:
+        ok = _UNDER_ROOTS[(f, BOT_ROOTS)] = f is not None and any(Path(f).resolve().is_relative_to(r)
+                                                                  for r in BOT_ROOTS)
+    if not ok:
         raise ValueError(f"world: module {name!r} ({f}) is not under {[str(r) for r in BOT_ROOTS]}")
     return mod
 
@@ -324,7 +331,10 @@ def encode_controller(ct) -> str:
     echoes (kelp, ally, ally_head, enemy, enemy_head), unit_limit (ct.unit_limit, N if absent).
     Outputs (logs, moves, sonar sent) are not part of it.
     """
-    D = _module(sys.modules, "helper").Direction
+    helper = _module(sys.modules, "helper")
+    if helper is None:
+        raise ValueError("world: helper not imported (encode_controller reads helper.Direction)")
+    D = helper.Direction
     dirs = (D.NORTH, D.EAST, D.SOUTH, D.WEST)
     tiles = []
     for t in ct.get_tiles():

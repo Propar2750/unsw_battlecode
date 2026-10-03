@@ -1,6 +1,8 @@
 // Port of pathfinding.py (state only so far): VirtualBody, Search, and the per-turn BFS cache.
-// Field names and order follow the Python __slots__; defaults are value-initialisation (Search's and
-// VirtualBody's constructors are port functions of the pathfinding task).
+// Field names and order follow the Python __slots__. The member defaults carry Python's defaults where
+// __init__ has them (Search: max_age 0, body None, known_only False, portals True, found -1,
+// unseen_skipped False), else zero / empty; Search's and VirtualBody's constructors are port functions
+// of the pathfinding task.
 #pragma once
 #include "mapping.hpp"
 #include "pyutil.hpp"
