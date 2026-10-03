@@ -240,7 +240,7 @@ public:
 #define DEC_FIELD(name) r.next(#name, o.name);
 #define CODEC(NS_TYPE, PYNAME, FIELDS)                                                    \
     Val encode(const NS_TYPE& o) { Val::Fields fs; FIELDS(ENC_FIELD) return Val::obj(PYNAME, std::move(fs)); } \
-    void decode(const Val& v, NS_TYPE& out) { NS_TYPE o; Reader r(v, PYNAME); FIELDS(DEC_FIELD) r.done(); out = std::move(o); }
+    void decode(const Val& v, NS_TYPE& out) { NS_TYPE o{}; Reader r(v, PYNAME); FIELDS(DEC_FIELD) r.done(); out = std::move(o); }
 
 #define MAP_FIELDS(F) F(w) F(h) F(n) F(edge) F(portal_id) F(nbr) F(spawns) F(last_seen) F(pearl) F(next_spawn) \
     F(occ) F(pearl_tiles) F(enemy_view) F(ally_heads) F(reserved) F(my_id) F(my_team) F(self_seq) F(head_seq)    \
@@ -302,7 +302,7 @@ const policy::Policy& decode_policy_arg(const Val& v, std::optional<policy::Poli
         if (v.ref_name() == "NORMAL") return policy::NORMAL;
         fail("unknown Policy reference &" + v.ref_name());
     }
-    policy::Policy p;
+    policy::Policy p{};
     decode(v, p);
     local = std::move(p);
     return *local;
