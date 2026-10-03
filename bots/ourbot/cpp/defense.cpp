@@ -17,6 +17,59 @@ namespace {
 bool in_list(const std::vector<int>& v, int x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 }  // namespace
 
+bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
+{
+    const unswbc::Position pos = ct.get_position();
+    const int head = m.idx(pos.x, pos.y);
+    const std::vector<int>& tiles = body.tiles;
+    if (head < 0 || tiles.empty()) return false;
+    const int length = ct.get_length();
+    const Ends ends = end_tiles(m, tiles, head, now, length);
+    if (ends.size() == 0) return false;
+    // one reach search per enemy head (spec 2026-10-02-queen-cpu.md §1a): blocked is the part of her body no
+    // sprint of up to `depth` steps leaves, so it's inside every body she could end with
+    const int depth = std::min(pathfinding::free_steps(length), hp::DEFENSE_MAX_STEPS);
+    std::set<int> blocked;   // {t for t in tiles[depth:] if t >= 0}; depth >= 1 here, a slice past the end is empty
+    for (std::size_t i = static_cast<std::size_t>(depth); i < tiles.size(); ++i)
+        if (tiles[i] >= 0) blocked.insert(tiles[i]);
+    const std::vector<safety::Reach> reaches = safety::enemy_reaches(m, now, blocked, POL);
+    std::set<int> flagged;
+    for (const auto& [e, end] : ends)
+        if (safety::enemy_check_pre(m, e, now, std::get<1>(end), reaches, POL, false)) flagged.insert(e);
+    if (flagged.empty()) return false;
+    if (POL.avoid_reported_enemies) {
+        // a tile a sonar-reported enemy could see her on counts as flagged when choosing (sonar spec §6)
+        std::set<int> add;
+        for (const auto& kv : ends)
+            if (safety::reported_danger(m, kv.first)) add.insert(kv.first);
+        flagged.insert(add.begin(), add.end());
+    }
+    if (POL.avoid_portal_tiles) {
+        // so does a portal-side tile: an enemy can come out next to her unseen (queen-survival spec §1)
+        std::set<int> add;
+        for (const auto& kv : ends)
+            if (safety::portal_side(m, kv.first)) add.insert(kv.first);
+        flagged.insert(add.begin(), add.end());
+    }
+    const std::vector<int> threats = threat_heads(m, ends, now, reaches);
+    const Dist dist = distances(m, threats, ends, tiles, now);
+    const auto [e, code, reached, checked] = choose(m, ends, flagged, dist, now);
+    const std::vector<int>& path = std::get<0>(ends.get(e));   // e = -1 (nothing checked): KeyError
+    if (config::DEBUG)
+        ct.output_log("DEFENSE", now, e, "safe=" + std::to_string(flagged.count(e) == 0 ? 1 : 0),
+                      "trap=" + TRAP_NAMES[code], "reached=" + std::to_string(reached),
+                      "dist=" + std::to_string(dist.get(e)), "steps=" + std::to_string(path.size()),
+                      "checked=" + std::to_string(checked));
+    if (path.size() == 1) {
+        movement::step(ct, m, head, path[0], now, POL);
+    } else {
+        std::vector<unswbc::Direction> dirs;
+        for (int d : path) dirs.push_back(py_at(movement::DIRS, d));
+        actions::moves(ct, dirs);
+    }
+    return true;
+}
+
 Ends end_tiles(const mapping::Map& m, const std::vector<int>& tiles, int head, int now, int length)
 {
     const std::vector<int>& nbr = m.nbr;
