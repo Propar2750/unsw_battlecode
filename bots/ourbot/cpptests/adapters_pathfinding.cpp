@@ -148,3 +148,24 @@ REGISTER("pathfinding.Search.run", [](cases::CaseCtx& c) -> Val {
     if (twin) a = *twin;
     return c.enc(a);
 });
+
+REGISTER("pathfinding.clear_cache", [](cases::CaseCtx&) -> Val {
+    pathfinding::clear_cache();
+    return Val::none();
+});
+
+REGISTER("pathfinding.bfs", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int start = c.int_arg(1), now = c.int_arg(2);
+    require_none(c, 3, "goal");
+    const int max_dist = int_param(c, 4, "max_dist", -1);
+    const int max_age = int_param(c, 5, "max_age", 0);
+    const VirtualBody* body = opt_param<VirtualBody>(c, 6, "body");
+    const bool known_only = bool_param(c, 7, "known_only", false);
+    require_none(c, 8, "cross");
+    const std::set<int>* avoid_first = opt_param<std::set<int>>(c, 9, "avoid_first");
+    const bool portals = bool_param(c, 10, "portals", true);
+    const std::shared_ptr<Search> s =
+        pathfinding::bfs(m, start, now, {}, max_dist, max_age, body, known_only, {}, avoid_first, portals);
+    return c.enc(*s);
+});

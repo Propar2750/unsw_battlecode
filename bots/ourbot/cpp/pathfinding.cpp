@@ -223,6 +223,45 @@ Search& Search::run(const Goal& goal, int max_dist, const Cross& cross)
     return *this;
 }
 
+// pathfinding.py:330-335
+void clear_cache()
+{
+    _cache.clear();
+    _cache_m = nullptr;
+    _cache_now = std::nullopt;
+}
+
+// pathfinding.py:338-375 (spec §6.3). body, known_only or a truthy avoid_first: a fresh Search, not cached,
+// and the cache is not even looked at. Otherwise the cache resets when the Map (by identity) or the round
+// changes, and a cached Search resumes where it stopped: a Map edited mid-turn leaves its results stale
+// until (m, now) changes, as in Python. _cache_m is compared by address, like Python's `is`; a new Map
+// could reuse a freed Map's address, but the bot has one Map per process, so it can't happen.
+std::shared_ptr<Search> bfs(const mapping::Map& m, int start, int now, const Goal& goal, int max_dist, int max_age,
+                            const VirtualBody* body, bool known_only, const Cross& cross,
+                            const std::set<int>* avoid_first, bool portals)
+{
+    if (body != nullptr || known_only || (avoid_first != nullptr && !avoid_first->empty())) {
+        auto s = std::make_shared<Search>(m, start, now, max_age, body, known_only, avoid_first, portals);
+        s->run(goal, max_dist, cross);
+        return s;
+    }
+    if (_cache_m != &m || _cache_now != now) {      // None != now too
+        _cache.clear();
+        _cache_m = &m;
+        _cache_now = now;
+    }
+    const CacheKey key(start, max_age, portals);
+    std::shared_ptr<Search> s;
+    if (_cache.contains(key)) {
+        s = _cache.get(key);
+    } else {
+        s = std::make_shared<Search>(m, start, now, max_age, nullptr, false, nullptr, portals);
+        _cache.set(key, s);
+    }
+    s->run(goal, max_dist, cross);                  // s keeps the Search alive even if a goal clears the cache
+    return s;
+}
+
 // pathfinding.py:378-385. length + 3 can be negative (a nonsense length), so floor division.
 int free_steps(int length)
 {
