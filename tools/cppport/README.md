@@ -37,3 +37,38 @@ Resolution limits (best effort): `m`/`mp` parameters resolve to `mapping.Map` an
 - Excluded compile-time constants are listed in `world.py`'s docstring and `world.cpp`'s header.
 - `test_world.py` plays one FakeCt turn in main.py's order and writes the fixtures `lab/cppport/fixtures/{world1,world_default,map1,body1,policy1}.txt`; then fills the planning state (bfs, routes.plan) for `{world2,map2,route1,vb1,search1,floats}.txt`. These are what `cpptests/test_world.cpp` loads (run the Python test first).
 - `encode_controller(ct)`: `@Controller{id,team,length,unit_count,position,dir,tiles,sonar,echoes,unit_limit}` through the controller's public API only, so a real `helper.Controller` and the tests' `FakeCt` give the same text (the test checks both on one board). Each of the 49 tiles is `(x,y,has_pearl,pearl_time,part,edges)`, part `N` or `(dragon_id,team,dir,is_head)`, edges N, E, S, W `(edge_type,portal_id)`. C++ `decode_controller` builds a real `unswbc::Controller` and throws if `unit_limit` is `N`; outputs (logs, moves, sonar sent) are not part of it. Fixture: `ct1.txt`.
+
+## tracer (spec §7.1, Task 8)
+
+`trace.py` records **golden cases**: one wrapped call of one inventory function = the world before, the arguments, the result, the world and arguments after, and the protocol lines printed. The C++ runner (Task 12) loads BEFORE + ARGS, calls the port, and must reproduce RESULT, AFTER and STDOUT byte for byte.
+
+- **Sources.** `pytest_trace.py` (pytest plugin, the suite's hand-made cases) and `game_trace_main.py` (the `main.py` of the traced copy `lab/cppport/pyref_trace`, Task 9).
+  ```
+  rm -rf lab/cppport/cases lab/cppport/blobs
+  bots/ourbot/run_tests.sh -p tools.cppport.pytest_trace     # same pass count as without the plugin
+  ```
+  Output goes to `$CPPPORT_OUT` (default `lab/cppport`, git-ignored): `cases/<qualname>.cases`, `cases/SUMMARY.tsv`, `blobs/<sha[:2]>/<sha>.gz`. Case files are appended to, so start from an empty output.
+- **Case format** (6 lines):
+  ```
+  CASE <qualname> <source>            pytest:<nodeid> | game:<map>:<seed>:<pid>:<round> (the rest of the line)
+  BEFORE <world-sha1>
+  ARGS <args-sha1>
+  RESULT <pyval> | !raise <ExceptionClassName>
+  AFTER <world-sha1> <args-sha1>
+  STDOUT <pyval list of str>
+  ```
+  A blob is the pyval text, gzipped with mtime 0, named by the sha1 of the text. The world blobs are `world.encode_world(args=ids)`. The args blobs are the 3-tuple `((positional...),{kw:v},[implicit maps...])`, before and after the call; for a method, `self` is positional 0.
+- **Identity.** `ids` = the positional args, then the **implicit maps**: the `.m` of each positional `pathfinding.Search` (self included), in order, when that Map is not already in the list. Every Map held in the world or inside an argument is `&arg<i>` (index into `ids`) or `N`. Each top-level positional, keyword and implicit value is inline: a Map is a full `@Map{..}`, a Policy `&QUEEN`/`&NORMAL`/`@Policy{..}`, a Controller (real `helper.Controller` or FakeCt: anything with `get_tiles`, `get_sonar_echoes`, `get_position`) the canonical `@Controller{..}`. A constructor's `self` (qualname `*.__init__`) is `@<Type>{}` before the call.
+- **What is recorded.** Every wrapped call, nested ones included, while a unit is set, except (first match wins, counted in `SUMMARY.tsv`):
+  - `skipped_cap`: 20 cases of the function in this unit (`UNIT_CAP`) or 5000 in all (`TOTAL_CAP`), checked before any encoding;
+  - `skipped_callable_arg`: a positional or keyword argument is callable (lambda, function, bound method, class);
+  - `skipped_patched`: some wrapped location (module function, class method, a re-bound `from X import Y` alias) is no longer our wrapper, or a module's class binding (`pathfinding.Search`) is no longer the class we wrapped: a monkeypatch. The check runs per call, so a whole patched test records nothing;
+  - `skipped_encode_error` (+ `first_error`): the world or the args failed to encode (a test rebound `policy.QUEEN`, added an attribute to `intel.board`, passed a test double such as `Body` that pyval can't write, ...). An AFTER that fails to encode drops the case and counts here too;
+  - `skipped_dedup`: same function, same BEFORE and ARGS shas (per process).
+  
+  A call raising an `Exception` is recorded as `!raise <name>` and re-raised unchanged. A `BaseException` that is not an `Exception` (pytest.fail, SystemExit) is not recorded. The tracer's own encoding never records (e.g. `Policy._values` called by the world hook), and an error in the tracer never reaches the test.
+- **STDOUT.** Each recording redirects `sys.stdout` to a tee that passes everything on to the previous stdout (the engine, or pytest's capture) and keeps the complete lines; tees nest, so an outer recording gets its callees' lines. FakeCt doesn't print: the plugin wraps its `output_log`, `make_move`, `make_moves`, `do_split`, `send_sonar` to hand `trace.capture_line` the line `helper.Controller` would print (`LOG a b`, `MOVE N`, `MOVE NE`, `SPLIT k`, `SONAR N <word>`, the last only for a Direction and a uint64 word, as the helper checks), then call the original.
+- **Installation.** `trace.install(bot_root=None, skip_modules=())` imports every bot module by its flat name (gc state restored: `main.py` disables gc on import), wraps the 185 qualnames with `functools.wraps` (`setattr` on the module or class), and re-binds every other bot-module attribute that is an original function to its wrapper. That catches the two `from X import Y` function bindings, `movement.can_enter` (`from pathfinding import can_enter`) and `selfbody.pack_occ` (`from mapping import pack_occ`). The other `from <botmodule> import` lines bind a class (`main`'s `Map`, `SelfBody`: their methods are wrapped on the class) or a constant (`attacking`'s `DIRS`). Test modules are imported after install, so their `from X import f` get wrappers. `uninstall()` puts everything back; `set_unit(str | None)`; `write_summary(path)`.
+- **Units.** pytest: `pytest:<nodeid>` from the test's setup (fixtures included) to its teardown; nothing is recorded between tests. Games: `game:<map>:<seed>:<os pid>:<round>` for every `CPPPORT_EVERY`-th turn of the process, set after `helper.update` reads the round. `main.main` is wrapped in pytest but never called there; in games the original `ref_main.main` runs unwrapped, so `main.main` has no cases.
+- **Concurrency.** Games append whole cases under `flock` and write blobs through a rename. Caps and dedup are per process, so `TOTAL_CAP` and dedup across processes need a later pass.
+- `test_trace.py`: `test_pathfinding.py` traced twice (cases exist, every blob decodes, byte-identical runs), a monkeypatching test records nothing, in-process rule checks, and one game turn through `game_trace_main.py`.
