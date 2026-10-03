@@ -109,8 +109,6 @@ def test_type_zero_and_the_zero_word_are_rejected():
     assert comm.decode(0) is None
     w = (1 << 40) | (1 << 30)
     assert comm.decode(w | comm.checksum(w)) is None      # type 0 with a matching check
-    w = 7 << 61
-    assert comm.decode(w | comm.checksum(w)) is None      # type 7 isn't ours either
 
 
 def test_foreign_words_are_rejected():
@@ -242,7 +240,46 @@ def test_claim_words_fail_the_check_on_a_flipped_bit():
             assert comm.decode(w ^ (1 << bit)) is None, bit
 
 
-def test_type_7_is_still_dropped():
+# --- merge relays (spec docs/specs/2026-10-03-merge-v2.md §2) ---
+
+def test_target_round_trips_with_r16():
+    for x, y, n, rnd in [(0, 0, 0, 0), (63, 63, 1023, 15), (17, 40, 3, 401), (5, 0, 512, 498)]:
+        assert comm.decode(comm.encode_target(x, y, n, rnd)) == (comm.TYPE_TARGET, x, y, n, rnd % 16)
+
+
+def test_target_caps_length_at_1023():
+    assert comm.decode(comm.encode_target(7, 9, 1024, 3)) == (comm.TYPE_TARGET, 7, 9, 1023, 3)
+    assert comm.decode(comm.encode_target(7, 9, 5000, 3)) == (comm.TYPE_TARGET, 7, 9, 1023, 3)
+
+
+def test_target_r16_wraps():
+    assert comm.decode(comm.encode_target(1, 2, 3, 16))[4] == 0
+    assert comm.decode(comm.encode_target(1, 2, 3, 31))[4] == 15
+    assert comm.decode(comm.encode_target(1, 2, 3, 495))[4] == 15
+
+
+def test_target_fields_do_not_spill_into_each_other():
+    assert comm.decode(comm.encode_target(0, 0, 1023, 0)) == (comm.TYPE_TARGET, 0, 0, 1023, 0)
+    assert comm.decode(comm.encode_target(63, 63, 0, 0)) == (comm.TYPE_TARGET, 63, 63, 0, 0)
+    assert comm.decode(comm.encode_target(0, 0, 0, 15)) == (comm.TYPE_TARGET, 0, 0, 0, 15)
+
+
+def test_target_word_fits_u64_type_7_on_top_check_at_the_bottom_unused_bits_zero():
+    w = comm.encode_target(63, 63, 1023, 15)
+    assert 0 <= w < 1 << 64
+    assert w >> 61 == 7 == comm.TYPE_TARGET
+    assert w & 0x3F == comm.checksum(w)
+    assert w & ((1 << 35) - 1) & ~0x3F == 0
+
+
+def test_target_word_fails_the_check_on_a_flipped_bit():
+    w = comm.encode_target(10, 20, 30, 5)
+    for bit in range(64):
+        assert comm.decode(w ^ (1 << bit)) is None, bit
+
+
+def test_every_type_7_word_with_a_matching_check_is_a_target():
+    """Type 7 was the last free type: a type-7 word passing the check now always decodes."""
     for payload in (0, 1 << 40, (1 << 61) - 1 & ~0x3F):
         w = (7 << 61) | payload
-        assert comm.decode(w | comm.checksum(w)) is None
+        assert comm.decode(w | comm.checksum(w))[0] == comm.TYPE_TARGET

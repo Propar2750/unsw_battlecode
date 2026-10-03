@@ -183,6 +183,8 @@ class Intel:
             if msg is None:
                 continue
             typ = msg[0]
+            if typ == communication.TYPE_TARGET:            # not read yet (spec merge-v2 §2); never a claim
+                continue
             if typ >= communication.TYPE_PEARL_CLAIM:      # PEARL_CLAIM (5) or QUEEN_CLAIM (6)
                 if not claims:
                     continue                                # switched off: dropped as before the types existed

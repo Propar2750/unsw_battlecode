@@ -9,9 +9,9 @@ Spec docs/specs/2026-10-02-sonar.md §1. One message is one u64 word:
     +-------+------------------------------------------+---------+
 
     type      TYPE_QUEEN_POS (1), TYPE_ENEMIES (2), TYPE_STATUS (3),
-              TYPE_DISTRESS (4), TYPE_PEARL_CLAIM (5) or TYPE_QUEEN_CLAIM (6);
-              0 is never sent (the all-zero word would pass the check), 7 is
-              unused
+              TYPE_DISTRESS (4), TYPE_PEARL_CLAIM (5), TYPE_QUEEN_CLAIM (6) or
+              TYPE_TARGET (7); 0 is never sent (the all-zero word would pass
+              the check)
     payload   the type's fields, packed from bit 60 downwards in the order
               below; unused low payload bits are 0
     check     the number of 1-bits in bits 63..6 (0..58, fits in 6 bits): the
@@ -30,11 +30,18 @@ Spec docs/specs/2026-10-02-sonar.md §1. One message is one u64 word:
     type 6 QUEEN_CLAIM  queen x 6, queen y 6, queen r4 2, a QUEEN_POS relay and a PEARL_CLAIM
                         claim x 6, claim y 6              in one word; the queen part means
                                                           exactly what a QUEEN_POS word means
+    type 7 TARGET     x 6, y 6, length 10, r16 4          a longer ally's head at (x, y), true in
+                                                          round r16 (mod 16): an endgame walker's
+                                                          relay of its merge target
+                                                          (docs/specs/2026-10-03-merge-v2.md §2)
 
     r4 is the round the information was true, mod 4: the receiver's age is
     (now - r4) mod 4. A relayed word keeps the original r4, so it ages
     correctly over any number of hops. Claims carry no round: the receiver
     counts their window from when it hears them, and they are never relayed.
+    TARGET carries r16, the sighting round mod 16: the receiver's age is
+    (now - r16) mod 16, and a relay is only sent while its age is at most
+    MERGE_TARGET_MAX_AGE (7), so mod 16 is enough.
 
 Sonars are cast after the sender's action, so the sender describes its head
 after this turn's move (intel.board.send, after body.predict). The receiver
@@ -42,12 +49,13 @@ reads them at the start of its turn (intel.board.update).
 
 Edge cases handled here:
     - words from the other team or garbage: dropped unless the check matches
-      and the type is 1..6 (an ENEMIES or a DISTRESS with n-1 = 3,
-      four entries, is dropped too: only 3 slots); a random word passes about 8% of the time
-      (check ~1/9 x type 6/8; 5% before the claim types), a known, accepted
+      and the type is 1..7 (an ENEMIES or a DISTRESS with n-1 = 3,
+      four entries, is dropped too: only 3 slots); a random word passes about 10% of the time
+      (check ~1/9 x type 7/8; 8% before TARGET, 5% before the claim types), a known, accepted
       false positive: a false claim blacklists a random tile for
-      PEARL_CLAIM_ROUNDS rounds, which is harmless;
-    - STATUS length > 1023: capped (MAX_LENGTH), never spills into y;
+      PEARL_CLAIM_ROUNDS rounds, which is harmless, and a false TARGET sets
+      a wrong merge walk target for at most MERGE_TARGET_MAX_AGE rounds;
+    - STATUS and TARGET length > 1023: capped (MAX_LENGTH), never spills into y or r16;
     - x, y outside 0..63: masked to 6 bits (cannot happen on a legal map);
     - encode_enemies with more than MAX_REPORTED positions packs the first
       MAX_REPORTED; with none is not allowed (callers never send an empty report);
@@ -67,6 +75,7 @@ TYPE_STATUS = 3
 TYPE_DISTRESS = 4
 TYPE_PEARL_CLAIM = 5
 TYPE_QUEEN_CLAIM = 6
+TYPE_TARGET = 7
 MAX_LENGTH = (1 << 10) - 1
 MAX_REPORTED = 3          # enemy positions one ENEMIES word holds (fixed by the packet; the queen's position takes the 4th slot)
 MAX_DISTRESS = 3          # dragon ids one DISTRESS word holds (fixed by the packet; her neck takes a 4th side)
@@ -144,11 +153,20 @@ def encode_queen_claim(qx: int, qy: int, qrnd: int, cx: int, cy: int) -> int:
     return _seal(TYPE_QUEEN_CLAIM, ((qx, 6), (qy, 6), (qrnd, 2), (cx, 6), (cy, 6)))
 
 
+def encode_target(x: int, y: int, length: int, rnd: int) -> int:
+    """TARGET: a longer ally's head at (x, y) with that length (capped at MAX_LENGTH),
+    true in round rnd (sent as rnd mod 16; spec docs/specs/2026-10-03-merge-v2.md §2).
+
+    Bits from 60 down: x 6, y 6, length 10, r16 4; bits 34..6 are 0.
+    """
+    return _seal(TYPE_TARGET, ((x, 6), (y, 6), (min(length, MAX_LENGTH), 10), (rnd, 4)))
+
+
 def decode(word: int):
     """None if the word isn't ours, else (TYPE_QUEEN_POS, x, y, r4),
     (TYPE_ENEMIES, [(x, y), ...], r4, qx, qy, qr4), (TYPE_STATUS, x, y, length),
-    (TYPE_DISTRESS, [id, ...]), (TYPE_PEARL_CLAIM, x, y) or
-    (TYPE_QUEEN_CLAIM, qx, qy, qr4, cx, cy)."""
+    (TYPE_DISTRESS, [id, ...]), (TYPE_PEARL_CLAIM, x, y),
+    (TYPE_QUEEN_CLAIM, qx, qy, qr4, cx, cy) or (TYPE_TARGET, x, y, length, r16)."""
     if word < 0 or word >> 64 or word & 0x3F != checksum(word):
         return None
     typ = word >> 61
@@ -172,6 +190,8 @@ def decode(word: int):
     if typ == TYPE_QUEEN_CLAIM:
         return (typ, (word >> 55) & 0x3F, (word >> 49) & 0x3F, (word >> 47) & 3,
                 (word >> 41) & 0x3F, (word >> 35) & 0x3F)
+    if typ == TYPE_TARGET:
+        return typ, (word >> 55) & 0x3F, (word >> 49) & 0x3F, (word >> 39) & 0x3FF, (word >> 35) & 0xF
     return None
 
 

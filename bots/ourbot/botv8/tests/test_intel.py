@@ -424,6 +424,12 @@ def test_queen_claim_queen_part_off_map_or_before_round_0_is_dropped():
     assert intel.board.queen is None and intel.claimed == {5 * W + 4: 2}
 
 
+def test_a_target_word_is_not_read_as_a_claim():
+    update(END, sonar=[comm.encode_target(4, 5, 9, END)])
+    assert intel.claimed == {}
+    assert intel.board.queen is None and intel.board.merge_msgs == []
+
+
 def test_claims_switched_off_drop_type_5_and_6_whole(monkeypatch):
     monkeypatch.setattr(hp, "PEARL_CLAIMS", False)
     update(100, sonar=[comm.encode_claim(4, 5), comm.encode_queen_claim(20, 21, 100, 6, 7)])
