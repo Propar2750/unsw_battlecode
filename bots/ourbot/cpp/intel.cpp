@@ -1,7 +1,9 @@
 // Port of intel.py: sonar memory (receive) and this turn's word (send). Spec docs/specs/cpp-port/intel.md.
 #include "intel.hpp"
+#include "communication.hpp"
 #include "hyperparameters.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 
 namespace intel {
@@ -49,6 +51,98 @@ void Intel::reset()
     doomed = false;
     claim = -1;
     last_claim = -1;
+}
+
+void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const policy::Policy& pol)
+{
+    distress.clear();
+    doomed = false;
+    last_claim = claim;                                  // a new turn: no claim yet (normal_turn sets it)
+    claim = -1;
+    const bool is_queen = &pol == &policy::QUEEN;        // identity: a _replace copy of QUEEN is not her
+    const unswbc::Position pos = ct.get_position();
+    const int w = m.w, h = m.h;
+    std::vector<std::tuple<int, int, int>>& msgs = merge_msgs;
+    msgs.clear();
+    probes.clear();
+    const bool probe_on = hp::PORTAL_PROBE && !is_queen;
+    PyDict<int, bool> rep;                               // Python's `reported` dict: insertion order, value unused
+    const int q_max = hp::QUEEN_POS_MAX_AGE;
+    const int e_max = hp::ENEMY_REPORT_MAX_AGE;
+    const bool claims = hp::PEARL_CLAIMS;
+    for (std::uint64_t word : ct.get_sonar_messages()) {
+        const std::optional<communication::Decoded> dec = communication::decode(word);
+        if (!dec.has_value()) continue;
+        const communication::Decoded& msg = *dec;
+        int typ = static_cast<int>(msg.index()) + 1;
+        // a QUEEN_POS word's (x, y, r4): set by a QUEEN_POS word, or by a QUEEN_CLAIM's queen part
+        int qp_x = 0, qp_y = 0, qp_r4 = 0;
+        if (typ == communication::TYPE_PORTAL_PROBE) {   // portalprobe.read uses it; never a claim (typ >= 5 below)
+            if (probe_on) {
+                const auto& p = std::get<communication::PortalProbeMsg>(msg);
+                probes.emplace_back(p.x, p.y, p.length, p.stuck, p.intent);
+            }
+            continue;
+        }
+        if (typ >= communication::TYPE_PEARL_CLAIM) {    // PEARL_CLAIM (5) or QUEEN_CLAIM (6)
+            if (!claims) continue;                       // switched off: dropped as before the types existed
+            if (typ == communication::TYPE_PEARL_CLAIM) {
+                const auto& c = std::get<communication::PearlClaimMsg>(msg);
+                if (!is_queen) _hear_claim(c.x, c.y, w, h, now);         // msg[-2], msg[-1]
+                continue;
+            }
+            const auto& c = std::get<communication::QueenClaimMsg>(msg);
+            if (!is_queen) _hear_claim(c.cx, c.cy, w, h, now);           // msg[-2], msg[-1]
+            typ = communication::TYPE_QUEEN_POS;         // QUEEN_CLAIM's queen part: a QUEEN_POS word
+            qp_x = c.qx; qp_y = c.qy; qp_r4 = c.qr4;
+        } else if (typ == communication::TYPE_QUEEN_POS) {
+            const auto& q = std::get<communication::QueenPosMsg>(msg);
+            qp_x = q.x; qp_y = q.y; qp_r4 = q.r4;
+        }
+        if (typ == communication::TYPE_DISTRESS) {
+            if (!is_queen) {
+                const std::vector<int>& ids = std::get<communication::DistressMsg>(msg).ids;
+                if (std::find(ids.begin(), ids.end(), ct.get_id()) != ids.end()) doomed = true;
+            }
+            continue;
+        }
+        if (typ == communication::TYPE_STATUS) {
+            const auto& s = std::get<communication::StatusMsg>(msg);
+            if (!(s.x == pos.x && s.y == pos.y)) msgs.emplace_back(s.x, s.y, s.length);
+            continue;
+        }
+        if (typ == communication::TYPE_QUEEN_POS) {
+            const int x = qp_x, y = qp_y;
+            const int age = py_mod(now - qp_r4, 4);
+            if (is_queen || x >= w || y >= h || age > now) continue;   // age > now: a round before 0, garbage
+            if (age == 0) msgs.emplace_back(x, y, communication::MAX_LENGTH);
+            if (age <= q_max) _offer(x, y, now - age);
+        } else if (is_queen) {                            // ENEMIES: the enemy slots
+            const auto& e = std::get<communication::EnemiesMsg>(msg);
+            const int age = py_mod(now - e.r4, 4);
+            if (age <= e_max && age <= now) {
+                for (const auto& [x, y] : e.xys)
+                    if (x < w && y < h) rep.set(y * w + x, true);
+            }
+        } else {                                          // ENEMIES: the queen part, not a merge msg
+            const auto& e = std::get<communication::EnemiesMsg>(msg);
+            const int x = e.qx, y = e.qy;
+            const int age = py_mod(now - e.qr4, 4);
+            if (x < w && y < h && age <= now && age <= q_max) _offer(x, y, now - age);
+        }
+    }
+    if (is_queen) {
+        const int head = m.idx(pos.x, pos.y);
+        const int r = unswbc::Constants::VISION_RADIUS;
+        std::vector<int> kept;
+        for (const auto& kv : rep)
+            if (_cheb(m, kv.first, head) > r) kept.push_back(kv.first);
+        reported = std::move(kept);
+        m.reserved = std::set<int>();                     // never a ring in her own process
+    } else {
+        _look(m, now);
+        m.reserved = ring(m, now);
+    }
 }
 
 void Intel::_hear_claim(int x, int y, int w, int h, int now)

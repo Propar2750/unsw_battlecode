@@ -43,3 +43,8 @@ REGISTER("intel.Intel._look", [](cases::CaseCtx& c) -> Val {
     c.arg<Intel>(0)._look(c.arg<Map>(1), c.int_arg(2));
     return Val::none();
 });
+
+REGISTER("intel.Intel.update", [](cases::CaseCtx& c) -> Val {
+    c.arg<Intel>(0).update(c.arg<unswbc::Controller>(1), c.arg<Map>(2), c.int_arg(3), c.pol_arg(4));
+    return Val::none();
+});
