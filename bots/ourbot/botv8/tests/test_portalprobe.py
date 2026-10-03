@@ -403,3 +403,12 @@ def test_step_p_debug_logs_run(monkeypatch):
         got, ct = _step_p(our_len, [peer])
         assert got == expect
         assert any(l.startswith(f"PORTAL {expect[7:]} {NOW} {our_len} ") for l in ct.logs), ct.logs
+
+
+def test_sprint_steps_unknown_exit_first_step_respects_wall():
+    m = see_all(blank(16, 16, now=NOW)); m.my_team = 0
+    h = m.idx(5, 5); tiles = [m.idx(5, 7), m.idx(5, 6), h]; stamp_self(m, tiles)
+    m.set_edge(h, N, 3, 9)                                  # unknown exit
+    assert movement.sprint_steps(m, tiles, h, [N], NOW, pol=NORMAL) == [N]
+    portalprobe.probe.wall_dirs = {N}
+    assert movement.sprint_steps(m, tiles, h, [N], NOW, pol=NORMAL) == []

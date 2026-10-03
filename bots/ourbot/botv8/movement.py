@@ -302,7 +302,7 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
     (every end flagged, say) -> [], and sprint's one-step net sends dirs[0]
     anyway. A first step out of
     the bubble (possible only through a portal, which the queen never
-    crosses) -> []. Boards narrower than the
+    crosses) -> []. An unknown-exit first step in portalprobe.probe.wall_dirs -> []. Boards narrower than the
     bubble wrap: every tile is then inside it along that axis.
     """
     if head < 0 or not dirs or not body_tiles:
@@ -325,7 +325,7 @@ def sprint_steps(m, body_tiles, head: int, dirs, now: int, targets=(), room_chec
             break                                # the queen never crosses a portal, linked or not
         if nxt == -2 and i == 0:
             # unknown landing: a 1-step sprint, nothing to check after it; never for the queen
-            return [d] if pol.cross_unknown_portals else []
+            return [d] if pol.cross_unknown_portals and d not in portalprobe.probe.wall_dirs else []
         if (nxt < 0 or (i and edge[slot] == 0) or last_seen[nxt] != now or nxt in body
                 or occ[nxt] or nxt in reserved):  # in view, so occ is this round's; the queen's ring
             break
