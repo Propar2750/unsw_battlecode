@@ -258,11 +258,43 @@ def test_merge_target_relay_not_longer_than_us_is_ignored():
     assert t.get(100, 5) == (3, 3)
 
 
-def test_merge_target_a_relay_replaces_the_remembered_target():
-    """New signals win, relayed ones too, even a shorter one with an older sighting."""
+def test_merge_target_an_older_shorter_relay_keeps_the_fresher_target():
+    """"Longer or not older": an older relayed sighting never overwrites a fresher target."""
     t = _heard([(3, 3, 30)], 100)
     t.hear([], 101, 5, [(1, 1, 8, 98)])
-    assert t.best == (1, 1, 8, 98)
+    assert t.best == (3, 3, 30, 100)
+
+
+def test_merge_target_a_longer_relay_replaces_even_if_older():
+    t = _heard([(3, 3, 30)], 100)
+    t.hear([], 101, 5, [(1, 1, 40, 98)])
+    assert t.best == (1, 1, 40, 98)
+
+
+def test_merge_target_a_relay_not_older_replaces_even_if_shorter():
+    t = _heard([(3, 3, 30)], 100)
+    t.hear([], 101, 5, [(1, 1, 8, 100)])                                  # same sighting round
+    assert t.best == (1, 1, 8, 100)
+    t.hear([], 102, 5, [(2, 2, 6, 101)])                                  # newer
+    assert t.best == (2, 2, 6, 101)
+
+
+def test_merge_target_an_older_relay_replaces_an_invalid_target():
+    import hyperparameters
+    age = hyperparameters.MERGE_TARGET_MAX_AGE
+    t = comm.MergeTarget()
+    t.best = (3, 3, 30, 100 - age - 1)                                     # expired
+    t.hear([], 100, 5, [(1, 1, 8, 100 - age)])
+    assert t.best == (1, 1, 8, 100 - age)
+    t.best = (3, 3, 6, 100)                                                # no longer longer than us (6)
+    t.hear([], 100, 6, [(1, 1, 8, 97)])
+    assert t.best == (1, 1, 8, 97)
+
+
+def test_merge_target_a_direct_message_always_replaces():
+    t = _relayed([(3, 3, 30, 100)], 100)
+    t.hear([(2, 2, 8)], 101, 5)
+    assert t.best == (2, 2, 8, 101)
 
 
 def test_merge_target_ignores_messages_on_our_body():

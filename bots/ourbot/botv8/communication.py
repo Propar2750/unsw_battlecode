@@ -245,9 +245,13 @@ class MergeTarget:
     QUEEN_POS of age 0), the carried round for a relayed TARGET.
 
     Edge cases:
-      - new signals override old ones: any message this turn (direct or
-        relayed) from an ally longer than us replaces the remembered one,
-        even a longer or newer one;
+      - this turn's best candidate (below) replaces the remembered target
+        only if (user: "Longer or not older") the remembered one is not
+        valid (none, its sighting round more than MERGE_TARGET_MAX_AGE
+        rounds old, or no longer longer than us), or the candidate is
+        longer, or its sighting round is >= the remembered one's. A direct
+        message carries round now, so it always replaces (new signals
+        win); an older relayed sighting never overwrites a fresher target;
       - among this turn's such messages the longest wins; on equal length
         the newest sighting round wins; on equal length and round the last
         read (direct messages are read before relays);
@@ -269,7 +273,8 @@ class MergeTarget:
 
     def hear(self, msgs, now: int, length: int, relays=(), own=(), w: int = 0) -> None:
         """Remember the longest ally longer than length (ours) heard this turn, newest
-        sighting first on equal length; keep the old one if there is none.
+        sighting first on equal length, if it is longer or not older than the
+        remembered one (or that one is no longer valid); else keep the old one.
 
         msgs: (x, y, length) heard directly this turn, true in round now.
         relays: (x, y, length, sighting round) from TARGET words (intel.board.relay_msgs).
@@ -287,9 +292,11 @@ class MergeTarget:
                     new is None or n > new[2] or (n == new[2] and rnd >= new[3])) \
                     and y * w + x not in own:
                 new = (x, y, n, rnd)
-        if new is not None:
+        b = self.best
+        if new is not None and (b is None or now - b[3] > max_age or b[2] <= length
+                                or new[2] > b[2] or new[3] >= b[3]):
             self.best = new
-        elif self.best is not None and now - self.best[3] > max_age:
+        elif b is not None and now - b[3] > max_age:
             self.best = None
 
     def get(self, now: int, length: int):

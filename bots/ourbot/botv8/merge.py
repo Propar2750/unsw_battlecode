@@ -47,8 +47,10 @@ def suicide_now(ct, m, now: int, body_tiles=()) -> bool:
     """A normal dragon's merge check, first thing in its endgame turn.
 
     Takes this turn's ally messages (intel.board.merge_msgs, filled by main
-    before planning), remembers the longest ally longer than us
-    (communication.merge_target), and returns True if a longer ally's head
+    before planning) and relays (intel.board.relay_msgs), remembers the
+    longest ally longer than us (communication.merge_target; a relay with
+    an older sighting replaces a valid remembered target only if it is
+    longer: "Longer or not older"), and returns True if a longer ally's head
     is within vision range of ours: the caller then sends no action. With
     MERGE_EQUAL_DIES, an ally as long as us in range counts too if we have
     no merge target after hearing this turn (spec
