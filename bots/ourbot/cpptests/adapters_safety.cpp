@@ -186,3 +186,18 @@ REGISTER("safety.enemy_check_pre", [](cases::CaseCtx& c) -> Val {
     const bool reported = c.has_kw("reported") ? c.kw<bool>("reported") : true;
     return Val::boolean(safety::enemy_check_pre(m, idx, now, body, reaches, pol_of(c), reported));
 });
+
+REGISTER("safety._ally_heads", [](cases::CaseCtx& c) -> Val {
+    return c.enc(safety::_ally_heads(c.arg<Map>(0), c.int_arg(1)));
+});
+
+REGISTER("safety.portal_check", [](cases::CaseCtx& c) -> Val {
+    return Val::boolean(safety::portal_check(c.int_arg(0)));
+});
+
+REGISTER("safety.friendly_check", [](cases::CaseCtx& c) -> Val {
+    const Map& m = c.arg<Map>(0);
+    const int idx = c.int_arg(1), now = c.int_arg(2);
+    const std::vector<int>& body = c.arg<std::vector<int>>(3);
+    return Val::boolean(safety::friendly_check(m, idx, now, body, pol_of(c)));
+});

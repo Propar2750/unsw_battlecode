@@ -434,4 +434,95 @@ bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<
     return res;
 }
 
+// safety.py:685-720. Python's `(v >> 1) & 1 != team` is `((v >> 1) & 1) != team` (& binds tighter than != in
+// Python, looser in C++). ring = reserved only for an ally that isn't our queen (id 0/1); open keeps nbr's
+// N, E, S, W order.
+std::vector<std::tuple<int, std::vector<int>>> _ally_heads(const mapping::Map& m, int now)
+{
+    const std::vector<int>& occ = m.occ;
+    const std::vector<int>& last_seen = m.last_seen;
+    const std::vector<int>& nbr = m.nbr;
+    const std::set<int>& reserved = m.reserved;
+    const int team = m.my_team;
+    std::vector<std::tuple<int, std::vector<int>>> out;
+    std::set<int> done;
+    for (int h : m.ally_heads) {
+        const int v = occ[static_cast<std::size_t>(h)];
+        if (done.count(h) != 0 || !(v & 4) || ((v >> 1) & 1) != team
+            || last_seen[static_cast<std::size_t>(h)] != now)    // bit 2: is_head; bit 1: team
+            continue;
+        done.insert(h);
+        const bool ring = (v >> 5) > 1;                          // our queen (id 0/1) may use her ring
+        const int b = h * 4;
+        std::vector<int> open_;
+        for (int k = b; k < b + 4; ++k) {
+            const int n = nbr[static_cast<std::size_t>(k)];
+            if (n != -1
+                && !(n >= 0 && occ[static_cast<std::size_t>(n)] != 0 && last_seen[static_cast<std::size_t>(n)] == now)
+                && !(ring && reserved.count(n) != 0))
+                open_.push_back(n);
+        }
+        bool any = false;
+        for (int n : open_) {
+            if (n < 0 || !m.is_self(n)) {
+                any = true;
+                break;
+            }
+        }
+        if (any) out.emplace_back(h, open_);
+    }
+    return out;
+}
+
+// safety.py:723-732
+bool portal_check(int d)
+{
+    const std::set<int>& avoid = portalprobe::probe.avoid_dirs;
+    return !avoid.empty() && avoid.count(d) != 0;
+}
+
+// safety.py:735-806. _friendly_heads is snapshot on the turn's first call; friendly_log gets a line only on a
+// cache miss with a True result (DEBUG), before the result is cached.
+bool friendly_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
+                    const policy::Policy& pol)
+{
+    if (!pol.avoid_boxing_allies || !hp::FRIENDLY_CHECK || idx < 0 || m.ally_heads.empty()) return false;
+    if (_friendly_m != &m || _friendly_now != now) {
+        _friendly_cache.clear();
+        _friendly_heads = _ally_heads(m, now);
+        _friendly_m = &m;
+        _friendly_now = now;
+    }
+    const auto& heads = _friendly_heads;
+    if (heads.empty()) return false;
+    const FriendlyKey key{idx, body_tiles};
+    if (_friendly_cache.contains(key)) return _friendly_cache.get(key);
+    std::set<int> post;
+    if (!body_tiles.empty()) {
+        const std::vector<int> fb = final_body(body_tiles, {idx}, m.pearl[static_cast<std::size_t>(idx)] != 0);
+        post.insert(fb.begin(), fb.end());
+    } else {
+        post.insert(idx);
+    }
+    bool res = false;
+    for (const auto& [h, open_] : heads) {
+        bool superset = true;                                    // post.issuperset(open_)
+        for (int n : open_) {
+            if (post.count(n) == 0) {
+                superset = false;
+                break;
+            }
+        }
+        if (superset) {
+            res = true;
+            if (config::DEBUG)
+                friendly_log.push_back(PyLogLine{std::string("FRIENDLY"), now, idx,
+                                                 std::to_string(py_mod(h, m.w)) + "," + std::to_string(py_floordiv(h, m.w))});
+            break;
+        }
+    }
+    _friendly_cache.set(key, res);
+    return res;
+}
+
 }  // namespace safety
