@@ -1,4 +1,0 @@
--Attack
--Defense
-- Need to improve the current pearl finding algorithm (maybe completely remake it)
-- There is a temporary thing that our new dragon takes the only legal move avaiable on the first turn cz of high compute in pearl which ill change later
