@@ -79,7 +79,7 @@ const std::vector<XY> QUEEN4 = {{10, 10}, {10, 11}, {10, 12}, {10, 13}};   // le
 const std::vector<XY> BODY3 = {{10, 10}, {10, 11}, {10, 12}};
 }  // namespace
 
-// NOT PORTED: test_defense_goes_first (see NOT_PORTED-queen_turn.md)
+// NOT PORTED: test_defense_goes_first (see docs/specs/port-pytests/NOT_PORTED.md)
 
 PT_TEST(queen_turn__test_pearl_before_exploring)
 {
@@ -415,7 +415,7 @@ PT_TEST(queen_turn__test_split_guard_without_head_or_body_is_false)
     CHECK(!queen_turn::_split_safe(m, {1, 2, 3, 4}, -1, 2, NOW));
 }
 
-// NOT PORTED: test_defense_acting_wins_over_the_split (see NOT_PORTED-queen_turn.md)
+// NOT PORTED: test_defense_acting_wins_over_the_split (see docs/specs/port-pytests/NOT_PORTED.md)
 
 // --- step 1b's round cutoff (spec docs/specs/2026-10-03-split-rule-v2.md §2) ---
 
