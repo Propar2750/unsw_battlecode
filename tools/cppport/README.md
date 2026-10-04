@@ -89,7 +89,7 @@ Resolution limits (best effort): `m`/`mp` parameters resolve to `mapping.Map` an
 `bots/ourbot/tests/cases.{hh,cp}` (test-only) replay the golden cases against the C++ port: the gate for every ported function.
 
 ```
-bots/ourbot/tests/build.sh
+bots/ourbot/tests/build.sh                                # incremental (tests/Makefile, objects in lab/cppport/obj); JOBS=n caps compiles, default 8
 lab/cppport/bin/tests --case mapping.pack_occ --strict    # exactly one function (the per-function gate)
 lab/cppport/bin/tests --cases mapping. --strict           # a qualname prefix (the module gate); --cases "" = all
 lab/cppport/bin/tests --list                              # registered qualnames and their case counts
