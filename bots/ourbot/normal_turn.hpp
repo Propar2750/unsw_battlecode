@@ -28,6 +28,10 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
 // normal_turn.py:320. Step 2c: "route", "split", or "" with the tag cleared.
 std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
                        int now);
+// Issue #36 (docs/specs/2026-10-04-pocket-early-split.md): split off L - 2 now while route r still has 2+ pearls
+// ahead. True if the split was sent; sets the pocket tag from r.kind as _send_route would.
+bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int now,
+                         const routes::Route& r);
 // normal_turn.py:369. True if route r (nullopt = None) was sent; sets the pocket tag from r.kind.
 bool _send_route(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
                  const std::optional<routes::Route>& r, bool friendly = true);

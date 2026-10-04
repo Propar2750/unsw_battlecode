@@ -191,6 +191,7 @@ std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std:
         return "";
     }
     const std::optional<routes::Route> r = routes::plan(m, head, now, tiles, true, _below_limit(ct), POL);
+    if (r.has_value() && _pocket_early_split(ct, m, tiles, now, *r)) return "split";
     if (_send_route(ct, m, tiles, head, now, r, false)) return "route";
     pocket_left = 0;
     if (safety::safe_check(m, tiles, {}, now, false, POL) == safety::ROOM)
@@ -204,6 +205,23 @@ std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std:
     }
     if (config::DEBUG) ct.output_log("POCKET split blocked", now, child);
     return "";
+}
+
+// Issue #36. Fires when L >= 4, r has 2+ pearls ahead (so the parent grows back to 4+ for the final POCKET split),
+// the queen's last-slot reserve allows the split and the child is not sure to be trapped (#28). The child is
+// L - 2, so the parent always drops to 2. Any round; also fires on the way in and for a ROOM / FOG route (the tag
+// then goes to 0, as _send_route would). False: nothing is sent and the tag is untouched.
+bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int now,
+                         const routes::Route& r)
+{
+    const int L = ct.get_length();
+    const int child = L - 2;
+    if (L < 4 || r.pearls < 2) return false;
+    if (!actions::may_split(ct, child, false) || safety::split_trapped(m, tiles, child, now, POL)) return false;
+    actions::split(ct, child);   // the old tail walks off; 2 segments stay on the route
+    pocket_left = r.kind == routes::POCKET ? r.steps + 1 : 0;
+    if (config::DEBUG) ct.output_log("POCKET early", now, child, r.pearls);
+    return true;
 }
 
 bool _send_route(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
