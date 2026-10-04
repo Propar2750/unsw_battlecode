@@ -23,6 +23,9 @@ void move(unswbc::Controller& ct, unswbc::Direction d);
 void moves(unswbc::Controller& ct, const std::vector<unswbc::Direction>& dirs);
 // actions.py:33. Records ("split", k), then ct.do_split(k).
 void split(unswbc::Controller& ct, int k);
+// docs/specs/2026-10-04-queen-slot.md §1. The one split-permission check: ct.can_split(k) and, unless
+// last_slot, a free slot below unit_limit - 1. last_slot is true only for the queen's boxed-in split.
+bool may_split(const unswbc::Controller& ct, int k, bool last_slot);
 // actions.py:40. The recorded action (None if nothing was sent), and clear it.
 std::optional<Action> take();
 

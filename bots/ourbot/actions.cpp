@@ -23,6 +23,11 @@ void split(unswbc::Controller& ct, int k)
     ct.do_split(k);
 }
 
+bool may_split(const unswbc::Controller& ct, int k, bool last_slot)
+{
+    return ct.can_split(k) && (last_slot || ct.get_unit_count() < ct.unit_limit - 1);
+}
+
 std::optional<Action> take()
 {
     std::optional<Action> a = std::move(_sent);
