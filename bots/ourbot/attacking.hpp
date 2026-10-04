@@ -21,6 +21,12 @@ std::optional<int> hit_length(const mapping::Map& m, const std::vector<int>& bod
 // attacking.py:103. A sprint into the head of a definitely longer enemy, or None.
 std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int my_length);
+// #37 (spec 2026-10-04-trade-attack-37 §4): a sprint into the head of an enemy no longer than us (est_length_min
+// b <= my_length), or None. Only when an ally head is in view, every enemy tile in view is that one dragon (its
+// head among them), no sonar report is in the 7x7 box round our head, and the drops pay: with a' = hit_length,
+// b + ceil(b/2) + ceil(a'/2) - my_length > 0. TRADE_ATTACK false, head < 0, empty body, no length record: None.
+std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
+                                           int now, int my_length);
 // attacking.py:134. One move, or a sprint.
 void attack(unswbc::Controller& ct, const std::vector<int>& dirs);
 // attacking.py:143. The enemy queen's head tile in view this round, else -1.

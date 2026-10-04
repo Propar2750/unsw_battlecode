@@ -5,6 +5,7 @@
 #include "hyperparameters.hpp"
 #include "pathfinding.hpp"
 #include "pyutil.hpp"
+#include "safety.hpp"
 #include <algorithm>
 #include <tuple>
 #include <vector>
@@ -94,6 +95,42 @@ std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::ve
         if (dirs && !dirs->empty()) return dirs;
     }
     return std::nullopt;
+}
+
+std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
+                                           int now, int my_length)
+{
+    if (!hp::TRADE_ATTACK || head < 0 || body_tiles.empty()) return std::nullopt;
+    if (m.ally_heads.empty()) return std::nullopt;   // an ally (the queen too) is near to eat the drops
+    // no other enemy is near: every enemy tile in view is one dragon, and its head is in view
+    std::optional<int> id;
+    int target = -1;
+    for (int t : m.enemy_view) {
+        const int v = m.occ.at(static_cast<std::size_t>(t));
+        if (id.has_value() && (v >> 5) != *id) return std::nullopt;
+        id = v >> 5;
+        if (v & 4) target = t;
+    }
+    if (target < 0) return std::nullopt;
+    if (safety::_report_near(m, head)) return std::nullopt;   // nor one heard by sonar
+    const auto& table = enemy_length::enemies.table;
+    if (!table.contains(*id)) return std::nullopt;
+    const int b = std::get<2>(table.get(*id));
+    if (b > my_length) return std::nullopt;   // find_attack's
+    auto dirs = sprint_attack_viable(m, body_tiles, head, target, now);
+    if (!dirs || dirs->empty()) return std::nullopt;
+    std::vector<int> path;
+    int t = head;
+    for (int d : *dirs) {
+        t = m.nbr[static_cast<std::size_t>(t * 4 + d)];
+        if (t < 0) return std::nullopt;
+        path.push_back(t);
+    }
+    const std::optional<int> a = hit_length(m, body_tiles, path);
+    if (!a) return std::nullopt;
+    // lead change if our side eats every drop (a dead dragon of length L drops ceil(L/2))
+    if (b + (b + 1) / 2 + (*a + 1) / 2 - my_length <= 0) return std::nullopt;
+    return dirs;
 }
 
 void attack(unswbc::Controller& ct, const std::vector<int>& dirs)
