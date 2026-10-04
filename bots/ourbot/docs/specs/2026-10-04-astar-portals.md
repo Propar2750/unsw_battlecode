@@ -1,7 +1,7 @@
 # Spec: A* guesses through known portals (#13)
 
 Date: 2026-10-04
-Status: spec, branch `feat/astar-portals`
+Status: **shelved** (see "Outcome" at the end). No code was merged. The portal guess is parked on branch `shelved/astar-portals-13`.
 Issue: #13 (botv4: A* does not properly use portals (heuristic ignores them))
 
 ## What the user said (verbatim)
@@ -9,6 +9,8 @@ Issue: #13 (botv4: A* does not properly use portals (heuristic ignores them))
 > check issue #13
 
 > 1. fix it as written
+
+> Shelve #13
 
 (Option 1 was: "Fix it as written: a branch with the portal-aware h in `astar_toward`, pt_* tests for the edge cases, and the dead `astar()` deleted.")
 
@@ -123,3 +125,37 @@ Gate: `bots/ourbot/run_tests.sh` passes.
 - BFS, routes, explore (they don't use A*).
 - The merge walk's goal or node cap.
 - Portals we've seen only one end of (probing them is `portalprobe`).
+
+## Outcome (2026-10-04): shelved
+
+`portal_costs` / `portal_h` were built and tested: admissible and consistent on 60 seeded boards. `astar_toward` was
+switched to use them. Then it was measured against the old guess, as the first step's true distance to the goal over
+(tile, time), using `astar_toward`'s own blocking rules, on ~3,250 random boards with legal portal pairs at cap 200:
+
+| Goal | Better | Worse |
+|---|---|---|
+| single tile (reach 0) | 50 | 0 |
+| `cheb <= 1` | 36 | 4 |
+| `cheb <= 2` | 26 | 18 |
+| `cheb <= 3` | 14 | 33 |
+
+The merge walk always uses a region goal (reach 3, or 1 when close). The guess aims at the target tile, but A* stops
+at the first region tile it pops, so a portal that lands near the target can lose to walking to the region's edge.
+The old guess has the same mismatch; the portal term makes it worse. In `astar_toward_table.inc`, 10 of 400 rows
+changed answer; 3 of them were worse by 1. All 3 are on mixed-orientation portal pairs, which the table generator
+makes but map files don't allow.
+
+The user chose to shelve #13 rather than accept the worse region results or re-spec the guess to aim at the region.
+
+`astar()` was **not** deleted. While this branch was open, feat/probable-pearl (merged 1e43ea2) started calling it
+from `probable.cpp`, with a node cap and a single target tile (plus a new `ignore_dragons` flag).
+
+Notes for a future attempt (from `shelved/astar-portals-13`):
+- With a single-tile goal the portal guess was never worse (50 better, 0 worse). That is the goal probable.cpp's
+  capped `astar()` calls use.
+- A guess that aims at the region is the clean fix: `max(0, dx - reach) + max(0, dy - reach)` for walking, and the
+  same distance in the portal costs. It changes answers on maps without portals too.
+- A third endpoint of one portal id keeps the plain neighbour tile with edge 3 (not `-2` as this spec said). It is
+  harmless: that step never beats walking.
+- On mixed-orientation pairs, mapping writes a jump onto a slot that isn't marked `edge == 3`, so `portal_costs`
+  can't see it.
