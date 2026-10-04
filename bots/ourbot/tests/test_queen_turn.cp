@@ -14,6 +14,9 @@
 #include "portalprobe.hpp"
 #include "queen_turn.hpp"
 #include "safety.hpp"
+#include "selfbody.hpp"
+#include "world.hh"
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -136,4 +139,31 @@ TEST(queen_turn_split_safe_slice_past_the_end)
     for (int k : {1, 2, 3, 9}) CHECK(queen_turn::_split_safe(m, tiles, H, k, NOW));   // Python: True for all
     CHECK(!queen_turn::_split_safe(m, {}, H, 1, NOW));
     CHECK(!queen_turn::_split_safe(m, {H}, -1, 1, NOW));
+}
+
+// Issue #9: the queen's first turn runs the planner too. A new process's world (world_default.txt), a pearl
+// two steps east, the queen facing north: v22's first_turn moved N ("first"); now the first call routes E.
+TEST(queen_turn_first_call_of_a_fresh_process_plans_to_a_pearl)
+{
+    const std::string saved = world::encode_world();
+    std::ifstream in("bots/ourbot/tests/fixtures/world/world_default.txt");
+    std::string fresh_world;
+    std::getline(in, fresh_world);
+    CHECK(!fresh_world.empty());
+    world::load_world(Val::parse(fresh_world));
+    fresh();
+    mapping::Map m = open_board();
+    const int pearl = m.idx(7, 5);
+    m.pearl[static_cast<std::size_t>(pearl)] = 1;
+    m.pearl_tiles.insert(pearl);
+    selfbody::SelfBody body;
+    body.tiles = {m.idx(5, 7), m.idx(5, 6), m.idx(5, 5)};
+    body.length = 3;
+    unswbc::Controller ct = fake_ct();   // id 0 at (5, 5), facing N, length 3
+    std::string r;
+    const std::string out = captured([&] { r = queen_turn::execute_turn(ct, m, body, 0); });
+    CHECK_EQ(r, std::string("route"));
+    CHECK_EQ(out, std::string("MOVE E\n"));
+    world::load_world(Val::parse(saved));
+    fresh();
 }

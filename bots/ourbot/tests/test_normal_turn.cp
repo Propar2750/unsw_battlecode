@@ -21,6 +21,8 @@
 #include "routes.hpp"
 #include "safety.hpp"
 #include "selfbody.hpp"
+#include "world.hh"
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <sstream>
@@ -189,4 +191,33 @@ TEST(normal_turn_below_limit)
     normal_turn::unit_limit = 2;
     CHECK(normal_turn::_below_limit(ct));
     normal_turn::unit_limit = limit;
+}
+
+// Issue #9 (docs/specs/2026-10-04-first-turn-normal.md §4.1): a fresh process's first turn runs the planner.
+// The world is a new process's (fixtures/world/world_default.txt: every global at its import-time value), the
+// pearl is two steps east and the dragon faces north on an open board. v22's first_turn took the first
+// legal step in heading order, so it moved N ("first"); now the very first execute_turn plans to the pearl.
+TEST(normal_turn_first_call_of_a_fresh_process_plans_to_a_pearl)
+{
+    const std::string saved = world::encode_world();
+    std::ifstream in("bots/ourbot/tests/fixtures/world/world_default.txt");
+    std::string fresh;
+    std::getline(in, fresh);
+    CHECK(!fresh.empty());
+    world::load_world(Val::parse(fresh));
+    mapping::Map m = board();
+    const int pearl = m.idx(7, 5);
+    m.pearl[static_cast<std::size_t>(pearl)] = 1;
+    m.pearl_tiles.insert(pearl);
+    const selfbody::SelfBody body = self_of(m);
+    unswbc::Controller ct = fake_ct();   // at (5, 5), facing N, length 3
+    std::string r;
+    const std::string out = captured([&] { r = normal_turn::execute_turn(ct, m, body, 1); });
+    CHECK_EQ(r, std::string("route"));      // routes::plan found the pearl (v22's first turn: "first")
+    CHECK_EQ(out, std::string("MOVE E\n"));  // toward it (v22's first turn: MOVE N)
+    CHECK_EQ(intel::board.claim, pearl);     // PEARL_CLAIMS: the target is claimed, as on any turn
+    world::load_world(Val::parse(saved));
+    actions::take();
+    safety::clear_cache();
+    pathfinding::clear_cache();
 }
