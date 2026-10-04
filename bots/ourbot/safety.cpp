@@ -178,6 +178,39 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
     return res;
 }
 
+// issue #28 (spec docs/specs/2026-10-04-split-trap.md). escape_check's child/parent build for a child of k
+// segments, but every first step is tried and any way out (room or fog) is enough. Not cached.
+bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, int now, const policy::Policy& pol)
+{
+    if (tiles.empty() || tiles[0] < 0) return false;
+    const int n = static_cast<int>(tiles.size());
+    const int cut = std::clamp(k, 0, n);                     // Python slice bounds for tiles[:k] / tiles[k:]
+    const int ch = tiles[0];
+    std::vector<int> child;                                  // tiles[k-1], ..., tiles[0]: tail first, head = our tail
+    for (int i = cut - 1; i >= 0; --i) child.push_back(tiles[static_cast<std::size_t>(i)]);
+    const std::set<int> child_set(child.begin(), child.end());
+    std::set<int> parent;                                    // tiles[k:], t >= 0
+    for (int i = cut; i < n; ++i)
+        if (tiles[static_cast<std::size_t>(i)] >= 0) parent.insert(tiles[static_cast<std::size_t>(i)]);
+    const std::vector<int>& nbr = m.nbr;
+    const std::vector<int>& pearl = m.pearl;
+    const int base = ch * 4;
+    for (int d = 0; d < 4; ++d) {
+        const int nxt = nbr[static_cast<std::size_t>(base + d)];
+        if (nxt == -1) continue;                             // kelp / wall
+        if (nxt == -2) return false;                         // a portal with an unknown exit: not a sure trap
+        if (child_set.count(nxt) != 0 || parent.count(nxt) != 0) continue;
+        if (m.occ[static_cast<std::size_t>(nxt)] != 0 && m.last_seen[static_cast<std::size_t>(nxt)] == now)
+            continue;                                        // a dragon seen this round blocks the first step
+        const std::vector<int> after = final_body(child, {nxt}, pearl[static_cast<std::size_t>(nxt)] != 0);
+        pathfinding::VirtualBody vb(after);
+        for (int p : parent) vb.seg.set(p, BLOCKED);
+        const int code = std::get<0>(_room_search(m, vb, nxt, now, -1, pol.room_tiles, pol.cross_portals));
+        if (code != NO_WAY_BACK) return false;               // ROOM, or fog (UNKNOWN_NO_PATH): a way out
+    }
+    return true;
+}
+
 // safety.py:307-332. divmod and % with a possibly negative operand: py_floordiv / py_mod (:325, :328).
 int _seen_length(const mapping::Map& m, const std::set<int>& tiles_set, int h)
 {
