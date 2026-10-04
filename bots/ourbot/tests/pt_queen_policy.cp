@@ -38,6 +38,7 @@ EnemyBoard enemy_board()
     mapping::Map m = see_all(blank(16, 16, NOW));
     m.my_team = 0;
     std::vector<int> body = tiles(m, Tiles{{5, 8}, {5, 7}, {5, 6}});
+    m.my_length = 3;   // #26: enemy_check compares our turn-start length
     const int idx = m.idx(5, 5);
     return EnemyBoard{std::move(m), std::move(body), idx};
 }
@@ -98,12 +99,12 @@ PT_TEST(queen_policy__test_queen_escape_check_never_counts_fog)
     CHECK(safety::escape_check(m, F, 1, QUEEN) == false);
 }
 
-PT_TEST(queen_policy__test_queen_fears_a_head_that_does_not_see_us_as_longer)
+PT_TEST(queen_policy__test_queen_fears_a_head_longer_than_us)
 {
     auto [m, body, idx] = enemy_board();
     enemy_head(m, 6, 5);                                           // next to the step
-    enemy_length::enemies.table.set(9, {NOW, true, 10});           // longer than the 4 tiles it sees of us
-    CHECK(!safety::enemy_check(m, idx, NOW, body, NORMAL));        // #26: changes when fix/enemy-check-current-length merges
+    enemy_length::enemies.table.set(9, {NOW, true, 10});           // longer than us
+    CHECK(!safety::enemy_check(m, idx, NOW, body, NORMAL));        // #26: our turn-start length 3 <= 10
     CHECK(safety::enemy_check(m, idx, NOW, body, QUEEN));
 }
 

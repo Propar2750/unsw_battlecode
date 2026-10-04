@@ -120,7 +120,6 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
 // are skipped (neither body nor blocked). k is clamped to [0, len(tiles)]. Not cached.
 bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, int now,
                    const policy::Policy& pol);
-int _seen_length(const mapping::Map& m, const std::set<int>& tiles_set, int h);                 // safety.py:307
 bool _can_reach(const mapping::Map& m, int h, int idx, int length, const std::set<int>& post_set,
                 int now);                                                                        // safety.py:335
 std::set<int> reach_set(const mapping::Map& m, int h, int length, const std::set<int>& blocked,
@@ -128,11 +127,14 @@ std::set<int> reach_set(const mapping::Map& m, int h, int length, const std::set
 std::optional<int> reach_length(const mapping::Map& m, int h, const policy::Policy& pol);       // safety.py:441
 bool reported_danger(const mapping::Map& m, int idx);                                            // safety.py:458
 bool portal_side(const mapping::Map& m, int idx);                                                // safety.py:489
+// True if an enemy head seen this round can sprint onto idx and m.my_length (our length at turn start, before
+// any pearl on idx) is greater than its length (#26). The queen's fear_all skips the length test.
 bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
                  const policy::Policy& pol, const std::vector<int>& ignore_heads = {});          // safety.py:508
 std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<int>& blocked,
                                  const policy::Policy& pol,
                                  const std::vector<int>& ignore_heads = {});                     // safety.py:607
+// enemy_check's rule, with each head's reach precomputed by enemy_reaches.
 bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
                      const std::vector<Reach>& reaches, const policy::Policy& pol,
                      bool reported = true);                                                      // safety.py:629

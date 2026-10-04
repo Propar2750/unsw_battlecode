@@ -258,17 +258,25 @@ PT_TEST(explore__test_enemy_body_segment_or_old_sighting_is_not_a_head_threat)
     }
 }
 
-PT_TEST(explore__test_enemy_head_not_shorter_than_what_it_sees_is_ignored)
+PT_TEST(explore__test_enemy_head_not_shorter_than_us_is_ignored)
 {
-    // #26: changes when fix/enemy-check-current-length merges
-    auto [m, body, head] = start({{8, 7}, {12, 10}}, LONG_BODY);
-    enemy_head(m, 9, 9, 1, 1, 4);   // sees 4 of us after either step
-    CHECK_EQ(explore_first(m, body, head, 1, N), N);
+    // #26: our turn-start length 7 counts, not the 4 of us the head sees (v22 ignored a head of 4 here)
+    {
+        auto [m, body, head] = start({{8, 7}, {12, 10}}, LONG_BODY);
+        enemy_head(m, 9, 9, 1, 1, 7);   // a tie with us
+        CHECK_EQ(explore_first(m, body, head, 1, N), N);
+    }
+    fresh_board();
+    {
+        auto [m, body, head] = start({{8, 7}, {12, 10}}, LONG_BODY);
+        enemy_head(m, 9, 9, 1, 1, 4);   // sees 4 of us after either step, but 7 > 4
+        CHECK_EQ(explore_first(m, body, head, 1, N), -1);
+    }
 }
 
 PT_TEST(explore__test_short_snake_is_checked_too)
 {
-    // #26: changes when fix/enemy-check-current-length merges
+    // #26: our turn-start length 3 > enemy 2
     auto [m, body, head] = start({{8, 7}, {12, 10}}, XYs(LONG_BODY.begin() + 4, LONG_BODY.end()));   // 3 long: no length gate
     enemy_head(m, 9, 9, 1, 1, 2);
     CHECK_EQ(explore_first(m, body, head, 1, N), -1);

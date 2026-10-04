@@ -257,8 +257,8 @@ PT_TEST(explore_ally_penalty__test_no_ally_head_sorts_as_today_without_distances
 
 PT_TEST(explore_ally_penalty__test_a_penalised_candidate_is_still_taken_when_the_others_are_rejected)
 {
-    // Python: a fake safe_check rejected B's first step east (9, 10). Here an enemy head on (10, 10) (length 2
-    // seeing 3 of us) rejects that step through enemy_check, and leaves the north step (8, 9) alone.
+    // Python: a fake safe_check rejected B's first step east (9, 10). Here an enemy head on (10, 10) (length 2,
+    // shorter than us) rejects that step through enemy_check, and leaves the north step (8, 9) alone.
     auto [m, body, head] = start({{8, 7}, {12, 10}});
     ally(m, 8, 5);
     m.enemy_view.push_back(m.idx(10, 10));

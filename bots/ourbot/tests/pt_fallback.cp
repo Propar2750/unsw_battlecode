@@ -211,11 +211,11 @@ PT_TEST(fallback__test_fallback_takes_later_room_over_earlier_unknown)
 }
 
 // --- fallback_dir: enemy heads (safety.enemy_check) ---
-// #26: changes when fix/enemy-check-current-length merges (the enemy tests below pin the old window rule)
+// #26: body_at stamps our turn-start length (7 here, 3 for the short snake); a head flags a step only if shorter
 
 PT_TEST(fallback__test_clear_direction_beats_one_next_to_an_enemy_head)
 {
-    // #26: changes when fix/enemy-check-current-length merges
+    // #26: our turn-start length 7 > enemy 3
     auto l = long_open();
     enemy_head(l.m, 5, 4);   // next to N's (6, 4) and W's (5, 5); sees 4 of us
     CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL), E);
@@ -224,7 +224,7 @@ PT_TEST(fallback__test_clear_direction_beats_one_next_to_an_enemy_head)
 
 PT_TEST(fallback__test_every_legal_direction_next_to_an_enemy_head_splits)
 {
-    // #26: changes when fix/enemy-check-current-length merges
+    // #26: our turn-start length 7 > enemies 3
     auto l = long_open();
     enemy_head(l.m, 5, 4);
     enemy_head(l.m, 7, 4, 1, 1, 3, 8);   // N, E and W all next to a head; S is the neck
@@ -232,18 +232,27 @@ PT_TEST(fallback__test_every_legal_direction_next_to_an_enemy_head_splits)
     CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL, false), N);
 }
 
-PT_TEST(fallback__test_enemy_heads_not_shorter_than_what_they_see_are_ignored)
+PT_TEST(fallback__test_enemy_heads_not_shorter_than_us_are_ignored)
 {
-    // #26: changes when fix/enemy-check-current-length merges
-    auto l = long_open();
-    enemy_head(l.m, 5, 4, 1, 1, 4);   // each sees 4 of us after any step
-    enemy_head(l.m, 7, 4, 1, 1, 4, 8);
-    CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL), N);
+    // #26: our turn-start length 7 counts, not the 4 of us each head sees (v22 ignored heads of 4 here)
+    {
+        auto l = long_open();
+        enemy_head(l.m, 5, 4, 1, 1, 7);   // a tie with us
+        enemy_head(l.m, 7, 4, 1, 1, 7, 8);
+        CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL), N);
+    }
+    fresh_board();
+    {
+        auto l = long_open();
+        enemy_head(l.m, 5, 4, 1, 1, 4);   // each sees 4 of us after any step, but 7 > 4
+        enemy_head(l.m, 7, 4, 1, 1, 4, 8);
+        CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL), fallback::SPLIT);
+    }
 }
 
 PT_TEST(fallback__test_short_snake_is_checked_too)
 {
-    // #26: changes when fix/enemy-check-current-length merges
+    // #26: our turn-start length 3 > enemies 2
     auto l = long_open(std::vector<XY>(LONG_BODY.begin() + 4, LONG_BODY.end()));   // 3 long: no length gate
     enemy_head(l.m, 5, 4, 1, 1, 2);
     enemy_head(l.m, 7, 4, 1, 1, 2, 8);
@@ -260,7 +269,7 @@ PT_TEST(fallback__test_enemy_body_or_old_sighting_is_not_a_head_threat)
 
 PT_TEST(fallback__test_clear_directions_all_certain_traps_split)
 {
-    // #26: changes when fix/enemy-check-current-length merges
+    // #26: our turn-start length 7 > enemy 3
     auto p = pocket_beside_head();
     safety::clear_cache();
     CHECK_EQ(safety::safe_check(p.m, p.body, {p.m.idx(6, 5)}, 1, false, NORMAL), safety::NO_WAY_BACK);
@@ -270,7 +279,7 @@ PT_TEST(fallback__test_clear_directions_all_certain_traps_split)
 
 PT_TEST(fallback__test_clear_unknown_no_path_is_taken_over_a_split)
 {
-    // #26: changes when fix/enemy-check-current-length merges
+    // #26: our turn-start length 7 > enemy 3
     auto p = pocket_beside_head(true);
     safety::clear_cache();
     CHECK_EQ(fb(p.m, p.body, p.h, N, NORMAL), E);
@@ -297,7 +306,7 @@ PT_TEST(fallback__test_no_enemy_head_near_keeps_todays_roomiest_trap)
 
 PT_TEST(fallback__test_unlinked_portal_is_taken_when_nothing_clear_was_checked)
 {
-    // #26: changes when fix/enemy-check-current-length merges
+    // #26: our turn-start length 7 > enemy 3
     auto l = long_open();
     enemy_head(l.m, 5, 4);   // N and W next to a head
     l.m.set_edge(l.h, E, 3, 7);   // E: a portal with an unknown exit
@@ -306,7 +315,7 @@ PT_TEST(fallback__test_unlinked_portal_is_taken_when_nothing_clear_was_checked)
 
 PT_TEST(fallback__test_unlinked_portal_beats_a_split_when_a_checked_direction_is_a_trap)
 {
-    // #26: changes when fix/enemy-check-current-length merges
+    // #26: our turn-start length 7 > enemy 3
     // next to an enemy head, a portal step (landing unknown, not a certain trap) beats splitting
     auto p = pocket_beside_head();
     p.m.set_edge(p.h, W, 3, 7);   // W: a portal with an unknown exit
