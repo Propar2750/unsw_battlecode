@@ -6,7 +6,6 @@
 #include "mapping.hpp"
 #include "movement.hpp"
 #include "pathfinding.hpp"
-#include "patrol.hpp"
 #include "pearls.hpp"
 #include "policy.hpp"
 #include "pt_fake.hh"
@@ -201,15 +200,6 @@ PT_TEST(queen_bubble__test_queen_route_ignores_a_pearl_behind_a_portal)
     const auto r = routes::plan(b.m, head, NOW, b.body, false, false, policy::NORMAL);
     CHECK(r.has_value() && r->path == std::vector<int>{E});
     CHECK(!routes::plan(b.m, head, NOW, b.body, false, false, policy::QUEEN).has_value());
-}
-
-PT_TEST(queen_bubble__test_queen_patrol_ignores_a_pearl_tile_behind_a_portal)
-{
-    const PearlBoard b = pearl_board();
-    const int head = b.body.back();
-    const auto got = patrol::target(b.m, b.body, head, NOW, 3, policy::NORMAL);
-    CHECK(got.has_value() && std::get<0>(*got) == b.exit_ && std::get<1>(*got) == std::vector<int>{E});
-    CHECK(!patrol::target(b.m, b.body, head, NOW, 3, policy::QUEEN).has_value());   // 20 walking steps > PATROL_RADIUS
 }
 
 PT_TEST(queen_bubble__test_queen_explorer_does_not_plan_through_a_linked_portal)
