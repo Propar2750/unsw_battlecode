@@ -19,7 +19,7 @@ std::tuple<int64_t, int64_t, int64_t, int64_t> unpack_occ(int64_t val)
 }
 
 // mapping.py:142-217
-Map::Map(int w_, int h_, bool lazy)
+Map::Map(int w_, int h_)
 {
     w = w_;
     h = h_;
@@ -35,18 +35,6 @@ Map::Map(int w_, int h_, bool lazy)
     occ.assign(static_cast<std::size_t>(n), 0);
     // identity, self layer (defaults in the header: my_id = my_team = -1, head_seq = my_length = 0)
     self_seq.assign(static_cast<std::size_t>(n), -1);
-
-    if (lazy) {
-        // no row built: every slot reads -1 until build_rows / build_all
-        nbr.assign(static_cast<std::size_t>(4 * n), -1);
-        _built.assign(static_cast<std::size_t>(h), 0);
-        _todo = h;
-        complete = false;
-        return;
-    }
-    _built.assign(static_cast<std::size_t>(h), 1);
-    _todo = 0;
-    complete = true;
 
     // Python builds these with slices (mapping.py:202-216); the values per slot are the same:
     // N/S the whole board shifted by one row (wrapping), E/W each row shifted by one tile (wrapping in the row).
@@ -88,60 +76,6 @@ int Map::geo(int slot) const
     return py_mod(i + (d == S ? w : -w), n);             // N / S: wrap top <-> bottom
 }
 
-// mapping.py:250-266
-void Map::build_rows(int y, int r)
-{
-    if (complete) return;
-    if (2 * r + 1 >= h) {
-        build_all();
-        return;
-    }
-    for (int yy = y - r; yy < y + r + 1; ++yy) {
-        const int row = py_mod(yy, h);
-        if (!_built[static_cast<std::size_t>(row)]) _build_row(row);
-    }
-}
-
-// mapping.py:268-279
-void Map::build_all()
-{
-    if (complete) return;
-    for (int y = 0; y < h; ++y)
-        if (!_built[static_cast<std::size_t>(y)]) _build_row(y);
-}
-
-// mapping.py:281-305. Python's ids is range(n) or list(range(n)) at every call, so ids[k] == k.
-// Overwrites the whole row and marks it built; no "already built" check, as in Python (_todo drops every call).
-void Map::_build_row(int y)
-{
-    const int y0 = y * w;
-    const int b = 4 * y0;
-    const int up = py_mod(y - 1, h) * w;
-    const int down = py_mod(y + 1, h) * w;
-    for (int x = 0; x < w; ++x) {
-        nbr[static_cast<std::size_t>(b + 4 * x + N)] = up + x;      // nbr[b+N:e:4] = ids[up:up+w]
-        nbr[static_cast<std::size_t>(b + 4 * x + S)] = down + x;    // nbr[b+S:e:4] = ids[down:down+w]
-    }
-    for (int x = 0; x < w - 1; ++x)
-        nbr[static_cast<std::size_t>(b + 4 * x + E)] = y0 + 1 + x;  // x = 0 .. w-2: one east
-    nbr[static_cast<std::size_t>(b + 4 * (w - 1) + E)] = y0;        // x = w-1 wraps to x = 0
-    for (int x = 1; x < w; ++x)
-        nbr[static_cast<std::size_t>(b + 4 * x + W)] = y0 + x - 1;  // x = 1 .. w-1: one west
-    nbr[static_cast<std::size_t>(b + W)] = y0 + w - 1;              // x = 0 wraps to x = w-1
-    _built[static_cast<std::size_t>(y)] = 1;
-    _todo -= 1;
-    if (!_todo) complete = true;
-}
-
-// mapping.py:307-313 (tiles >= 0 at every call: t // w is plain division)
-void Map::_build_rows_of(const std::vector<int>& tiles)
-{
-    for (const int t : tiles) {
-        const int y = t / w;
-        if (!_built[static_cast<std::size_t>(y)]) _build_row(y);
-    }
-}
-
 // mapping.py:319-364
 void Map::set_edge(int i, int d, int edge_type, int pid)
 {
@@ -159,11 +93,6 @@ void Map::set_edge(int i, int d, int edge_type, int pid)
     edge[static_cast<std::size_t>(slot2)] = edge_type;
     portal_id[static_cast<std::size_t>(slot1)] = pid;
     portal_id[static_cast<std::size_t>(slot2)] = pid;
-
-    if (!complete) {                                     // lazy map: rows before writes
-        if (!_built[static_cast<std::size_t>(i / w)]) _build_row(i / w);
-        if (!_built[static_cast<std::size_t>(idx2 / w)]) _build_row(idx2 / w);
-    }
 
     if (edge_type == 1) {
         // open: nbr points to the geometric neighbour
@@ -211,9 +140,6 @@ void Map::_link_portal_pair(int canon_a, int canon_b, int d_hint)
     const int idx_b_canon = canon_b >> 2;
     const int idx_b_other = geo(canon_b);
     const int slot_b_opp = idx_b_other * 4 + d_opp;
-
-    if (!complete)                                       // lazy map: rows before writes
-        _build_rows_of({idx_a_canon, idx_a_other, idx_b_canon, idx_b_other});
 
     if (d_a == N || d_a == W) {
         // N: A's N-side -> B's above, A's S-side -> B's below (and B -> A).

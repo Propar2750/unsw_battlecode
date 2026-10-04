@@ -82,9 +82,12 @@ public:
     Val encode(const NS_TYPE& o) { Val::Fields fs; FIELDS(ENC_FIELD) return Val::obj(PYNAME, std::move(fs)); } \
     void decode(const Val& v, NS_TYPE& out) { NS_TYPE o{}; Reader r(v, PYNAME); FIELDS(DEC_FIELD) r.done(); out = std::move(o); }
 
-#define MAP_FIELDS(F) F(w) F(h) F(n) F(edge) F(portal_id) F(nbr) F(spawns) F(last_seen) F(pearl) F(next_spawn) \
+// Map's lazy-row fields (complete, _built, _todo) are v22-only since issue #9: C++ keeps no lazy rows, so they
+// are written as an eager map's (T, [1]*h, 0) and read back only to check that. A recorded lazy map can't be
+// loaded (its case is a drop: retire it in retired.txt).
+#define MAP_FIELDS_A(F) F(w) F(h) F(n) F(edge) F(portal_id) F(nbr) F(spawns) F(last_seen) F(pearl) F(next_spawn) \
     F(occ) F(pearl_tiles) F(enemy_view) F(ally_heads) F(reserved) F(my_id) F(my_team) F(self_seq) F(head_seq)    \
-    F(my_length) F(self_view) F(complete) F(_portals) F(_built) F(_todo)
+    F(my_length) F(self_view)
 #define SELFBODY_FIELDS(F) F(tiles) F(length) F(head_seq) F(predicted) F(predicted_seq) F(last_action) F(eaten) \
     F(_added) F(_dropped)
 #define POLICY_FIELDS(F) F(name) F(may_split) F(may_trade) F(room_tiles) F(unseen_counts_as_room)              \
@@ -96,7 +99,33 @@ public:
 #define INTEL_FIELDS(F) F(merge_msgs) F(probes) F(queen) F(reported) F(distress) F(doomed) F(claim) F(last_claim)
 #define VIRTUALBODY_FIELDS(F) F(tiles) F(length) F(seg) F(known_prefix)
 
-CODEC(mapping::Map, "Map", MAP_FIELDS)
+Val encode(const mapping::Map& o)
+{
+    Val::Fields fs;
+    MAP_FIELDS_A(ENC_FIELD)
+    fs.emplace_back("complete", E(true));
+    ENC_FIELD(_portals)
+    fs.emplace_back("_built", E(std::vector<int>(static_cast<std::size_t>(o.h), 1)));
+    fs.emplace_back("_todo", E(0));
+    return Val::obj("Map", std::move(fs));
+}
+void decode(const Val& v, mapping::Map& out)
+{
+    mapping::Map o{};
+    Reader r(v, "Map");
+    MAP_FIELDS_A(DEC_FIELD)
+    bool complete = true;
+    std::vector<int> built;
+    int todo = 0;
+    r.next("complete", complete);
+    DEC_FIELD(_portals)
+    r.next("_built", built);
+    r.next("_todo", todo);
+    r.done();
+    if (!complete || todo != 0 || built != std::vector<int>(static_cast<std::size_t>(o.h), 1))
+        fail("Map: a lazy map (complete=F): v22's lazy rows are gone since issue #9");
+    out = std::move(o);
+}
 CODEC(selfbody::SelfBody, "SelfBody", SELFBODY_FIELDS)
 CODEC(policy::Policy, "Policy", POLICY_FIELDS)
 CODEC(enemy_length::EnemyLengths, "EnemyLengths", ENEMYLENGTHS_FIELDS)

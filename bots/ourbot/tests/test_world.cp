@@ -102,10 +102,23 @@ TEST(map1_round_trip_and_mutation)
     mapping::Map m;
     world::decode(Val::parse(text), m);
     CHECK_EQ(world::encode(m).str(), text);
-    CHECK_EQ(m.w, 12); CHECK_EQ(m.h, 14); CHECK(!m.complete);
+    CHECK_EQ(m.w, 12); CHECK_EQ(m.h, 14);
     CHECK_EQ(m._portals.get(9).size(), static_cast<std::size_t>(2));
     m.my_length = 9;
     CHECK_EQ(world::encode(m).str(), replace1(text, ",my_length=4,", ",my_length=9,"));
+}
+
+// A recorded lazy map (v22 before issue #9) can't be loaded: C++ keeps no lazy rows.
+TEST(map_lazy_is_rejected)
+{
+    const std::string text = fixture("map1.txt");
+    for (const std::string& lazy : {replace1(text, ",complete=T,", ",complete=F,"), replace1(text, ",_todo=0}", ",_todo=5}"),
+                                    replace1(text, "_built=[1,1,1,1,1,1,1,1,1,1,1,1,1,1]", "_built=[1,1,1,1,1,1,1,1,1,0,0,0,0,0]")}) {
+        mapping::Map m;
+        bool threw = false;
+        try { world::decode(Val::parse(lazy), m); } catch (const std::exception&) { threw = true; }
+        CHECK(threw);
+    }
 }
 
 TEST(map_default_is_python_map_0x0)
