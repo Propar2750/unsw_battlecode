@@ -102,7 +102,7 @@ void fill_edges(mapping::Map& m, int c, int i, int mi)
     }
 }
 
-// Tile i's spawn flag and pearl timing onto its mirror. A tile and its mirror share one countdown.
+// Tile i's spawn flag and pearl timer (a timer still to come only) onto its mirror. Never whether a pearl is there now. A tile and its mirror share one countdown.
 // Never writes pearl[] or last_seen[]: the mirror stays unseen for the explorer, and probable_pearl(mi) turns
 // true once the shared countdown passes.
 void fill_spawn(mapping::Map& m, int i, int mi, int now)
@@ -116,10 +116,10 @@ void fill_spawn(mapping::Map& m, int i, int mi, int now)
     // Only between two spawning tiles (a known spawns[mi] == 2 would be a broken assumption: left alone).
     if (m.spawns[u] != 1 || m.spawns[mu] != 1) return;
     if (m.last_seen[u] <= m.last_seen[mu]) return;      // our reading is not newer (same turn: both are fresh)
-    // The mirror's old countdown fired out of our sight (probable_pearl's timing test): a probable pearl there
-    // is worth more than a newer timing, so keep it.
-    const int mns = m.next_spawn[mu];
-    if (0 < mns && mns <= now && m.last_seen[mu] < mns) return;
+    // Only a timer still to come is copied. A reading whose spawn already passed (an old one, copied when the
+    // symmetry resolves) would make probable_pearl(mi) true at once: that would say the mirror holds a pearl
+    // now, which the mirror never tells us (spawns fail on blocked tiles, pearls get eaten).
+    if (m.next_spawn[u] <= now) return;
     m.next_spawn[mu] = m.next_spawn[u];
     m.pearl_tiles.insert(mi);
 }

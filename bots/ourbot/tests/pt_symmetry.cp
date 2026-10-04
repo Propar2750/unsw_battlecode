@@ -437,8 +437,9 @@ PT_TEST(symmetry__pearl_timing_newer_reading_replaces_pending_countdown)
     CHECK_EQ(m.last_seen[mi], 10);
 }
 
-PT_TEST(symmetry__pearl_timing_keeps_mirror_whose_countdown_fired_unseen)
+PT_TEST(symmetry__pearl_timing_newer_timer_replaces_mirror_countdown_that_fired_unseen)
 {
+    // Only timers are mirrored, never "a pearl is there now": the mirror's fired countdown is replaced.
     mapping::Map m(8, 6);
     const int now = 20;
     const std::size_t i = at(m, 1, 1), mi = at(m, 6, 1);
@@ -451,8 +452,42 @@ PT_TEST(symmetry__pearl_timing_keeps_mirror_whose_countdown_fired_unseen)
     m.pearl_tiles.insert(m.idx(6, 1));
     symmetry::sym.candidates = 1 << FLIP_LR;
     symmetry::sym.update(m, now);
-    CHECK_EQ(m.next_spawn[mi], 15);
-    CHECK(m.probable_pearl(m.idx(6, 1), now));
+    CHECK_EQ(m.next_spawn[mi], 25);
+    CHECK(!m.probable_pearl(m.idx(6, 1), now));
+}
+
+PT_TEST(symmetry__pearl_timing_past_timer_not_copied_on_resolution)
+{
+    // A stale reading (its spawn already passed) would make the unseen mirror a probable pearl at once: not copied.
+    mapping::Map m(8, 6);
+    const int now = 20;
+    const std::size_t i = at(m, 1, 1), mi = at(m, 6, 1);
+    m.last_seen[i] = 5;
+    m.spawns[i] = 1;
+    m.next_spawn[i] = 12;
+    m.pearl_tiles.insert(m.idx(1, 1));
+    m.set_edge(m.idx(1, 1), N, 2, -1);                   // seen tiles also show the mapping in a full pass
+    symmetry::sym.candidates = 1 << FLIP_LR;
+    symmetry::sym.update(m, now);
+    CHECK_EQ(symmetry::sym.resolved_round, now);
+    CHECK_EQ(m.spawns[mi], 1);                           // the spawn flag is still copied
+    CHECK_EQ(m.next_spawn[mi], 0);
+    CHECK(m.pearl_tiles.count(m.idx(6, 1)) == 0);
+    CHECK(!m.probable_pearl(m.idx(6, 1), now));
+}
+
+PT_TEST(symmetry__pearl_timing_timer_due_this_round_not_copied)
+{
+    mapping::Map m(8, 6);
+    const int now = 20;
+    const std::size_t i = at(m, 1, 1), mi = at(m, 6, 1);
+    m.last_seen[i] = now;
+    m.spawns[i] = 1;
+    m.next_spawn[i] = now;                               // pearl_time 0: not a timer still to come
+    symmetry::sym.candidates = 1 << FLIP_LR;
+    symmetry::sym.update(m, now);
+    CHECK_EQ(m.next_spawn[mi], 0);
+    CHECK(m.pearl_tiles.count(m.idx(6, 1)) == 0);
 }
 
 PT_TEST(symmetry__pearl_timing_older_reading_not_copied)
@@ -469,7 +504,7 @@ PT_TEST(symmetry__pearl_timing_older_reading_not_copied)
     symmetry::sym.candidates = 1 << FLIP_LR;
     symmetry::sym.update(m, now);
     CHECK_EQ(m.next_spawn[mi], 12);                      // (1, 1)'s reading is older: not copied
-    // (6, 1)'s reading is newer, but (1, 1)'s countdown fired at 8 while unseen: kept
+    // (6, 1)'s reading is newer, but its spawn (12) already passed: not a timer still to come, not copied
     CHECK_EQ(m.next_spawn[i], 8);
     CHECK(m.pearl_tiles.empty());
 }
