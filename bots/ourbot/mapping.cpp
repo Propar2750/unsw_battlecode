@@ -263,9 +263,13 @@ void Map::update(unswbc::Controller& ct, int round_num)
             else if (is_head) ally_heads.push_back(ix);
         }
 
-        // static layer: a tile whose four edges are known has nothing to add
+        // static layer: a tile whose four edges are known has nothing to add, unless one is a mirror-filled
+        // portal with no id yet (portal_id -2, symmetry.cpp): re-read it so the real id gets registered in
+        // _portals and the pair can be linked (docs/specs/2026-10-04-symmetry.md §4)
         const std::size_t base = u * 4;
-        if (edge[base] && edge[base + 1] && edge[base + 2] && edge[base + 3]) continue;
+        if (edge[base] && edge[base + 1] && edge[base + 2] && edge[base + 3] && portal_id[base] != -2 &&
+            portal_id[base + 1] != -2 && portal_id[base + 2] != -2 && portal_id[base + 3] != -2)
+            continue;
         for (int d = 0; d < 4; ++d) {                    // N, E, S, W
             const unswbc::Edge& e = tile->edges[static_cast<std::size_t>(d)];
             switch (e.get_edge_type()) {

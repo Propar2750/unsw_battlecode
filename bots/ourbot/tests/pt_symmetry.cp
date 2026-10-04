@@ -506,3 +506,64 @@ PT_TEST(symmetry__never_spawning_tile_copies_flag_not_pearl_tile)
     CHECK(m.pearl_tiles.empty());
     CHECK_EQ(m.last_seen[mi], -1);
 }
+
+// ---- mapping.cpp: a fully-known tile with an unknown-id portal is re-read (spec §4) ----
+
+PT_TEST(symmetry__mapping_rereads_unknown_id_portal)
+{
+    FakeCt ct(20, 20, {5, 5});                           // view x 2..8
+    ct.portals[{8, 5, E}] = 7;                           // the edge (8, 5)-(9, 5); (9, 5) is out of view
+    mapping::Map m(20, 20);
+    // (8, 5)'s four edges are known; E is a mirror-filled portal with no id yet
+    for (const int d : {N, S, W}) m.set_edge(m.idx(8, 5), d, 1, -1);
+    for (const std::size_t s : {slot(m, 8, 5, E), slot(m, 9, 5, W)}) {
+        m.edge[s] = 3;
+        m.portal_id[s] = symmetry::PORTAL_ID_UNKNOWN;
+        m.nbr[s] = -2;
+    }
+    m.update(ct, 1);
+    CHECK_EQ(m.portal_id[slot(m, 8, 5, E)], 7);
+    CHECK_EQ(m.portal_id[slot(m, 9, 5, W)], 7);
+    CHECK(m._portals.contains(7));
+    CHECK_EQ(m.nbr[slot(m, 8, 5, E)], -2);               // one endpoint so far: exit unknown
+}
+
+// The spec §4 case: we see A (pair id 7 with B) and B' (pair id 9 with A'), never A' with its real id until it
+// is mirror-filled. Seeing A' later registers its real id, which links A'-B'; the pair pass then links A-B.
+PT_TEST(symmetry__mirror_filled_portal_gets_real_id_and_both_pairs_link)
+{
+    FakeCt ct(20, 20, {3, 5});
+    // FLIP_LR: x -> 19 - x
+    const XYD A{4, 5, E}, B{4, 15, E};                   // (4,5)-(5,5) and (4,15)-(5,15)
+    const XYD A2{15, 5, W}, B2{15, 15, W};               // their mirrors (14,5)-(15,5) and (14,15)-(15,15)
+    ct.portals[A] = 7;
+    ct.portals[B] = 7;
+    ct.portals[A2] = 9;
+    ct.portals[B2] = 9;
+    mapping::Map m(20, 20);
+    symmetry::sym.candidates = 1 << FLIP_LR;
+    m.update(ct, 1);                                     // sees A only (x 0..6, y 2..8)
+    symmetry::sym.update(m, 1);
+    CHECK_EQ(m.portal_id[slot(m, 15, 5, W)], symmetry::PORTAL_ID_UNKNOWN);
+    ct.head_xy = {16, 15};                               // sees B' only (x 13..19, y 12..18)
+    m.update(ct, 2);
+    symmetry::sym.update(m, 2);
+    CHECK_EQ(m.portal_id[slot(m, 4, 15, E)], symmetry::PORTAL_ID_UNKNOWN);
+    CHECK_EQ(m.nbr[slot(m, 4, 15, E)], -2);              // no pair known yet
+    ct.head_xy = {16, 5};                                // sees A' (mirror-filled: all four edges known)
+    m.update(ct, 3);
+    CHECK_EQ(m.portal_id[slot(m, 15, 5, W)], 9);         // re-read: real id
+    symmetry::sym.update(m, 3);
+    // compare with a map that has seen all four with real ids
+    mapping::Map ref(20, 20);
+    for (const auto& [t, pid] : std::vector<std::pair<XYD, int>>{{A, 7}, {B, 7}, {A2, 9}, {B2, 9}})
+        ref.set_edge(ref.idx(std::get<0>(t), std::get<1>(t)), std::get<2>(t), 3, pid);
+    for (const XYD& t : {A, B, A2, B2}) {
+        const int x = std::get<0>(t), y = std::get<1>(t), d = std::get<2>(t);
+        const std::size_t s = slot(m, x, y, d);
+        const std::size_t s2 = static_cast<std::size_t>(m.geo(static_cast<int>(s)) * 4 + ((d + 2) & 3));
+        CHECK_EQ(m.nbr[s], ref.nbr[s]);
+        CHECK_EQ(m.nbr[s2], ref.nbr[s2]);
+        CHECK(m.nbr[s] >= 0);
+    }
+}
