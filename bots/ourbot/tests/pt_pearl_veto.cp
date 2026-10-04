@@ -96,7 +96,7 @@ struct Stripes {
 // turn so each turn stamps its own body.
 Stripes stripes_like(int now = 10)
 {
-    pathfinding::clear_cache();   // a new Map in Python has a new identity; here it may reuse an address
+    fresh_board();   // a new Map in Python has a new identity; here it may reuse an address
     mapping::Map m = pocket_board(30, 30, now);
     const int trap = put_pearl(m, 6, 2);
     const int outside = put_pearl(m, 13, 8);
@@ -200,7 +200,7 @@ PT_TEST(pearl_veto__test_unknown_first_step_check_never_vetoes)
         CHECK_EQ(idx_of(near(m, m.idx(3, 5), 1, body_at(m, {{1, 5}, {2, 5}, {3, 5}}))), m.idx(8, 5));
         CHECK_EQ(veto_map(), (Veto{}));
     }
-    pathfinding::clear_cache();   // a new Map in Python has a new identity; here it may reuse an address
+    fresh_board();   // a new Map in Python has a new identity; here it may reuse an address
     {
         mapping::Map m = room_and_corridor();
         put_pearl(m, 8, 5);

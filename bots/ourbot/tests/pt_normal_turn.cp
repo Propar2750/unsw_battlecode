@@ -275,6 +275,7 @@ PT_TEST(normal_turn__test_explore_then_fallback)
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
     }
     hp::EXPLORE = false;
+    fresh_board();
     auto [ct, m, body] = setup(BODY3);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "fallback");
 }
@@ -558,6 +559,7 @@ PT_TEST(normal_turn__test_first_turn_takes_a_pearl_among_the_unflagged_steps_onl
         CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
     }
     actions::take();
+    fresh_board();
     auto [ct, m, body] = ally_north({{10, 9}});   // the pearl is on the flagged step
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "route");
     CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
@@ -627,6 +629,7 @@ PT_TEST(normal_turn__test_explore_fallback_attack_and_split_claim_nothing)
         CHECK_EQ(intel::board.claim, -1);
     }
     hp::EXPLORE = false;
+    fresh_board();
     {
         auto [ct, m, body] = setup(BODY3);
         new_turn(ct, m, NOW);
@@ -638,6 +641,7 @@ PT_TEST(normal_turn__test_explore_fallback_attack_and_split_claim_nothing)
     // (rule 1 gives 2; rule E: 1 head pearl - 0 tail pearls is within the margin), the second with a
     // definitely longer ordinary enemy (id 7, length 5, all in view) whose head is next to ours, east.
     const std::vector<XY> body4{{10, 10}, {10, 11}, {10, 12}, {10, 13}};
+    fresh_board();
     {
         Setup s{make_ct(20, 20, body4[0]), mapping::Map(20, 20), selfbody::SelfBody()};
         auto& [ct, m, body] = s;
@@ -651,6 +655,7 @@ PT_TEST(normal_turn__test_explore_fallback_attack_and_split_claim_nothing)
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
         CHECK_EQ(intel::board.claim, -1);
     }
+    fresh_board();
     {
         Setup s{make_ct(20, 20, body4[0]), mapping::Map(20, 20), selfbody::SelfBody()};
         auto& [ct, m, body] = s;

@@ -56,4 +56,5 @@ Gotchas
 - FakeCt can't be copied (Python aliases it): pass `FakeCt&`; a setup helper returns a struct holding it (`struct Setup { FakeCt ct; mapping::Map m; ... };`, then `auto [ct, m] = setup(...)` or `auto s = setup(...)`).
 - Output goes to the FakeCt most recently converted to a Controller (or `ct.ctl()`); with two FakeCts, assert after each one's call. Bare `std::cout` lines (pyfmt `log_line`) are routed the same way.
 - Python FakeCt `sent` never sees DOT/LINE/INDICATOR (Python's FakeCt lacks them); C++ would put them in `sent`.
+- A second Map in one test, built after a search ran on the first in the same round (a scoped block, a reassigned `m`, a temporary, a loop without `pt::reset()`): call `pt::fresh_board()` before it. The safety/pathfinding caches are keyed by the Map's address, and the new Map can reuse a dead one's address and read its cached results.
 - The Python file's module-level constants (`NOW`, `BODY3`, ...) go in the anonymous namespace as `const`; keep mutable state out of it (nothing resets it).

@@ -370,6 +370,16 @@ struct HpGuard {
 // The autouse fixtures (conftest.py:28-73) plus the C++ state that would leak from one test to the next.
 // PT_TEST runs it before and after the body; call it at the top of each loop pass of a ported
 // @pytest.mark.parametrize (pytest gives every parameter fresh fixtures).
+// The safety and pathfinding turn caches are keyed by the Map's address and the round (Python: `m is`). A
+// test's second Map can sit at a dead first Map's address (a scoped block, a reassigned variable, a
+// temporary) and would then read the first Map's cached results. Call fresh_board() before building another
+// Map in the same round after a search ran on the first (a new Map in Python is a new identity).
+inline void fresh_board()
+{
+    safety::clear_cache();
+    pathfinding::clear_cache();
+}
+
 inline void reset()
 {
     enemy_length::enemies.table.clear();       // fresh_enemy_table

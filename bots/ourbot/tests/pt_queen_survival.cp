@@ -548,6 +548,7 @@ PT_TEST(queen_survival__test_trap_class_room_maybe_trapped)
     for (int x = 2; x < 9; ++x) dead_end.push_back({x, 5});
     dead_end.push_back({8, 6});
     dead_end.push_back({8, 7});
+    fresh_board();
     mapping::Map m = blank(12, 12, NOW);
     carve(m, dead_end, {{8, 7, S}});
     const auto body = tiles(m, Tiles{{5, 5}, {6, 5}, {7, 5}});

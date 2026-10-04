@@ -132,6 +132,7 @@ PT_TEST(explore__test_unlinked_portal_counts_one_more_than_its_tile)
         CHECK_EQ(explore_first(m, body, head, 1, N), E);
     }
     // an unknown tile 5 away loses to the portal at 4
+    fresh_board();
     {
         auto [m, body, head] = start({{13, 10}});
         m.set_edge(m.idx(8, 7), N, PORTAL, 7);
@@ -154,6 +155,7 @@ PT_TEST(explore__test_equal_distance_prefers_the_heading)
         auto [m, body, head] = start({{8, 7}, {11, 10}}, {{6, 10}, {7, 10}, {8, 10}});
         CHECK_EQ(explore_first(m, body, head, 1, E), E);
     }
+    fresh_board();
     {
         auto [m, body, head] = start({{8, 7}, {11, 10}});
         CHECK_EQ(explore_first(m, body, head, 1, N), N);
@@ -246,6 +248,7 @@ PT_TEST(explore__test_enemy_body_segment_or_old_sighting_is_not_a_head_threat)
         enemy_head(m, 9, 9, 1, 0);
         CHECK_EQ(explore_first(m, body, head, 1, N), N);
     }
+    fresh_board();
     {
         auto [m, body, head] = start({{8, 7}, {12, 10}}, LONG_BODY);
         enemy_head(m, 9, 9, 0);
@@ -287,6 +290,7 @@ PT_TEST(explore__test_head_portal_counts_as_one_step_and_ties_go_to_the_heading)
         m.set_edge(head, E, PORTAL, 7);
         CHECK_EQ(explore_first(m, body, head, 1, N), N);
     }
+    fresh_board();
     {
         auto [m, body, head] = start({{8, 7}});
         m.set_edge(head, E, PORTAL, 7);
