@@ -9,9 +9,9 @@
 > "ok go ahead, parallelize modules where you can , and go ahead with autoconfirm and just write them down somewhere and ill read them all in the end. whatever behavior decisions u took," (user, 2026-10-03, verbatim)
 
 ## Result
-**The C++ bot in `bots/ourbot/cpp/` plays move for move identically to the Python bot at tag `v22`.** All 185 Python functions and methods are ported, with the same module, function and field names. No logic was changed: Python oddities are copied as they are (listed in `FOUND.md`). Every decision taken on your behalf is in `DECISIONS.md` (25 entries).
+**The C++ bot (`bots/ourbot/` since the cutover; `bots/ourbot/cpp/` during the port) plays move for move identically to the Python bot at tag `v22`.** All 185 Python functions and methods are ported, with the same module, function and field names. No logic was changed: Python oddities are copied as they are (listed in `FOUND.md`). Every decision taken on your behalf is in `DECISIONS.md` (26 entries; 26 is the cutover's test naming).
 
-**Not done, and waiting for you:** the cutover (plan Task 29), which deletes the Python from `bots/ourbot/`, moves `cpp/` up into it and merges into `main`. Also not done: uploading to the ladder.
+**Cutover done (2026-10-04, plan Task 29, branch `feat/cpp-cutover`)**, on your "switch-over and kill leftover shells and agents" (user, 2026-10-04, verbatim): the Python is deleted from `bots/ourbot/` (it lives on in tag `v22` and the older tags), the C++ is `bots/ourbot/`, its tests are `bots/ourbot/tests/` (named `.cp`/`.hh`, DECISIONS 26). Re-checked from the new location: lockstep vs v22 identical (default_small and portals, both colours), replay subset 100% identical, native and `--sandbox` games run, C++ tests pass. Where everything moved: `README.md` in this folder. **Still not done:** uploading to the ladder (your call: `tools/submit.sh <name>`).
 
 ## Evidence
 
@@ -36,9 +36,11 @@ Process followed:
 ## Things to know before you switch
 1. **On the judge, the C++ bot will not reproduce v22's ladder results on CPU-heavy maps** (DECISIONS 24). v22 was silently restarted every time a turn went over 100M points, losing its memory; the C++ never is. On help.map and the 64×64 maps the C++ plays the way the Python was meant to. Compare ladder results with that in mind.
 2. **The C++ engine helper is stricter than Python's.** Any protocol change on the judge would crash every C++ dragon, where Python's line-by-line parser might have carried on. Watch the first ladder games after upload for crashes or restarts.
-3. **The golden-case harness is tied to v22.** About 6.9k lines of C++ (`cpptests/world*`, `adapters_*.cpp`) plus 4.6k lines of Python (`tools/cppport/`) encode v22's exact state layout. The first intentional C++ change will make the golden cases stale. Your call at cutover:
+3. **The golden-case harness is tied to v22.** About 6.9k lines of C++ (`cpptests/world*`, `adapters_*.cpp`; since the cutover `tests/world*`, `adapters_*.cp`) plus 4.6k lines of Python (`tools/cppport/`) encode v22's exact state layout. The first intentional C++ change will make the golden cases stale. Your call at cutover:
    - (a) keep it as a frozen "v22 parity" suite tied to tag v22; or
    - (b) keep only the hand tests plus `replay.py` / `lockstep.py`, which still work as regression checks against any reference bot.
+
+   At the cutover it was kept working as a frozen "v22 parity" suite (the Python-side tools read v22 from `lab/cppport/pyref`, unpacked by `tools/getbot.sh v22 lab/cppport/pyref`). The choice between (a) and (b) is still yours.
 4. **Minor clean-ups** found by the final review, left for the "improve" phase because they are not logic:
    - the LOG printer exists three times (`main.cpp`, `normal_turn.cpp`, `pyfmt.hpp`);
    - the sanitizer test build is slow (one ~6-minute g++ call; a Makefile would make it incremental);
@@ -50,10 +52,10 @@ Process followed:
    - per-function line-by-line reviews were replaced by level reviews, per your instruction.
 
 ## Where everything is
-- **Code:** `bots/ourbot/cpp/` (the bot), `bots/ourbot/cpptests/` (C++ tests and the golden-case runner), `tools/cppport/` (tracer, recorders, `replay.py`, `lockstep.py`; README).
+- **Code** (since the cutover): `bots/ourbot/` (the bot), `bots/ourbot/tests/` (C++ tests and the golden-case runner; `bots/ourbot/run_tests.sh`), `tools/cppport/` (tracer, recorders, `replay.py`, `lockstep.py`; README). During the port these were `bots/ourbot/cpp/` and `bots/ourbot/cpptests/`.
 - **Docs:**
   - the spec: `docs/specs/2026-10-03-cpp-port.md`;
   - the plan: `docs/plans/2026-10-03-cpp-port-plan.md`;
   - in `docs/specs/cpp-port/`: one spec per module, `DECISIONS.md`, `FOUND.md`, `config.md`, and this report.
 - **Data (git-ignored):** in `lab/cppport/`: `cases/`, `cases_game/`, `blobs/` (12 GB), and `io/` (the replay corpus, 3.1 GB). Delete them whenever you like; the scripts regenerate them.
-- **Branch:** `feat/cpp-port`. Not pushed, not merged into `main`.
+- **Branch:** `feat/cpp-port`, then the cutover on `feat/cpp-cutover`. Not pushed.

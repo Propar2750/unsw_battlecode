@@ -932,9 +932,9 @@ Gate: `tools/cppport/replay.py` at **100%** of processes and turns on both corpo
 - [ ] A final whole-branch review by a fresh agent covering spec §1-§9. Write the report to `docs/specs/cpp-port/REPORT.md` with the user's request verbatim at the top.
 
 ### Task 29: Cutover (only after the user approves)
-- [ ] `git mv` the C++ sources into `bots/ourbot/` and `git rm` the Python modules and the Python tests. The Python stays in tag `v22`. Move `cpptests` paths, and update `run_tests.sh` to build and run the C++ tests.
-- [ ] Update `tools/getbot.sh` if needed (tags made before the cutover still unpack the Python version).
-- [ ] Re-run `replay.py` and `lockstep.py` from the new location: identical.
+- [x] `git mv` the C++ sources into `bots/ourbot/` and `git rm` the Python modules and the Python tests. The Python stays in tag `v22`. Move `cpptests` paths, and update `run_tests.sh` to build and run the C++ tests.
+- [x] Update `tools/getbot.sh` if needed (tags made before the cutover still unpack the Python version).
+- [x] Re-run `replay.py` and `lockstep.py` from the new location: identical. (2026-10-04, branch `feat/cpp-cutover`: the tests went to `bots/ourbot/tests` as `.cp`/`.hh`, DECISIONS 26; getbot.sh needed no change.)
 - [ ] Merge `feat/cpp-port` into main with `--no-ff`. Uploading is the user's call (`tools/submit.sh <name>`).
 
 ---

@@ -74,3 +74,11 @@ Every decision Claude took on your behalf during the port, in order. **B** = it 
     - So on CPU-heavy maps (help, 64×64 maps), the C++ plays the way the Python *meant* to play, and results can differ from v22's ladder games there. One sandboxed help.map game ended with a different winner depending on colour order.
     - This is expected, and it is the point of the port. Compare ladder results with that in mind.
 25. **P: Map name in the plan.** The plan's `maps/around_unsw.map` doesn't exist, so the checks used `maps/unsw.map` and australia instead.
+26. **P: After the cutover the C++ tests are named `.cp` (sources) and `.hh` (headers), in `bots/ourbot/tests/`.** (2026-10-04, on "switch-over and kill leftover shells and agents", user, verbatim.)
+    - Why: unswbc picks the bot's files in two ways, and neither may see the tests.
+      - `bot.toml`'s `include = [ "*.cpp", "*.hpp" ]` matches the file **name** anywhere under `bots/ourbot/`, with no exclude. It decides what is built natively and what `unswbc submit` zips. A test named `*.cpp`/`*.hpp` would be built into the bot and uploaded.
+      - `unswbc run --sandbox` on a folder ignores `include`. Like the judge's own `ListFiles`, it builds every `.c`, `.cc`, `.cpp`, `.cxx`, `.c++` under the folder, dot-folders apart. `.cc` was the first choice and it broke `--sandbox`: the build stopped at `tests/cases.cc: 'zlib.h' file not found`.
+      - `.cp` is matched by neither, and g++ reads it as C++ by its extension, so `tests/build.sh` needs no `-x c++`. `.hh` headers are never compiled, and `include` does not match them.
+    - The `.inc` tables and `fixtures/` keep their names: neither rule matches them.
+    - The ladder upload is the zip of `include` matches plus `bot.toml`, so it holds only the bot (checked: 53 files, exactly the former `cpp/` sources).
+    - Cost if wrong: a new test file named `*.cpp`/`*.hpp` gets built into the bot and shipped. A new `*.cc` breaks local `--sandbox` runs. Some editors may not highlight `.cp` as C++ without a file association.
