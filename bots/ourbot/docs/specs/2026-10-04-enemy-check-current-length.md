@@ -3,7 +3,7 @@
 Date: 2026-10-04
 Branch: `fix/enemy-check-current-length` (worktree `../unsw_battlecode-enemycheck`), off main 3c3c238.
 Issues: #26 fix/enemy_check. Also covers the case in #23 (a dragon skips adjacent pearls next to an equal-length enemy, then circles).
-Status: spec approved by the user ("yeah", 2026-10-04); implementation pending.
+Status: spec approved by the user ("yeah", 2026-10-04); implemented 60365bf + 042c0c6, not merged.
 
 ## What the user said (verbatim)
 
@@ -69,16 +69,17 @@ The reach test (2) is unchanged. It still uses `post_set`, our body after the st
   - (d) A long dragon with only its head in the enemy's window, L > E: flagged.
   - (e) The queen policy is unchanged (flagged by fear_all).
   - (f) `enemy_check_pre` agrees with `enemy_check` on (a) and (b).
-- Golden cases (frozen v22 behaviour): cases whose recorded result came from the old length rule will now differ. Retire them with the `tests/retired.txt` mechanism (commit 8f9957a on `feat/first-turn-normal`, not on main yet). Cherry-pick that commit, retire as narrowly as it allows, and give the reason "#26: enemy_check length rule". Report per function how many cases were retired.
-- `bots/ourbot/run_tests.sh` passes.
+- Golden cases: the full sweep (`tests --cases ""`) is no longer a gate (user, via session unsw-battlecode-1e, 2026-10-04); `run_tests.sh` runs the hand tests only. A partial sweep (stopped after ~31 min, functions up to `fallback.fallback_dir`) found exactly three mismatches, all v22 pytests written for the old rule ("a long dragon mostly out of view is not a threat"): `explorer.explore_dir` (`test_explore.py::test_enemy_head_not_shorter_than_what_it_sees_is_ignored`), `fallback._decide` and `fallback.fallback_dir` (`test_fallback.py::test_enemy_heads_not_shorter_than_what_they_see_are_ignored`). They are §4's intended change. Nothing was retired, and 8f9957a was not cherry-picked.
+- The C++ port of the v22 pytests (branch feat/port-pytests, session unsw-battlecode-1e) marks tests pinning `_seen_length` or the old rule with `// #26: changes when fix/enemy-check-current-length merges`. Once that port is on main, update those tests on this branch before merging.
+- `bots/ourbot/run_tests.sh` passes: `131 tests, 0 failed checks` (042c0c6).
 
 ## 6. Delivery
 
 One branch, atomic commits:
 1. `spec: enemy_check uses our length before the move (#26)` (this file)
-2. (if needed) cherry-pick of 8f9957a, the golden-case retire mechanism
-3. `fix: enemy_check compares our turn-start length (#26)`: the rule, plus deleting `_seen_length` and its adapter
-4. `tests: ...`: hand tests and retired golden cases
+2. `fix: enemy_check compares our turn-start length (#26)` (60365bf): the rule, plus deleting `_seen_length` and its adapter
+3. `tests: enemy_check length rule hand tests (#26)` (042c0c6)
+4. (after the pytest port reaches main) the marked `pt_safety` / caller tests updated to the new rule
 
 Then a review, then a short arena sanity run: no crashes and no timeouts versus main. Local win rates don't predict the ladder, so the real comparison is on ladder replays after an upload, which the user decides. Merge into main and close #26 (and #23 if the user agrees) only after the user says so.
 
