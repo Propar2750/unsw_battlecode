@@ -419,9 +419,12 @@ std::tuple<int, std::optional<std::vector<int>>> astar(const mapping::Map& m, in
     return Result(UNREACHABLE, std::nullopt);
 }
 
-// pathfinding.py:486-560. Like astar, with can_enter (max_age 0, our real body) and torus_dist inlined
-// as in Python. The best partial step is the expanded tile (not the start) with the smallest (h, -g),
-// compared with a strict <, so the first expanded wins a tie. target % w / target // w raise
+// pathfinding.py:486-560. Like astar, with can_enter (max_age 0, our real body) inlined as in Python.
+// The guess h is portal_h (#13, C++ only): torus_dist, or less through a known linked portal that beats
+// walking (portal_costs, once per call). With no such portal it is torus_dist, inlined as in Python, so
+// the answers are Python's. h stays consistent, so a closed tile never needs reopening. The best partial
+// step is the expanded tile (not the start) with the smallest (h, -g) = (f - g, -g), so it ranks by the
+// same h; compared with a strict <, so the first expanded wins a tie. target % w / target // w raise
 // ZeroDivisionError for a 0-wide map in Python: std::domain_error here.
 int astar_toward(const mapping::Map& m, int start, int target, int now, const std::function<bool(int)>& goal,
                  int max_nodes, const std::set<int>* avoid_first)
@@ -436,12 +439,13 @@ int astar_toward(const mapping::Map& m, int start, int target, int now, const st
     const int w = m.w, h = m.h;
     if (w == 0) throw std::domain_error("astar_toward: integer division or modulo by zero");
     const int tx = py_mod(target, w), ty = py_floordiv(target, w);
+    const std::vector<std::pair<int, int>> costs = portal_costs(m, target);
     std::unordered_map<int, int> g{{start, 0}};
     std::unordered_map<int, int> first{{start, -1}};
     std::unordered_set<int> closed;
     using Node = std::tuple<int, int, int>;        // (f, -g, idx): equal f pops the deeper node first
     std::priority_queue<Node, std::vector<Node>, std::greater<Node>> heap;
-    heap.emplace(torus_dist(m, start, target), 0, start);
+    heap.emplace(portal_h(m, start, target, costs), 0, start);
     int best = -1;                                   // partial answer: first dir, (h, -g)
     std::optional<std::tuple<int, int>> best_key;
     int expanded = 0;
@@ -477,9 +481,15 @@ int astar_toward(const mapping::Map& m, int start, int target, int now, const st
             if (!reserved.empty() && reserved.count(nxt) != 0) continue;
             g[nxt] = t;
             first[nxt] = t == 1 ? d : fc;
-            const int dx = std::abs(py_mod(nxt, w) - tx);       // torus_dist, inlined
-            const int dy = std::abs(py_floordiv(nxt, w) - ty);
-            heap.emplace(t + std::min(dx, w - dx) + std::min(dy, h - dy), -t, nxt);
+            int hn;                                              // portal_h; torus_dist inlined without portals
+            if (costs.empty()) {
+                const int dx = std::abs(py_mod(nxt, w) - tx);
+                const int dy = std::abs(py_floordiv(nxt, w) - ty);
+                hn = std::min(dx, w - dx) + std::min(dy, h - dy);
+            } else {
+                hn = portal_h(m, nxt, target, costs);
+            }
+            heap.emplace(t + hn, -t, nxt);
         }
     }
     return best;

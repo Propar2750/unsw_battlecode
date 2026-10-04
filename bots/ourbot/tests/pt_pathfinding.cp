@@ -899,6 +899,40 @@ PT_TEST(pathfinding__test_astar_toward_walled_off_target_gives_partial_step)
     CHECK_EQ(astar_toward(m, s, t, 1, at_t, 1000000), E);   // open set empties: same
 }
 
+PT_TEST(pathfinding__test_astar_toward_uses_portal_shortcut)
+{
+    // ported from pathfinding__test_astar_uses_portal_shortcut (#13)
+    auto m = make(30, 30);
+    const int s = m.idx(0, 0), t = m.idx(15, 15);
+    m.set_edge(m.idx(1, 0), E, 3, 4);
+    m.set_edge(m.idx(14, 15), E, 3, 4);            // east across lands on (15,15)
+    auto at_t = [t](int i) { return i == t; };
+    CHECK_EQ(astar_toward(m, s, t, 1, at_t, 1000), E);
+    CHECK_EQ(astar_toward(m, s, t, 1, at_t, 3), E);  // start, (1,0), then the target: goal reached
+    CHECK_EQ(bfs(m, s, 1)->dist.get(t), 2);
+    CHECK_EQ(portal_h(m, s, t, portal_costs(m, t)), 2);
+    CHECK_EQ(torus_dist(m, s, t), 30);             // the plain guess would overestimate
+}
+
+PT_TEST(pathfinding__test_astar_toward_heads_into_a_portal_behind_a_kelp_detour)
+{
+    // #13: a kelp wall between start and target. The plain guess (20 at the start) sends A* east into the
+    // wall's pocket, over 200 tiles with f < 34, before the portal 7 tiles west (f 34 by the plain guess).
+    // Through the portal the target is 9 steps away, and portal_h says 9.
+    auto m = make(60, 60);
+    const int s = m.idx(10, 20), t = m.idx(30, 20);
+    for (int y = 0; y < 60; ++y) m.set_edge(m.idx(25, y), E, 2, -1);
+    m.set_edge(m.idx(3, 20), W, 3, 9);
+    m.set_edge(m.idx(31, 21), W, 3, 9);            // (3,20) west lands on (30,21), one step south of t
+    CHECK_EQ(m.nbr[static_cast<std::size_t>(m.idx(3, 20) * 4 + W)], m.idx(30, 21));
+    auto at_t = [t](int i) { return i == t; };
+    CHECK_EQ(portal_h(m, s, t, portal_costs(m, t)), 9);
+    CHECK_EQ(bfs(m, s, 1)->dist.get(t), 9);
+    CHECK_EQ(astar_toward(m, s, t, 1, at_t, 200), W);   // MERGE_WALK_MAX_NODES
+    CHECK_EQ(astar_toward(m, s, t, 1, at_t, 10), W);    // 9 steps + the start: just enough
+    CHECK_EQ(astar_toward(m, s, t, 1, at_t, 5), W);     // cap first: the partial step heads west too
+}
+
 PT_TEST(pathfinding__test_astar_toward_boxed_in_start_is_minus_one)
 {
     auto m = make();
