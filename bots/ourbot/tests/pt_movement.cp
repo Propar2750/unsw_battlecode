@@ -365,8 +365,9 @@ PT_TEST(movement__test_sprint_paces_onto_a_target_that_has_not_spawned)
 
 PT_TEST(movement__test_sprint_shortened_by_an_enemy_head_in_reach_of_the_end)
 {
-    // #26: changes when fix/enemy-check-current-length merges
+    // #26: our turn-start length 5 > enemy 2
     auto m = open_board();
+    m.my_length = 5;             // column(m, 5)
     const int h = m.idx(6, 5);   // enemy head next to (5, 5), length 2
     m.occ[static_cast<std::size_t>(h)] = static_cast<int>(mapping::pack_occ(1, 1, 0, 9));
     m.last_seen[static_cast<std::size_t>(h)] = NOW;
@@ -406,6 +407,7 @@ PT_TEST(movement__test_sprint_checks_at_most_sprint_max_checks_then_one)
     hp::SPRINT_MAX_CHECKS = 3;
     auto m = build();
     Ints body = column(m, 17, {5, 10});   // 5 free steps
+    m.my_length = 17;                     // #26: our turn-start length 17 > the heads' 2
     CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, N, N, N, N}, NOW, {}, false, NORMAL), (Ints{N}));
     hp::SPRINT_MAX_CHECKS = 5;
     safety::clear_cache();
