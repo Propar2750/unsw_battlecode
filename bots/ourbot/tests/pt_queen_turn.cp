@@ -1,0 +1,477 @@
+// Port of v22 tests/test_queen_turn.py (33 tests; 31 ported, 2 not ported: see NOT_PORTED).
+// The Python fixture's `queen_turn._first = False; queen_turn._load_rest()` has no C++ counterpart (issue #9:
+// no first-turn state); the rest of it is pt::reset().
+#include "check.hh"
+#include "communication.hpp"
+#include "config.hpp"
+#include "enemy_length.hpp"
+#include "fallback.hpp"
+#include "hyperparameters.hpp"
+#include "intel.hpp"
+#include "mapping.hpp"
+#include "pathfinding.hpp"
+#include "policy.hpp"
+#include "pt_fake.hh"
+#include "pt_trapboard.hh"
+#include "queen_turn.hpp"
+#include "safety.hpp"
+#include "selfbody.hpp"
+#include "splitting.hpp"
+#include <optional>
+#include <set>
+#include <string>
+#include <variant>
+#include <vector>
+
+using namespace pt;
+
+namespace {
+const int NOW = 5;
+
+struct Setup {
+    FakeCt ct;
+    mapping::Map m;
+    selfbody::SelfBody body;
+};
+
+// test_queen_turn.py setup: a queen (id 0) with body_xys (head first), no spawn tiles, seen in round now.
+// box: tiles walled in by kelp; kelp: extra (x, y, d) kelp edges. Both are set before the first Map.update.
+Setup setup(int w, int h, const std::vector<XY>& body_xys, const std::optional<std::vector<XY>>& box = std::nullopt,
+            const std::set<XYD>& kelp = {}, int now = NOW)
+{
+    Setup s{FakeCt(w, h, body_xys.at(0), 3, 0, Team::A, D::NORTH, -1), mapping::Map(w, h), selfbody::SelfBody()};
+    s.ct.set_body(body_xys);
+    s.ct.kelp.insert(kelp.begin(), kelp.end());
+    if (box) {
+        const std::set<XY> inside(box->begin(), box->end());
+        for (const auto& [x, y] : inside)
+            for (int d = 0; d < 4; ++d)
+                if (!inside.count({((x + OFF[d].first) % w + w) % w, ((y + OFF[d].second) % h + h) % h}))
+                    s.ct.kelp.insert({x, y, d});
+    }
+    s.m.update(s.ct, now);
+    s.body.update(s.ct, s.m);
+    enemy_length::enemies.update(s.ct, s.m);
+    return s;
+}
+
+// no_rule_split: Python patches splitting.decide to return 0. C++ has no seam, so the real decide is made to
+// return 0 on the same board: SPLIT_UNTIL_ROUND = 0 fails its first round test, before any DEBUG line (as the
+// patch). SPLIT_UNTIL_ROUND is read by decide only.
+void no_rule_split() { hp::SPLIT_UNTIL_ROUND = 0; }
+
+int spawn_tile(mapping::Map& m, int x, int y, int rnd)
+{
+    const int i = m.idx(x, y);
+    m.pearl_tiles.insert(i);
+    m.next_spawn.at(static_cast<std::size_t>(i)) = rnd;
+    return i;
+}
+
+bool any_split(const Strs& sent)
+{
+    for (const auto& c : sent)
+        if (startswith(c, "SPLIT")) return true;
+    return false;
+}
+
+const std::vector<XY> QUEEN4 = {{10, 10}, {10, 11}, {10, 12}, {10, 13}};   // length 4 at round 5: rule 1 splits 2
+const std::vector<XY> BODY3 = {{10, 10}, {10, 11}, {10, 12}};
+}  // namespace
+
+// NOT PORTED: test_defense_goes_first (see docs/specs/port-pytests/NOT_PORTED.md)
+
+PT_TEST(queen_turn__test_pearl_before_exploring)
+{
+    hp::ROUTES = false;
+    auto [ct, m, body] = setup(20, 20, BODY3);
+    ct.pearls.insert({10, 8});
+    m.update(ct, NOW);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "pearl");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // length 3: one free step
+}
+
+PT_TEST(queen_turn__test_route_when_routes_on)
+{
+    auto [ct, m, body] = setup(20, 20, BODY3);
+    ct.pearls.insert({10, 8});
+    m.update(ct, NOW);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "route");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+PT_TEST(queen_turn__test_explores_when_no_pearl)
+{
+    auto [ct, m, body] = setup(20, 20, BODY3);   // tiles beyond the 7x7 view are unseen
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "explore");
+    CHECK_EQ(ct.sent.size(), 1u);
+}
+
+PT_TEST(queen_turn__test_patrol_when_nothing_to_explore)
+{
+    hp::EXPLORE = false;
+    auto [ct, m, body] = setup(20, 20, BODY3);
+    spawn_tile(m, 13, 10, NOW + 5);   // 3 steps east
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "patrol");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
+PT_TEST(queen_turn__test_idle_with_nothing_to_do_takes_a_safe_step)
+{
+    // no pearl, nothing to explore, no pearl tile: she just keeps moving, heading first
+    hp::EXPLORE = false;
+    config::DEBUG = true;
+    auto [ct, m, body] = setup(20, 20, BODY3);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "idle");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK(!ct.logs.empty());
+    if (!ct.logs.empty()) CHECK_EQ(ct.logs.back(), "IDLE " + std::to_string(NOW) + " " + std::to_string(N));
+}
+
+PT_TEST(queen_turn__test_idle_never_takes_a_self_trapping_step)
+{
+    // north is a one-tile pocket (kelp all round it): a dead end, so she turns right instead
+    hp::EXPLORE = false;
+    const std::set<XYD> pocket = {{10, 9, N}, {10, 9, E}, {10, 9, W}};
+    auto [ct, m, body] = setup(20, 20, BODY3, std::nullopt, pocket);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "idle");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
+PT_TEST(queen_turn__test_idle_keeps_off_a_pearl_tile_before_its_spawn)
+{
+    hp::EXPLORE = false;
+    hp::PATROL_RADIUS = 0;   // no patrol target: straight to idle
+    auto [ct, m, body] = setup(20, 20, BODY3);
+    spawn_tile(m, 10, 9, NOW + 10);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "idle");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
+PT_TEST(queen_turn__test_idle_takes_the_pearl_tile_when_it_is_the_only_safe_step)
+{
+    hp::EXPLORE = false;
+    hp::PATROL_RADIUS = 0;
+    const std::set<XYD> sides = {{10, 10, E}, {10, 10, W}};   // only north is legal
+    auto [ct, m, body] = setup(20, 20, BODY3, std::nullopt, sides);
+    spawn_tile(m, 10, 9, NOW + 10);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "idle");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+PT_TEST(queen_turn__test_general_fallback_moves_rather_than_splits)
+{
+    // length 4 facing east into a dead end: her room check fails, but with no enemy around
+    // the general fallback moves (user 2026-10-02: move before splitting)
+    config::DEBUG = true;
+    no_rule_split();
+    std::vector<XY> dead_end;   // 1-wide corridor x=8..12, closed at both ends
+    for (int x = 8; x < 13; ++x) dead_end.push_back({x, 9});
+    auto [ct, m, body] = setup(20, 20, {{11, 9}, {10, 9}, {9, 9}, {8, 9}}, dead_end);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "fallback");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
+PT_TEST(queen_turn__test_runs_with_the_least_risky_move_when_every_step_is_in_enemy_reach)
+{
+    // Python patches fallback.fallback_dir to return SPLIT on an empty board. No C++ seam: the real
+    // fallback_dir returns SPLIT here because an enemy head (12, 8), sure length 8 (2 free steps, then paid),
+    // reaches all three of her steps (10, 9), (9, 10), (11, 10). Python passes on this board too.
+    config::DEBUG = true;
+    auto [ct, m, body] = setup(20, 20, QUEEN4);
+    ct.place({{12, 8}, {13, 8}}, 9, Team::B);
+    m.update(ct, NOW);
+    enemy_length::enemies.update(ct, m);
+    enemy_length::enemies.table.set(9, {NOW, true, 8});
+    CHECK_EQ(fallback::fallback_dir(m, body.tiles, m.idx(10, 10), NOW, N, true, policy::QUEEN), fallback::SPLIT);
+    CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "risky");
+    CHECK(!ct.logs.empty() && startswith(ct.logs.back(), "QUEEN fallback 5 risky"));
+}
+
+PT_TEST(queen_turn__test_splits_only_when_no_step_is_legal)
+{
+    config::DEBUG = true;
+    no_rule_split();
+    const std::set<XYD> box = {{10, 10, N}, {10, 10, E}, {10, 10, W}};   // kelp on three sides, neck south
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, box);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN fallback 5 split 2 4");
+}
+
+PT_TEST(queen_turn__test_least_risky_avoids_an_enemy_head_in_reach)
+{
+    // length 3 in a 1-tall corridor y=9, x=7..13, head (10, 9) facing N into kelp; W and E are legal
+    std::vector<XY> corridor;
+    for (int x = 7; x < 14; ++x) corridor.push_back({x, 9});
+    corridor.push_back({10, 10});
+    corridor.push_back({10, 11});
+    auto [ct, m, body] = setup(20, 20, {{10, 9}, {10, 10}, {10, 11}}, corridor);
+    ct.place({{13, 9}, {14, 9}}, 9, Team::B);   // enemy head 2 east of the E step
+    m.update(ct, NOW);
+    enemy_length::enemies.update(ct, m);
+    enemy_length::enemies.table.set(9, {NOW, true, 6});   // 2 free steps: reaches (11, 9)
+    CHECK_EQ(queen_turn::_least_risky(m, body.tiles, m.idx(10, 9), NOW), W);
+}
+
+PT_TEST(queen_turn__test_nothing_legal_sends_nothing_and_never_trades)
+{
+    // head (10, 9): kelp N, W, E; south is our neck; an enemy head would be the only "move"
+    auto [ct, m, body] = setup(20, 20, {{10, 9}, {10, 10}, {10, 11}}, std::vector<XY>{{10, 9}, {10, 10}, {10, 11}});
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "none");
+    CHECK_EQ(ct.sent, Strs{});
+}
+
+PT_TEST(queen_turn__test_queen_turn_never_moves_into_an_adjacent_enemy_head)
+{
+    const std::vector<XY> box = {{10, 9}, {10, 10}, {10, 11}, {10, 8}};
+    auto [ct, m, body] = setup(20, 20, {{10, 9}, {10, 10}, {10, 11}}, box);
+    ct.place({{10, 8}, {11, 8}}, 9, Team::B);   // enemy head right in front
+    m.update(ct, NOW);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "none");
+    CHECK_EQ(ct.sent, Strs{});
+}
+
+// #9: rewritten. Python set _first = True and expected the cheap first turn ("first", MOVE W). The first
+// turn now runs the normal chain: the route step takes the adjacent pearl.
+PT_TEST(queen_turn__test_queens_first_turn_is_cheap_and_takes_an_adjacent_pearl)
+{
+    auto [ct, m, body] = setup(20, 20, BODY3);
+    ct.pearls.insert({9, 10});
+    m.update(ct, NOW);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "route");
+    CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
+}
+
+// #9: rewritten. Python's first turn split only with no legal step. The first turn now runs the normal
+// chain: at length 4 in round 5 step 1b splits (the box makes no difference), still SPLIT 2.
+PT_TEST(queen_turn__test_queens_first_turn_splits_only_with_no_legal_step)
+{
+    config::DEBUG = true;
+    const std::set<XYD> box = {{10, 10, N}, {10, 10, E}, {10, 10, W}};
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, box);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN split 5 2 4");   // step 1b, not the fallback
+}
+
+// --- trapped: split, and the distress call (spec docs/specs/2026-10-02-distress.md) ---
+
+PT_TEST(queen_turn__test_trapped_by_a_friendly_splits_and_calls_distress_on_it)
+{
+    no_rule_split();
+    // head (10, 10): kelp N and W, neck south, our dragon 7's body east
+    const std::set<XYD> kelp = {{10, 10, N}, {10, 10, W}};
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, kelp);
+    ct.place({{11, 9}, {11, 10}, {12, 10}}, 7, Team::A);
+    m.update(ct, NOW);
+    intel::board.update(ct, m, NOW, policy::QUEEN);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));
+    body.predict(ct, m);
+    ct.sent.clear();
+    intel::board.send(ct, m, body, NOW, policy::QUEEN);
+    std::set<std::uint64_t> words;
+    for (const auto& x : ct.sent) words.insert(std::stoull(split(x).at(2)));
+    CHECK(ct.sent.size() == 4u && words.size() == 1u);
+    if (words.size() == 1u) {
+        const auto dec = communication::decode(*words.begin());
+        CHECK(dec.has_value());
+        if (dec) {
+            CHECK_EQ(static_cast<int>(dec->index()) + 1, communication::TYPE_DISTRESS);
+            if (const auto* msg = std::get_if<communication::DistressMsg>(&*dec))
+                CHECK_EQ(msg->ids, (std::vector<int>{7}));
+        }
+    }
+}
+
+PT_TEST(queen_turn__test_trapped_by_enemies_only_splits_without_distress)
+{
+    no_rule_split();
+    const std::set<XYD> kelp = {{10, 10, N}, {10, 10, W}};
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, kelp);
+    ct.place({{11, 10}, {12, 10}}, 9, Team::B);
+    m.update(ct, NOW);
+    intel::board.update(ct, m, NOW, policy::QUEEN);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK_EQ(intel::board.distress, std::vector<int>{});
+}
+
+// #9: rewritten. Python's first turn called distress when an ally boxed her in. The first turn now runs the
+// normal chain: at length 4 in round 5 step 1b splits first (her tile is safe from enemies), so no distress
+// is called; the trapped-by-an-ally distress itself is test_trapped_by_a_friendly_splits_and_calls_distress_on_it.
+PT_TEST(queen_turn__test_first_turn_trapped_by_a_friendly_calls_distress)
+{
+    const std::set<XYD> kelp = {{10, 10, N}, {10, 10, W}};
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, kelp);
+    ct.place({{11, 10}, {12, 10}}, 7, Team::A);   // ally head facing west into hers
+    m.update(ct, NOW);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK_EQ(intel::board.distress, std::vector<int>{});
+}
+
+PT_TEST(queen_turn__test_no_split_possible_means_no_distress)
+{
+    const std::set<XYD> kelp = {{10, 10, N}, {10, 10, W}};
+    auto [ct, m, body] = setup(20, 20, BODY3, std::nullopt, kelp);   // length 3: can't split 2
+    ct.place({{11, 10}, {12, 10}}, 7, Team::A);
+    m.update(ct, NOW);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "none");
+    CHECK(ct.sent.empty() && intel::board.distress.empty());
+}
+
+// --- step 1b: she splits by the normal rules (spec docs/specs/2026-10-02-queen-split.md) ---
+
+PT_TEST(queen_turn__test_splits_by_the_normal_rules_when_her_tile_is_safe)
+{
+    config::DEBUG = true;
+    auto [ct, m, body] = setup(20, 20, QUEEN4);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN split " + std::to_string(NOW) + " 2 4");
+}
+
+PT_TEST(queen_turn__test_no_split_when_decide_says_no)
+{
+    auto [ct, m, body] = setup(20, 20, BODY3);   // length 3: no rule splits
+    CHECK(queen_turn::execute_turn(ct, m, body, NOW) != "split");
+    CHECK(!any_split(ct.sent));
+}
+
+PT_TEST(queen_turn__test_no_split_when_an_enemy_in_view_can_reach_her_tile)
+{
+    // Python patches defense.defend to return False ("the guard alone") with the enemy head 2 east of hers.
+    // No C++ seam, and the real defend acts on that board. So a board where the real defend returns False:
+    // enemy head (11, 12), sure length 6, in a kelp pocket whose only way out is west onto (10, 12). Her
+    // whole body blocks it (defense: nothing flagged), but after a split of 2 (10, 12) is the child's and
+    // the guard's body is tiles[2:], so the enemy reaches her tile through it. Python passes on this board.
+    const std::set<XYD> pocket = {{11, 12, N}, {11, 12, E}, {11, 13, E}, {11, 13, S}, {11, 13, W}};
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, pocket);
+    ct.place({{11, 12}, {11, 13}}, 9, Team::B);
+    m.update(ct, NOW);
+    enemy_length::enemies.update(ct, m);
+    enemy_length::enemies.table.set(9, {NOW, true, 6});
+    CHECK(!queen_turn::_split_safe(m, body.tiles, m.idx(10, 10), 2, NOW));
+    const std::string r = queen_turn::execute_turn(ct, m, body, NOW);
+    CHECK(r != "defense");   // the real defend returned False on this board (the Python patch's value)
+    CHECK(r != "split");
+    CHECK(!any_split(ct.sent));
+}
+
+PT_TEST(queen_turn__test_split_when_the_enemy_in_view_cannot_reach_her_tile)
+{
+    // Python patches defense.defend to return False; the real defend returns False on this board.
+    auto [ct, m, body] = setup(20, 20, QUEEN4);
+    ct.place({{13, 10}, {13, 9}}, 9, Team::B);   // enemy head 3 east of hers
+    m.update(ct, NOW);
+    enemy_length::enemies.update(ct, m);
+    enemy_length::enemies.table.set(9, {NOW, true, 2});   // 1 free step, can't pay more
+    CHECK(queen_turn::_split_safe(m, body.tiles, m.idx(10, 10), 2, NOW));
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+}
+
+PT_TEST(queen_turn__test_no_split_when_a_reported_enemy_could_see_her_tile)
+{
+    auto [ct, m, body] = setup(20, 20, QUEEN4);
+    // injected 3 east: a real report never lies inside her 7x7 view (intel drops those), so
+    // this only pins the guard's wiring to reported_danger
+    intel::board.reported = {m.idx(13, 10)};
+    CHECK(!queen_turn::_split_safe(m, body.tiles, m.idx(10, 10), 2, NOW));
+    CHECK(queen_turn::execute_turn(ct, m, body, NOW) != "split");
+    CHECK(!any_split(ct.sent));
+}
+
+PT_TEST(queen_turn__test_split_guard_checks_her_body_after_the_split)
+{
+    // the body enemy_check simulates (final_body of what it is given, plus idx = head) is
+    // exactly her body after the split, tiles[k:]
+    // Python spies on safety.enemy_check. No C++ seam: enemy_check's cache key holds its arguments (idx, body)
+    // instead. With no enemy in view enemy_check returns before caching, so a far enemy is added in view
+    // (head (7, 13), sure length 2: it can't reach her tile, so the answer is still True as in Python).
+    auto [ct, m, body] = setup(20, 20, QUEEN4);
+    ct.place({{7, 13}, {6, 13}}, 9, Team::B);
+    m.update(ct, NOW);
+    enemy_length::enemies.update(ct, m);
+    enemy_length::enemies.table.set(9, {NOW, true, 2});
+    safety::clear_cache();
+    CHECK(queen_turn::_split_safe(m, body.tiles, m.idx(10, 10), 2, NOW));
+    std::vector<std::vector<int>> seen;
+    for (const auto& kv : safety::_enemy_cache) {
+        const int idx = kv.first.idx;
+        std::vector<int> b;
+        for (int t : safety::final_body(kv.first.body, {idx}, m.pearl.at(static_cast<std::size_t>(idx)) != 0))
+            if (t >= 0) b.push_back(t);
+        seen.push_back(b);
+    }
+    CHECK_EQ(seen, (std::vector<std::vector<int>>{std::vector<int>(body.tiles.begin() + 2, body.tiles.end())}));
+}
+
+PT_TEST(queen_turn__test_split_guard_without_head_or_body_is_false)
+{
+    mapping::Map m(20, 20);
+    CHECK(!queen_turn::_split_safe(m, {}, m.idx(10, 10), 2, NOW));
+    CHECK(!queen_turn::_split_safe(m, {1, 2, 3, 4}, -1, 2, NOW));
+}
+
+// NOT PORTED: test_defense_acting_wins_over_the_split (see docs/specs/port-pytests/NOT_PORTED.md)
+
+// --- step 1b's round cutoff (spec docs/specs/2026-10-03-split-rule-v2.md §2) ---
+
+PT_TEST(queen_turn__test_strategic_split_until_round_74)
+{
+    config::DEBUG = true;
+    const int last = hp::QUEEN_SPLIT_UNTIL_ROUND - 1;
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, {}, last);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, last), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN split " + std::to_string(last) + " 2 4");
+}
+
+PT_TEST(queen_turn__test_no_strategic_split_from_round_75)
+{
+    // Python spies on splitting.decide to show step 1b never calls it. No C++ seam: with DEBUG on, decide on
+    // this board (QUEEN4, round < SPLIT_UNTIL_ROUND) always logs "SPLIT rule1" or "SPLIT eat-first", so no
+    // "SPLIT ..." log line means it was never called. The last call below shows decide does log here.
+    config::DEBUG = true;
+    const int cutoff = hp::QUEEN_SPLIT_UNTIL_ROUND;
+    for (int now : {cutoff, 200}) {
+        actions::take();
+        safety::clear_cache();
+        pathfinding::clear_cache();
+        auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, {}, now);
+        CHECK(queen_turn::execute_turn(ct, m, body, now) != "split");
+        CHECK(!any_split(ct.sent));
+        for (const auto& l : ct.logs) CHECK(!startswith(l, "SPLIT "));   // step 1b never asks decide
+    }
+    // a normal dragon at the same round still gets k = 2 from decide (the cutoff is the queen's)
+    safety::clear_cache();
+    pathfinding::clear_cache();
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, {}, cutoff);
+    CHECK_EQ(splitting::decide(ct, m, body, cutoff, policy::NORMAL), 2);
+    CHECK(!ct.logs.empty() && startswith(ct.logs.back(), "SPLIT rule1"));
+}
+
+PT_TEST(queen_turn__test_trapped_queen_still_splits_from_round_75)
+{
+    config::DEBUG = true;
+    const int cutoff = hp::QUEEN_SPLIT_UNTIL_ROUND;
+    const std::set<XYD> box = {{10, 10, N}, {10, 10, E}, {10, 10, W}};   // kelp on three sides, neck south
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, box, cutoff);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, cutoff), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN fallback " + std::to_string(cutoff) + " split 2 4");   // 4.3
+}
+
+// #9: rewritten. Python's first turn never took the split step ("first", MOVE N). The first turn now runs the
+// normal chain, step 1b included: at length 4 in round 5 she splits (#9 spec §3: the queen can split on
+// round 0).
+PT_TEST(queen_turn__test_first_turn_never_takes_the_split_step)
+{
+    auto [ct, m, body] = setup(20, 20, QUEEN4);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+}

@@ -1,0 +1,335 @@
+// Port of v22 tests/test_communication.py (37 tests; 37 ported, 0 not ported: see NOT_PORTED).
+// Differences of mechanics only: decode takes a uint64_t, so Python's decode(-1) has no C++ counterpart (the
+// negative word is dropped from test_foreign_words_are_rejected); SonarCt is replaced by FakeCt, whose sent
+// lists the "SONAR <dir> <word>" lines.
+#include "check.hh"
+#include "pt_fake.hh"
+#include "communication.hpp"
+#include "hyperparameters.hpp"
+
+using namespace pt;
+namespace comm = communication;
+
+namespace {
+using u64 = std::uint64_t;
+constexpr u64 ONE = 1;
+const u64 OLD_TAG_WORD = (u64{0xB07A} << 48) | (u64{5} << 42) | (u64{6} << 36) | (u64{7} << 26);
+
+using XYs = std::vector<std::pair<int, int>>;
+using QueenT = std::tuple<int, int, int>;
+using EnemiesT = std::tuple<XYs, int, int, int, int>;
+using StatusT = std::tuple<int, int, int>;
+using ClaimT = std::tuple<int, int>;
+using QueenClaimT = std::tuple<int, int, int, int, int>;
+using ProbeT = std::tuple<int, int, int, int, int>;
+
+// Python's decode(w) result minus the type tag; throws (the test fails) if the type is not T.
+template <class T> T dec(u64 w)
+{
+    auto d = comm::decode(w);
+    return std::get<T>(d.value());
+}
+QueenT queen_t(u64 w) { auto m = dec<comm::QueenPosMsg>(w); return {m.x, m.y, m.r4}; }
+EnemiesT enemies_t(u64 w) { auto m = dec<comm::EnemiesMsg>(w); return {m.xys, m.r4, m.qx, m.qy, m.qr4}; }
+StatusT status_t(u64 w) { auto m = dec<comm::StatusMsg>(w); return {m.x, m.y, m.length}; }
+std::vector<int> distress_t(u64 w) { return dec<comm::DistressMsg>(w).ids; }
+ClaimT claim_t(u64 w) { auto m = dec<comm::PearlClaimMsg>(w); return {m.x, m.y}; }
+QueenClaimT qclaim_t(u64 w) { auto m = dec<comm::QueenClaimMsg>(w); return {m.qx, m.qy, m.qr4, m.cx, m.cy}; }
+ProbeT probe_t(u64 w) { auto m = dec<comm::PortalProbeMsg>(w); return {m.x, m.y, m.length, m.stuck, m.intent}; }
+
+bool rejected(u64 w) { return !comm::decode(w).has_value(); }
+
+comm::MergeTarget heard(const std::vector<std::tuple<int, int, int>>& msgs, int now, int length = 5)
+{
+    comm::MergeTarget t;
+    t.hear(msgs, now, length);
+    return t;
+}
+using OXY = std::optional<std::pair<int, int>>;
+}  // namespace
+
+PT_TEST(communication__test_checksum_is_the_popcount_of_bits_63_to_6)
+{
+    CHECK_EQ(comm::checksum(0), 0);
+    CHECK_EQ(comm::checksum(0x3F), 0);   // the check bits themselves don't count
+    CHECK_EQ(comm::checksum(ONE << 6), 1);
+    CHECK_EQ(comm::checksum(~u64{0}), 58);
+}
+
+PT_TEST(communication__test_queen_pos_round_trips)
+{
+    for (auto [x, y, rnd] : std::vector<std::tuple<int, int, int>>{{0, 0, 0}, {63, 63, 3}, {17, 40, 401}, {5, 0, 498}})
+        CHECK_EQ(queen_t(comm::encode_queen(x, y, rnd)), (QueenT{x, y, rnd % 4}));
+}
+
+PT_TEST(communication__test_status_round_trips_and_caps_length)
+{
+    for (auto [x, y, n] : std::vector<std::tuple<int, int, int>>{{0, 0, 0}, {63, 63, 1023}, {17, 40, 3}, {5, 0, 512}})
+        CHECK_EQ(status_t(comm::encode_status(x, y, n)), (StatusT{x, y, n}));
+    CHECK_EQ(status_t(comm::encode_status(7, 9, 1024)), (StatusT{7, 9, 1023}));
+    CHECK_EQ(status_t(comm::encode_status(7, 9, 5000)), (StatusT{7, 9, 1023}));
+}
+
+PT_TEST(communication__test_enemies_round_trip_one_to_three_with_the_queen_part)
+{
+    const XYs xys{{0, 0}, {63, 63}, {12, 34}};
+    const XYs queens{{0, 0}, {63, 63}, {63, 0}, {0, 63}, {17, 40}};
+    for (int n = 1; n < 4; ++n)
+        for (auto [qx, qy] : queens)
+            for (int r = 0; r < 4; ++r)          // every enemy r4 and every queen r4
+                for (int qr = 0; qr < 4; ++qr) {
+                    XYs head(xys.begin(), xys.begin() + n);
+                    u64 w = comm::encode_enemies(head, 100 + r, qx, qy, 200 + qr);
+                    CHECK_EQ(enemies_t(w), (EnemiesT{head, r, qx, qy, qr}));
+                }
+}
+
+PT_TEST(communication__test_enemies_more_than_three_packs_the_first_three)
+{
+    const XYs xys{{1, 1}, {2, 2}, {3, 3}, {4, 4}, {5, 5}};
+    CHECK_EQ(comm::MAX_REPORTED, 3);
+    CHECK_EQ(enemies_t(comm::encode_enemies(xys, 0, 9, 8, 1)), (EnemiesT{XYs(xys.begin(), xys.begin() + 3), 0, 9, 8, 1}));
+}
+
+PT_TEST(communication__test_enemies_with_four_entries_is_rejected)
+{
+    u64 w = (u64{static_cast<u64>(comm::TYPE_ENEMIES)} << 61) | (u64{3} << 59) | (ONE << 53);   // n-1 = 3: only 3 slots exist
+    CHECK(rejected(w | comm::checksum(w)));
+    w = comm::encode_enemies({{1, 2}}, 0, 3, 4, 0) | (u64{3} << 59);   // a real word with n-1 forced to 3
+    w = (w & ~u64{0x3F}) | static_cast<u64>(comm::checksum(w));
+    CHECK(rejected(w));
+}
+
+PT_TEST(communication__test_enemies_queen_part_does_not_spill_into_the_enemy_part)
+{
+    auto a = dec<comm::EnemiesMsg>(comm::encode_enemies({{5, 6}, {7, 8}}, 1, 0, 0, 0));
+    auto b = dec<comm::EnemiesMsg>(comm::encode_enemies({{5, 6}, {7, 8}}, 1, 63, 63, 3));
+    CHECK_EQ(a.xys, (XYs{{5, 6}, {7, 8}}));
+    CHECK_EQ(a.r4, 1);
+    CHECK_EQ(b.xys, (XYs{{5, 6}, {7, 8}}));
+    CHECK_EQ(b.r4, 1);
+}
+
+PT_TEST(communication__test_distress_round_trips_one_to_three_ids)
+{
+    const std::vector<int> ids{2, 65535, 37};
+    for (int n = 1; n < 4; ++n) {
+        std::vector<int> head(ids.begin(), ids.begin() + n);
+        CHECK_EQ(distress_t(comm::encode_distress(head)), head);
+    }
+}
+
+PT_TEST(communication__test_distress_packs_the_first_three_and_masks_ids_to_16_bits)
+{
+    CHECK_EQ(distress_t(comm::encode_distress({4, 5, 6, 7})), (std::vector<int>{4, 5, 6}));
+    CHECK_EQ(distress_t(comm::encode_distress({65536 + 9})), (std::vector<int>{9}));
+}
+
+PT_TEST(communication__test_distress_with_four_ids_is_rejected)
+{
+    u64 w = (u64{static_cast<u64>(comm::TYPE_DISTRESS)} << 61) | (u64{3} << 59) | (ONE << 43);   // n-1 = 3
+    CHECK(rejected(w | comm::checksum(w)));
+}
+
+PT_TEST(communication__test_words_fit_u64_type_on_top_check_at_the_bottom)
+{
+    for (auto [w, typ] : std::vector<std::pair<u64, int>>{
+             {comm::encode_queen(63, 63, 3), 1},
+             {comm::encode_enemies({{63, 63}, {63, 63}, {63, 63}}, 3, 63, 63, 3), 2},
+             {comm::encode_status(63, 63, 5000), 3},
+             {comm::encode_distress({65535, 65535, 65535}), 4}}) {
+        CHECK_EQ(static_cast<int>(w >> 61), typ);
+        CHECK_EQ(static_cast<int>(w & 0x3F), comm::checksum(w));
+    }
+}
+
+PT_TEST(communication__test_unused_low_payload_bits_are_zero)
+{
+    auto low = [](u64 w, int bits) { return (w & ((ONE << bits) - 1) & ~u64{0x3F}) == 0; };
+    CHECK(low(comm::encode_queen(63, 63, 3), 47));
+    CHECK(low(comm::encode_enemies({{63, 63}, {63, 63}, {63, 63}}, 3, 63, 63, 3), 7));
+    CHECK(low(comm::encode_status(63, 63, 1023), 39));
+    CHECK(low(comm::encode_distress({65535, 65535, 65535}), 11));
+}
+
+PT_TEST(communication__test_a_flipped_bit_fails_the_check)
+{
+    for (u64 w : {comm::encode_queen(10, 20, 1), comm::encode_enemies({{3, 4}, {5, 6}}, 2, 7, 8, 1),
+                  comm::encode_status(1, 2, 3), comm::encode_distress({7, 300})})
+        for (int bit = 0; bit < 64; ++bit) CHECK(rejected(w ^ (ONE << bit)));
+}
+
+PT_TEST(communication__test_type_zero_and_the_zero_word_are_rejected)
+{
+    CHECK(rejected(0));
+    u64 w = (ONE << 40) | (ONE << 30);
+    CHECK(rejected(w | comm::checksum(w)));   // type 0 with a matching check
+}
+
+PT_TEST(communication__test_foreign_words_are_rejected)
+{
+    CHECK(rejected(OLD_TAG_WORD));
+    CHECK(rejected(1806));
+    CHECK(rejected(~u64{0}));
+    // Python also rejects decode(-1); a uint64_t cannot be negative (the case adapter maps it to None).
+}
+
+PT_TEST(communication__test_send_all_sends_same_word_in_four_directions)
+{
+    FakeCt ct(20, 20, {5, 5});
+    u64 w = comm::encode_status(4, 5, 6);
+    comm::send_all(ct, w);
+    const std::string s = std::to_string(w);
+    CHECK_EQ(ct.sent, (Strs{"SONAR N " + s, "SONAR E " + s, "SONAR S " + s, "SONAR W " + s}));
+}
+
+PT_TEST(communication__test_suicide_next_to_longer_ally)
+{
+    CHECK(comm::should_suicide({{8, 8, 10}}, 5, 5, 6, 20, 20));   // dx = dy = 3
+}
+
+PT_TEST(communication__test_no_suicide_for_shorter_or_equal_ally)
+{
+    CHECK(!comm::should_suicide({{6, 6, 6}, {7, 7, 5}}, 5, 5, 6, 20, 20));
+}
+
+PT_TEST(communication__test_no_suicide_when_longer_ally_out_of_vision)
+{
+    CHECK(!comm::should_suicide({{9, 5, 10}}, 5, 5, 6, 20, 20));   // dx = 4
+    CHECK(!comm::should_suicide({{5, 1, 10}}, 5, 5, 6, 20, 20));   // dy = 4
+}
+
+PT_TEST(communication__test_vision_range_wraps_round_the_map)
+{
+    CHECK(comm::should_suicide({{18, 1, 10}}, 1, 18, 6, 20, 20));    // dx = dy = 3 across the edges
+    CHECK(!comm::should_suicide({{17, 1, 10}}, 1, 18, 6, 20, 20));   // dx = 4 across the edge
+}
+
+PT_TEST(communication__test_any_qualifying_message_is_enough)
+{
+    std::vector<std::tuple<int, int, int>> msgs{{5, 5, 2}, {15, 15, 50}, {4, 6, 7}};
+    CHECK(comm::should_suicide(msgs, 5, 5, 6, 20, 20));
+    CHECK(!comm::should_suicide({}, 5, 5, 6, 20, 20));
+}
+
+PT_TEST(communication__test_merge_target_ages_out_after_max_age)
+{
+    int age = hp::MERGE_TARGET_MAX_AGE;
+    auto t = heard({{3, 4, 10}}, 100);
+    CHECK_EQ(t.get(100 + age, 5), (OXY{{3, 4}}));
+    CHECK_EQ(t.get(100 + age + 1, 5), std::nullopt);
+    t.hear({}, 100 + age + 1, 5);
+    CHECK(!t.best.has_value());
+}
+
+PT_TEST(communication__test_merge_target_longest_of_this_turn_ties_last_read)
+{
+    CHECK_EQ(heard({{1, 1, 8}, {2, 2, 12}, {3, 3, 9}}, 100).get(100, 5), (OXY{{2, 2}}));
+    CHECK_EQ(heard({{1, 1, 8}, {2, 2, 8}}, 100).get(100, 5), (OXY{{2, 2}}));
+}
+
+PT_TEST(communication__test_merge_target_newer_shorter_but_longer_than_us_overrides)
+{
+    auto t = heard({{1, 1, 20}}, 100);
+    t.hear({{2, 2, 8}}, 101, 5);
+    CHECK_EQ(t.get(101, 5), (OXY{{2, 2}}));
+}
+
+PT_TEST(communication__test_merge_target_newer_ally_not_longer_than_us_does_not_override)
+{
+    auto t = heard({{1, 1, 20}}, 100);
+    t.hear({{2, 2, 5}, {3, 3, 4}}, 101, 5);
+    CHECK_EQ(t.get(101, 5), (OXY{{1, 1}}));
+}
+
+PT_TEST(communication__test_merge_target_not_longer_than_us_is_none)
+{
+    auto t = heard({{1, 1, 5}}, 100, 4);
+    CHECK_EQ(t.get(100, 5), std::nullopt);
+    CHECK_EQ(t.get(100, 6), std::nullopt);
+    CHECK_EQ(t.get(100, 4), (OXY{{1, 1}}));
+    CHECK(!heard({{1, 1, 5}}, 100, 5).best.has_value());
+}
+
+PT_TEST(communication__test_merge_target_empty_msgs_keep_old)
+{
+    auto t = heard({{1, 1, 8}}, 100);
+    t.hear({}, 103, 5);
+    CHECK_EQ(t.get(103, 5), (OXY{{1, 1}}));
+    CHECK_EQ(comm::MergeTarget().get(0, 0), std::nullopt);
+}
+
+// --- pearl claims ---
+
+PT_TEST(communication__test_pearl_claim_round_trips)
+{
+    for (auto [x, y] : std::vector<std::pair<int, int>>{{0, 0}, {63, 63}, {17, 40}, {5, 0}})
+        CHECK_EQ(claim_t(comm::encode_claim(x, y)), (ClaimT{x, y}));
+}
+
+PT_TEST(communication__test_queen_claim_round_trips_every_queen_r4)
+{
+    for (auto [qx, qy, cx, cy] : std::vector<std::tuple<int, int, int, int>>{{0, 0, 0, 0}, {63, 63, 63, 63}, {17, 40, 3, 9}, {63, 0, 0, 63}})
+        for (int qr = 0; qr < 4; ++qr)
+            CHECK_EQ(qclaim_t(comm::encode_queen_claim(qx, qy, 200 + qr, cx, cy)), (QueenClaimT{qx, qy, qr, cx, cy}));
+}
+
+PT_TEST(communication__test_queen_claim_parts_do_not_spill_into_each_other)
+{
+    auto a = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(0, 0, 0, 5, 6));
+    auto b = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(63, 63, 3, 5, 6));
+    auto c = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(7, 8, 1, 63, 63));
+    CHECK_EQ(std::make_pair(a.cx, a.cy), std::make_pair(5, 6));
+    CHECK_EQ(std::make_pair(b.cx, b.cy), std::make_pair(5, 6));
+    CHECK_EQ((QueenT{c.qx, c.qy, c.qr4}), (QueenT{7, 8, 1}));
+}
+
+PT_TEST(communication__test_queen_claim_queen_part_reads_like_queen_pos)
+{
+    // The first 14 payload bits sit where QUEEN_POS keeps x, y, r4.
+    auto q = dec<comm::QueenPosMsg>(comm::encode_queen(20, 21, 99));
+    auto qc = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(20, 21, 99, 4, 5));
+    CHECK_EQ((QueenT{q.x, q.y, q.r4}), (QueenT{qc.qx, qc.qy, qc.qr4}));
+}
+
+PT_TEST(communication__test_claim_words_fit_u64_type_on_top_check_at_the_bottom_unused_bits_zero)
+{
+    for (auto [w, typ, low] : std::vector<std::tuple<u64, int, int>>{
+             {comm::encode_claim(63, 63), 5, 49}, {comm::encode_queen_claim(63, 63, 3, 63, 63), 6, 35}}) {
+        CHECK_EQ(static_cast<int>(w >> 61), typ);
+        CHECK_EQ(static_cast<int>(w & 0x3F), comm::checksum(w));
+        CHECK_EQ(w & ((ONE << low) - 1) & ~u64{0x3F}, u64{0});
+    }
+}
+
+PT_TEST(communication__test_claim_words_fail_the_check_on_a_flipped_bit)
+{
+    for (u64 w : {comm::encode_claim(10, 20), comm::encode_queen_claim(10, 20, 1, 30, 40)})
+        for (int bit = 0; bit < 64; ++bit) CHECK(rejected(w ^ (ONE << bit)));
+}
+
+// --- portal probe ---
+
+PT_TEST(communication__test_probe_round_trip)
+{
+    CHECK_EQ(probe_t(comm::encode_probe(12, 40, 5, 1, 0)), (ProbeT{12, 40, 5, 1, 0}));
+    CHECK_EQ(probe_t(comm::encode_probe(0, 63, 2, 0, 1)), (ProbeT{0, 63, 2, 0, 1}));
+}
+
+PT_TEST(communication__test_probe_length_capped)
+{
+    CHECK_EQ(dec<comm::PortalProbeMsg>(comm::encode_probe(1, 1, 5000, 0, 0)).length, comm::MAX_LENGTH);
+}
+
+PT_TEST(communication__test_probe_bad_check_rejected)
+{
+    u64 w = comm::encode_probe(3, 4, 6, 1, 1);
+    CHECK(rejected(w ^ (ONE << 40)));
+}
+
+PT_TEST(communication__test_probe_type_is_seven_and_others_unchanged)
+{
+    CHECK_EQ(comm::TYPE_PORTAL_PROBE, 7);
+    CHECK_EQ(queen_t(comm::encode_queen(3, 4, 1)), (QueenT{3, 4, 1}));
+    CHECK_EQ(claim_t(comm::encode_claim(5, 6)), (ClaimT{5, 6}));
+}

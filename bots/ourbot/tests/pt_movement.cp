@@ -1,0 +1,439 @@
+// Port of v22 tests/test_movement.py (33 tests; 33 ported, 0 not ported: see NOT_PORTED).
+// Two tests monkeypatch safety functions (safe_check / enemy_check); they are ported on real boards that give
+// the same outcome (see the comments on them).
+#include "check.hh"
+#include "movement.hpp"
+#include "portalprobe.hpp"
+#include "pt_fake.hh"
+#include "pt_trapboard.hh"
+#include "safety.hpp"
+using namespace pt;
+
+namespace {
+constexpr int NOW = 5;
+using Ints = std::vector<int>;
+
+mapping::Map make(int w = 10, int h = 10)
+{
+    mapping::Map m(w, h);
+    m.last_seen.assign(static_cast<std::size_t>(m.n), 1);
+    return m;
+}
+
+// tiles head first.
+void set_body(mapping::Map& m, const std::vector<XY>& tl)
+{
+    const int L = static_cast<int>(tl.size());
+    for (int k = 0; k < L; ++k) m.self_seq[static_cast<std::size_t>(m.idx(tl[k].first, tl[k].second))] = L - 1 - k;
+    m.head_seq = L - 1;
+    m.my_length = L;
+}
+
+const policy::Policy& NORMAL = policy::NORMAL;
+const policy::Policy& QUEEN = policy::QUEEN;
+
+// Kelp on E/S/W of (5, 5); a head of `team` (we are 0) on (5, 4), seen this round.
+std::pair<mapping::Map, int> boxed_with_head(int team)
+{
+    mapping::Map m = make();
+    m.my_team = 0;
+    const int h = m.idx(5, 5);
+    for (int d : {E, S, W}) m.set_edge(h, d, 2, -1);
+    m.occ[static_cast<std::size_t>(m.idx(5, 4))] = static_cast<int>(mapping::pack_occ(team, 1, 2, 9));
+    return {std::move(m), h};
+}
+
+mapping::Map open_board(int w = 20, int h = 20)
+{
+    mapping::Map m = see_all(blank(w, h, NOW));
+    m.my_team = 0;
+    safety::clear_cache();
+    enemy_length::enemies.table.clear();
+    return m;
+}
+
+// Our body, n long, straight south of head (facing north): tail first.
+Ints column(const mapping::Map& m, int n, XY head = {5, 7})
+{
+    std::vector<XY> xs;
+    for (int i = 0; i < n; ++i) xs.push_back({head.first, head.second + n - 1 - i});
+    return tiles(m, xs);
+}
+
+Ints steps(const mapping::Map& m, const Ints& body, const Ints& dirs, const std::set<int>& targets = {},
+           bool room_check = false)
+{
+    return movement::sprint_steps(m, body, body.back(), dirs, NOW, targets, room_check, NORMAL);
+}
+}  // namespace
+
+PT_TEST(movement__test_open_move_is_fine)
+{
+    auto m = make();
+    CHECK_EQ(movement::why_not(m, m.idx(5, 5), N, 1, NORMAL), std::string(""));
+}
+
+PT_TEST(movement__test_kelp_is_bad)
+{
+    auto m = make();
+    m.set_edge(m.idx(5, 5), E, 2, -1);
+    CHECK_EQ(movement::why_not(m, m.idx(5, 5), E, 1, NORMAL), std::string("kelp"));
+}
+
+PT_TEST(movement__test_unknown_portal_exit_is_allowed)
+{
+    auto m = make();
+    m.set_edge(m.idx(5, 5), E, 3, 4);
+    CHECK(movement::can_move(m, m.idx(5, 5), E, 1, NORMAL));
+}
+
+PT_TEST(movement__test_neck_and_tail_are_bad)
+{
+    auto m = make();
+    set_body(m, {{5, 5}, {5, 6}, {6, 6}, {6, 5}});   // tail is east of the head
+    CHECK_EQ(movement::why_not(m, m.idx(5, 5), S, 1, NORMAL), std::string("self"));
+    CHECK_EQ(movement::why_not(m, m.idx(5, 5), E, 1, NORMAL), std::string("self"));
+    CHECK(movement::can_move(m, m.idx(5, 5), N, 1, NORMAL));
+}
+
+PT_TEST(movement__test_other_dragon_seen_now_is_bad_but_old_sighting_is_not)
+{
+    auto m = make();
+    m.occ[static_cast<std::size_t>(m.idx(5, 4))] = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
+    CHECK_EQ(movement::why_not(m, m.idx(5, 5), N, 1, NORMAL), std::string("dragon"));
+    CHECK(movement::can_move(m, m.idx(5, 5), N, 2, NORMAL));
+}
+
+PT_TEST(movement__test_step_sends_planned_direction_quietly)
+{
+    config::DEBUG = true;
+    auto m = make();
+    FakeCt ct(10, 10, {5, 5});
+    CHECK_EQ(movement::step(ct, m, m.idx(5, 5), E, 1, NORMAL), E);
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+    CHECK_EQ(ct.logs, Strs{});
+}
+
+PT_TEST(movement__test_step_replaces_bad_move_and_logs)
+{
+    config::DEBUG = true;
+    auto m = make();
+    FakeCt ct(10, 10, {5, 5});
+    set_body(m, {{5, 5}, {5, 6}, {5, 7}});
+    CHECK_EQ(movement::step(ct, m, m.idx(5, 5), S, 1, NORMAL), W);   // right of S is W
+    CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
+    CHECK_EQ(ct.logs, (Strs{"MOVE bad 1 dir 2 self NORMAL"}));
+}
+
+PT_TEST(movement__test_step_no_log_without_debug)
+{
+    config::DEBUG = false;
+    auto m = make();
+    FakeCt ct(10, 10, {5, 5});
+    m.set_edge(m.idx(5, 5), N, 2, -1);
+    CHECK_EQ(movement::step(ct, m, m.idx(5, 5), N, 1, NORMAL), E);
+    CHECK_EQ(ct.logs, Strs{});
+}
+
+PT_TEST(movement__test_step_trapped_sends_nothing)
+{
+    config::DEBUG = true;
+    auto m = make();
+    FakeCt ct(10, 10, {5, 5});
+    for (int d = 0; d < 4; ++d) m.set_edge(m.idx(5, 5), d, 2, -1);
+    CHECK_EQ(movement::step(ct, m, m.idx(5, 5), N, 1, NORMAL), -1);
+    CHECK_EQ(ct.sent, Strs{});
+    CHECK_EQ(ct.logs, (Strs{"MOVE bad 1 dir 0 kelp NORMAL", "MOVE trapped 1 none -1"}));
+}
+
+PT_TEST(movement__test_step_trapped_splits_first_when_it_can)
+{
+    // boxed in on all four sides, length 5: split off all but 2 instead of dying
+    config::DEBUG = true;
+    auto m = make();
+    FakeCt ct(10, 10, {5, 5}, 5, 5);
+    for (int d = 0; d < 4; ++d) m.set_edge(m.idx(5, 5), d, 2, -1);
+    CHECK_EQ(movement::step(ct, m, m.idx(5, 5), N, 1, NORMAL), -1);
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));
+    CHECK(!ct.logs.empty());
+    if (ct.logs.empty()) return;
+    CHECK_EQ(ct.logs.back(), std::string("MOVE trapped 1 split -1"));
+}
+
+PT_TEST(movement__test_last_resort_enemy_head_only)
+{
+    {
+        auto [m, h] = boxed_with_head(1);
+        CHECK_EQ(movement::last_resort(m, h, 1, NORMAL), N);
+    }
+    {
+        auto [m, h] = boxed_with_head(0);
+        CHECK_EQ(movement::last_resort(m, h, 1, NORMAL), -1);   // teammate's head: never
+    }
+    {
+        auto [m, h] = boxed_with_head(1);
+        m.last_seen[static_cast<std::size_t>(m.idx(5, 4))] = 0;
+        CHECK_EQ(movement::last_resort(m, h, 1, NORMAL), -1);   // not seen this round
+        CHECK_EQ(movement::last_resort(m, -1, 1, NORMAL), -1);
+    }
+}
+
+PT_TEST(movement__test_step_trapped_trades_into_enemy_head_not_teammate)
+{
+    {
+        auto [m, h] = boxed_with_head(1);
+        FakeCt ct(10, 10, {5, 5});
+        CHECK_EQ(movement::step(ct, m, h, E, 1, NORMAL), N);
+        CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    }
+    {
+        auto [m, h] = boxed_with_head(0);
+        FakeCt ct(10, 10, {5, 5});
+        CHECK_EQ(movement::step(ct, m, h, N, 1, NORMAL), -1);
+        CHECK_EQ(ct.sent, Strs{});
+    }
+}
+
+PT_TEST(movement__test_trapped_splits_before_trading)
+{
+    auto [m, h] = boxed_with_head(1);
+    FakeCt ct(10, 10, {5, 5}, 6, 5);
+    CHECK_EQ(movement::trapped(ct, m, h, 1, NORMAL), std::string("split"));
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 4"}));
+}
+
+PT_TEST(movement__test_trapped_trades_when_it_cannot_split)
+{
+    auto [m, h] = boxed_with_head(1);
+    {
+        FakeCt ct(10, 10, {5, 5}, 3, 5);   // child 1: no split
+        CHECK_EQ(movement::trapped(ct, m, h, 1, NORMAL), std::string("trapped"));
+        CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    }
+    {
+        FakeCt ct(10, 10, {5, 5}, 6, 5);
+        ct.unit_count = ct.unit_limit;   // team full: no split either
+        CHECK_EQ(movement::trapped(ct, m, h, 1, NORMAL), std::string("trapped"));
+        CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    }
+}
+
+PT_TEST(movement__test_trapped_never_moves_into_a_friendly)
+{
+    auto [m, h] = boxed_with_head(0);
+    FakeCt ct(10, 10, {5, 5}, 3, 5);
+    CHECK_EQ(movement::trapped(ct, m, h, 1, NORMAL), std::string("none"));
+    CHECK_EQ(ct.sent, Strs{});
+}
+
+PT_TEST(movement__test_queen_trapped_splits_her_fallback_split_and_never_trades)
+{
+    auto [m, h] = boxed_with_head(1);
+    {
+        FakeCt ct(10, 10, {5, 5}, 6, 0);
+        CHECK_EQ(movement::trapped(ct, m, h, 1, QUEEN), std::string("split"));
+        CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));   // QUEEN_FALLBACK_SPLIT, not all but 2
+    }
+    {
+        FakeCt ct(10, 10, {5, 5}, 3, 0);
+        CHECK_EQ(movement::trapped(ct, m, h, 1, QUEEN), std::string("none"));   // can't split: dies, even next to an enemy head
+        CHECK_EQ(ct.sent, Strs{});
+    }
+}
+
+PT_TEST(movement__test_trapped_with_head_unknown_still_splits)
+{
+    auto m = make();
+    {
+        FakeCt ct(10, 10, {5, 5}, 4, 5);
+        CHECK_EQ(movement::trapped(ct, m, -1, 1, NORMAL), std::string("split"));
+        CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    }
+    {
+        FakeCt ct(10, 10, {5, 5}, 3, 5);
+        CHECK_EQ(movement::trapped(ct, m, -1, 1, NORMAL), std::string("none"));
+        CHECK_EQ(ct.sent, Strs{});
+    }
+}
+
+PT_TEST(movement__test_first_safe_order_and_none)
+{
+    auto m = make();
+    const int h = m.idx(5, 5);
+    CHECK_EQ(movement::first_safe(m, h, N, 1, NORMAL), N);
+    m.set_edge(h, N, 2, -1);
+    CHECK_EQ(movement::first_safe(m, h, N, 1, NORMAL), E);
+    m.set_edge(h, E, 2, -1);
+    CHECK_EQ(movement::first_safe(m, h, N, 1, NORMAL), W);
+    m.set_edge(h, W, 2, -1);
+    CHECK_EQ(movement::first_safe(m, h, N, 1, NORMAL), S);
+    m.set_edge(h, S, 2, -1);
+    CHECK_EQ(movement::first_safe(m, h, N, 1, NORMAL), -1);
+}
+
+// --- sprint_steps / sprint: free-step sprints along a planned path ----------
+
+PT_TEST(movement__test_sprint_takes_only_the_free_steps)
+{
+    auto m = open_board();
+    CHECK_EQ(steps(m, column(m, 4), {N, N, N, N, N}), (Ints{N}));            // ceil(4/4) = 1
+    CHECK_EQ(steps(m, column(m, 5), {N, N, N, N, N}), (Ints{N, N}));         // 2
+    CHECK_EQ(steps(m, column(m, 9), {N, N, N, N, N}), (Ints{N, N, N}));      // 3
+}
+
+PT_TEST(movement__test_sprint_never_adds_steps_past_the_path)
+{
+    auto m = open_board();
+    CHECK_EQ(steps(m, column(m, 9), {N}), (Ints{N}));
+    CHECK_EQ(steps(m, column(m, 9), {}), Ints{});
+    CHECK_EQ(movement::sprint_steps(m, column(m, 9), -1, {N}, NOW, {}, false, NORMAL), Ints{});
+}
+
+PT_TEST(movement__test_sprint_stops_before_kelp)
+{
+    auto m = open_board();
+    m.set_edge(m.idx(5, 6), N, 2, -1);   // kelp on the 2nd step
+    CHECK_EQ(steps(m, column(m, 9), {N, N, N}), (Ints{N}));
+}
+
+PT_TEST(movement__test_sprint_stops_before_our_own_body)
+{
+    auto m = open_board();
+    // length 9 heading north from (5, 7): E, S, then W into (5, 8), still our neck
+    CHECK_EQ(steps(m, column(m, 9), {E, S, W}), (Ints{E, S}));
+}
+
+PT_TEST(movement__test_sprint_tail_stays_after_a_pearl)
+{
+    // tail (6,5), (6,6), (6,7), (5,7), head (5,6): N then E into the old tail tile
+    auto body = [](const mapping::Map& m) { return tiles(m, {{6, 5}, {6, 6}, {6, 7}, {5, 7}, {5, 6}}); };
+    auto m = open_board();
+    CHECK_EQ(steps(m, body(m), {N, E}), (Ints{N, E}));   // the tail left (6, 5) on step 1
+    m = open_board();
+    put_pearl(m, 5, 5);   // eaten on step 1: the tail stays
+    CHECK_EQ(steps(m, body(m), {N, E}), (Ints{N}));
+}
+
+PT_TEST(movement__test_sprint_stops_before_a_dragon_seen_this_round)
+{
+    auto m = open_board();
+    const int i = m.idx(5, 5);
+    m.occ[static_cast<std::size_t>(i)] = static_cast<int>(mapping::pack_occ(0, 0, 0, 7));   // a teammate's body segment
+    m.last_seen[static_cast<std::size_t>(i)] = NOW;
+    CHECK_EQ(steps(m, column(m, 9), {N, N, N}), (Ints{N}));
+}
+
+PT_TEST(movement__test_sprint_stays_inside_this_turns_view)
+{
+    // a tile not seen this round (out of the 7x7 view) may hold a dragon we can't see
+    auto m = open_board();
+    m.last_seen[static_cast<std::size_t>(m.idx(5, 5))] = NOW - 1;   // the 2nd step's tile, seen last round
+    CHECK_EQ(steps(m, column(m, 9), {N, N, N}), (Ints{N}));
+    m = open_board();
+    m.last_seen[static_cast<std::size_t>(m.idx(5, 4))] = NOW - 1;   // the 3rd step's tile
+    CHECK_EQ(steps(m, column(m, 9), {N, N, N}), (Ints{N, N}));
+}
+
+PT_TEST(movement__test_sprint_stops_before_an_unseen_edge_after_the_first_step)
+{
+    auto m = open_board();
+    m.edge[static_cast<std::size_t>(m.idx(5, 6) * 4 + N)] = 0;   // the 2nd step's edge, unseen
+    CHECK_EQ(steps(m, column(m, 9), {N, N, N}), (Ints{N}));
+    m = open_board();
+    m.edge[static_cast<std::size_t>(m.idx(5, 7) * 4 + N)] = 0;   // the 1st step's edge: one-step rules
+    CHECK_EQ(steps(m, column(m, 9), {N, N, N}), (Ints{N, N, N}));
+}
+
+PT_TEST(movement__test_sprint_unlinked_portal_first_step_only)
+{
+    auto m = open_board();
+    m.set_edge(m.idx(5, 7), N, 3, 4);   // first step: exit unknown
+    CHECK_EQ(steps(m, column(m, 9), {N, N, N}), (Ints{N}));
+    m = open_board();
+    m.set_edge(m.idx(5, 6), N, 3, 4);   // second step: stop before it
+    CHECK_EQ(steps(m, column(m, 9), {N, N, N}), (Ints{N}));
+}
+
+PT_TEST(movement__test_sprint_paces_onto_a_target_that_has_not_spawned)
+{
+    auto m = open_board();
+    const int target = m.idx(5, 5);   // 2 steps ahead, no pearl yet
+    CHECK_EQ(steps(m, column(m, 9), {N, N}, {target}), (Ints{N}));
+    put_pearl(m, 5, 5);
+    CHECK_EQ(steps(m, column(m, 9), {N, N}, {target}), (Ints{N, N}));
+}
+
+PT_TEST(movement__test_sprint_shortened_by_an_enemy_head_in_reach_of_the_end)
+{
+    // #26: changes when fix/enemy-check-current-length merges
+    auto m = open_board();
+    const int h = m.idx(6, 5);   // enemy head next to (5, 5), length 2
+    m.occ[static_cast<std::size_t>(h)] = static_cast<int>(mapping::pack_occ(1, 1, 0, 9));
+    m.last_seen[static_cast<std::size_t>(h)] = NOW;
+    m.enemy_view.push_back(h);
+    enemy_length::enemies.table.set(9, {NOW, true, 2});
+    // 2 steps would end on (5, 5), next to its head; 1 step ends on (5, 6), out of its reach
+    CHECK_EQ(steps(m, column(m, 5), {N, N}), (Ints{N}));
+}
+
+// Python stubs safe_check (NO_WAY_BACK when the end is (5, 5), else ROOM). Here (5, 5) is a real dead end
+// (kelp on its N, E, W edges), so the real safe_check gives NO_WAY_BACK for the 2-step end only.
+PT_TEST(movement__test_sprint_room_check_shortens)
+{
+    auto m = open_board();
+    const int bad = m.idx(5, 5);
+    for (int d : {N, E, W}) m.set_edge(bad, d, 2, -1);
+    CHECK_EQ(steps(m, column(m, 9), {N, N}, {}, true), (Ints{N}));
+    CHECK_EQ(steps(m, column(m, 9), {N, N}), (Ints{N, N}));   // no room check asked for
+}
+
+// Python records the enemy_check calls with a stub. Here real enemy heads (length 2) threaten the
+// ends of k = 5, 4, 3 but not k = 2: with SPRINT_MAX_CHECKS = 3 the answer is the unchecked 1 step, so k = 2
+// was not tried; with 5 checks k = 2 passes and the answer is two steps.
+PT_TEST(movement__test_sprint_checks_at_most_sprint_max_checks_then_one)
+{
+    auto build = [] {
+        auto m = open_board(30, 30);
+        for (int k = 0; k < 3; ++k) {   // heads at (6, 5), (6, 6), (6, 7), each length 2: reach (5, 5), (5, 6), (5, 7)
+            const int h = m.idx(6, 5 + k);
+            m.occ[static_cast<std::size_t>(h)] = static_cast<int>(mapping::pack_occ(1, 1, 0, 9 + k));
+            m.last_seen[static_cast<std::size_t>(h)] = NOW;
+            m.enemy_view.push_back(h);
+            enemy_length::enemies.table.set(9 + k, {NOW, true, 2});
+        }
+        return m;
+    };
+    hp::SPRINT_MAX_CHECKS = 3;
+    auto m = build();
+    Ints body = column(m, 17, {5, 10});   // 5 free steps
+    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, N, N, N, N}, NOW, {}, false, NORMAL), (Ints{N}));
+    hp::SPRINT_MAX_CHECKS = 5;
+    safety::clear_cache();
+    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, N, N, N, N}, NOW, {}, false, NORMAL), (Ints{N, N}));
+}
+
+PT_TEST(movement__test_sprint_sends_a_sprint_or_one_step)
+{
+    auto m = open_board();
+    FakeCt ct(20, 20, {5, 7});
+    actions::take();
+    Ints body = column(m, 9);
+    CHECK_EQ(movement::sprint(ct, m, body, body.back(), {N, N, N}, NOW, {}, false, NORMAL), (Ints{N, N, N}));
+    auto a = actions::take();
+    CHECK(a && a->kind == "move" && a->dirs.size() == 3u);
+    body = column(m, 4);
+    CHECK_EQ(movement::sprint(ct, m, body, body.back(), {N, N, N}, NOW, {}, false, NORMAL), (Ints{N}));
+    a = actions::take();
+    CHECK(a && a->kind == "move");
+}
+
+PT_TEST(movement__test_sprint_with_no_passing_prefix_falls_back_to_step)
+{
+    auto m = open_board();
+    FakeCt ct(20, 20, {5, 7});
+    actions::take();
+    Ints body = column(m, 9);
+    m.set_edge(m.idx(5, 7), N, 2, -1);   // first step is kelp
+    Ints sent = movement::sprint(ct, m, body, body.back(), {N, N}, NOW, {}, false, NORMAL);
+    CHECK(!sent.empty() && sent[0] != N);   // step() picked a safe replacement
+}

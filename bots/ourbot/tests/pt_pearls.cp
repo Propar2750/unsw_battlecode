@@ -1,0 +1,442 @@
+// Port of v22 tests/test_pearls.py (32 tests; 32 ported, 0 not ported: see NOT_PORTED).
+#include "check.hh"
+#include "pt_fake.hh"
+#include "pt_trapboard.hh"
+#include "pearls.hpp"
+#include "pathfinding.hpp"
+#include "policy.hpp"
+using namespace pt;
+
+namespace {
+
+using First = std::optional<std::tuple<int, int, int>>;   // (idx, dist, first direction) or None
+
+First F(int idx, int dist, int d) { return First(std::make_tuple(idx, dist, d)); }
+
+// test_pearls._first: checks the whole path walks head -> idx in exactly dist steps, returns its first direction.
+First first_of(const mapping::Map& m, int head, const pearls::PearlResult& got)
+{
+    if (!got) return std::nullopt;
+    const auto& [idx, dist, path] = *got;
+    CHECK_EQ(path.size(), static_cast<std::size_t>(dist));
+    int t = head;
+    for (int d : path) t = m.nbr[static_cast<std::size_t>(t * 4 + d)];
+    CHECK_EQ(t, idx);
+    CHECK(!path.empty());
+    return F(idx, dist, path.empty() ? -1 : path[0]);
+}
+
+First find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body)
+{
+    return first_of(m, head, pearls::find_nearest_pearl(m, head, now, body, policy::NORMAL));
+}
+
+First find_remembered_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body)
+{
+    return first_of(m, head, pearls::find_remembered_pearl(m, head, now, body, policy::NORMAL));
+}
+
+mapping::Map make(int w = 10, int h = 10)
+{
+    mapping::Map m(w, h);
+    m.last_seen.assign(static_cast<std::size_t>(m.n), 1);   // whole board seen at round 1, no spawns known
+    m.next_spawn.assign(static_cast<std::size_t>(m.n), -1);
+    see_all(m);                                              // every edge seen open, as around a real head
+    return m;
+}
+
+std::vector<int> body_at(mapping::Map& m, const std::vector<XY>& xys_tail_first)
+{
+    std::vector<int> b = tiles(m, xys_tail_first);
+    stamp_self(m, b);
+    return b;
+}
+
+const std::vector<XY> SOUTH_TAIL{{5, 7}, {5, 6}, {5, 5}};   // head (5, 5) facing north
+
+const std::vector<XY> POCKET{{6, 1}, {6, 2}, {6, 3}};         // 1-wide dead end, mouth at (6, 4)
+const std::vector<XY> UP_TO_POCKET{{6, 8}, {6, 7}, {6, 6}};   // head (6, 6) facing north
+
+void kelp_pocket(mapping::Map& m)
+{
+    for (const auto& [x, y] : POCKET) {
+        m.set_edge(m.idx(x, y), E, 2, -1);
+        m.set_edge(m.idx(x, y), W, 2, -1);
+    }
+    m.set_edge(m.idx(6, 1), N, 2, -1);
+}
+
+// A seen room x 0..5 plus a corridor y=5 x 6..9 whose far end leads into unseen space.
+mapping::Map room_and_corridor()
+{
+    mapping::Map m = blank();
+    std::vector<XY> open;
+    for (int x = 0; x < 6; ++x)
+        for (int y = 0; y < 12; ++y) open.push_back({x, y});
+    for (int x = 6; x < 10; ++x) open.push_back({x, 5});
+    carve(m, open, {{9, 5, E}});
+    return m;
+}
+
+// An enemy head (team 1, id 9) on (x, y) seen in round now, listed in m.enemy_view as Map.update would, with its
+// known minimum length (enemy_length.enemies) set to length.
+int enemy_head(mapping::Map& m, int x, int y, int now = 1, int length = 2)
+{
+    const int i = m.idx(x, y);
+    m.occ[static_cast<std::size_t>(i)] = static_cast<int>(mapping::pack_occ(1, 1, 0, 9));   // team 1 head
+    m.last_seen[static_cast<std::size_t>(i)] = now;
+    m.enemy_view.push_back(i);
+    enemy_length::enemies.table.set(9, std::make_tuple(now, false, length));
+    return i;
+}
+
+const std::vector<XY> LONG_EAST_TAIL{{0, 5}, {1, 5}, {2, 5}, {3, 5}, {4, 5}, {5, 5}, {5, 4}, {5, 3}};   // head (5, 3), len 8
+
+std::vector<int> long_body(mapping::Map& m)
+{
+    m.my_team = 0;
+    m.my_length = static_cast<int>(LONG_EAST_TAIL.size());
+    return body_at(m, LONG_EAST_TAIL);
+}
+
+struct Big {
+    mapping::Map m;
+    std::vector<int> body;
+};
+
+// 30x30 open board, all seen in round now, head (5, 5) facing north (len 3).
+Big big(int now = 10)
+{
+    mapping::Map m = blank(30, 30, now);
+    see_all(m);
+    std::vector<int> body = body_at(m, SOUTH_TAIL);
+    return Big{std::move(m), std::move(body)};
+}
+
+const std::vector<XY> LONG5{{5, 9}, {5, 8}, {5, 7}, {5, 6}, {5, 5}};   // head (5, 5) facing north, length 5: 2 free steps
+
+}  // namespace
+
+// --- nearest pearl (unchanged behaviour on open boards) ---
+
+PT_TEST(pearls__test_no_pearl_returns_none)
+{
+    mapping::Map m = make();
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL)) == std::nullopt);
+}
+
+PT_TEST(pearls__test_bad_head_or_no_body_returns_none)
+{
+    mapping::Map m = make();
+    put_pearl(m, 5, 3);
+    CHECK(find_nearest_pearl(m, -1, 1, body_at(m, SOUTH_TAIL)) == std::nullopt);
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, {}) == std::nullopt);
+}
+
+PT_TEST(pearls__test_existing_pearl_nearest_wins)
+{
+    mapping::Map m = make();
+    put_pearl(m, 5, 2);   // 3 north
+    put_pearl(m, 7, 5);   // 2 east
+    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL)), F(m.idx(7, 5), 2, E));
+}
+
+PT_TEST(pearls__test_future_spawn_counts_if_due_when_we_arrive)
+{
+    mapping::Map m = make();
+    put_spawn(m, 5, 2, 3);   // 3 steps: our 3rd step is in round 1 + 2 = 3
+    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL)), F(m.idx(5, 2), 3, N));
+}
+
+PT_TEST(pearls__test_future_spawn_too_late_is_skipped)
+{
+    mapping::Map m = make();
+    put_spawn(m, 5, 2, 4);   // spawns one round after we'd step on it
+    put_pearl(m, 9, 5);
+    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL)), F(m.idx(9, 5), 4, E));
+}
+
+PT_TEST(pearls__test_kelp_is_not_crossed)
+{
+    mapping::Map m = make();
+    put_pearl(m, 6, 5);
+    m.set_edge(m.idx(5, 5), E, 2, -1);   // kelp on our east side
+    First got = find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL));
+    CHECK(got.has_value());
+    if (!got) return;
+    CHECK_EQ(std::get<1>(*got), 3);   // around the kelp
+}
+
+PT_TEST(pearls__test_other_dragon_seen_now_blocks)
+{
+    mapping::Map m = make();
+    put_pearl(m, 5, 3);
+    m.occ[static_cast<std::size_t>(m.idx(5, 4))] = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
+    First got = find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL));
+    CHECK(got.has_value());
+    if (!got) return;
+    const int dist = std::get<1>(*got), fd = std::get<2>(*got);
+    CHECK(dist == 4 && (fd == E || fd == W));
+}
+
+PT_TEST(pearls__test_own_neck_blocks_but_tail_frees)
+{
+    mapping::Map m = make();
+    std::vector<int> body = body_at(m, SOUTH_TAIL);
+    put_pearl(m, 5, 6);   // under our neck: not reachable at t=1
+    put_pearl(m, 2, 2);   // 6 steps: outside PEARL_RADIUS, a distractor only
+    First got = find_nearest_pearl(m, m.idx(5, 5), 1, body);
+    CHECK(got.has_value());
+    if (!got) return;
+    CHECK(std::get<0>(*got) == m.idx(5, 6) && std::get<1>(*got) == 3);   // loop round and come back once it's free
+}
+
+// --- search radius and known pearl tiles ---
+
+PT_TEST(pearls__test_pearl_exactly_radius_steps_away_is_found)
+{
+    mapping::Map m = make(20, 20);
+    const int r = hp::PEARL_RADIUS;
+    put_pearl(m, 5 + r, 5);
+    First got = find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL));
+    CHECK_EQ(got, F(m.idx(5 + r, 5), r, E));
+}
+
+PT_TEST(pearls__test_pearl_one_step_past_radius_is_none)
+{
+    mapping::Map m = make(20, 20);
+    put_pearl(m, 5 + hp::PEARL_RADIUS + 1, 5);
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL)) == std::nullopt);
+}
+
+PT_TEST(pearls__test_radius_is_walking_distance_not_board_distance)
+{
+    mapping::Map m = make(20, 20);
+    for (int y = 3; y < 8; ++y) m.set_edge(m.idx(6, y), E, 2, -1);   // kelp wall between x=6 and x=7, y 3..7
+    put_pearl(m, 8, 5);   // 3 tiles east, 9 steps round the wall
+    pathfinding::clear_cache();
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL)) == std::nullopt);
+    CHECK_EQ(pathfinding::bfs(m, m.idx(5, 5), 1)->dist_to(m.idx(8, 5)), 9);
+}
+
+PT_TEST(pearls__test_no_pearl_tiles_returns_none_without_searching)
+{
+    mapping::Map m = make();
+    const int head = m.idx(5, 5);
+    pathfinding::clear_cache();
+    CHECK(find_nearest_pearl(m, head, 1, body_at(m, SOUTH_TAIL)) == std::nullopt);
+    // only the start tile
+    CHECK_EQ(pathfinding::bfs(m, head, 1, {}, 0)->order, (std::vector<int>{head}));
+}
+
+// --- trap avoidance ---
+
+PT_TEST(pearls__test_skips_nearer_trap_pearl_for_farther_safe_one)
+{
+    mapping::Map m = blank();
+    see_all(m);
+    kelp_pocket(m);
+    put_pearl(m, 6, 2);   // 4 away, inside the pocket
+    put_pearl(m, 1, 6);   // 5 away, open ground
+    First got = find_nearest_pearl(m, m.idx(6, 6), 1, body_at(m, UP_TO_POCKET));
+    CHECK_EQ(got, F(m.idx(1, 6), 5, W));
+}
+
+PT_TEST(pearls__test_trap_only_pearl_gives_none)
+{
+    mapping::Map m = blank();
+    see_all(m);
+    kelp_pocket(m);
+    put_pearl(m, 6, 2);
+    CHECK(find_nearest_pearl(m, m.idx(6, 6), 1, body_at(m, UP_TO_POCKET)) == std::nullopt);
+}
+
+PT_TEST(pearls__test_enemy_pocket_pearl_is_skipped)
+{
+    mapping::Map m = blank();
+    see_all(m);
+    for (const auto& [x, y] : std::vector<XY>{{5, 1}, {5, 2}, {5, 3}, {7, 1}, {7, 2}, {7, 3}, {6, 0}})
+        m.occ[static_cast<std::size_t>(m.idx(x, y))] = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
+    put_pearl(m, 6, 2);
+    put_pearl(m, 1, 6);
+    First got = find_nearest_pearl(m, m.idx(6, 6), 1, body_at(m, UP_TO_POCKET));
+    CHECK(got.has_value());
+    if (!got) return;
+    CHECK_EQ(std::get<0>(*got), m.idx(1, 6));
+}
+
+PT_TEST(pearls__test_prefers_farther_room_pearl_over_nearer_unknown)
+{
+    mapping::Map m = room_and_corridor();
+    put_pearl(m, 8, 5);   // 3 away, only exit is unseen
+    put_pearl(m, 5, 9);   // 4 away, in the seen room
+    First got = find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}}));
+    CHECK_EQ(got, F(m.idx(5, 9), 4, S));
+}
+
+PT_TEST(pearls__test_takes_unknown_pearl_when_first_step_is_room)
+{
+    mapping::Map m = room_and_corridor();
+    put_pearl(m, 8, 5);
+    First got = find_nearest_pearl(m, m.idx(3, 5), 1, body_at(m, {{1, 5}, {2, 5}, {3, 5}}));
+    CHECK_EQ(got, F(m.idx(8, 5), 5, E));
+}
+
+PT_TEST(pearls__test_unknown_pearl_refused_when_first_step_enters_unseen_corridor)
+{
+    mapping::Map m = room_and_corridor();
+    put_pearl(m, 8, 5);
+    // one step east puts the head in the corridor: the only way on is unseen
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}})) == std::nullopt);
+}
+
+PT_TEST(pearls__test_unknown_pearl_one_step_away_is_never_taken)
+{
+    mapping::Map m = room_and_corridor();
+    put_pearl(m, 8, 5);
+    // the only step is the eat itself, which leaves no known room
+    CHECK(find_nearest_pearl(m, m.idx(7, 5), 1, body_at(m, {{5, 5}, {6, 5}, {7, 5}})) == std::nullopt);
+}
+
+// 1-wide corridor north from (6, 7) to (6, 0); (6, 0)'s sides and top unseen.
+PT_TEST(pearls__test_dilemma_style_corridor_end_just_out_of_view)
+{
+    mapping::Map m = blank();
+    std::vector<XY> open;
+    for (int x = 0; x < 12; ++x)
+        for (int y = 7; y < 11; ++y) open.push_back({x, y});   // y=11 would wrap onto (6, 0)
+    for (int y = 0; y < 7; ++y) open.push_back({6, y});
+    carve(m, open, {{6, 0, N}, {6, 0, E}, {6, 0, W}});
+    put_pearl(m, 6, 2);
+    std::vector<int> body = body_at(m, {{6, 9}, {6, 8}, {6, 7}});   // heading north into the corridor
+    CHECK(find_nearest_pearl(m, m.idx(6, 7), 1, body) == std::nullopt);
+}
+
+// --- enemy heads: the first step never goes where one would sprint into us ---
+
+PT_TEST(pearls__test_first_step_next_to_enemy_head_goes_round)
+{
+    // replay botv1-vs-claudebot13 big_empty round 142: S was next to the enemy head, W reaches the same pearl
+    mapping::Map m = make();
+    std::vector<int> body = long_body(m);
+    put_pearl(m, 4, 2);   // W then N, or N then W
+    enemy_head(m, 5, 1);   // next to (5, 2), our N step; sees 3 of us, is 2 long
+    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 3), 1, body), F(m.idx(4, 2), 2, W));
+}
+
+PT_TEST(pearls__test_same_board_without_enemy_takes_bfs_order)
+{
+    mapping::Map m = make();
+    std::vector<int> body = long_body(m);
+    put_pearl(m, 4, 2);
+    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 3), 1, body), F(m.idx(4, 2), 2, N));
+}
+
+PT_TEST(pearls__test_pearl_on_the_dangerous_tile_is_not_a_first_step)
+{
+    mapping::Map m = make();
+    std::vector<int> body = long_body(m);
+    put_pearl(m, 5, 2);   // one step N, next to the enemy head
+    enemy_head(m, 5, 1);
+    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 3), 1, body), F(m.idx(5, 2), 3, E));   // round by E, N, W
+}
+
+PT_TEST(pearls__test_enemy_head_not_shorter_than_what_it_sees_is_ignored)
+{
+    mapping::Map m = make();
+    std::vector<int> body = body_at(m, SOUTH_TAIL);   // length 3: all of it in the head's view after N
+    m.my_team = 0;
+    put_pearl(m, 5, 3);   // 2 north, via (5, 4) next to the enemy head
+    enemy_head(m, 6, 4, 1, 3);
+    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 5), 1, body), F(m.idx(5, 3), 2, N));
+}
+
+PT_TEST(pearls__test_short_dragon_is_checked_too)
+{
+    mapping::Map m = make();
+    std::vector<int> body = body_at(m, SOUTH_TAIL);   // length 3: no length gate
+    m.my_team = 0;
+    put_pearl(m, 5, 3);
+    enemy_head(m, 6, 4, 1, 2);
+    First got = find_nearest_pearl(m, m.idx(5, 5), 1, body);
+    CHECK(got.has_value() && std::get<0>(*got) == m.idx(5, 3) && std::get<2>(*got) != N);
+}
+
+// --- remembered pearls (find_remembered_pearl) ---
+
+PT_TEST(pearls__test_remembered_pearl_beyond_pearl_radius)
+{
+    auto [m, body] = big();
+    put_pearl(m, 13, 5);   // 8 east
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(m.idx(13, 5), 8, E));
+}
+
+PT_TEST(pearls__test_remembered_pearl_budget_counts_age)
+{
+    auto [m, body] = big(10);
+    const int i = put_pearl(m, 13, 5);   // 8 steps
+    m.last_seen[static_cast<std::size_t>(i)] = 10 - 17;   // 8 + 17 = 25: still counts
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(i, 8, E));
+    m.last_seen[static_cast<std::size_t>(i)] = 10 - 18;   // 26: too old
+    CHECK(find_remembered_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
+}
+
+PT_TEST(pearls__test_remembered_pearl_radius)
+{
+    auto [m, body] = big();
+    put_pearl(m, 5, 17);   // 12 south, but our body is south: 14 steps round it
+    put_pearl(m, 17, 5);   // 12 east
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(m.idx(17, 5), 12, E));
+    m.pearl[static_cast<std::size_t>(m.idx(17, 5))] = 0;
+    put_pearl(m, 18, 5);   // 13 east: out of radius
+    CHECK(find_remembered_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
+}
+
+PT_TEST(pearls__test_remembered_pearl_skips_near_pearls_and_spawn_guesses)
+{
+    auto [m, body] = big();
+    put_pearl(m, 8, 5);   // 3 east: find_nearest_pearl's job
+    put_spawn(m, 13, 5, 3);   // spawn due round 3 after we looked: a guess, not seen
+    m.last_seen[static_cast<std::size_t>(m.idx(13, 5))] = 1;
+    CHECK(find_remembered_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
+}
+
+PT_TEST(pearls__test_remembered_pearl_first_step_not_next_to_enemy_head)
+{
+    auto [m, body] = big();
+    m.my_team = 0;
+    put_pearl(m, 5, 0);   // 5 north: pearl search's job, so use 8 north
+    m.pearl[static_cast<std::size_t>(m.idx(5, 0))] = 0;
+    put_pearl(m, 5, 27);   // 8 north (wraps)
+    enemy_head(m, 5, 3, 10);   // 2 north: next to our N step (5, 4); sees all 3 of us
+    First got = find_remembered_pearl(m, m.idx(5, 5), 10, body);
+    CHECK(got.has_value() && std::get<0>(*got) == m.idx(5, 27) && std::get<2>(*got) != N);
+}
+
+// --- whole paths, and the remembered budget in turns (free-step sprints) ---
+
+PT_TEST(pearls__test_nearest_pearl_returns_the_whole_path)
+{
+    mapping::Map m = make();
+    put_pearl(m, 7, 3);   // 2 east, 2 north of the head
+    auto got = pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL), policy::NORMAL);
+    CHECK(got.has_value());
+    if (!got) return;
+    auto [idx, dist, path] = *got;
+    CHECK(idx == m.idx(7, 3) && dist == 4 && path.size() == 4u);
+    std::sort(path.begin(), path.end());
+    CHECK_EQ(path, (std::vector<int>{N, N, E, E}));
+}
+
+PT_TEST(pearls__test_remembered_pearl_budget_counts_turns_not_steps)
+{
+    mapping::Map m = blank(30, 30, 10);
+    see_all(m);
+    std::vector<int> body = body_at(m, LONG5);
+    const int i = put_pearl(m, 13, 5);   // 8 steps east = 4 turns at 2 free steps
+    m.last_seen[static_cast<std::size_t>(i)] = 10 - 21;   // 4 + 21 = 25: still counts (8 + 21 = 29 would not)
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(i, 8, E));
+    m.last_seen[static_cast<std::size_t>(i)] = 10 - 22;   // 4 + 22 = 26: too old
+    CHECK(find_remembered_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
+}
