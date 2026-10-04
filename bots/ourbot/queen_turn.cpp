@@ -69,15 +69,11 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
         // none either: skip it (spec docs/specs/2026-10-03-cpu-cuts.md §D2)
         pearls::PearlResult t;
         if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL);
-        const bool nearest = t.has_value();   // t is find_nearest_pearl's, not find_remembered_pearl's
         if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL);
         if (t.has_value() &&
             !movement::sprint(ct, m, tiles, head, std::get<2>(*t), now, std::set<int>{std::get<0>(*t)}, false, POL)
-                 .empty()) {
-            // spec 2026-10-04-routes-absorb-nearest §4: counts the turns the nearest-pearl fallback moves her
-            if (config::DEBUG && nearest) ct.output_log("PEARL nearest", now, std::get<0>(*t));
+                 .empty())
             return "pearl";
-        }
         if (hp::EXPLORE) {
             const std::optional<std::vector<int>> p = explorer::explore_dir(m, tiles, head, now, heading, POL);
             if (p.has_value() && !p->empty() &&

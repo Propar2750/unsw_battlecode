@@ -627,35 +627,6 @@ PT_TEST(normal_turn__test_a_remembered_pearl_move_claims_its_pearl)
     CHECK_EQ(intel::board.claim, m.idx(10, 7));
 }
 
-// spec 2026-10-04-routes-absorb-nearest §4: a DEBUG line when find_nearest_pearl's target moves us, none
-// for find_remembered_pearl's or without DEBUG
-PT_TEST(normal_turn__test_debug_logs_a_move_to_the_nearest_pearl)
-{
-    for (bool debug : {true, false}) {
-        pt::reset();
-        fresh();
-        hp::ROUTES = false;
-        config::DEBUG = debug;
-        auto [ct, m, body] = setup(BODY3, {{10, 8}});
-        new_turn(ct, m, NOW);
-        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
-        const bool logged = std::find(ct.logs.begin(), ct.logs.end(),
-                                      "PEARL nearest " + std::to_string(NOW) + " " + std::to_string(m.idx(10, 8)))
-                            != ct.logs.end();
-        CHECK_EQ(logged, debug);
-    }
-    pt::reset();
-    fresh();
-    hp::ROUTES = false;
-    config::DEBUG = true;
-    auto [ct, m, body] = setup(BODY3, {{10, 7}});
-    ct.pearls.clear();
-    hp::PEARL_RADIUS = 2;   // beyond the near search: the remembered one
-    new_turn(ct, m, NOW);
-    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
-    for (const std::string& line : ct.logs) CHECK(!startswith(line, "PEARL nearest"));
-}
-
 PT_TEST(normal_turn__test_explore_fallback_attack_and_split_claim_nothing)
 {
     fresh();

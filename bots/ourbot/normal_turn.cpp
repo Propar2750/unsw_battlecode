@@ -161,12 +161,9 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
         // routes::no_pearl: the plan just run found no candidate, so find_nearest_pearl would return None
         pearls::PearlResult t;
         if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL);
-        const bool nearest = t.has_value();   // t is find_nearest_pearl's, not find_remembered_pearl's
         if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL);
         if (t.has_value()
             && !movement::sprint(ct, m, tiles, head, std::get<2>(*t), now, {std::get<0>(*t)}, false, POL).empty()) {
-            // spec 2026-10-04-routes-absorb-nearest §4: counts the turns the nearest-pearl fallback moves us
-            if (config::DEBUG && nearest) ct.output_log("PEARL nearest", now, std::get<0>(*t));
             _claim(std::get<0>(*t));
             return "pearl";
         }
