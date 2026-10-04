@@ -1238,6 +1238,23 @@ PT_TEST(safety__test_escape_fog_before_enough_tiles_fails)
     CHECK_EQ(safety::escape_check(m, F, 1, NORMAL), false);
 }
 
+// --- _report_near (public since #37, spec docs/specs/2026-10-04-trade-attack-37.md §2): the 7x7 box only ---
+
+PT_TEST(safety__test_report_near_inside_the_box_only)
+{
+    mapping::Map m(20, 20);
+    CHECK(!safety::_report_near(m, m.idx(10, 10)));   // no reports
+    _reported(m, {{10, 10}});
+    CHECK(safety::_report_near(m, m.idx(10, 10)));
+    CHECK(safety::_report_near(m, m.idx(13, 13)));    // Chebyshev 3: in the box, reach is not asked
+    CHECK(!safety::_report_near(m, m.idx(14, 10)));   // Chebyshev 4
+    CHECK(!safety::_report_near(m, m.idx(10, 6)));
+    _reported(m, {{18, 1}});
+    CHECK(safety::_report_near(m, m.idx(1, 18)));     // dx = dy = 3 across the edges
+    CHECK(!safety::_report_near(m, m.idx(2, 18)));    // dx = 4 across the edge
+    CHECK(!safety::_report_near(m, -1));
+}
+
 // --- reported_danger: enemy heads reported by sonar (spec docs/specs/2026-10-02-sonar.md §6) ---
 
 // #34 (spec docs/specs/2026-10-04-queen-death-34.md §2): reported_danger takes our body after the move and the
