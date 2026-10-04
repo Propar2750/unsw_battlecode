@@ -72,10 +72,12 @@ TEST(defense_choose_ranking_like_fake_choose)
     }
     // the cap as a Python slice. Python: 8 (4,0,75,3); 2 (2,1,7,2); 0 (-1,2,0,0); -1 (4,0,75,3);
     // -3 (1,2,3,1); -9 (-1,2,0,0)
+    // #34 (spec 2026-10-04-queen-death-34.md §1c): -3 is now (2,1,7,2): its one checked end (1) is TRAPPED, so
+    // checking goes on past the cap to the first non-TRAPPED end (2, MAYBE). 0 and -9 still check nothing.
     const std::vector<std::tuple<int, int, int, int, int>> cands = {
         {1, 9, 1, TRAPPED, 3}, {2, 5, 2, MAYBE, 7}, {3, 5, 1, MAYBE, 4}, {4, 1, 1, ROOM, 75}};
     const std::vector<std::tuple<int, C>> rows = {{8, {4, 0, 75, 3}}, {2, {2, 1, 7, 2}},   {0, {-1, 2, 0, 0}},
-                                                  {-1, {4, 0, 75, 3}}, {-3, {1, 2, 3, 1}}, {-9, {-1, 2, 0, 0}}};
+                                                  {-1, {4, 0, 75, 3}}, {-3, {2, 1, 7, 2}}, {-9, {-1, 2, 0, 0}}};
     for (const auto& [n, want] : rows) {
         hp::DEFENSE_ROOM_CHECKS = n;
         CHECK(fake_choose(m, cands, {3}) == want);

@@ -186,21 +186,27 @@ std::tuple<int, int, int, int> choose(const mapping::Map& m, const Ends& ends, c
                            e);
     std::stable_sort(keyed.begin(), keyed.end(),
                      [](const auto& a, const auto& b) { return a.first < b.first; });
-    // cands[:hp.DEFENSE_ROOM_CHECKS] with Python's slice rule (a negative stop counts from the end)
+    // cands[:hp.DEFENSE_ROOM_CHECKS] with Python's slice rule (a negative stop counts from the end). #34 (spec
+    // docs/specs/2026-10-04-queen-death-34.md §1c): past the cap, checking goes on while the best end so far
+    // is a sure dead end (NO_WAY_BACK), so it stops after the first ROOM or fog end; every end is checked if all
+    // are NO_WAY_BACK. A cap that checks nothing (stop 0) still checks nothing.
     const int n_cands = static_cast<int>(keyed.size());
     const int cap = hp::DEFENSE_ROOM_CHECKS;
     const int stop = cap >= 0 ? std::min(cap, n_cands) : std::max(n_cands + cap, 0);
     int best = -1, best_code = safety::NO_WAY_BACK, best_reached = 0;
-    using Key = std::tuple<int, bool, int, int, int, int>;
+    // #34 §1b: (code == NO_WAY_BACK, bad, code, ...): a sure dead end ranks below any flag, so a flagged ROOM
+    // end beats a clear NO_WAY_BACK one and a clear fog end beats a flagged ROOM one
+    using Key = std::tuple<bool, bool, int, int, int, int, int>;
     std::optional<Key> best_key;
     int checked = 0;
-    for (int i = 0; i < stop; ++i) {
+    for (int i = 0; i < n_cands; ++i) {
+        if (i >= stop && !(best_key.has_value() && best_code == safety::NO_WAY_BACK)) break;
         const int e = keyed[static_cast<std::size_t>(i)].second;
         const End& end = ends.get(e);
         const auto [code, reached] = safety::trap_class(m, std::get<2>(end), now, POL);
         checked += 1;
         const bool bad = flagged.count(e) != 0;
-        const Key key{code, bad, code == safety::ROOM ? 0 : -reached, -dist.get(e),
+        const Key key{code == safety::NO_WAY_BACK, bad, code, code == safety::ROOM ? 0 : -reached, -dist.get(e),
                       static_cast<int>(std::get<0>(end).size()), order.get(e)};
         if (!best_key.has_value() || key < *best_key) {
             best = e;
