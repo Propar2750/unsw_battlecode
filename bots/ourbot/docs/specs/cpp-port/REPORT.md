@@ -41,6 +41,8 @@ Process followed:
    - (b) keep only the hand tests plus `replay.py` / `lockstep.py`, which still work as regression checks against any reference bot.
 
    At the cutover it was kept working as a frozen "v22 parity" suite (the Python-side tools read v22 from `lab/cppport/pyref`, unpacked by `tools/getbot.sh v22 lab/cppport/pyref`). The choice between (a) and (b) is still yours.
+
+   2026-10-04: the golden-case harness was deleted; tests are bots/ourbot/tests/pt_*.cp + test_*.cp. The v22 pytest suite was ported as C++ unit tests first; `lockstep.py` stays, `replay.py` went with the harness.
 4. **Minor clean-ups** found by the final review, left for the "improve" phase because they are not logic:
    - the LOG printer exists three times (`main.cpp`, `normal_turn.cpp`, `pyfmt.hpp`);
    - ~~the sanitizer test build is slow (one ~6-minute g++ call; a Makefile would make it incremental)~~ done 2026-10-04: `tests/Makefile`, clean build ~51 s, one `.cpp` edit ~5 s;
@@ -52,10 +54,10 @@ Process followed:
    - per-function line-by-line reviews were replaced by level reviews, per your instruction.
 
 ## Where everything is
-- **Code** (since the cutover): `bots/ourbot/` (the bot), `bots/ourbot/tests/` (C++ tests and the golden-case runner; `bots/ourbot/run_tests.sh`), `tools/cppport/` (tracer, recorders, `replay.py`, `lockstep.py`; README). During the port these were `bots/ourbot/cpp/` and `bots/ourbot/cpptests/`.
+- **Code** (since the cutover): `bots/ourbot/` (the bot), `bots/ourbot/tests/` (C++ tests and the golden-case runner; `bots/ourbot/run_tests.sh`), `tools/cppport/` (tracer, recorders, `replay.py`, `lockstep.py`; README). 2026-10-04: the golden-case harness was deleted; tests are bots/ourbot/tests/pt_*.cp + test_*.cp; `tools/cppport/` keeps `lockstep.py` and the reference-table generators. During the port these were `bots/ourbot/cpp/` and `bots/ourbot/cpptests/`.
 - **Docs:**
   - the spec: `docs/specs/2026-10-03-cpp-port.md`;
   - the plan: `docs/plans/2026-10-03-cpp-port-plan.md`;
   - in `docs/specs/cpp-port/`: one spec per module, `DECISIONS.md`, `FOUND.md`, `config.md`, and this report.
-- **Data (git-ignored):** in `lab/cppport/`: `cases/`, `cases_game/`, `blobs/` (12 GB), and `io/` (the replay corpus, 3.1 GB). Delete them whenever you like; the scripts regenerate them.
+- **Data (git-ignored):** in `lab/cppport/`: `cases/`, `cases_game/`, `blobs/` (12 GB), and `io/` (the replay corpus, 3.1 GB). Delete them whenever you like; the scripts regenerate them. (2026-10-04: those scripts were deleted with the golden-case harness, so this data can no longer be regenerated or used from HEAD.)
 - **Branch:** `feat/cpp-port`, then the cutover on `feat/cpp-cutover`. Not pushed.

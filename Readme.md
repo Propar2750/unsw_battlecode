@@ -45,7 +45,7 @@
 ├── tools/
 │   ├── getbot.sh                  # Unpack our bot at a tag/branch/commit into lab/opp/<ref>
 │   ├── submit.sh                  # Upload bots/ourbot at HEAD to the ladder as <name>, tag + push <name>
-│   ├── cppport/                   # C++ port tools: v22 parity tracer, replay.py, lockstep.py (README.md)
+│   ├── cppport/                   # C++ port tools left: lockstep.py, v22 reference-table generators (README.md)
 │   └── replayview/                # Read .replay files as text (python -m tools.replayview)
 ├── ladder_replays/                # Downloaded ladder replays, one folder per submission (git-ignored; see its README.md)
 ├── lab/                           # Scratch experiments and analysis tools (git-ignored)
