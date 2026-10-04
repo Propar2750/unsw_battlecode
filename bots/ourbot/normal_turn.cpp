@@ -28,7 +28,7 @@ void _claim(int idx)
     if (hp::PEARL_CLAIMS) intel::board.claim = idx;
 }
 
-bool _below_limit(unswbc::Controller& ct) { return ct.get_unit_count() < unit_limit; }
+bool _below_limit(unswbc::Controller& ct) { return ct.get_unit_count() < unit_limit - 1; }
 
 namespace {
 // normal_turn.py:147: heading, right, left, back.
@@ -194,7 +194,7 @@ std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std:
         return "";   // not trapped: still on the way in, or the pearls went
     if (config::DEBUG && routes::escape_fails != 0) ct.output_log("ESCAPE fail pocket", now, routes::escape_fails);
     const int child = ct.get_length() - 2;
-    if (ct.can_split(child)) {
+    if (actions::may_split(ct, child, false)) {
         if (config::DEBUG) ct.output_log("POCKET split", now, child);
         actions::split(ct, child);   // the old tail walks out; 2 segments stay in the pocket
         return "split";
@@ -226,7 +226,7 @@ std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::
     int d = fallback::fallback_dir(m, tiles, head, now, heading, true, POL);
     if (d == fallback::SPLIT) {
         const int child = ct.get_length() - 2;
-        if (ct.can_split(child)) {
+        if (actions::may_split(ct, child, false)) {
             if (config::DEBUG) ct.output_log("HEAD split", now, child);
             actions::split(ct, child);
             return "split";

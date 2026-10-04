@@ -107,7 +107,7 @@ std::tuple<std::string, int> _trapped(unswbc::Controller& ct, const mapping::Map
 {
     const bool queen = &pol == &policy::QUEEN;
     const int k = queen ? hp::QUEEN_FALLBACK_SPLIT : ct.get_length() - 2;
-    if (ct.can_split(k)) {
+    if (actions::may_split(ct, k, queen)) {   // only the queen may take the last slot (2026-10-04-queen-slot.md)
         actions::split(ct, k);
         if (queen)
             intel::board.call_distress(ct, m, head, now);

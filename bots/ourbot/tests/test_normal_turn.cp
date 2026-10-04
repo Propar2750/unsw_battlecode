@@ -188,6 +188,8 @@ TEST(normal_turn_below_limit)
     normal_turn::unit_limit = 1;
     CHECK(!normal_turn::_below_limit(ct));
     normal_turn::unit_limit = 2;
+    CHECK(!normal_turn::_below_limit(ct));   // the last slot is the queen's (2026-10-04-queen-slot.md)
+    normal_turn::unit_limit = 3;
     CHECK(normal_turn::_below_limit(ct));
     normal_turn::unit_limit = limit;
 }
