@@ -355,7 +355,9 @@ PT_TEST(queen_turn__test_no_split_when_an_enemy_in_view_can_reach_her_tile)
     enemy_length::enemies.update(ct, m);
     enemy_length::enemies.table.set(9, {NOW, true, 6});
     CHECK(!queen_turn::_split_safe(m, body.tiles, m.idx(10, 10), 2, NOW));
-    CHECK(queen_turn::execute_turn(ct, m, body, NOW) != "split");
+    const std::string r = queen_turn::execute_turn(ct, m, body, NOW);
+    CHECK(r != "defense");   // the real defend returned False on this board (the Python patch's value)
+    CHECK(r != "split");
     CHECK(!any_split(ct.sent));
 }
 
