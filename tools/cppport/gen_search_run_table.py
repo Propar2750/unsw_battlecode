@@ -18,7 +18,10 @@ import random
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bots" / "ourbot"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pyref  # noqa: E402
+
+sys.path.insert(0, str(pyref.require()))      # the v22 Python bot (bots/ourbot is C++ since the cutover)
 from mapping import Map, pack_occ  # noqa: E402
 from pathfinding import Search, VirtualBody  # noqa: E402
 

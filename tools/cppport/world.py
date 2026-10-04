@@ -36,7 +36,7 @@ Rules and edge cases:
     hyperparameters.py that is not in HP, or a name in HP that the module lacks, raises
     ValueError;
   - every module is looked up by bare name; one whose __file__ is not under BOT_ROOTS
-    (bots/ourbot/) raises ValueError, so a same-named unrelated module is never encoded;
+    (lab/cppport/pyref/: tag v22, tools/cppport/pyref.py) raises ValueError, so a same-named unrelated module is never encoded;
   - a singleton whose attributes differ from its declared field list (a test added one)
     raises ValueError: a field the C++ side can't hold must never be dropped silently;
   - pearls.claimed is written `&intel.claimed` while it is the same dict, inline otherwise;
@@ -56,7 +56,7 @@ Rules and edge cases:
     a test that mutated a field would otherwise record a silently wrong reference.
 
 Not world (compile-time constants, never written by the bot; mirrored in world.cp). From a
-scan of every top-level assignment (and `global` statement) in bots/ourbot/*.py:
+scan of every top-level assignment (and `global` statement) in v22's bots/ourbot/*.py:
   - mapping._DX, _DY, _DIR_BY_TEXT, _TEAM_BY_TEXT, and _DIR_MAP, _TEAM_MAP, _EDGE_MAP,
     _DIR_LIST (lazily built lookup tables of the test-only helper-enum path)
   - communication._DIRS, portalprobe._DIRS, selfbody._DIR_INDEX, movement.DIRS, movement.DIR_INT
@@ -80,10 +80,11 @@ import sys
 from collections import deque
 from pathlib import Path
 
+from tools.cppport import pyref
 from tools.cppport.pyval import PyObj, Ref, _obj_fields, encode
 
 # A module is encoded only if its __file__ is under one of these (the tracer of a pyref copy adds its own).
-BOT_ROOTS = (Path(__file__).resolve().parents[2] / "bots" / "ourbot",)
+BOT_ROOTS = (pyref.PYREF.resolve(),)      # the v22 Python bot (bots/ourbot is C++ since the cutover)
 
 # Every hyperparameter, in hyperparameters.py definition order, with its default.
 HP = (

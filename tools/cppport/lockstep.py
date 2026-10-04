@@ -88,7 +88,7 @@ def drop_runtime_only(lines):
 
     Native prints "without --sandbox the seed repeats the pearls but not ..."; the sandbox prints a
     "points <N> memory <N>" line per bot turn and a "points per turn" summary per team. Found on
-    bots/ourbot/cpp native vs sandboxed, default_small seed 1: with these gone, the logs were identical.
+    the C++ bot (then bots/ourbot/cpp) native vs sandboxed, default_small seed 1: with these gone, the logs were identical.
     """
     return [l for l in lines if not UNSANDBOXED_RE.match(l) and not SANDBOX_ONLY_RE.match(l)]
 

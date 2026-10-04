@@ -16,7 +16,11 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-BOT = ROOT / "bots" / "ourbot"
+from tools.cppport import pyref  # noqa: E402
+
+if not pyref.present():          # lab data: the v22 Python bot (bots/ourbot is C++ since the cutover)
+    pytest.skip(pyref.MISSING, allow_module_level=True)
+BOT = pyref.PYREF
 for p in (str(BOT), str(BOT / "tests")):
     if p not in sys.path:
         sys.path.insert(0, p)
@@ -98,7 +102,7 @@ def test_pathfinding_file_records_free_steps_and_every_blob_decodes(pathfinding_
     assert any(c[0] == "pathfinding.free_steps" for c in cases)
     assert (out / "cases" / "pathfinding.free_steps.cases").exists()
     for qn, src, b, a, r, aw, aa, so in cases:
-        assert src.startswith("pytest:bots/ourbot/tests/test_pathfinding.py::")
+        assert src.startswith("pytest:lab/cppport/pyref/tests/test_pathfinding.py::")
         assert isinstance(decode(blob(out, b)), PyObj) and isinstance(decode(blob(out, aw)), PyObj)
         args, after = decode(blob(out, a)), decode(blob(out, aa))
         for x in (args, after):                       # ((positional...), {kw}, [implicit maps])

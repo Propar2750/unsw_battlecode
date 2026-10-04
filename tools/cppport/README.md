@@ -6,6 +6,14 @@
 
 Tools for the move-for-move C++ port of `bots/ourbot` (spec `bots/ourbot/docs/specs/2026-10-03-cpp-port.md`).
 
+## After the cutover (2026-10-04)
+
+> "switch-over and kill leftover shells and agents" (user, 2026-10-04, verbatim)
+
+- `bots/ourbot` **is** the C++ bot now (`bots/ourbot/*.cpp`, `*.hpp`); its tests are in `bots/ourbot/tests/` as `*.cp` sources and `*.hh` headers (the `.inc` tables and `fixtures/` keep their names). `bots/ourbot/run_tests.sh` builds and runs them. Wherever a section below says `cpptests/`, `bots/ourbot/cpp/`, `.cpp` test file or `.hpp` test header, read the new place and name.
+- The Python bot is gone from HEAD; it is tag `v22` (and the older tags). Every Python-side tool here (`trace.py`, `world.py`, `inventory.py`, `pytest_trace.py`, `gen_cases_fixture.py`, `gen_*_table.py`, `record_*` through them) reads it from **`lab/cppport/pyref`**, set in one place, `pyref.py`. Unpack it first: `tools/getbot.sh v22 lab/cppport/pyref`. Without it the tools raise `FileNotFoundError` naming that command, and the pytest files that need it (`test_world.py`, `test_trace.py`, `test_inventory.py`) skip. `lockstep.py` and `replay.py` take their bots as options and need nothing from it (replay's `--bot-src` default is now `bots/ourbot`).
+- **The golden-case harness is a frozen "v22 parity" suite.** The case runner, the world codec and the adapters (`bots/ourbot/tests/cases.*`, `world*`, `adapters_*.cp`) and the recorders here encode v22's exact state layout; they check the C++ against v22. The first intentional change to the C++ bot will make some golden cases fail or go stale. Whether to keep this suite (as a frozen v22 check) or drop it for the hand tests plus `replay.py` / `lockstep.py` is **not decided yet** (REPORT.md "Things to know", item 3); the cutover only keeps it working.
+
 - `gen_setorder.py` writes `lab/cppport/setorder.txt` (git-ignored, 2,595,840 lines; `tests/build.sh` runs it when the file is missing), the CPython 3.13 iteration order of `{n0,n1,n2,n3} - {-1,-2}` (the oracle for `PySmallIntSet`, spec §6.1).
 - `inventory.py` statically (via `ast`) lists the 185 module-level functions and class methods of `bots/ourbot/*.py` (not `helper.py`) and writes `lab/cppport/inventory.tsv` with columns `qualname module line callers callees stage`. `stage` is the port order of spec §8 (0 = policy/config/hyperparameters, 1 = mapping ... 13 = main; `merge.merging` is stage 5, the rest of `merge` is 11). Calls are resolved through `import x`, `from x import Y`, lazy imports, `self.method`, the singletons (`intel.board`, `enemy_length.enemies`, `portalprobe.probe`, `communication.merge_target`) and, best effort, `m.<method>` (Map) and `s.`/`search.<method>` (Search). Unresolved calls are left out. Running it prints module cycles and stage back-edges (callee in a later stage than the caller).
 - `test_inventory.py` checks the row count, a few known rows, and that no back-edge exists beyond the allowed cycles.
@@ -45,7 +53,7 @@ Resolution limits (best effort): `m`/`mp` parameters resolve to `mapping.Map` an
 - **Sources.** `pytest_trace.py` (pytest plugin, the suite's hand-made cases) and `game_trace_main.py` (the `main.py` of the traced copy `lab/cppport/pyref_trace`, Task 9).
   ```
   rm -rf lab/cppport/cases lab/cppport/blobs
-  bots/ourbot/run_tests.sh -p tools.cppport.pytest_trace     # same pass count as without the plugin
+  env -u PYTHONPATH PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest lab/cppport/pyref/tests -q -p tools.cppport.pytest_trace     # same pass count as without the plugin
   ```
   Output goes to `$CPPPORT_OUT` (default `lab/cppport`, git-ignored): `cases/<qualname>.cases`, `cases/SUMMARY.tsv`, `blobs/<sha[:2]>/<sha>.gz`. Case files are appended to, so start from an empty output.
 - **Case format** (6 lines):
@@ -146,7 +154,7 @@ Same seeded game, two bots in the same seat, engine logs diffed. Used later to c
   3. Result line `team A wins after 265 rounds (by elimination) (4.9s)`: the wall time becomes `(<T>)`; winner, rounds and reason stay.
   4. `--sandbox` only: `points 62429933 memory 21954560` becomes `points <N> memory <N>` (CPU points and memory are runtime-specific: native vs wasm differ by design), and `team A points per turn: p50 .. (5305 turns)` keeps only the turn count.
   5. `loaded <kind> vs <kind>`: the line becomes `loaded <kinds>` (a C++ bot is not "python"; whether a run was sandboxed is the harness's choice).
-  6. `--sandbox-b` only (native vs wasm32), after rules 1-5: lines that only one runtime prints are dropped from both logs: native's `without --sandbox the seed repeats the pearls but not the bots' own random numbers`, and the sandbox's per-turn `round N: bot I (team X) points <N> memory <N>` and `team X points per turn: <N> (n turns)`. Found on `bots/ourbot/cpp` native vs sandboxed (Task 28); with them dropped, the logs matched line for line.
+  6. `--sandbox-b` only (native vs wasm32), after rules 1-5: lines that only one runtime prints are dropped from both logs: native's `without --sandbox the seed repeats the pearls but not the bots' own random numbers`, and the sandbox's per-turn `round N: bot I (team X) points <N> memory <N>` and `team X points per turn: <N> (n turns)`. Found on the C++ bot (then `bots/ourbot/cpp`) native vs sandboxed (Task 28); with them dropped, the logs matched line for line.
   Bot stdout (MOVE, SONAR, SPLIT, PROTOCOL, LOG lines), deaths, and all round numbers are compared as printed.
 - **Edge cases.** Trailing blank lines are ignored. Logs of different length differ at the first line past the shorter one. If the opponent folder shares a folder name with a word in the log (a folder called `main`), that word is rewritten in both logs alike, so it cannot hide a difference but can look odd in a report. Without `--sandbox` the engine says the seed does not fix the bots' own random numbers; pyref does not use them (two runs matched), a bot that does would show up as `DIFFERENT`.
 - Tests: `test_lockstep.py` (normaliser snippets, diff report, fake-runner errors, and two real one-seed games on `maps/default_small.map`: pyref vs pyref all identical, pyref vs botv7 differing with a readable first difference). Needs `lab/cppport/pyref` and `lab/opp/botv7` (`tools/getbot.sh`); the real tests skip without them.
@@ -161,7 +169,7 @@ The raw stdin and stdout of every dragon process of real games, so the native C+
 
 ```
 .venv/bin/python -m tools.cppport.record_io [--corpus debug nodebug] [--seeds 1 2 3] [--estimate]   # resumable
-.venv/bin/python -m tools.cppport.replay --bot-src bots/ourbot/cpp --bin lab/cppport/bin/ourbot [--io lab/cppport/io] [--sanitize] [--only KEY] [--max-procs N]
+.venv/bin/python -m tools.cppport.replay --bot-src bots/ourbot --bin lab/cppport/bin/ourbot [--io lab/cppport/io] [--sanitize] [--only KEY] [--max-procs N]
 ```
 
 - **Recording copies.** `lab/cppport/pyref_io` (no `debug.flag`) and `pyref_io_debug` (with it) = v22 + `io_tee_main.py` as `main.py` (original: `ref_main.py`). The tee wraps exactly `sys.stdin.readline` and `sys.stdout.write/flush` before `helper` is imported, appends to `<pid>.in` / `<pid>.out` and flushes both at every ENDTURN. After the first turn it appends `<pid> <dragon id> <first round>` to `procs.tsv` with O_APPEND. `lab/cppport/pyref` stays pristine (a test diffs it against a fresh v22 unpack).

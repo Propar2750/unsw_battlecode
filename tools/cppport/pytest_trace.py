@@ -4,10 +4,11 @@
 >
 > "the portingn should work module by module helper function by helper function with reviews and specs in between at each level. making sure that there are no changes in any logic, it should work move to move identical (Later we will imrpove but after first port it shd behave exactly the same)"
 
-Usage (plugin autoload is off in run_tests.sh, so name it):
+Usage (plugin autoload is off, so name it). The suite traced is v22's Python tests in lab/cppport/pyref
+(tools/getbot.sh v22 lab/cppport/pyref; bots/ourbot is C++ since the cutover):
 
     rm -rf lab/cppport/cases lab/cppport/blobs
-    bots/ourbot/run_tests.sh -p tools.cppport.pytest_trace
+    env -u PYTHONPATH PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest lab/cppport/pyref/tests -q -p tools.cppport.pytest_trace
 
   - configure (before collection, so test modules' `from X import f` get the wrappers): trace.install();
   - after collection: wrap the tests' FakeCt (conftest.py) output methods so each call also hands

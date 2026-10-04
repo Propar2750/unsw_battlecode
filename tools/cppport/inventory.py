@@ -2,15 +2,20 @@
 
 Writes lab/cppport/inventory.tsv with columns qualname, module, line, callers, callees, stage.
 A row is every module-level function and every method of a module-level class in
-bots/ourbot/*.py except helper.py. Calls are resolved statically (see _Resolver); unresolved
+the v22 Python bot's *.py (lab/cppport/pyref, tools/cppport/pyref.py) except helper.py. Calls are resolved statically (see _Resolver); unresolved
 calls are left out. Run: python tools/cppport/inventory.py
 """
 import ast
 import glob
 import os
 
+try:
+    from tools.cppport import pyref
+except ImportError:          # run as a script: python tools/cppport/inventory.py
+    import pyref
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-BOT = os.path.join(ROOT, "bots", "ourbot")
+BOT = str(pyref.PYREF)       # the v22 Python bot; bots/ourbot is C++ since the cutover
 OUT = os.path.join(ROOT, "lab", "cppport", "inventory.tsv")
 
 STAGES = [
@@ -28,6 +33,7 @@ SINGLETONS = {("intel", "board"): "intel.Intel", ("enemy_length", "enemies"): "e
 
 
 def _modules():
+    pyref.require()
     return sorted(os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(BOT, "*.py"))
                   if os.path.basename(p) != "helper.py")
 

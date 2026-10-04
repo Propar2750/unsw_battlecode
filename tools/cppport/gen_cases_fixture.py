@@ -35,13 +35,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BOT = ROOT / "bots" / "ourbot"
-OUT = BOT / "tests" / "fixtures" / "cases"
+OUT = ROOT / "bots" / "ourbot" / "tests" / "fixtures" / "cases"
 
 
 def _bot():
-    if str(BOT) not in sys.path:
-        sys.path.insert(0, str(BOT))
+    from tools.cppport import pyref
+    bot = str(pyref.require())          # the v22 Python bot (bots/ourbot is C++ since the cutover)
+    if bot not in sys.path:
+        sys.path.insert(0, bot)
     import config
     config.DEBUG = False            # a local debug.flag would make it True at import
     import enemy_length

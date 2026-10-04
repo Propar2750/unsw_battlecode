@@ -4,11 +4,11 @@
 >
 > "the portingn should work module by module helper function by helper function with reviews and specs in between at each level. making sure that there are no changes in any logic, it should work move to move identical (Later we will imrpove but after first port it shd behave exactly the same)"
 
-    .venv/bin/python -m tools.cppport.replay [--bin lab/cppport/bin/ourbot] [--bot-src bots/ourbot/cpp] [--io lab/cppport/io]
+    .venv/bin/python -m tools.cppport.replay [--bin lab/cppport/bin/ourbot] [--bot-src bots/ourbot] [--io lab/cppport/io]
                                              [--sanitize] [--only GAME-KEY ...] [--max-procs N] [--jobs N]
 
 - Build: `g++ -std=c++20 -O2 -o <bin> <bot-src>/*.cpp` (unswbc's local flags) when --bot-src is given or --bin
-  does not exist yet (default source bots/ourbot/cpp). --sanitize adds -fsanitize=address,undefined (binary
+  does not exist yet (default source bots/ourbot; its tests/*.cp are not globbed). --sanitize adds -fsanitize=address,undefined (binary
   `<bin>_san`). With --bin only and an existing file, nothing is built: any executable works (the tests pass a
   shell script).
 - Corpus: --io is lab/cppport/io (holding `debug/` and `nodebug/`) or one of those two folders. For each
@@ -198,7 +198,7 @@ def main(argv=None):
         binary = binary.with_name(binary.name + "_san")
     if a.bot_src or a.sanitize or not binary.exists():
         t0 = time.monotonic()
-        binary = build(a.bot_src or ROOT / "bots/ourbot/cpp", Path(a.bin), a.sanitize)
+        binary = build(a.bot_src or ROOT / "bots/ourbot", Path(a.bin), a.sanitize)
         print(f"built {binary} in {time.monotonic() - t0:.0f}s", flush=True)
     narrowed = bool(a.only or a.max_procs)
     ok = True

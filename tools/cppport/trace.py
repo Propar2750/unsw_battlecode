@@ -75,11 +75,11 @@ import sys
 from collections import deque
 from pathlib import Path
 
-from tools.cppport import inventory, world
+from tools.cppport import inventory, pyref, world
 from tools.cppport.pyval import encode
 
 ROOT = Path(__file__).resolve().parents[2]
-BOT = ROOT / "bots" / "ourbot"
+BOT = pyref.PYREF        # the v22 Python bot (tools/getbot.sh v22 lab/cppport/pyref)
 UNIT_CAP = 20
 TOTAL_CAP = 5000
 _out = Path(os.environ.get("CPPPORT_OUT") or ROOT / "lab" / "cppport")
@@ -120,17 +120,18 @@ _captures = []       # the active recordings' line lists, outermost first
 def install(bot_root=None, skip_modules=()):
     """Import every bot module by its flat name and wrap every inventory function in place.
 
-    bot_root: the bot directory (default bots/ourbot); it is put on sys.path and registered in
+    bot_root: the bot directory (default lab/cppport/pyref, the v22 Python bot: FileNotFoundError
+    naming tools/getbot.sh when it is missing); it is put on sys.path and registered in
     world.BOT_ROOTS (lab/cppport/pyref_trace for games). skip_modules: module names neither imported
     nor wrapped (games skip "main": their main.py is the trace script). The qualnames come from the
-    inventory of bots/ourbot (the reference; a pyref copy is the same code). `from X import Y`
+    inventory of lab/cppport/pyref (the reference; a pyref_trace copy is the same code). `from X import Y`
     bindings of a wrapped function in another bot module are re-bound to the wrapper. gc's
     enabled state is restored after the imports (main.py disables gc on import).
     """
     global _checks, _added_roots
     if _wrapped:
         raise RuntimeError("trace: already installed")
-    root = Path(bot_root or BOT).resolve()
+    root = Path(bot_root or pyref.require()).resolve()
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
     _added_roots = () if root in world.BOT_ROOTS else (root,)

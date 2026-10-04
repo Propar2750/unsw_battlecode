@@ -15,7 +15,11 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-BOT = ROOT / "bots" / "ourbot"
+from tools.cppport import pyref  # noqa: E402
+
+if not pyref.present():          # lab data: the v22 Python bot (bots/ourbot is C++ since the cutover)
+    pytest.skip(pyref.MISSING, allow_module_level=True)
+BOT = pyref.PYREF
 for p in (str(BOT), str(BOT / "tests")):
     if p not in sys.path:
         sys.path.insert(0, p)

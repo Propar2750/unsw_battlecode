@@ -1,4 +1,10 @@
+import pytest
+
 from tools.cppport import inventory as inv
+from tools.cppport import pyref
+
+if not pyref.present():          # lab data: the v22 Python bot (bots/ourbot is C++ since the cutover)
+    pytest.skip(pyref.MISSING, allow_module_level=True)
 
 ALLOWED = {frozenset(p) for p in [("intel", "merge"), ("movement", "intel"),
                                    ("movement", "portalprobe"), ("movement", "safety")]}
