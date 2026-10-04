@@ -274,6 +274,14 @@ PT_TEST(queen_survival__test_first_turn_keeps_off_a_portal_side_tile)
 {
     // #9: there is no special first turn any more; the same board on the normal chain (default hp) must
     // still keep off the portal-side tile (10, 9) the heading step would take (it explores east).
+    {
+        // control: the same board without the portal side, she takes the heading step N
+        QueenSetup c(20, 20, QUEEN_BODY);
+        CHECK_EQ(queen_turn::execute_turn(c.ct, c.m, c.body, NOW), std::string("explore"));
+        CHECK_EQ(c.ct.sent, (Strs{"MOVE N"}));
+    }
+    actions::take();
+    fresh_board();
     QueenSetup s(20, 20, QUEEN_BODY);
     s.m.set_edge(s.m.idx(10, 9), N, 3, 4);
     const std::string what = queen_turn::execute_turn(s.ct, s.m, s.body, NOW);
@@ -527,6 +535,15 @@ PT_TEST(queen_survival__test_the_queen_never_takes_a_ring_step)
 PT_TEST(queen_survival__test_normal_first_turn_keeps_off_the_ring)
 {
     // #9: no special first turn; the normal chain on the same board (her head 2 north of ours).
+    {
+        // control: the same board without her (no ring), the heading step N is taken
+        IntelSetup c(RNOW, NORMAL);
+        CHECK(c.m.reserved.count(c.m.idx(10, 9)) == 0);
+        CHECK_EQ(normal_turn::execute_turn(c.ct, c.m, c.body, RNOW), std::string("explore"));
+        CHECK_EQ(c.ct.sent, (Strs{"MOVE N"}));
+    }
+    actions::take();
+    fresh_board();
     IntelSetup s(RNOW, NORMAL, {}, {{{{10, 8}, {11, 8}}, 0}});
     CHECK(s.m.reserved.count(s.m.idx(10, 9)) == 1);
     const std::string what = normal_turn::execute_turn(s.ct, s.m, s.body, RNOW);

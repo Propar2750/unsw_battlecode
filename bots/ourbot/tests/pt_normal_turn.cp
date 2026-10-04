@@ -171,11 +171,11 @@ Setup ally_pocket()
 
 // A first turn (#9: the normal chain): an ally head on (10, 8) (body (10, 7), kelp east and west of it) has
 // (10, 9), our step north, as its last way out. Python set normal_turn._first = True here.
-Setup ally_north(const std::set<XY>& pearls = {}, const std::set<XYD>& kelp = {})
+Setup ally_north(const std::set<XY>& pearls = {}, const std::set<XYD>& kelp = {}, bool ally = true)
 {
     Setup s{make_ct(20, 20, BODY3[0]), mapping::Map(20, 20), selfbody::SelfBody()};
     s.ct.set_body(BODY3);
-    s.ct.place({{10, 8}, {10, 7}}, 4, Team::A);
+    if (ally) s.ct.place({{10, 8}, {10, 7}}, 4, Team::A);   // ally = false: the control board, same kelp
     s.ct.pearls.insert(pearls.begin(), pearls.end());
     s.ct.kelp.insert({{10, 8, 1}, {10, 8, 3}});
     s.ct.kelp.insert(kelp.begin(), kelp.end());
@@ -543,6 +543,14 @@ PT_TEST(normal_turn__test_first_turn_prefers_a_step_that_does_not_box_in_an_ally
     // #9 rewrite: was "first" (the blind step, skipping N for the ally). Now the normal chain explores, and
     // still steps east: N, its heading, boxes the ally in.
     fresh();
+    {
+        // control: the same board without the ally, N (the heading) is taken
+        auto [ct, m, body] = ally_north({}, {}, false);
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
+        CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    }
+    actions::take();
+    fresh_board();
     auto [ct, m, body] = ally_north();
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
     CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
