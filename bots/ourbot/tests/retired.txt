@@ -1,0 +1,5 @@
+# Golden cases retired on purpose (cases.hh, "retired"): they recorded v22 behaviour the bot no longer has.
+# The runner counts them per function and in its total line ("retired N"); they are not run, are no drops
+# under --strict, and a function whose every case is retired doesn't fail as "no case matched".
+# <qualname> all <reason>                          every case of the function (a deleted function)
+# <qualname> <module>.<field>=<pyval> <reason>     the cases whose BEFORE world has that field value

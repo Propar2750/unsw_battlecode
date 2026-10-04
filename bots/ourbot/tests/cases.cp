@@ -443,8 +443,27 @@ std::string args_diff_text(const std::string& py, const std::string& cpp)
 }
 
 struct Outcome {
-    enum Kind { Match, Mismatch, Drop, Error } kind;
+    enum Kind { Match, Mismatch, Drop, Error, Retired } kind;
     std::string detail;                     // the mismatch report, the drop reason, or the error
+};
+
+// One retired.txt line: which cases of a qualname are retired (see cases.hh), and why.
+struct Retire {
+    bool all = false;                       // every case; else those whose BEFORE world has module.field == value
+    std::string module, field, value, reason;
+    // world: a decoded BEFORE world. False if it has no such field (the case then runs as usual).
+    bool matches(const Val& world) const
+    {
+        auto field_of = [](const Val& obj, const std::string& name) -> const Val* {
+            if (obj.kind() != Kind::Obj) return nullptr;
+            for (const auto& f : obj.fields())
+                if (f.first == name) return &f.second;
+            return nullptr;
+        };
+        const Val* mod = field_of(world, module);
+        const Val* v = mod != nullptr ? field_of(*mod, field) : nullptr;
+        return v != nullptr && v->str() == value;
+    }
 };
 
 // A blob that is missing, unreadable or corrupt: the gate is misconfigured, so this is no drop.
@@ -461,7 +480,9 @@ Val parse_blob(const std::string& text, const char* what)
 
 // One run of a case from a clean reload of BEFORE. fresh_twin picks the cached_twin interpretation (see
 // CaseCtx::fresh_twin); *twin_seen is set when the adapter found a twin.
-Outcome run_case_once(const Case& c, const Adapter& adapter, const Options& o, bool fresh_twin, bool* twin_seen)
+// when: a retired.txt condition for this qualname (nullptr = none); a BEFORE world it matches is Retired, unrun.
+Outcome run_case_once(const Case& c, const Adapter& adapter, const Options& o, const Retire* when, bool fresh_twin,
+                      bool* twin_seen)
 {
     try {
         auto blob = [&](const std::string& sha, const char* what) {
@@ -474,9 +495,11 @@ Outcome run_case_once(const Case& c, const Adapter& adapter, const Options& o, b
             if (!t) throw CaseError{std::string(what) + ": blob " + sha + " not found"};
             return *t;
         };
-        const std::string before = blob(c.before, "BEFORE"), args = blob(c.args, "ARGS");
-        const std::string after = blob(c.after, "AFTER"), after_args = blob(c.after_args, "AFTER args");
+        const std::string before = blob(c.before, "BEFORE");
         const Val before_v = parse_blob(before, "BEFORE");
+        if (when != nullptr && when->matches(before_v)) return {Outcome::Retired, ""};
+        const std::string args = blob(c.args, "ARGS");
+        const std::string after = blob(c.after, "AFTER"), after_args = blob(c.after_args, "AFTER args");
         CaseCtx ctx(c.qualname, parse_blob(args, "ARGS"));
         ctx.set_fresh_twin(fresh_twin);
         // Port code may reach the engine through helper.hpp's unswbc::ct / unswbc::game, which nothing in a
@@ -566,13 +589,13 @@ Outcome run_case_once(const Case& c, const Adapter& adapter, const Options& o, b
 
 // A case whose adapter found a cached twin is run both ways (cached object, then a separate fresh copy), each
 // from a clean reload of BEFORE; it passes if either interpretation fully matches. Else the first run's result.
-Outcome run_case(const Case& c, const Adapter& adapter, const Options& o)
+Outcome run_case(const Case& c, const Adapter& adapter, const Options& o, const Retire* when)
 {
     bool twin_seen = false;
-    Outcome first = run_case_once(c, adapter, o, false, &twin_seen);
+    Outcome first = run_case_once(c, adapter, o, when, false, &twin_seen);
     if (first.kind == Outcome::Match || !twin_seen) return first;
     bool unused = false;
-    const Outcome second = run_case_once(c, adapter, o, true, &unused);
+    const Outcome second = run_case_once(c, adapter, o, when, true, &unused);
     if (second.kind == Outcome::Match) return second;
     return first;
 }
@@ -591,6 +614,40 @@ std::map<std::string, std::string> read_no_cases(const std::string& path)
         const std::size_t r = sp == std::string::npos ? std::string::npos : line.find_first_not_of(' ', sp);
         if (r == std::string::npos) throw std::runtime_error(path + ": " + line + ": no reason given");
         out[line.substr(b, sp - b)] = line.substr(r);
+    }
+    return out;
+}
+
+// qualname -> its Retire; {} for path "". Lines: `<qualname> all <reason>` or
+// `<qualname> <module>.<field>=<pyval> <reason>`. Throws std::runtime_error if unreadable, a line is
+// malformed or has no reason, or a qualname is listed twice.
+std::map<std::string, Retire> read_retired(const std::string& path)
+{
+    std::map<std::string, Retire> out;
+    if (path.empty()) return out;
+    std::ifstream in(path);
+    if (!in) throw std::runtime_error("cannot read " + path);
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream words(line);
+        std::string qn, which;
+        if (!(words >> qn) || qn[0] == '#') continue;
+        auto bad = [&](const std::string& why) { throw std::runtime_error(path + ": " + line + ": " + why); };
+        Retire r;
+        words >> which;
+        std::getline(words >> std::ws, r.reason);
+        if (r.reason.empty()) bad("no reason given");
+        if (which == "all") {
+            r.all = true;
+        } else {
+            const std::size_t dot = which.find('.'), eq = which.find('=');
+            if (dot == 0 || eq == std::string::npos || dot > eq || dot + 1 == eq || eq + 1 == which.size())
+                bad("expected `all` or <module>.<field>=<value>");
+            r.module = which.substr(0, dot);
+            r.field = which.substr(dot + 1, eq - dot - 1);
+            r.value = which.substr(eq + 1);
+        }
+        if (!out.emplace(qn, std::move(r)).second) bad("qualname listed twice");
     }
     return out;
 }
@@ -624,8 +681,10 @@ std::map<std::string, std::vector<fs::path>> case_files(const Options& o, std::o
 int run(const Options& o, const Registry& reg, std::ostream& out)
 {
     std::map<std::string, std::string> no_cases;
+    std::map<std::string, Retire> retired;
     try {
         no_cases = read_no_cases(o.no_cases);
+        retired = read_retired(o.retired);
     } catch (const std::exception& e) {
         out << "error: " << e.what() << "\n";
         return 1;
@@ -643,7 +702,8 @@ int run(const Options& o, const Registry& reg, std::ostream& out)
 
     const std::string saved = world::encode_world();
     bool fail = false;
-    std::size_t n_fn = 0, n_total = 0, n_match = 0, n_mismatch = 0, n_drop = 0, n_no_adapter = 0, n_error = 0;
+    std::size_t n_fn = 0, n_total = 0, n_match = 0, n_mismatch = 0, n_drop = 0, n_retired = 0, n_no_adapter = 0,
+                n_error = 0;
     for (const auto& qn : names) {
         const auto f = files.find(qn);
         std::vector<Case> all;
@@ -656,6 +716,13 @@ int run(const Options& o, const Registry& reg, std::ostream& out)
         } catch (const std::exception& e) {
             out << qn << ": case file error: " << e.what() << "\n";
             fail = true;
+            continue;
+        }
+        const auto rt = retired.find(qn);
+        const Retire* when = rt != retired.end() ? &rt->second : nullptr;
+        if (when != nullptr && when->all) {      // retired whole (a deleted function): nothing is read or run
+            out << qn << ": " << all.size() << " cases retired (retired.txt: " << when->reason << ")\n";
+            n_retired += all.size();
             continue;
         }
         const auto a = reg.find(qn);
@@ -681,16 +748,18 @@ int run(const Options& o, const Registry& reg, std::ostream& out)
             }
             continue;
         }
-        std::size_t match = 0, drop = 0, pytest = 0, game = 0;
+        std::size_t match = 0, drop = 0, retire = 0, pytest = 0, game = 0;
         std::string first_mismatch, first_drop, error;
         for (const auto& c : all) {
             ++(has_prefix(c.source, "game:") ? game : pytest);
-            const Outcome r = run_case(c, a->second, o);
+            const Outcome r = run_case(c, a->second, o, when);
             if (r.kind == Outcome::Error) {
                 error = c.source + ": " + r.detail;
                 break;
             }
-            if (r.kind == Outcome::Match) {
+            if (r.kind == Outcome::Retired) {
+                ++retire;
+            } else if (r.kind == Outcome::Match) {
                 ++match;
             } else if (r.kind == Outcome::Drop) {
                 if (drop++ == 0) first_drop = c.source + ": " + r.detail;
@@ -704,24 +773,29 @@ int run(const Options& o, const Registry& reg, std::ostream& out)
             fail = true;
             continue;
         }
-        const std::size_t mismatch = all.size() - match - drop;
-        out << qn << ": " << match << "/" << all.size() << " match, " << drop << " dropped (" << pytest << "/" << game
-            << ")\n";
+        const std::size_t run_n = all.size() - retire;   // the cases compared (or dropped)
+        const std::size_t mismatch = run_n - match - drop;
+        out << qn << ": " << match << "/" << run_n << " match, " << drop << " dropped";
+        if (retire > 0) out << ", " << retire << " retired";
+        out << " (" << pytest << "/" << game << ")\n";
         out << first_mismatch;
         if (drop > 0) out << "  first drop: " << first_drop << "\n";
-        if (match == 0) {                        // nothing compared is never a pass, --strict or not
+        if (retire > 0) out << "  retired (retired.txt: " << when->reason << ")\n";
+        if (match == 0 && run_n > 0) {           // nothing compared is never a pass, --strict or not
             out << "  FAIL: no case matched\n";
             fail = true;
         }
         if (nc != no_cases.end()) out << "  note: listed in no_cases.txt but has cases\n";
-        n_total += all.size();
+        n_total += run_n;
         n_match += match;
         n_mismatch += mismatch;
         n_drop += drop;
+        n_retired += retire;
     }
     world::load_world(Val::parse(saved));
     out << "total: " << n_fn << " functions, " << n_match << "/" << n_total << " match, " << n_mismatch
-        << " mismatched, " << n_drop << " dropped" << (o.strict ? " (strict)" : "") << ", " << n_error
+        << " mismatched, " << n_drop << " dropped" << (o.strict ? " (strict)" : "") << ", " << n_retired
+        << " retired, " << n_error
         << " with errors; " << n_no_adapter << " case files without an adapter\n";
     return (fail || n_mismatch > 0 || (o.strict && n_drop > 0)) ? 1 : 0;
 }

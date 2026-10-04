@@ -75,6 +75,7 @@ cases::Options fixture_options(const std::string& prefix)
     o.roots = {FIX};
     o.blobs = {std::string(FIX) + "/blobs"};
     o.no_cases = std::string(FIX) + "/no_cases.txt";
+    o.retired = "";                              // nothing retired unless a test says so
     return o;
 }
 Run run_with(const cases::Options& o, const cases::Registry& reg)
@@ -362,4 +363,56 @@ TEST(cases_twin_case_passes_when_the_fresh_interpretation_matches)
     Run b = run_fixture("cpptests.echo", bad);
     CHECK_EQ(b.code, 1);
     CHECK(has(b.out, "cpptests.echo: 0/3 match, 0 dropped (3/0)\n"));
+}
+
+// retired.txt: an `all` line retires a case file without reading it, adapter or not (no "no adapter" under
+// --strict); a BEFORE-field line retires only the cases whose BEFORE world has that value. Retired cases are
+// never run, never drops, and counted; a function whose every case is retired passes, one with cases left
+// must still match one of them; a malformed line is a hard error.
+TEST(cases_retired_cases_are_counted_and_never_run)
+{
+    namespace fs = std::filesystem;
+    fs::create_directories("lab/cppport/tmp");
+    auto with_retired = [](const std::string& prefix, const std::string& text) {
+        const std::string path = "lab/cppport/tmp/retired_test.txt";
+        std::ofstream(path, std::ios::trunc) << text;
+        cases::Options o = fixture_options(prefix);
+        o.exact = true;
+        o.strict = true;
+        o.retired = path;
+        return o;
+    };
+    Run n = run_with(with_retired("cpptests.no_adapter", "# a comment\ncpptests.no_adapter all gone on purpose\n"),
+                     test_registry());
+    CHECK_EQ(n.code, 0);
+    CHECK(has(n.out, "cpptests.no_adapter: 1 cases retired (retired.txt: gone on purpose)\n"));
+    CHECK(has(n.out, " 0 dropped (strict), 1 retired, 0 with errors; 0 case files without an adapter\n"));
+    int calls = 0;
+    cases::Registry counting;
+    counting["cpptests.echo"] = [&](cases::CaseCtx&) -> Val { ++calls; throw std::runtime_error("ran"); };
+    Run e = run_with(with_retired("cpptests.echo", "cpptests.echo normal_turn._first=T first-turn cases\n"), counting);
+    CHECK_EQ(e.code, 0);                               // every case retired: no "no case matched"
+    CHECK(has(e.out, "cpptests.echo: 0/0 match, 0 dropped, 3 retired (3/0)\n  retired (retired.txt: first-turn cases)\n"));
+    CHECK(has(e.out, "total: 1 functions, 0/0 match, 0 mismatched, 0 dropped (strict), 3 retired,"));
+    CHECK_EQ(calls, 0);
+    Run f = run_with(with_retired("cpptests.echo", "cpptests.echo normal_turn._first=F not these\n"), test_registry());
+    CHECK_EQ(f.code, 1);                               // no BEFORE has the value: all run, as without the line
+    CHECK(has(f.out, "cpptests.echo: 2/3 match, 0 dropped (3/0)\n"));
+    Run d = run_with(with_retired("cpptests.drop", "cpptests.drop pearls.claimed=&intel.claimed the match\n"),
+                     test_registry());
+    CHECK_EQ(d.code, 1);                               // the one left is a drop: nothing matched
+    CHECK(has(d.out, "cpptests.drop: 0/1 match, 1 dropped, 1 retired (2/0)\n"));
+    CHECK(has(d.out, "  FAIL: no case matched\n"));
+    for (const char* bad : {"cpptests.echo all\n", "cpptests.echo first_turn why\n", "cpptests.echo .x=T why\n",
+                            "cpptests.echo a.=T why\n", "cpptests.echo a.b= why\n",
+                            "cpptests.echo all a\ncpptests.echo all b\n"}) {
+        Run b = run_with(with_retired("cpptests.echo", bad), test_registry());
+        CHECK_EQ(b.code, 1);
+        CHECK(has(b.out, "error: lab/cppport/tmp/retired_test.txt: "));
+    }
+    cases::Options missing = fixture_options("cpptests.echo");
+    missing.retired = "lab/cppport/tmp/no_such_retired.txt";
+    Run m = run_with(missing, test_registry());
+    CHECK_EQ(m.code, 1);
+    CHECK(has(m.out, "error: cannot read lab/cppport/tmp/no_such_retired.txt\n"));
 }

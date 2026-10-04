@@ -22,6 +22,11 @@
 //     and a failure with --strict; a function with cases of which none matched fails the run anyway.
 //   - error: a blob is missing, unreadable or corrupt (gzip or pyval): a misconfigured gate. The
 //     function stops there and the run fails.
+//   - retired: listed in retired.txt (Options::retired), which names the qualname and which of its cases
+//     (`all`, or those whose BEFORE world has a field equal to a value) and why: the case recorded v22
+//     behaviour the bot no longer has on purpose. A retired case is not run (an `all` rule reads no blob),
+//     is counted per function and in the total, and is neither a drop (--strict) nor a mismatch; a
+//     function whose cases are all retired doesn't fail as "no case matched". Never silent.
 #pragma once
 #include "pyval.hh"
 #include "world.hh"
@@ -252,14 +257,15 @@ struct Options {
     std::vector<std::string> roots{"lab/cppport/cases", "lab/cppport/cases_game"};   // a missing one is noted
     std::vector<std::string> blobs{"lab/cppport/blobs"};                             // searched in order
     std::string no_cases = "bots/ourbot/tests/no_cases.txt";
+    std::string retired = "bots/ourbot/tests/retired.txt";       // "" = nothing retired
     bool strict = false;                 // a drop, or a selected case file without an adapter, fails
 };
 // Default paths are relative to the repo root: run from there (from a worktree, pass absolute
 // --cases-root / --blobs).
 // Runs every case of every selected function; one line per function, the first mismatch in full, the
-// first drop's reason, a total line. Returns 1 on: any mismatch; a selected function with cases and none
-// matched; a missing, unreadable or corrupt blob, or an unreadable case file or no_cases.txt (hard
-// errors); a registered function with no cases that isn't in no_cases.txt; an empty selection; and with
+// first drop's reason, a total line. Returns 1 on: any mismatch; a selected function with cases not
+// retired and none matched; a missing, unreadable or corrupt blob, or an unreadable case file, no_cases.txt or retired.txt
+// (hard errors); a registered function with no cases that isn't in no_cases.txt; an empty selection; and with
 // strict, any drop or a selected case file without an adapter. Else 0. The world is put back as it was.
 int run(const Options& o, const Registry& reg, std::ostream& out);
 // `<qualname>\t<cases>` for each selected registered qualname (+ `\tno_cases: <reason>`).
