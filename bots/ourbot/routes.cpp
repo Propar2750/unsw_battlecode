@@ -163,6 +163,25 @@ int _advance(const mapping::Map& m, std::vector<int>& body, std::set<int>& eaten
     return t;
 }
 
+int _first_leg(const mapping::Map& m, const pathfinding::Search& s, int p, std::vector<int>& body,
+               std::set<int>& eaten, std::vector<int>& path, int now)
+{
+    path = s.path_tiles(p).value();   // None would crash in Python's _advance (TypeError)
+    return _advance(m, body, eaten, path, 0, now);
+}
+
+void _veto_first(const mapping::Map& m, const pathfinding::Search& s, int c, const std::vector<int>& body_tiles,
+                 int now, const policy::Policy& pol)
+{
+    std::vector<int> body(body_tiles);
+    std::set<int> eaten;
+    std::vector<int> path;
+    if (_first_leg(m, s, c, body, eaten, path, now) < 0) return;   // runs into our own body: no check, no veto
+    // the same body as [c]'s final one: a cache hit when [c] is walked too
+    if (safety::safe_check(m, body, {}, now, false, pol) == safety::NO_WAY_BACK)
+        pearls::veto.set(c, now + hp::PEARL_VETO_ROUNDS);
+}
+
 std::optional<Walk> walk(const mapping::Map& m, const pathfinding::Search& s, const std::vector<int>& seq,
                          const std::vector<int>& body_tiles, int now, Legs& legs, bool portals)
 {
@@ -176,8 +195,7 @@ std::optional<Walk> walk(const mapping::Map& m, const pathfinding::Search& s, co
         if (eaten.count(p) != 0) return std::nullopt;
         std::vector<int> path;
         if (i == 0) {
-            path = s.path_tiles(p).value();   // None would crash in Python's _advance (TypeError)
-            t = _advance(m, body, eaten, path, t, now);
+            t = _first_leg(m, s, p, body, eaten, path, now);
         } else {
             std::optional<std::vector<int>> leg = _leg(m, cur, p, now, legs, nullptr, portals);
             if (!leg) return std::nullopt;     // ignoring our body can only help: round it can't reach p either
@@ -225,6 +243,7 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
         on_way.set(c, std::set<int>(tiles.begin(), tiles.end()));
     }
     int walks = 0;
+    std::set<int> first_checked;         // first pearls _veto_first has already checked this plan
     std::optional<Route> best;
     for (const auto& [est, r_, nrank_, seq] : ranked(m, *s, cands)) {
         if (walks >= max_walks || checks >= max_checks || (best && est < best->score)) break;
@@ -236,6 +255,8 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
             if (!disjoint) continue;   // a later pearl is eaten on the way to the first: walk() says None
         }
         walks += 1;
+        // every first pearl of a walked sequence, once per plan, outside the budget; the end pearl is never blamed
+        if (first_checked.insert(seq[0]).second) _veto_first(m, *s, seq[0], body_tiles, now, pol);
         std::optional<Walk> w = walk(m, *s, seq, body_tiles, now, legs, pol.cross_portals);
         if (!w) continue;
         auto& [k, steps, final, walked] = *w;
