@@ -202,13 +202,20 @@ PT_TEST(queen_cpu__test_enemy_check_pre_equals_enemy_check_with_sonar_reports)
         for (const policy::Policy* pol : POLS) {
             pt::reset();
             auto [ct, m, body] = setup(QUEEN10, board);
-            intel::board.reported = {m.idx(14, 7)};
+            // #34: was (14, 7); a report now flags only tiles it can reach, and on boards 2 and 3 the enemy
+            // bodies and kelp wall (14, 7) off from every end tile. (10, 6) reaches (10, 9) on all three.
+            intel::board.reported = {m.idx(10, 6)};
             const std::vector<int>& tiles = body.tiles;
             const defense::Ends ends = defense::end_tiles(m, tiles, m.idx(10, 10), NOW, static_cast<int>(tiles.size()));
             const int depth = defense_depth(tiles);
             const auto reaches = safety::enemy_reaches(m, NOW, known(tiles, static_cast<std::size_t>(depth)), *pol);
             bool any = false;
-            for (const auto& kv : ends) any = any || safety::reported_danger(m, kv.first);
+            for (const auto& [e, end] : ends) {   // #34: each end's after-body, -1 dropped, as defend passes
+                std::set<int> after;
+                for (int t : std::get<2>(end))
+                    if (t >= 0) after.insert(t);
+                any = any || safety::reported_danger(m, e, after, NOW);
+            }
             CHECK(any);
             for (const auto& [e, end] : ends) {
                 const std::vector<int>& before = std::get<1>(end);

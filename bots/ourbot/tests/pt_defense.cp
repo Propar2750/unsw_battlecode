@@ -235,3 +235,21 @@ PT_TEST(defense__test_choose_checks_every_end_when_all_are_dead_ends)
     const C r = seeded_choose(m, cands, {12});
     CHECK(r == (C{11, TRAPPED, 40, 12}));   // the biggest pocket, found past the cap
 }
+
+// --- #34: a sonar report flags an end only if its enemy could reach it past her body after that end's path
+// (spec docs/specs/2026-10-04-queen-death-34.md §2) ---
+
+PT_TEST(defense__test_defense_ignores_a_report_walled_off_by_kelp)
+{
+    // as test_defense_avoids_a_tile_a_reported_enemy_could_see, but kelp west of x = 7, y = 7..13 walls the
+    // reported head (6, 10) off from W (9, 10) (more than 5 steps round): W is not flagged, so W as with no report
+    std::set<XYD> kelp;
+    for (int y = 7; y < 14; ++y) kelp.insert({7, y, W});
+    auto [ct, m, body] = setup(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, kelp, {{9, {true, 2}}});
+    see_rest(m);
+    intel::board.reported = {m.idx(6, 10)};
+    const int w_end = m.idx(9, 10);
+    CHECK(!safety::reported_danger(m, w_end, {m.idx(10, 11), m.idx(10, 10), w_end}, NOW));
+    CHECK(defense::defend(ct, m, body, NOW) == true);
+    CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
+}

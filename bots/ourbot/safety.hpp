@@ -125,7 +125,10 @@ bool _can_reach(const mapping::Map& m, int h, int idx, int length, const std::se
 std::set<int> reach_set(const mapping::Map& m, int h, int length, const std::set<int>& blocked,
                         int now);                                                                // safety.py:396
 std::optional<int> reach_length(const mapping::Map& m, int h, const policy::Policy& pol);       // safety.py:441
-bool reported_danger(const mapping::Map& m, int idx);                                            // safety.py:458
+// safety.py:458. True if a sonar-reported enemy tile r could see idx (wrapped Chebyshev VISION_RADIUS) and could
+// reach it (#34): idx == r, or _can_reach(m, r, idx, 4 * SPRINT_ATTACK_MAX_STEPS, post_set, now), post_set being
+// our body after the move. Report age is ignored. idx < 0 or no reports: false.
+bool reported_danger(const mapping::Map& m, int idx, const std::set<int>& post_set, int now);
 bool portal_side(const mapping::Map& m, int idx);                                                // safety.py:489
 // True if an enemy head seen this round can sprint onto idx and m.my_length (our length at turn start, before
 // any pearl on idx) is greater than its length (#26). The queen's fear_all skips the length test.

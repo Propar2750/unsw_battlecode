@@ -38,10 +38,15 @@ bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfB
         if (safety::enemy_check_pre(m, e, now, std::get<1>(end), reaches, POL, false)) flagged.insert(e);
     if (flagged.empty()) return false;
     if (POL.avoid_reported_enemies) {
-        // a tile a sonar-reported enemy could see her on counts as flagged when choosing (sonar spec §6)
+        // a tile a sonar-reported enemy could see her on, and reach past her body after that end's path (#34),
+        // counts as flagged when choosing (sonar spec §6)
         std::set<int> add;
-        for (const auto& kv : ends)
-            if (safety::reported_danger(m, kv.first)) add.insert(kv.first);
+        for (const auto& [e, end] : ends) {
+            std::set<int> after;
+            for (int t : std::get<2>(end))
+                if (t >= 0) after.insert(t);
+            if (safety::reported_danger(m, e, after, now)) add.insert(e);
+        }
         flagged.insert(add.begin(), add.end());
     }
     if (POL.avoid_portal_tiles) {

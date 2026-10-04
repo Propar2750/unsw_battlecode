@@ -590,6 +590,9 @@ PT_TEST(queen_turn__test_968480_cornered_queen_runs_past_a_far_report_not_into_t
     intel::board.reported = {m.idx(1, 5)};
     FakeCt ct(20, 20, {19, 1}, 9, 0, Team::A, D::EAST, -1);
     config::DEBUG = true;
-    CHECK_EQ(queen_turn::_fallback(ct, m, body, m.idx(19, 1), NOW, E), "risky");   // flagged S beats the dead end
+    // #34 §2: the report cannot reach S, so S is not flagged and the plain fallback takes it (with §1a alone S
+    // was flagged and she reached it as "risky": flagged S beats the dead end)
+    CHECK(!flagged(m, body, 19, 2));
+    CHECK_EQ(queen_turn::_fallback(ct, m, body, m.idx(19, 1), NOW, E), "fallback");
     CHECK_EQ(ct.sent, (Strs{"MOVE S"}));
 }
