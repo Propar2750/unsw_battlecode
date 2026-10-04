@@ -1,5 +1,6 @@
 // Port of main.py (spec docs/specs/2026-10-03-cpp-port.md §5, plan Task 27): the per-turn driver.
-// Every turn: update the map, our body, enemy lengths and sonar intel, then this dragon's turn, then sonar.
+// Every turn: update the map (then its symmetry mirror-fill), our body, enemy lengths and sonar intel, then this
+// dragon's turn, then sonar.
 //
 // main.py's gc.disable/gc.freeze/gc.enable and the lazy planner imports (queen_turn / normal_turn, and safety
 // under DEBUG) have no C++ equivalent and are dropped: both planners are linked in, and the one played is
@@ -18,6 +19,7 @@
 #include "queen_turn.hpp"
 #include "safety.hpp"
 #include "selfbody.hpp"
+#include "symmetry.hpp"
 #include <iostream>
 #include <string>
 #include <variant>
@@ -59,6 +61,7 @@ int main()
     while (unswbc::update(ct, game)) {
         int now = game.get_round_num();
         m.update(ct, now);                                // vision -> map (pearls, edges, other dragons)
+        symmetry::sym.update(m, now);                     // narrow down the map's symmetry; once known, mirror-fill
         body.update(ct, m);                               // last turn's prediction, checked -> self layer
         enemy_length::enemies.update(ct, m);              // enemy segments in view -> length estimates
         intel::board.update(ct, m, now, pol);             // sonar inbox -> queen position, enemy reports, merge, claims
@@ -69,6 +72,10 @@ int main()
             safety::friendly_log.clear();
             for (const PyLogLine& line : portalprobe::probe.log) print_log(line);
             portalprobe::probe.log.clear();
+            if (symmetry::sym.resolved_round == now)       // once: the turn the symmetry resolved
+                ct.output_log("SYM", symmetry::NAMES[static_cast<std::size_t>(symmetry::sym.resolved())], now);
+            if (symmetry::sym.off_round == now)            // once: a contradiction turned symmetry off
+                ct.output_log("SYM", "none", now);
             ct.output_log("TURN", now, role, did);        // what the turn did: pearl, explore, fallback, split, ...
         }
         body.predict(ct, m);                              // replay this turn's action for next turn
