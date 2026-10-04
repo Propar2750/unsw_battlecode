@@ -121,9 +121,22 @@ TEST(split_trapped_one_open_exit)
     open_edge(m, 2, 1, mapping::N);
     open_edge(m, 2, 0, mapping::N);                                // (2,0) wraps north to (2,15): the region
     CHECK(!safety::split_trapped(m, body5(m), 2, NOW28, POL28));
-    // another dragon on the way out never blocks (max_age -1)
+    // another dragon further along the way out never blocks (max_age -1)
     m.occ[static_cast<std::size_t>(m.idx(2, 1))] = static_cast<int>(mapping::pack_occ(1, 1, 0, 9));
     CHECK(!safety::split_trapped(m, body5(m), 2, NOW28, POL28));
+}
+
+TEST(split_trapped_dragon_on_the_first_step)
+{
+    Map m = walled();
+    north_pocket(m);
+    open_edge(m, 2, 1, mapping::N);
+    open_edge(m, 2, 0, mapping::N);
+    const std::size_t first = static_cast<std::size_t>(m.idx(2, 2));
+    m.occ[first] = static_cast<int>(mapping::pack_occ(1, 1, 0, 9));
+    CHECK(safety::split_trapped(m, body5(m), 2, NOW28, POL28));    // seen this round on the only first step: blocked
+    m.last_seen[first] = NOW28 - 1;
+    CHECK(!safety::split_trapped(m, body5(m), 2, NOW28, POL28));   // seen last round: it may have moved
 }
 
 TEST(split_trapped_fogged_exit_is_room)

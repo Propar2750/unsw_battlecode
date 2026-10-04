@@ -113,8 +113,8 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
                   const policy::Policy& pol);                                                    // safety.py:234
 // issue #28: true only when the child split off our tail (k segments; head tiles[0], body tail first
 // tiles[k-1..0]) is sure to have no room on its first turn. The parent (tiles[k:], >= 0) is held still and
-// blocks; other dragons never block (max_age -1). Every first step from tiles[0] is tried: kelp, the child's
-// body and the parent are skipped; a portal with an unknown exit (nbr -2) is not a sure trap (false); a pearl
+// blocks; a dragon seen this round blocks the first step, but no later one (max_age -1). Every first step from
+// tiles[0] is tried: kelp, the child's body, the parent and a dragon seen this round are skipped; a portal with an unknown exit (nbr -2) is not a sure trap (false); a pearl
 // on the step grows the child by one. Any room-search code but NO_WAY_BACK (ROOM, or fog UNKNOWN_NO_PATH) is a
 // way out (false). tiles empty or an unknown tail (tiles[0] < 0): false. -1 tiles in the child or the parent
 // are skipped (neither body nor blocked). k is clamped to [0, len(tiles)]. Not cached.

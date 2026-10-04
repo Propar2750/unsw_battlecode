@@ -200,6 +200,8 @@ bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, 
         if (nxt == -1) continue;                             // kelp / wall
         if (nxt == -2) return false;                         // a portal with an unknown exit: not a sure trap
         if (child_set.count(nxt) != 0 || parent.count(nxt) != 0) continue;
+        if (m.occ[static_cast<std::size_t>(nxt)] != 0 && m.last_seen[static_cast<std::size_t>(nxt)] == now)
+            continue;                                        // a dragon seen this round blocks the first step
         const std::vector<int> after = final_body(child, {nxt}, pearl[static_cast<std::size_t>(nxt)] != 0);
         pathfinding::VirtualBody vb(after);
         for (int p : parent) vb.seg.set(p, BLOCKED);
