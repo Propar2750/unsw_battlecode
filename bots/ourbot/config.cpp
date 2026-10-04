@@ -1,6 +1,6 @@
 // Port of config.py. DEBUG is true iff a debug.flag file exists in the start dir
-// or one of its next 3 ancestors. Native: start dir = process cwd = cpp/.unswbc-build,
-// so bots/ourbot/cpp/debug.flag is 1 parent up. Sandbox: cwd is "/", no flag -> false.
+// or one of its next 3 ancestors. Native: start dir = process cwd = bots/ourbot/.unswbc-build,
+// so bots/ourbot/debug.flag is 1 parent up. Sandbox: cwd is "/", no flag -> false.
 #include "config.hpp"
 #include <filesystem>
 #include <system_error>

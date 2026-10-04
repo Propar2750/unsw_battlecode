@@ -1,0 +1,5 @@
+# ourbot in C++ (port of tag v22, spec docs/specs/2026-10-03-cpp-port.md). unswbc compiles every file
+# whose NAME matches include, anywhere under this folder: the tests in tests/ are .cc/.hh so they never match.
+[project]
+language = "c++"
+include = [ "*.cpp", "*.hpp" ]
