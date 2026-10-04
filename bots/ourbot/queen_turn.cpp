@@ -137,9 +137,10 @@ std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::
             return "risky";
         }
     }
+    const int k = movement::trapped_split(ct, m, head, now, POL);   // #34: the k trapped splits, for the log
     const std::string what = movement::trapped(ct, m, head, now, POL);   // 4.3-4.5
     if (what == "split" && config::DEBUG)
-        ct.output_log("QUEEN fallback", now, "split", hp::QUEEN_FALLBACK_SPLIT, ct.get_length());
+        ct.output_log("QUEEN fallback", now, "split", k, ct.get_length());
     return what;
 }
 

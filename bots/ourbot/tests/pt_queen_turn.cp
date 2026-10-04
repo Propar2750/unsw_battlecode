@@ -189,6 +189,19 @@ PT_TEST(queen_turn__test_splits_only_when_no_step_is_legal)
     CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN fallback 5 split 2 4");
 }
 
+// #34 §3: boxed by kelp and her own body (certain death), a length-6 queen splits off all but 2, and the
+// fallback's DEBUG line logs the k actually split (was hp::QUEEN_FALLBACK_SPLIT whatever was sent)
+PT_TEST(queen_turn__test_certain_death_splits_all_but_2_and_logs_that_k)
+{
+    config::DEBUG = true;
+    no_rule_split();
+    const std::set<XYD> box = {{10, 10, N}, {10, 10, E}, {10, 10, W}};
+    auto [ct, m, body] = setup(20, 20, {{10, 10}, {10, 11}, {10, 12}, {10, 13}, {10, 14}, {10, 15}}, std::nullopt, box);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 4"}));
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN fallback 5 split 4 6");
+}
+
 PT_TEST(queen_turn__test_least_risky_avoids_an_enemy_head_in_reach)
 {
     // length 3 in a 1-tall corridor y=9, x=7..13, head (10, 9) facing N into kelp; W and E are legal
