@@ -27,12 +27,15 @@ REGISTER("mapping.unpack_occ", [](cases::CaseCtx& c) -> Val {
 // world excludes; C++ has no such globals (spec §5: one update path). A no-op returning None, as Python returns.
 REGISTER("mapping._build_enum_maps", [](cases::CaseCtx&) -> Val { return Val::none(); });
 
+// v22's lazy=True (positional 3 or keyword) has no C++ twin since issue #9: an AdapterError (a loud
+// mismatch); those cases are retired in retired.txt.
 REGISTER("mapping.Map.__init__", [](cases::CaseCtx& c) -> Val {
     const int w = c.int_arg(1), h = c.int_arg(2);
     bool lazy = false;
     if (c.n_args() > 3) lazy = c.bool_arg(3);
     else if (c.has_kw("lazy")) lazy = c.kw<bool>("lazy");
-    c.init_self(Map(w, h, lazy));
+    if (lazy) throw cases::AdapterError{"Map(lazy=True): lazy rows are gone since issue #9"};
+    c.init_self(Map(w, h));
     return Val::none();
 });
 
@@ -46,37 +49,6 @@ REGISTER("mapping.Map.xy", [](cases::CaseCtx& c) -> Val {
 
 REGISTER("mapping.Map.geo", [](cases::CaseCtx& c) -> Val {
     return Val::integer(c.arg<Map>(0).geo(c.int_arg(1)));
-});
-
-REGISTER("mapping.Map.build_rows", [](cases::CaseCtx& c) -> Val {
-    c.arg<Map>(0).build_rows(c.int_arg(1), c.int_arg(2));
-    return Val::none();
-});
-
-REGISTER("mapping.Map.build_all", [](cases::CaseCtx& c) -> Val {
-    c.arg<Map>(0).build_all();
-    return Val::none();
-});
-
-// Python's ids (range(n) / list(range(n)), recorded as a list) is always 0..n-1 in the bot; the C++
-// _build_row takes ids[k] == k, so any other ids can't be expressed: an AdapterError (a loud mismatch).
-REGISTER("mapping.Map._build_row", [](cases::CaseCtx& c) -> Val {
-    Map& m = c.arg<Map>(0);
-    const int y = c.int_arg(1);
-    const std::vector<int>& ids = c.arg<std::vector<int>>(2);
-    if (static_cast<int>(ids.size()) != m.n) throw cases::AdapterError{"_build_row: ids is not range(n)"};
-    for (int k = 0; k < m.n; ++k)
-        if (ids[static_cast<std::size_t>(k)] != k) throw cases::AdapterError{"_build_row: ids is not range(n)"};
-    m._build_row(y);
-    return Val::none();
-});
-
-REGISTER("mapping.Map._build_rows_of", [](cases::CaseCtx& c) -> Val {
-    Map& m = c.arg<Map>(0);
-    std::vector<int> tiles;
-    for (int i = 1; i < c.n_args(); ++i) tiles.push_back(c.int_arg(i));
-    m._build_rows_of(tiles);
-    return Val::none();
 });
 
 REGISTER("mapping.Map.set_edge", [](cases::CaseCtx& c) -> Val {

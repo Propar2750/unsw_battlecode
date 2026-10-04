@@ -366,7 +366,9 @@ TEST(cases_twin_case_passes_when_the_fresh_interpretation_matches)
 }
 
 // retired.txt: an `all` line retires a case file without reading it, adapter or not (no "no adapter" under
-// --strict); a BEFORE-field line retires only the cases whose BEFORE world has that value. Retired cases are
+// --strict); a BEFORE-field line retires only the cases whose BEFORE world has that value, an args~ line only
+// those whose ARGS text contains its text; a `*` line is the rule of every function without its own. Retired
+// cases are
 // never run, never drops, and counted; a function whose every case is retired passes, one with cases left
 // must still match one of them; a malformed line is a hard error.
 TEST(cases_retired_cases_are_counted_and_never_run)
@@ -398,13 +400,22 @@ TEST(cases_retired_cases_are_counted_and_never_run)
     Run f = run_with(with_retired("cpptests.echo", "cpptests.echo normal_turn._first=F not these\n"), test_registry());
     CHECK_EQ(f.code, 1);                               // no BEFORE has the value: all run, as without the line
     CHECK(has(f.out, "cpptests.echo: 2/3 match, 0 dropped (3/0)\n"));
+    Run a = run_with(with_retired("cpptests.echo", "cpptests.echo args~((5,) the args-5 case\n"), test_registry());
+    CHECK_EQ(a.code, 1);                               // echo_match retired; echo_wrong_after still mismatches
+    CHECK(has(a.out, "cpptests.echo: 1/2 match, 0 dropped, 1 retired (3/0)\n"));
+    Run star = run_with(with_retired("cpptests.echo", "* args~((5,) any function\n"), test_registry());
+    CHECK(has(star.out, "cpptests.echo: 1/2 match, 0 dropped, 1 retired (3/0)\n"));
+    Run own = run_with(with_retired("cpptests.echo", "* args~((5,) any function\ncpptests.echo args~((1,) its own\n"),
+                       test_registry());
+    CHECK_EQ(own.code, 0);                             // its own line wins: echo_wrong_after retired, echo_match runs
+    CHECK(has(own.out, "cpptests.echo: 2/2 match, 0 dropped, 1 retired (3/0)\n"));
     Run d = run_with(with_retired("cpptests.drop", "cpptests.drop pearls.claimed=&intel.claimed the match\n"),
                      test_registry());
     CHECK_EQ(d.code, 1);                               // the one left is a drop: nothing matched
     CHECK(has(d.out, "cpptests.drop: 0/1 match, 1 dropped, 1 retired (2/0)\n"));
     CHECK(has(d.out, "  FAIL: no case matched\n"));
     for (const char* bad : {"cpptests.echo all\n", "cpptests.echo first_turn why\n", "cpptests.echo .x=T why\n",
-                            "cpptests.echo a.=T why\n", "cpptests.echo a.b= why\n",
+                            "cpptests.echo a.=T why\n", "cpptests.echo a.b= why\n", "cpptests.echo args~ why\n", "* all why\n",
                             "cpptests.echo all a\ncpptests.echo all b\n"}) {
         Run b = run_with(with_retired("cpptests.echo", bad), test_registry());
         CHECK_EQ(b.code, 1);

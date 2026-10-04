@@ -98,23 +98,17 @@ TEST(mapping_portal_third_endpoint_relinks_the_first_two) {
     CHECK_EQ(m.edge[216], 3);
 }
 
-// mapping.py:209: an eager Map with w == 0 raises (range step 0); a lazy one returns before that loop.
-TEST(mapping_eager_zero_width_raises_lazy_does_not) {
+// mapping.py:209: Map with w == 0 raises (range step 0).
+TEST(mapping_zero_width_raises) {
     bool threw = false;
     try { Map m(0, 5); } catch (const std::invalid_argument&) { threw = true; }
     CHECK(threw);
-    Map lazy(0, 5, true);
-    CHECK(!lazy.complete);
-    CHECK_EQ(lazy._todo, 5);
 }
 
-// mapping.py:204: an eager Map with w > 0 and h == 0 raises ValueError (Python: "attempt to assign sequence of
-// size 3 to extended slice of size 0"); a lazy one does not.
-TEST(mapping_eager_zero_height_raises_lazy_does_not) {
+// mapping.py:204: Map with w > 0 and h == 0 raises ValueError (Python: "attempt to assign sequence of
+// size 3 to extended slice of size 0").
+TEST(mapping_zero_height_raises) {
     bool threw = false;
     try { Map m(3, 0); } catch (const std::invalid_argument&) { threw = true; }
     CHECK(threw);
-    Map lazy(3, 0, true);
-    CHECK(!lazy.complete);
-    CHECK_EQ(lazy._todo, 0);
 }

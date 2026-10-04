@@ -24,7 +24,8 @@
 //   - error: a blob is missing, unreadable or corrupt (gzip or pyval): a misconfigured gate. The
 //     function stops there and the run fails.
 //   - retired: listed in retired.txt (Options::retired), which names the qualname and which of its cases
-//     (`all`, or those whose BEFORE world has a field equal to a value) and why: the case recorded v22
+//     (`all`, those whose BEFORE world has a field equal to a value, or those whose ARGS text contains a
+//     string; qualname `*` is the rule of every function without its own line) and why: the case recorded v22
 //     behaviour the bot no longer has on purpose. A retired case is not run (an `all` rule reads no blob),
 //     is counted per function and in the total, and is neither a drop (--strict) nor a mismatch; a
 //     function whose cases are all retired doesn't fail as "no case matched". Never silent.
