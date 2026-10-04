@@ -50,3 +50,21 @@ Things that differ from the old first turn:
 ## 5. Open questions (my recommendation first)
 1. **The queen too?** Yes: "not any special first turn thought".
 2. **Golden cases:** retire only the cases this change affects (§4.2), and keep the rest as a v22 parity suite until more modules change.
+
+## 6. Results (2026-10-04)
+- **Tests:** run_tests.sh gives 132 tests, 0 failed.
+  - Golden cases: 166,291/166,291 matched, plus 8,628 retired (`tests/retired.txt`). The sweep was stopped part-way when the user dropped it as a gate.
+- **Same-seed comparison against the baseline (3c3c238):** every game first differs at round 0, on every starting dragon's first turn.
+- **CPU (sandboxed, 12 games on help, big_empty, stronghold, maze, unsw and Colosseum against botv7):** 0 turns over 100M and 0 hidden restarts. The worst turn is 16.5M and the worst first turn 15.0M.
+- **#27:** the bot now splits on round 0 (default, devil, schooltime). On trophy, neither the baseline nor the new bot splits before round 5.
+- **Arena A/B (138 games, all maps, against the baseline): 67-70.**
+  - hit_self deaths went from 44 to 522. The cause: a newborn child's neck is directly behind its facing, about 13% of the time across a portal, which vision can't see, so the planner stepped back through it.
+  - **Fixed in 40bc1ad:** selfbody puts an unseen neck behind the facing. An unlinked back portal becomes `Map::self_wall` for that turn. This is a body-model rule, not a first-turn branch.
+  - After the fix (24 games on portals, maze, slithery_fight and Colosseum): hit_self 348 → 0, and child collisions 4.95% → 2.25% (baseline 2.29%). Wins went 8-16 against the baseline.
+- **Known regression, not fixed here (to be fixed separately):**
+  - **Children re-split into a dead end.** A newborn child splits again on its first turn, and the grandchild spawns trapped and dies on its birth round (`no_valid_action`).
+  - On slithery_fight and maze, birth-round deaths whose parent was itself born at most 1 round earlier: 465 with the fix vs 35 for the baseline.
+  - Cause: `splitting::decide` never checks that the child has a way out. #9 makes this much more likely right after a pocket exit (found by session f7).
+- **Follow-ups:**
+  - `safety::escape_check` still models the child's first step as the old heading-first step.
+  - A queen boxed in by an ally on her first turn now splits without calling distress.
