@@ -22,6 +22,34 @@ After the answer (end pearl: not sound; first pearl: sound, it is the same body 
 
 > 1. i think length is less of a factor but alright . and alright doing atleast 2. though a clarifying question when do we do the room check , do we do it on the first pearl as well because as far as im aware in the find _nearest pearl we vetoed the pearl out when the pearl failed the room check right ?
 
+After the measurement (§4 result below), on a two-pass planner that would replace `find_nearest_pearl`:
+
+> think of one good strategy which removes need for two seperate functions.
+
+Then the scope was cut:
+
+> alright lets not remove find_nearest_pearl right now and also hence lets remove the veto from routes::plan . i am keeping find nearrest pearl rn for surity and as a backup and anything in included in the routes just because of that should be removed essentially the changes that i want to keep are that the route_check allows to go into fog and the increased limits to find a better path
+
+## Final scope (2026-10-04)
+
+The branch keeps **§1 (7 candidates, 8 checks, 24 walks)** and **§2 (FOG routes, sprinted with the room check)**.
+`find_nearest_pearl` stays unchanged, as the backup after `routes::plan`, and it keeps writing its own vetoes.
+
+Dropped: **§3** (the planner's first-pearl veto; reverted in 50cb1b8) and **§4** (the `PEARL nearest` DEBUG log,
+reverted in f5e9565, and the removal of `find_nearest_pearl`). The two-pass planner was not built.
+
+Measurement before the cut, kept for later: on the 60 v23 ladder games re-run with this branch,
+`find_nearest_pearl` moved a dragon on 1978 of 267425 dragon-turns (0.74%); 75% of them were on Slithery Fight. In
+10 re-run games with diagnostics (1661 hits), the planner returned no route every time. The reasons:
+- 84%: the one-pearl route to that pearl was never walked, because failing multi-pearl orderings used up the
+  24-walk budget;
+- 11%: the planner's body model said `NO_WAY_BACK` and `find_nearest_pearl`'s did not;
+- 3%: the walk hit our own body;
+- 1%: the pearl was not in the first 7 candidates;
+- 0.5%: the FOG gate rejected the route.
+
+The rest of this file is the original spec. Sections 3 and 4, and the Delivery steps for them, are history.
+
 ## Why
 
 `find_nearest_pearl` runs only after `routes::plan` found pearl candidates but returned no route. It can still find
