@@ -74,6 +74,9 @@ Tile `i` is a candidate when all of these hold:
      `0 < m.next_spawn[i] <= min(eat, now + PROBABLE_SPAWN_HORIZON)`.
      A countdown that already fired while nobody watched (`next_spawn <= now`) passes too.
    - **(ii) stale:** `now - m.last_seen[i] >= PROBABLE_STALE_ROUNDS`.
+     Since symmetry (docs/specs/2026-10-04-symmetry.md): only for a tile we have seen (`last_seen >= 0`). A never-seen
+     pearl tile is a mirror tile with a copied timer, and counts by rule (i) only (user: "it should go for a probable
+     pearl in the symmetric area , due to the pearl counter only").
 
 `length` is `body_tiles.size()`.
 
