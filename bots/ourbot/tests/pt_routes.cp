@@ -1,6 +1,7 @@
 // Port of v22 tests/test_routes.py (19 tests; 18 ported, 1 not ported: see NOT_PORTED).
 #include "check.hh"
 #include "hyperparameters.hpp"
+#include "movement.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
 #include "portalprobe.hpp"
@@ -30,7 +31,9 @@ struct Pocket {
     mapping::Map m;
     std::vector<int> body;
 };
-Pocket pocket(const XYs& pearl_xys = {{5, 4}, {5, 3}, {5, 2}}, const XYs& body_xys = {{5, 6}, {5, 5}})
+// fog: (x, y, d) edges of open tiles left unseen, e.g. {{5, 2, N}} fogs the dead end's far side.
+Pocket pocket(const XYs& pearl_xys = {{5, 4}, {5, 3}, {5, 2}}, const XYs& body_xys = {{5, 6}, {5, 5}},
+              const std::vector<std::tuple<int, int, int>>& fog = {})
 {
     mapping::Map m = blank(12, 12);
     XYs open;
@@ -39,7 +42,7 @@ Pocket pocket(const XYs& pearl_xys = {{5, 4}, {5, 3}, {5, 2}}, const XYs& body_x
     open.push_back({5, 4});
     open.push_back({5, 3});
     open.push_back({5, 2});
-    carve(m, open);
+    carve(m, open, fog);
     std::vector<int> b = body_at(m, body_xys);
     for (const auto& [x, y] : pearl_xys) put_pearl(m, x, y);
     return Pocket{std::move(m), std::move(b)};
@@ -66,6 +69,17 @@ PT_TEST(routes__test_candidates_in_bfs_order_up_to_the_cap)
     hp::ROUTE_CANDIDATES = 2;
     pathfinding::clear_cache();
     CHECK_EQ(std::get<1>(routes::candidates(m, m.idx(5, 5), 1, body, policy::NORMAL)), tiles(m, XYs{{5, 3}, {7, 5}}));
+    // the default cap is 7: with 9 pearls in reach, the first 7 in BFS order
+    for (auto [x, y] : XYs{{3, 5}, {2, 5}, {5, 2}, {6, 3}, {4, 3}, {8, 6}}) put_pearl(m, x, y);
+    hp::ROUTE_CANDIDATES = 99;
+    pathfinding::clear_cache();
+    const std::vector<int> all = std::get<1>(routes::candidates(m, m.idx(5, 5), 1, body, policy::NORMAL));
+    CHECK_EQ(all.size(), 9u);
+    hp::ROUTE_CANDIDATES = 7;
+    CHECK_EQ(hp_defaults.ROUTE_CANDIDATES, 7);
+    pathfinding::clear_cache();
+    CHECK_EQ(std::get<1>(routes::candidates(m, m.idx(5, 5), 1, body, policy::NORMAL)),
+             std::vector<int>(all.begin(), all.begin() + std::min<std::ptrdiff_t>(7, static_cast<std::ptrdiff_t>(all.size()))));
 }
 
 PT_TEST(routes__test_ranked_scores_pearls_per_estimated_step)
@@ -319,4 +333,75 @@ PT_TEST(routes__test_plan_in_pocket_ignores_avoid_but_friendly_plan_skips_it)
     r = routes::plan(m, h, 1, b, false, true, policy::NORMAL);   // friendly: skips the portal first step
     CHECK(!r.has_value() || r->first_dir != N);
     portalprobe::probe.avoid_dirs = {};
+}
+
+// --- FOG routes (spec 2026-10-04-routes-absorb-nearest §2) ---
+
+PT_TEST(routes__test_plan_takes_a_fogged_one_pearl_end_state_as_a_fog_route)
+{
+    // the dead end's far side is unseen: after (5,4) the room search finds no room, only fog
+    auto [m, body] = pocket({{5, 4}}, {{5, 6}, {5, 5}}, {{5, 2, N}});
+    auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value());
+    if (!r) return;
+    CHECK_EQ(r->kind, routes::FOG);
+    CHECK_EQ(r->pearls, 1);
+    CHECK_EQ(r->steps, 1);
+    CHECK_EQ(r->first_dir, N);
+    CHECK(approx(r->score, 1.0));   // k / steps, as a ROOM route
+    // without the fog the same end state has no way back: no route at all
+    pt::reset();
+    auto [m2, body2] = pocket({{5, 4}});
+    CHECK(!routes::plan(m2, m2.idx(5, 5), 1, body2, false, true, policy::NORMAL).has_value());
+}
+
+PT_TEST(routes__test_plan_room_route_beats_a_better_scoring_fog_route)
+{
+    // fog (5,4): 1 pearl in 1 step; room (7,5): 1 in 2. A FOG best doesn't stop the search early.
+    auto [m, body] = pocket({{5, 4}, {7, 5}}, {{5, 6}, {5, 5}}, {{5, 2, N}});
+    auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value());
+    if (!r) return;
+    CHECK_EQ(r->kind, routes::ROOM);
+    CHECK_EQ(r->first_dir, E);
+    CHECK_EQ(r->targets, (std::vector<int>{m.idx(7, 5)}));
+    CHECK(approx(r->score, 0.5));
+}
+
+PT_TEST(routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_back)
+{
+    // open: (3,3) (4,3) / (3,4) (4,4) / (3,5) (4,5) / (4,6) (5,6), (4,6)'s south side unseen. Length 4 sprints
+    // 1 step. The route N, N, E to (4,3) ends fogged: its room search goes round by (4,4), (4,5) once our
+    // body has left them and reaches (4,6). After the 1 step to (3,4) the search reaches (4,5) too early.
+    mapping::Map m = blank(12, 12);
+    carve(m, XYs{{3, 3}, {4, 3}, {3, 4}, {4, 4}, {3, 5}, {4, 5}, {4, 6}, {5, 6}}, {{4, 6, S}});
+    auto body = body_at(m, {{5, 6}, {4, 6}, {4, 5}, {3, 5}});
+    const int c = put_pearl(m, 4, 3);
+    const int head = m.idx(3, 5);
+    auto [s, cands] = routes::candidates(m, head, 1, body, policy::NORMAL);
+    CHECK_EQ(cands, (std::vector<int>{c}));
+    routes::Legs legs;
+    auto w = routes::walk(m, *s, {c}, body, 1, legs);
+    CHECK(w.has_value());
+    if (!w) return;
+    CHECK_EQ(std::get<3>(*w), tiles(m, XYs{{3, 4}, {3, 3}, {4, 3}}));
+    CHECK_EQ(safety::safe_check(m, std::get<2>(*w), {}, 1, false, policy::NORMAL), safety::UNKNOWN_NO_PATH);
+    const std::vector<int> dirs{N, N, E};
+    // without the room check the sprint takes its 1 step; with it, (3,4) has no way back
+    CHECK_EQ(movement::sprint_steps(m, body, head, dirs, 1, {c}, false, policy::NORMAL), (std::vector<int>{N}));
+    CHECK(movement::sprint_steps(m, body, head, dirs, 1, {c}, true, policy::NORMAL).empty());
+    clear_caches();
+    CHECK(!routes::plan(m, head, 1, body, false, true, policy::NORMAL).has_value());
+}
+
+PT_TEST(routes__test_plan_gives_the_queen_no_fog_route)
+{
+    // her policy turns fog into NO_WAY_BACK below QUEEN_FOG_TILES tiles reached (2 here)
+    auto [m, body] = pocket({{5, 4}}, {{5, 6}, {5, 5}}, {{5, 2, N}});
+    CHECK(!routes::plan(m, m.idx(5, 5), 1, body, false, false, policy::QUEEN).has_value());
+    // with a room route beside it she takes that one
+    clear_caches();
+    put_pearl(m, 7, 5);
+    auto r = routes::plan(m, m.idx(5, 5), 1, body, false, false, policy::QUEEN);
+    CHECK(r.has_value() && r->kind == routes::ROOM);
 }

@@ -1,6 +1,7 @@
 // Port of routes.py. Spec docs/specs/cpp-port/routes.md.
 #include "routes.hpp"
 #include "hyperparameters.hpp"
+#include "movement.hpp"
 #include "pearls.hpp"
 #include "safety.hpp"
 #include <algorithm>
@@ -227,7 +228,8 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
     int walks = 0;
     std::optional<Route> best;
     for (const auto& [est, r_, nrank_, seq] : ranked(m, *s, cands)) {
-        if (walks >= max_walks || checks >= max_checks || (best && est < best->score)) break;
+        // a FOG best doesn't stop the search early: keep looking for a route with room until the budget runs out
+        if (walks >= max_walks || checks >= max_checks || (best && best->kind != FOG && est < best->score)) break;
         if (seq.size() > 1) {
             const std::set<int>& ow = on_way.get(seq[0]);
             bool disjoint = true;
@@ -244,25 +246,49 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
             seen.insert(final);
             checks += 1;
         }
+        // the route's directions: tiles_to_dirs(...) or [s.first[seq[0]]], falling back on None and on []
+        auto route_dirs = [&]() {
+            std::optional<std::vector<int>> dirs = pathfinding::tiles_to_dirs(m, head, walked);
+            return (dirs && !dirs->empty()) ? std::move(*dirs) : std::vector<int>{s->first.get(seq[0])};
+        };
         int kind = ROOM;
         double score = 0.0;
-        if (safety::safe_check(m, final, {}, now, false, pol) == safety::ROOM) {
+        std::optional<std::vector<int>> dirs;   // set when the FOG gate already built them
+        const int code = safety::safe_check(m, final, {}, now, false, pol);
+        if (code == safety::ROOM) {
             if (steps == 0) throw std::domain_error("ZeroDivisionError: division by zero");
             kind = ROOM;
             score = static_cast<double>(k) / static_cast<double>(steps);
-        } else if (k < need || !can_split_later) {
-            continue;
-        } else if (safety::escape_check(m, final, now, pol)) {
-            kind = POCKET;
-            score = static_cast<double>(k - 2) / static_cast<double>(steps + 1);
         } else {
-            escape_fails += isnew ? 1 : 0;   // escape_fails += new (an int plus a bool)
-            continue;
+            bool pocket = false;
+            if (k >= need && can_split_later) {
+                pocket = safety::escape_check(m, final, now, pol);
+                // escape_fails += new (an int plus a bool): counted as before FOG routes, also when a fogged
+                // end state rejected here goes on to become a FOG route below
+                if (!pocket) escape_fails += isnew ? 1 : 0;
+            }
+            if (pocket) {
+                kind = POCKET;
+                score = static_cast<double>(k - 2) / static_cast<double>(steps + 1);
+            } else if (code == safety::UNKNOWN_NO_PATH) {
+                // spec 2026-10-04-routes-absorb-nearest §2: a fogged end state, only if the room-checked sprint
+                // the caller will send takes at least one step (each tried sprint end has a way back, fog = room)
+                dirs = route_dirs();
+                const std::set<int> targets(seq.begin(), seq.end());
+                if (movement::sprint_steps(m, body_tiles, head, *dirs, now, targets, true, pol, {}, !in_pocket)
+                        .empty())
+                    continue;
+                if (steps == 0) throw std::domain_error("ZeroDivisionError: division by zero");
+                kind = FOG;
+                score = static_cast<double>(k) / static_cast<double>(steps);
+            } else {
+                continue;   // NO_WAY_BACK, and not a pocket
+            }
         }
-        if (!best || std::make_tuple(score, k) > std::make_tuple(best->score, best->pearls)) {
-            // tiles_to_dirs(...) or [s.first[seq[0]]]: falls back on None and on []
-            std::optional<std::vector<int>> dirs = pathfinding::tiles_to_dirs(m, head, walked);
-            std::vector<int> path = (dirs && !dirs->empty()) ? std::move(*dirs) : std::vector<int>{s->first.get(seq[0])};
+        // (kind != FOG, score, pearls), highest wins: any ROOM or POCKET route beats any FOG route
+        if (!best || std::make_tuple(kind != FOG, score, k) >
+                         std::make_tuple(best->kind != FOG, best->score, best->pearls)) {
+            std::vector<int> path = dirs ? std::move(*dirs) : route_dirs();
             best = Route(std::move(path), seq, kind, k, steps, final, score);
         }
     }

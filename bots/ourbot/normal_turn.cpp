@@ -208,7 +208,9 @@ bool _send_route(unswbc::Controller& ct, const mapping::Map& m, const std::vecto
 {
     if (!r.has_value()) return false;
     const std::set<int> targets(r->targets.begin(), r->targets.end());
-    if (movement::sprint(ct, m, tiles, head, r->path, now, targets, false, POL, {}, friendly).empty()) return false;
+    // a FOG route sprints with the room check, so it takes the steps plan() verified (pocket_left stays 0)
+    if (movement::sprint(ct, m, tiles, head, r->path, now, targets, r->kind == routes::FOG, POL, {}, friendly).empty())
+        return false;
     _claim(r->targets.at(0));
     if (r->kind == routes::POCKET) {
         pocket_left = r->steps + 1;
