@@ -257,7 +257,7 @@ PT_TEST(queen_turn__test_queens_first_turn_splits_only_with_no_legal_step)
 
 // --- trapped: split, and the distress call (spec docs/specs/2026-10-02-distress.md) ---
 
-PT_TEST(queen_turn__test_trapped_by_a_friendly_splits_and_calls_distress)
+PT_TEST(queen_turn__test_trapped_by_a_friendly_splits_and_calls_distress_on_it)
 {
     no_rule_split();
     // head (10, 10): kelp N and W, neck south, our dragon 7's body east
@@ -301,7 +301,7 @@ PT_TEST(queen_turn__test_trapped_by_enemies_only_splits_without_distress)
 
 // #9: rewritten. Python's first turn called distress when an ally boxed her in. The first turn now runs the
 // normal chain: at length 4 in round 5 step 1b splits first (her tile is safe from enemies), so no distress
-// is called; the trapped-by-an-ally distress itself is test_trapped_by_a_friendly_splits_and_calls_distress.
+// is called; the trapped-by-an-ally distress itself is test_trapped_by_a_friendly_splits_and_calls_distress_on_it.
 PT_TEST(queen_turn__test_first_turn_trapped_by_a_friendly_calls_distress)
 {
     const std::set<XYD> kelp = {{10, 10, N}, {10, 10, W}};
