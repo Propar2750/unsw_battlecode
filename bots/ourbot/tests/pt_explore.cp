@@ -174,6 +174,7 @@ PT_TEST(explore__test_unknown_no_path_is_accepted)
     m.edge[static_cast<std::size_t>(m.idx(9, 9) * 4 + E)] = 0;   // one edge never seen
     policy::Policy p = no_room();
     p.allow_unknown_no_path = true;
+    CHECK_EQ(safety::safe_check(m, body, {m.idx(8, 9)}, 1, false, p), safety::UNKNOWN_NO_PATH);   // the patch's code
     CHECK_EQ(explore_first(m, body, head, 1, N, p), N);
 }
 
@@ -182,6 +183,7 @@ PT_TEST(explore__test_first_step_movement_refuses_is_not_taken)
     // Python: movement.can_move refused north. Here the portal probe walls the north exit (can_move says
     // "portal" for a dir in probe.wall_dirs); BFS ignores it, so (8, 7) still starts N.
     auto [m, body, head] = start({{8, 7}, {12, 10}});
+    CHECK_EQ(explore_first(m, body, head, 1, N), N);   // control: with nothing refused, N is taken
     portalprobe::probe.wall_dirs = {N};
     CHECK_EQ(explore_first(m, body, head, 1, N), E);
     portalprobe::probe.wall_dirs = {};
@@ -279,7 +281,9 @@ PT_TEST(explore__test_on_an_unlinked_portal_tile_crosses)
     // Python: safe_check gave NO_WAY_BACK for everything; no_room() does it for real. A crossing is not checked.
     auto [m, body, head] = start();
     m.set_edge(head, N, PORTAL, 7);
-    CHECK_EQ(explore_first(m, body, head, 1, N, no_room()), N);   // no safety check on a crossing
+    const policy::Policy p = no_room();
+    CHECK_EQ(safety::safe_check(m, body, {m.idx(8, 9)}, 1, false, p), safety::NO_WAY_BACK);   // N, if it were checked
+    CHECK_EQ(explore_first(m, body, head, 1, N, p), N);   // no safety check on a crossing
 }
 
 PT_TEST(explore__test_head_portal_counts_as_one_step_and_ties_go_to_the_heading)
