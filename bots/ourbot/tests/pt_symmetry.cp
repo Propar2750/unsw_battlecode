@@ -437,9 +437,9 @@ PT_TEST(symmetry__pearl_timing_newer_reading_replaces_pending_countdown)
     CHECK_EQ(m.last_seen[mi], 10);
 }
 
-PT_TEST(symmetry__pearl_timing_newer_timer_replaces_mirror_countdown_that_fired_unseen)
+PT_TEST(symmetry__pearl_timing_keeps_mirror_countdown_that_fired_unseen)
 {
-    // Only timers are mirrored, never "a pearl is there now": the mirror's fired countdown is replaced.
+    // The mirror's fired countdown comes from a real sighting of the mirror: a copied timer never overwrites it.
     mapping::Map m(8, 6);
     const int now = 20;
     const std::size_t i = at(m, 1, 1), mi = at(m, 6, 1);
@@ -452,8 +452,8 @@ PT_TEST(symmetry__pearl_timing_newer_timer_replaces_mirror_countdown_that_fired_
     m.pearl_tiles.insert(m.idx(6, 1));
     symmetry::sym.candidates = 1 << FLIP_LR;
     symmetry::sym.update(m, now);
-    CHECK_EQ(m.next_spawn[mi], 25);
-    CHECK(!m.probable_pearl(m.idx(6, 1), now));
+    CHECK_EQ(m.next_spawn[mi], 15);
+    CHECK(m.probable_pearl(m.idx(6, 1), now));
 }
 
 PT_TEST(symmetry__pearl_timing_past_timer_not_copied_on_resolution)

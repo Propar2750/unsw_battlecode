@@ -110,13 +110,16 @@ PT_TEST(probable__rule_ii_stale_after_50_rounds)
     CHECK_EQ(probable::rule(b.m, b.head, i, NOW, 3), probable::STALE);
 }
 
-PT_TEST(probable__rule_ii_never_seen_tile_from_round_49)
+PT_TEST(probable__rule_ii_never_seen_mirror_tile_is_never_stale)
 {
+    // A never-seen pearl tile only comes from symmetry's copied timer: it counts by that timer alone.
     auto b = board(30, 30, 1);
     const int i = put_spawn(b.m, 20, 10, 0);
     b.m.last_seen.at(static_cast<std::size_t>(i)) = -1;
-    CHECK_EQ(probable::rule(b.m, b.head, i, 48, 3), probable::NO_RULE);
-    CHECK_EQ(probable::rule(b.m, b.head, i, 49, 3), probable::STALE);
+    CHECK_EQ(probable::rule(b.m, b.head, i, 49, 3), probable::NO_RULE);
+    CHECK_EQ(probable::rule(b.m, b.head, i, 500, 3), probable::NO_RULE);
+    b.m.next_spawn.at(static_cast<std::size_t>(i)) = 400;   // the copied timer is due: rule (i)
+    CHECK_EQ(probable::rule(b.m, b.head, i, 500, 3), probable::SPAWN);
 }
 
 // --- candidates and pick ---

@@ -87,7 +87,10 @@ int rule(const mapping::Map& m, int head, int i, int now, int length)
         const int eat = now - 1 - py_floordiv(-d, free);   // now - 1 + ceil(d / free)
         if (ns <= std::min(eat, now + hp::PROBABLE_SPAWN_HORIZON)) return SPAWN;
     }
-    if (now - m.last_seen.at(u) >= hp::PROBABLE_STALE_ROUNDS) return STALE;
+    // A never-seen tile is in pearl_tiles only through symmetry's copied timer: it counts by that timer (rule i)
+    // alone, never as stale (the mirror tells us when it spawns, not that a pearl is there now).
+    const int seen = m.last_seen.at(u);
+    if (seen >= 0 && now - seen >= hp::PROBABLE_STALE_ROUNDS) return STALE;
     return NO_RULE;
 }
 
