@@ -490,3 +490,106 @@ PT_TEST(queen_turn__test_first_turn_never_takes_the_split_step)
     CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
 }
+
+// --- #34: _least_risky ranks a sure dead end below any enemy flag (spec docs/specs/2026-10-04-queen-death-34.md
+// §1a). Boards are fully seen (trapboard); a sonar report flags a step for the queen with no enemy in view. ---
+
+namespace {
+void kelp_edge(mapping::Map& m, int x, int y, int d) { m.set_edge(m.idx(x, y), d, 2, -1); }
+
+// A fully seen 20x20 board in round NOW; the queen, length 3, head (10, 9) facing N, neck south, kelp on her
+// west side: N and E are her legal steps. Returns her body, tail first.
+std::vector<int> risky_board(mapping::Map& m)
+{
+    see_all(m);
+    kelp_edge(m, 10, 9, W);
+    const std::vector<int> body = tiles(m, {{10, 11}, {10, 10}, {10, 9}});
+    stamp_self(m, body);
+    return body;
+}
+
+int raw_code(const mapping::Map& m, const std::vector<int>& body, int x, int y)
+{
+    return std::get<0>(safety::_safety(m, body, {m.idx(x, y)}, NOW, false, policy::NORMAL));
+}
+
+bool flagged(const mapping::Map& m, const std::vector<int>& body, int x, int y)
+{
+    return safety::enemy_check(m, m.idx(x, y), NOW, body, policy::QUEEN);
+}
+}  // namespace
+
+PT_TEST(queen_turn__test_least_risky_takes_a_flagged_room_step_over_a_clear_dead_end)
+{
+    mapping::Map m = blank(20, 20, NOW);
+    const std::vector<int> body = risky_board(m);
+    kelp_edge(m, 10, 8, N);   // N: a one-tile pocket
+    kelp_edge(m, 10, 8, E);
+    kelp_edge(m, 10, 8, W);
+    intel::board.reported = {m.idx(14, 10)};   // 3 east of E's step, 4 steps on foot; 4 east of N's step
+    CHECK_EQ(raw_code(m, body, 10, 8), safety::NO_WAY_BACK);
+    CHECK_EQ(raw_code(m, body, 11, 9), safety::ROOM);
+    CHECK(!flagged(m, body, 10, 8));
+    CHECK(flagged(m, body, 11, 9));
+    CHECK_EQ(queen_turn::_least_risky(m, body, m.idx(10, 9), NOW), E);   // was N: (False, 2) < (True, 0)
+}
+
+PT_TEST(queen_turn__test_least_risky_takes_a_clear_fog_step_over_a_flagged_room_one)
+{
+    // raw fog is not a sure dead end: clear fog still beats a flagged ROOM step (answer A)
+    mapping::Map m = blank(20, 20, NOW);
+    const std::vector<int> body = risky_board(m);
+    kelp_edge(m, 10, 8, E);   // N: a two-tile corridor north ending in an unseen edge
+    kelp_edge(m, 10, 8, W);
+    kelp_edge(m, 10, 7, E);
+    kelp_edge(m, 10, 7, W);
+    m.set_edge(m.idx(10, 7), N, 0, -1);
+    intel::board.reported = {m.idx(14, 10)};
+    CHECK_EQ(raw_code(m, body, 10, 8), safety::UNKNOWN_NO_PATH);
+    CHECK_EQ(raw_code(m, body, 11, 9), safety::ROOM);
+    CHECK(!flagged(m, body, 10, 8));
+    CHECK(flagged(m, body, 11, 9));
+    CHECK_EQ(queen_turn::_least_risky(m, body, m.idx(10, 9), NOW), N);
+}
+
+PT_TEST(queen_turn__test_least_risky_with_every_step_a_dead_end_takes_the_clear_one)
+{
+    mapping::Map m = blank(20, 20, NOW);
+    const std::vector<int> body = risky_board(m);
+    kelp_edge(m, 10, 8, N);   // N: a one-tile pocket
+    kelp_edge(m, 10, 8, E);
+    kelp_edge(m, 10, 8, W);
+    for (int x = 11; x < 15; ++x) {   // E: a four-tile pocket, the reported enemy at its far end
+        kelp_edge(m, x, 9, N);
+        kelp_edge(m, x, 9, S);
+    }
+    kelp_edge(m, 14, 9, E);
+    intel::board.reported = {m.idx(14, 9)};   // 4 east of N's step: only E is in its 7x7 box
+    CHECK_EQ(raw_code(m, body, 10, 8), safety::NO_WAY_BACK);
+    CHECK_EQ(raw_code(m, body, 11, 9), safety::NO_WAY_BACK);
+    CHECK(!flagged(m, body, 10, 8));
+    CHECK(flagged(m, body, 11, 9));
+    CHECK_EQ(queen_turn::_least_risky(m, body, m.idx(10, 9), NOW), N);   // as before #34
+}
+
+PT_TEST(queen_turn__test_968480_cornered_queen_runs_past_a_far_report_not_into_the_dead_end)
+{
+    // ladder match 968480 round 379, on a 20x20 board: the queen, length 9, head (19, 1) facing E. A kelp
+    // column runs down the east side of x = 19 (so E is kelp); W is her body. N (19, 0) is a one-tile dead end;
+    // S (19, 2) has room. Sonar reported an enemy at (1, 5): Chebyshev 3 of S across the wrap, but 18 steps
+    // away on foot past the kelp column. Before #34 she took N (clear, NO_WAY_BACK), split down to 2 and died.
+    mapping::Map m = blank(20, 20, NOW);
+    see_all(m);
+    for (int y = 0; y < 20; ++y) kelp_edge(m, 19, y, E);
+    kelp_edge(m, 19, 0, N);
+    kelp_edge(m, 19, 0, W);
+    std::vector<std::pair<int, int>> xys;
+    for (int x = 11; x < 20; ++x) xys.push_back({x, 1});
+    const std::vector<int> body = tiles(m, xys);
+    stamp_self(m, body);
+    intel::board.reported = {m.idx(1, 5)};
+    FakeCt ct(20, 20, {19, 1}, 9, 0, Team::A, D::EAST, -1);
+    config::DEBUG = true;
+    CHECK_EQ(queen_turn::_fallback(ct, m, body, m.idx(19, 1), NOW, E), "risky");   // flagged S beats the dead end
+    CHECK_EQ(ct.sent, (Strs{"MOVE S"}));
+}
