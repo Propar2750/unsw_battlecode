@@ -67,6 +67,6 @@ These count as ported. Each is also explained in a comment in its `.cp`.
 | test_queen_turn.py | test_no_strategic_split_from_round_75 | spy on `splitting.decide` replaced by: with DEBUG on, decide on this board always logs `SPLIT ...`, so no such log means it was never called |
 | test_queen_turn.py | test_queens_first_turn_is_cheap_and_takes_an_adjacent_pearl | #9 rewrite (the first turn runs the normal chain): now "route", MOVE W |
 | test_queen_turn.py | test_queens_first_turn_splits_only_with_no_legal_step | #9 rewrite: now step 1b's split, SPLIT 2 |
-| test_queen_turn.py | test_first_turn_trapped_by_a_friendly_calls_distress | #9 rewrite: now step 1b's split, no distress |
+| test_queen_turn.py | test_first_turn_trapped_by_a_friendly_calls_distress | #9 rewrite: now step 1b's split, SPLIT 2; distress [7] as in Python (docs/specs/2026-10-04-queen-ally-distress.md) |
 | test_queen_turn.py | test_first_turn_never_takes_the_split_step | #9 rewrite: now "split", SPLIT 2 |
 | test_defendqueen.py | (fixture) | the `normal_turn._first = False` line is dropped (#9 removed `_first`); no test changes |
