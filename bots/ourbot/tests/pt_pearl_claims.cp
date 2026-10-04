@@ -132,22 +132,22 @@ PT_TEST(pearl_claims__test_a_claimed_candidate_is_never_vetoed)
 PT_TEST(pearl_claims__test_remembered_skips_a_claimed_pearl_through_its_round)
 {
     auto [m, body] = big();
-    const int i = put_pearl(m, 13, 5);   // 8 east
+    const int i = put_pearl(m, 16, 5);   // 11 east (PEARL_RADIUS 8)
     pearls::claimed.set(i, 11);
     CHECK(remembered(m, 11, body) == std::nullopt);
     auto got = remembered(m, 12, body);
-    CHECK(got.has_value() && std::get<0>(*got) == i && std::get<1>(*got) == 8);
+    CHECK(got.has_value() && std::get<0>(*got) == i && std::get<1>(*got) == 11);
 }
 
 PT_TEST(pearl_claims__test_remembered_takes_the_next_pearl_past_a_claimed_one)
 {
     auto [m, body] = big();
-    const int claimed = put_pearl(m, 13, 5);   // 8 east
-    const int farther = put_pearl(m, 16, 5);   // 11 east, path through the claimed one
+    const int claimed = put_pearl(m, 15, 5);   // 10 east (PEARL_RADIUS 8)
+    const int farther = put_pearl(m, 17, 5);   // 12 east, path through the claimed one
     pearls::claimed.set(claimed, 10);
     auto got = remembered(m, 10, body);
-    CHECK(got.has_value() && std::get<0>(*got) == farther && std::get<1>(*got) == 11
-          && std::get<2>(*got) == std::vector<int>(11, E));
+    CHECK(got.has_value() && std::get<0>(*got) == farther && std::get<1>(*got) == 12
+          && std::get<2>(*got) == std::vector<int>(12, E));
 }
 
 // --- routes ---

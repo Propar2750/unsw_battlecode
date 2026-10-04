@@ -405,10 +405,10 @@ PT_TEST(friendly_check__test_queen_pearl_search_ignores_the_flag)
 PT_TEST(friendly_check__test_remembered_pearl_search_takes_another_first_step)
 {
     fresh_caches();
-    auto m = board();
+    auto m = board(24, 24);
     cornered(m);
     auto body = ours(m, SOUTH);
-    const int p = pearl(m, 11, 5);   // 8 steps: beyond PEARL_RADIUS
+    const int p = pearl(m, 13, 5);   // 10 steps: beyond PEARL_RADIUS 8
     const int head = m.idx(5, 7);
     CHECK(first_dir(pearls::find_remembered_pearl(m, head, NOW, body, NORMAL)) == PD(std::pair<int, int>{p, E}));
     hp::FRIENDLY_CHECK = false;

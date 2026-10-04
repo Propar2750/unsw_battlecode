@@ -12,6 +12,7 @@
 #include "movement.hpp"
 #include "pearls.hpp"
 #include "portalprobe.hpp"
+#include "probable.hpp"
 #include "pyfmt.hpp"
 #include "safety.hpp"
 #include "splitting.hpp"
@@ -176,6 +177,8 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             if (p.has_value() && !p->empty() && !movement::sprint(ct, m, tiles, head, *p, now, {}, true, POL).empty())
                 return "explore";
         }
+        // spec 2026-10-04-probable-pearl: nothing to explore, walk to a far pearl tile that should hold one
+        if (hp::PROBABLE_PEARL && probable::act(ct, m, tiles, head, now)) return "probable";
     }
     return _fallback(ct, m, tiles, head, now, heading);
 }

@@ -17,6 +17,7 @@
 #include "mapping.hpp"
 #include "normal_turn.hpp"
 #include "pathfinding.hpp"
+#include "probable.hpp"
 #include "routes.hpp"
 #include "safety.hpp"
 #include "selfbody.hpp"
@@ -278,6 +279,63 @@ PT_TEST(normal_turn__test_explore_then_fallback)
     fresh_board();
     auto [ct, m, body] = setup(BODY3);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "fallback");
+}
+
+// --- probable pearl (spec 2026-10-04-probable-pearl): after explore, before fallback
+
+// setup(BODY3) with every tile out of view seen 10 rounds ago (nothing for explore) and a spawn tile 7 north
+// not seen for 50 rounds (a rule ii candidate; no pearl seen there, so no route / pearl search takes it).
+namespace {
+int seen_board_with_stale_spawn(mapping::Map& m)
+{
+    for (int& r : m.last_seen)
+        if (r == -1) r = NOW - 10;
+    const int i = m.idx(10, 3);
+    m.pearl_tiles.insert(i);
+    m.last_seen.at(static_cast<std::size_t>(i)) = NOW - 50;
+    return i;
+}
+}  // namespace
+
+PT_TEST(normal_turn__test_explore_wins_over_probable)
+{
+    fresh();
+    auto [ct, m, body] = setup(BODY3);   // unseen tiles beyond the view
+    const int i = m.idx(10, 3);
+    m.pearl_tiles.insert(i);
+    m.last_seen.at(static_cast<std::size_t>(i)) = NOW - 50;
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
+    CHECK_EQ(probable::target, -1);
+}
+
+PT_TEST(normal_turn__test_probable_acts_when_explore_has_nothing)
+{
+    fresh();
+    auto [ct, m, body] = setup(BODY3);
+    const int i = seen_board_with_stale_spawn(m);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "probable");
+    CHECK_EQ(probable::target, i);
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+PT_TEST(normal_turn__test_probable_off_goes_to_fallback)
+{
+    fresh();
+    hp::PROBABLE_PEARL = false;
+    auto [ct, m, body] = setup(BODY3);
+    seen_board_with_stale_spawn(m);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "fallback");
+    CHECK_EQ(probable::target, -1);
+}
+
+PT_TEST(normal_turn__test_probable_without_candidate_goes_to_fallback)
+{
+    fresh();
+    auto [ct, m, body] = setup(BODY3);
+    for (int& r : m.last_seen)
+        if (r == -1) r = NOW - 10;
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "fallback");
+    CHECK_EQ(probable::target, -1);
 }
 
 PT_TEST(normal_turn__test_split_childs_first_turn_takes_an_adjacent_pearl)

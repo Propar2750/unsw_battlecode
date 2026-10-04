@@ -5,7 +5,7 @@
 
 namespace hp {
 
-inline int PEARL_RADIUS = 5;   // hyperparameters.py:7
+inline int PEARL_RADIUS = 8;   // hyperparameters.py:7 (5; 8 since spec 2026-10-04-probable-pearl)
 inline int MEMORY_PEARL_RADIUS = 12;   // hyperparameters.py:8
 inline int MEMORY_PEARL_BUDGET = 25;   // hyperparameters.py:9
 inline int PEARL_VETO_ROUNDS = 20;   // hyperparameters.py:10
@@ -57,5 +57,11 @@ inline int ROUTE_LEG_MAX_TILES = 40;   // hyperparameters.py:76
 inline bool POCKET_ROUTES = true;   // hyperparameters.py:77
 inline int POCKET_MIN_PEARLS = 3;   // hyperparameters.py:78
 inline int ESCAPE_FOG_TILES = 8;   // hyperparameters.py:79
+// C++ only, spec 2026-10-04-probable-pearl: find_nearest_probable_pearl (module probable)
+inline bool PROBABLE_PEARL = true;   // the step after explore on/off
+inline int PROBABLE_SPAWN_HORIZON = 35;   // rule (i): a spawn at most this many rounds from now
+inline int PROBABLE_STALE_ROUNDS = 50;   // rule (ii): not seen for this many rounds (2 x MEMORY_PEARL_BUDGET)
+inline int PROBABLE_BLACKLIST_ROUNDS = 20;   // how long a given-up target is skipped (as PEARL_VETO_ROUNDS)
+inline int PROBABLE_BLOCKED_TURNS = 5;   // dragon-blocked runs in a row before the target is blacklisted
 
 }  // namespace hp

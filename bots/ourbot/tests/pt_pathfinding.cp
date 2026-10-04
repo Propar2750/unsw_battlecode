@@ -249,6 +249,46 @@ PT_TEST(pathfinding__test_astar_dragon_next_to_the_head_blocks_the_first_step)
     CHECK(p.has_value() && p->size() == 4u && (*p)[0] != N);
 }
 
+// spec 2026-10-04-probable-pearl: ignore_dragons
+PT_TEST(pathfinding__test_astar_ignore_dragons_passes_through_a_dragon_two_steps_ahead)
+{
+    auto m = make();
+    const int s = m.idx(5, 5), t = m.idx(5, 2);
+    for (int x : {4, 5, 6}) {                      // a wall of dragons across the column, seen this round
+        const int b = m.idx(x, 3);
+        m.occ[static_cast<std::size_t>(b)] = occ_of(1, 9);
+        m.last_seen[static_cast<std::size_t>(b)] = 1;
+    }
+    CHECK_EQ(std::get<1>(astar(m, s, t, 1))->size(), 7u);   // round the wall
+    CHECK(astar(m, s, t, 1, 0, -1, true) == ar(pathfinding::FOUND, {N, N, N}));
+}
+
+PT_TEST(pathfinding__test_astar_ignore_dragons_passes_a_dragon_next_to_the_head)
+{
+    auto m = make();
+    const int s = m.idx(5, 5), t = m.idx(5, 4);
+    for (int d = 0; d < 4; ++d) {                  // every neighbour taken by a dragon seen this round
+        const int b = m.nbr[static_cast<std::size_t>(s * 4 + d)];
+        m.occ[static_cast<std::size_t>(b)] = occ_of(1, 9);
+        m.last_seen[static_cast<std::size_t>(b)] = 1;
+    }
+    CHECK(astar(m, s, t, 1) == ar(pathfinding::UNREACHABLE));
+    CHECK(astar(m, s, t, 1, -1) == ar(pathfinding::UNREACHABLE));   // max_age -1 still blocks the first step
+    CHECK(astar(m, s, t, 1, 0, -1, true) == ar(pathfinding::FOUND, {N}));
+}
+
+PT_TEST(pathfinding__test_astar_ignore_dragons_still_respects_own_body_and_reserved)
+{
+    auto m = make();
+    set_body(m, {{5, 5}, {5, 6}, {5, 7}});
+    auto [code, p] = astar(m, m.idx(5, 5), m.idx(5, 6), 1, 0, -1, true);
+    CHECK_EQ(code, pathfinding::FOUND);
+    CHECK(p.has_value() && p->size() == 3u && (*p)[0] != S);   // the neck still blocks at t=1
+    const int r = m.idx(5, 2);
+    m.reserved.insert(r);
+    CHECK(astar(m, m.idx(5, 5), r, 1, 0, -1, true) == ar(pathfinding::UNREACHABLE));
+}
+
 PT_TEST(pathfinding__test_astar_matches_bfs_length_around_walls)
 {
     auto m = make();
