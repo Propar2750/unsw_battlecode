@@ -1,6 +1,7 @@
 // Port of v22 tests/test_queen_turn.py (33 tests; 31 ported, 2 not ported: see NOT_PORTED).
 // The Python fixture's `queen_turn._first = False; queen_turn._load_rest()` has no C++ counterpart (issue #9:
 // no first-turn state); the rest of it is pt::reset().
+#include "actions.hpp"
 #include "check.hh"
 #include "communication.hpp"
 #include "config.hpp"
@@ -299,9 +300,9 @@ PT_TEST(queen_turn__test_trapped_by_enemies_only_splits_without_distress)
     CHECK_EQ(intel::board.distress, std::vector<int>{});
 }
 
-// #9: rewritten. Python's first turn called distress when an ally boxed her in. The first turn now runs the
-// normal chain: at length 4 in round 5 step 1b splits first (her tile is safe from enemies), so no distress
-// is called; the trapped-by-an-ally distress itself is test_trapped_by_a_friendly_splits_and_calls_distress_on_it.
+// #9: the first turn runs the normal chain: at length 4 in round 5 step 1b splits first (her tile is safe
+// from enemies), still SPLIT 2. Boxed in (no legal step), step 1b also makes trapped's distress call
+// (spec docs/specs/2026-10-04-queen-ally-distress.md), so distress names the ally, as in Python.
 PT_TEST(queen_turn__test_first_turn_trapped_by_a_friendly_calls_distress)
 {
     const std::set<XYD> kelp = {{10, 10, N}, {10, 10, W}};
@@ -310,7 +311,32 @@ PT_TEST(queen_turn__test_first_turn_trapped_by_a_friendly_calls_distress)
     m.update(ct, NOW);
     CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
-    CHECK_EQ(intel::board.distress, std::vector<int>{});
+    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));
+}
+
+// Not in Python (spec docs/specs/2026-10-04-queen-ally-distress.md): the same box on a later turn, her body
+// predicted from last turn's MOVE N. Step 1b splits and calls distress on the ally, once.
+PT_TEST(queen_turn__test_later_turn_trapped_by_a_friendly_calls_distress)
+{
+    config::DEBUG = true;
+    const std::set<XYD> kelp = {{10, 10, N}, {10, 10, W}};
+    auto [ct, m, body] = setup(20, 20, {{10, 11}, {10, 12}, {10, 13}, {10, 14}}, std::nullopt, kelp, NOW - 1);
+    actions::move(ct, D::NORTH);
+    body.predict(ct, m);
+    CHECK(body.predicted.has_value());
+    ct.set_body(QUEEN4);                           // the engine applies MOVE N
+    ct.place({{11, 10}, {12, 10}}, 7, Team::A);   // ally head facing west into hers
+    m.update(ct, NOW);
+    body.update(ct, m);
+    enemy_length::enemies.update(ct, m);
+    intel::board.update(ct, m, NOW, policy::QUEEN);
+    CHECK_EQ(body.tiles, (std::vector<int>{m.idx(10, 13), m.idx(10, 12), m.idx(10, 11), m.idx(10, 10)}));
+    ct.sent.clear();
+    ct.logs.clear();
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN split 5 2 4");   // step 1b, not movement::trapped
+    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));
 }
 
 PT_TEST(queen_turn__test_no_split_possible_means_no_distress)

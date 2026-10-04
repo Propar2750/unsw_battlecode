@@ -6,6 +6,7 @@
 #include "explorer.hpp"
 #include "fallback.hpp"
 #include "hyperparameters.hpp"
+#include "intel.hpp"
 #include "movement.hpp"
 #include "patrol.hpp"
 #include "pearls.hpp"
@@ -48,6 +49,10 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             if (k != 0 && _split_safe(m, tiles, head, k, now)) {
                 if (config::DEBUG) ct.output_log("QUEEN split", now, k, ct.get_length());
                 actions::split(ct, k);
+                // boxed in (no legal step): the distress call movement::trapped would make; she returns
+                // here, so trapped isn't reached and it is made once (spec 2026-10-04-queen-ally-distress.md)
+                if (movement::first_safe(m, head, heading, now, POL) < 0)
+                    intel::board.call_distress(ct, m, head, now);
                 return "split";
             }
         }
