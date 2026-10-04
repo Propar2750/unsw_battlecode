@@ -13,8 +13,6 @@ namespace queen_turn {
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body,
                          int now);                                                                       // :102
 bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head, int k, int now);       // :166
-bool _patrol(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
-             int now);                                                                                   // :199
 bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
            int heading);                                                                                 // :217
 std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,

@@ -19,7 +19,6 @@ inline int QUEEN_SPLIT_UNTIL_ROUND = 75;   // hyperparameters.py:17
 inline int DEFENSE_MAX_STEPS = 4;   // hyperparameters.py:18
 inline int DEFENSE_DIST_CAP = 20;   // hyperparameters.py:19
 inline int DEFENSE_ROOM_CHECKS = 8;   // hyperparameters.py:20
-inline int PATROL_RADIUS = 15;   // hyperparameters.py:21
 inline int SPLIT_UNTIL_ROUND = 350;   // hyperparameters.py:24
 inline int SPLIT_MIN_LEN = 4;   // hyperparameters.py:25
 inline int SPLIT_CHILD_LEN = 2;   // hyperparameters.py:26
