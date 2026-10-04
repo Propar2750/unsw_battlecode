@@ -318,6 +318,8 @@ bool _in_view_box(const mapping::Map& m, int idx, int t)
     const int dy = std::abs(py_floordiv(t, w) - py_floordiv(idx, w));
     return !(dy > r && h - dy > r);
 }
+}  // namespace
+
 // some sonar-reported enemy tile is within the 7x7 box of idx: the cheap first test, so a caller builds
 // reported_danger's post_set only when a report is near
 bool _report_near(const mapping::Map& m, int idx)
@@ -327,7 +329,6 @@ bool _report_near(const mapping::Map& m, int idx)
         if (_in_view_box(m, idx, t)) return true;
     return false;
 }
-}  // namespace
 
 // safety.py:458-486, plus #34 (spec docs/specs/2026-10-04-queen-death-34.md §2): a reported tile r flags idx
 // only if the enemy there could see idx (the 7x7 box, tested first) and could reach it: idx == r, or

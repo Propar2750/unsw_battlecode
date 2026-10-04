@@ -5,6 +5,7 @@
 #include "hyperparameters.hpp"
 #include "pathfinding.hpp"
 #include "pyutil.hpp"
+#include "safety.hpp"
 #include <algorithm>
 #include <tuple>
 #include <vector>
@@ -51,6 +52,12 @@ std::optional<std::vector<int>> sprint_attack_viable(const mapping::Map& m, cons
 
 bool simulate(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles)
 {
+    return hit_length(m, body_tiles, path_tiles).has_value();
+}
+
+std::optional<int> hit_length(const mapping::Map& m, const std::vector<int>& body_tiles,
+                              const std::vector<int>& path_tiles)
+{
     std::vector<int> body = body_tiles;
     const std::vector<int>& pearl = m.pearl;
     const int free = std::max(1, py_floordiv(static_cast<int>(body.size()) + 3, 4));
@@ -58,14 +65,14 @@ bool simulate(const mapping::Map& m, const std::vector<int>& body_tiles, const s
     for (int i = 0; i < static_cast<int>(path_tiles.size()); ++i) {
         const int t = path_tiles[static_cast<std::size_t>(i)];
         const bool paid = i >= free;
-        if (paid && body.size() <= 2) return false;
-        if (i == last) return true;
-        if (std::find(body.begin(), body.end(), t) != body.end()) return false;
+        if (paid && body.size() <= 2) return std::nullopt;
+        if (i == last) return static_cast<int>(body.size());
+        if (std::find(body.begin(), body.end(), t) != body.end()) return std::nullopt;
         body.push_back(t);
         const std::size_t drop = (pearl.at(static_cast<std::size_t>(t)) ? 0 : 1) + (paid ? 1 : 0);
         body.erase(body.begin(), body.begin() + static_cast<std::ptrdiff_t>(std::min(drop, body.size())));
     }
-    return true;
+    return static_cast<int>(body.size());
 }
 
 std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
@@ -88,6 +95,42 @@ std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::ve
         if (dirs && !dirs->empty()) return dirs;
     }
     return std::nullopt;
+}
+
+std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
+                                           int now, int my_length)
+{
+    if (!hp::TRADE_ATTACK || head < 0 || body_tiles.empty()) return std::nullopt;
+    if (m.ally_heads.empty()) return std::nullopt;   // an ally (the queen too) is near to eat the drops
+    // no other enemy is near: every enemy tile in view is one dragon, and its head is in view
+    std::optional<int> id;
+    int target = -1;
+    for (int t : m.enemy_view) {
+        const int v = m.occ.at(static_cast<std::size_t>(t));
+        if (id.has_value() && (v >> 5) != *id) return std::nullopt;
+        id = v >> 5;
+        if (v & 4) target = t;
+    }
+    if (target < 0) return std::nullopt;
+    if (safety::_report_near(m, head)) return std::nullopt;   // nor one heard by sonar
+    const auto& table = enemy_length::enemies.table;
+    if (!table.contains(*id)) return std::nullopt;
+    const int b = std::get<2>(table.get(*id));
+    if (b > my_length) return std::nullopt;   // find_attack's
+    auto dirs = sprint_attack_viable(m, body_tiles, head, target, now);
+    if (!dirs || dirs->empty()) return std::nullopt;
+    std::vector<int> path;
+    int t = head;
+    for (int d : *dirs) {
+        t = m.nbr[static_cast<std::size_t>(t * 4 + d)];
+        if (t < 0) return std::nullopt;
+        path.push_back(t);
+    }
+    const std::optional<int> a = hit_length(m, body_tiles, path);
+    if (!a) return std::nullopt;
+    // lead change if our side eats every drop (a dead dragon of length L drops ceil(L/2))
+    if (b + (b + 1) / 2 + (*a + 1) / 2 - my_length <= 0) return std::nullopt;
+    return dirs;
 }
 
 void attack(unswbc::Controller& ct, const std::vector<int>& dirs)

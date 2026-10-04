@@ -3,6 +3,7 @@
 #include "check.hh"
 #include "enemy_length.hpp"
 #include "hyperparameters.hpp"
+#include "intel.hpp"
 #include "mapping.hpp"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
@@ -233,4 +234,192 @@ PT_TEST(attacking__test_free_steps_fixed_by_the_length_at_the_start)
     CHECK(attacking::simulate(b.m, b.body, path));
     path.push_back(b.m.idx(5, 2));
     CHECK(!attacking::simulate(b.m, b.body, path));   // length 2 before step 5
+}
+
+// --- hit_length (#37, spec docs/specs/2026-10-04-trade-attack-37.md §1): our length as the last step runs ---
+
+namespace {
+Dirs north_path(const Board& b, std::initializer_list<int> ys)
+{
+    Dirs path;
+    for (int y : ys) path.push_back(b.m.idx(5, y));
+    return path;
+}
+}  // namespace
+
+PT_TEST(attacking__test_hit_length_straight_path_is_our_length)
+{
+    auto b = board(column(5));   // 2 free steps
+    CHECK(attacking::hit_length(b.m, b.body, north_path(b, {6, 5})) == std::optional<int>(5));
+    CHECK(attacking::hit_length(b.m, b.body, {}) == std::optional<int>(5));   // empty path: len(body)
+    CHECK(attacking::simulate(b.m, b.body, {}));
+}
+
+PT_TEST(attacking__test_hit_length_pearl_on_the_path_adds_one)
+{
+    auto b = board(column(5));
+    put_pearl(b.m, 5, 6);   // eaten on free step 1
+    CHECK(attacking::hit_length(b.m, b.body, north_path(b, {6, 5})) == std::optional<int>(6));
+}
+
+PT_TEST(attacking__test_hit_length_paid_step_before_the_last_removes_one)
+{
+    auto b = board(column(4));   // 1 free step: step 2 is paid, step 3 is the hit
+    CHECK(attacking::hit_length(b.m, b.body, north_path(b, {6, 5, 4})) == std::optional<int>(3));
+}
+
+PT_TEST(attacking__test_hit_length_paid_last_step_removes_nothing)
+{
+    auto b = board(column(4));   // step 2 is paid, but it is the hit: both die before the segment goes
+    CHECK(attacking::hit_length(b.m, b.body, north_path(b, {6, 5})) == std::optional<int>(4));
+}
+
+PT_TEST(attacking__test_hit_length_unpayable_step_is_none)
+{
+    auto b = board(LEN3);   // step 2 paid -> 2, step 3 can't be paid
+    Dirs path = {b.m.idx(5, 4), b.m.idx(5, 3), b.m.idx(5, 2)};
+    CHECK(attacking::hit_length(b.m, b.body, path) == std::nullopt);
+    CHECK(!attacking::simulate(b.m, b.body, path));
+    b = board(len4());   // back through our own neck: dies on step 1
+    path = {b.m.idx(5, 6), b.m.idx(5, 7)};
+    CHECK(attacking::hit_length(b.m, b.body, path) == std::nullopt);
+    CHECK(!attacking::simulate(b.m, b.body, path));
+}
+
+// --- find_trade (#37, spec docs/specs/2026-10-04-trade-attack-37.md §4): ram an enemy no longer than us when an
+// ally is in view to eat the drops and no other enemy is near ---
+
+namespace {
+// A straight body of length n, tail first, head (5, 7) facing north, on a 12 x 20 board.
+Board tall(int n)
+{
+    XYs v;
+    for (int i = 0; i < n; ++i) v.push_back({5, 7 + n - 1 - i});
+    return board(v, 12, 20);
+}
+
+void ally_in_view(mapping::Map& m, int x, int y)
+{
+    m.ally_heads.push_back(part(m, x, y, 0, 1));
+}
+
+void enemy_body_in_view(mapping::Map& m, int x, int y, int dragon_id)
+{
+    const int i = part(m, x, y);
+    m.occ[static_cast<std::size_t>(i)] = static_cast<int>(mapping::pack_occ(1, 0, 0, dragon_id));
+    m.enemy_view.push_back(i);
+}
+
+std::optional<Dirs> trade(const Board& b, int my_length)
+{
+    return attacking::find_trade(b.m, b.body, b.body.back(), NOW, my_length);
+}
+
+// length 8 next to an enemy of length 3 (id 11) whose head is right in front of us, an ally at (8, 10)
+Board eight_into_three()
+{
+    auto b = tall(8);
+    enemy_in_view(b.m, 5, 6, 11, 3);
+    enemy_body_in_view(b.m, 5, 5, 11);
+    enemy_body_in_view(b.m, 5, 4, 11);
+    ally_in_view(b.m, 8, 10);
+    return b;
+}
+}  // namespace
+
+PT_TEST(attacking__test_find_trade_8_into_3_with_an_ally_in_view)
+{
+    auto b = eight_into_three();   // 3 + 2 + 4 - 8 = 1
+    CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
+    CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 8) == std::nullopt);   // not longer
+}
+
+PT_TEST(attacking__test_find_trade_not_10_into_3)
+{
+    auto b = tall(10);   // 3 + 2 + 5 - 10 = 0
+    const int t = enemy_in_view(b.m, 5, 6, 11, 3);
+    ally_in_view(b.m, 8, 10);
+    CHECK(viable(b, t) == std::optional<Dirs>(Dirs{N}));   // the path is there; the payoff is not
+    CHECK(trade(b, 10) == std::nullopt);
+}
+
+PT_TEST(attacking__test_find_trade_5_into_5)
+{
+    auto b = board(column(5));   // equal lengths: 5 + 3 + 3 - 5 = 6
+    enemy_in_view(b.m, 5, 6, 11, 5);
+    ally_in_view(b.m, 8, 10);
+    CHECK(trade(b, 5) == std::optional<Dirs>(Dirs{N}));
+}
+
+PT_TEST(attacking__test_find_trade_needs_an_ally_head)
+{
+    auto b = tall(8);
+    enemy_in_view(b.m, 5, 6, 11, 3);
+    CHECK(trade(b, 8) == std::nullopt);
+}
+
+PT_TEST(attacking__test_find_trade_not_with_a_second_enemy_body_in_view)
+{
+    auto b = eight_into_three();
+    enemy_body_in_view(b.m, 9, 3, 12);   // another dragon, its head out of view
+    CHECK(trade(b, 8) == std::nullopt);
+}
+
+PT_TEST(attacking__test_find_trade_not_with_only_a_body_in_view)
+{
+    auto b = tall(8);
+    enemy_body_in_view(b.m, 5, 6, 11);
+    enemy_length::enemies.table.set(11, {NOW, false, 3});
+    ally_in_view(b.m, 8, 10);
+    CHECK(trade(b, 8) == std::nullopt);
+}
+
+PT_TEST(attacking__test_find_trade_not_with_a_report_in_the_box)
+{
+    auto b = eight_into_three();
+    intel::board.reported = {b.m.idx(5, 13)};   // 6 south of our head: out of the box
+    CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
+    intel::board.reported = {b.m.idx(8, 9)};    // Chebyshev 3
+    CHECK(trade(b, 8) == std::nullopt);
+    intel::board.reported.clear();
+}
+
+PT_TEST(attacking__test_find_trade_needs_a_length_record)
+{
+    auto b = eight_into_three();
+    enemy_length::enemies.table.erase(11);
+    CHECK(trade(b, 8) == std::nullopt);
+}
+
+PT_TEST(attacking__test_find_trade_not_into_a_longer_enemy)
+{
+    auto b = eight_into_three();
+    enemy_length::enemies.table.set(11, {NOW, false, 9});
+    CHECK(trade(b, 8) == std::nullopt);   // find_attack's
+    CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 8) == std::optional<Dirs>(Dirs{N}));
+}
+
+PT_TEST(attacking__test_find_trade_off_switch)
+{
+    auto b = eight_into_three();
+    hp::TRADE_ATTACK = false;
+    CHECK(trade(b, 8) == std::nullopt);
+    hp::TRADE_ATTACK = true;
+    CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
+}
+
+PT_TEST(attacking__test_find_trade_sprint_cost_flips_it)
+{
+    // 8 into 3 five steps north: 2 free steps, steps 3 and 4 paid, so we hit at 6: 3 + 2 + 3 - 8 = 0
+    auto b = tall(8);
+    const int t = enemy_in_view(b.m, 5, 2, 11, 3);
+    ally_in_view(b.m, 8, 10);
+    CHECK(viable(b, t) == std::optional<Dirs>(Dirs(5, N)));
+    Dirs path;
+    for (int y : {6, 5, 4, 3, 2}) path.push_back(b.m.idx(5, y));
+    CHECK(attacking::hit_length(b.m, b.body, path) == std::optional<int>(6));
+    CHECK(trade(b, 8) == std::nullopt);
+    fresh_board();
+    b = eight_into_three();   // next to us it trades
+    CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
 }

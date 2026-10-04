@@ -131,6 +131,14 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             return "attack";
         }
     }
+    {
+        const auto dirs = attacking::find_trade(m, tiles, head, now, ct.get_length());
+        if (dirs.has_value() && !dirs->empty()) {
+            if (config::DEBUG) ct.output_log("ATTACK trade", now, py_str(*dirs));
+            attacking::attack(ct, *dirs);
+            return "attack-trade";
+        }
+    }
     const int q = attacking::enemy_queen_head(m, now);
     if (q >= 0 && !tiles.empty()) {
         const auto path = attacking::chase_path(m, head, now, q);

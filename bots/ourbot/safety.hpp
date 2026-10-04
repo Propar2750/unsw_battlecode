@@ -129,6 +129,9 @@ std::optional<int> reach_length(const mapping::Map& m, int h, const policy::Poli
 // reach it (#34): idx == r, or _can_reach(m, r, idx, 4 * SPRINT_ATTACK_MAX_STEPS, post_set, now), post_set being
 // our body after the move. Report age is ignored. idx < 0 or no reports: false.
 bool reported_danger(const mapping::Map& m, int idx, const std::set<int>& post_set, int now);
+// True if some sonar-reported enemy tile (intel::board.reported) is inside the wrapped 7x7 box (Chebyshev
+// VISION_RADIUS) around idx. Report age is ignored. idx < 0 or no reports: false. Public since #37 (find_trade).
+bool _report_near(const mapping::Map& m, int idx);
 bool portal_side(const mapping::Map& m, int idx);                                                // safety.py:489
 // True if an enemy head seen this round can sprint onto idx and m.my_length (our length at turn start, before
 // any pearl on idx) is greater than its length (#26). The queen's fear_all skips the length test.
