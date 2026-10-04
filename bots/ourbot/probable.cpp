@@ -134,7 +134,9 @@ bool act(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& 
     const auto [code, path] = pathfinding::astar(m, head, target, now, 0, cap);
     if (code == pathfinding::FOUND) {
         blocked = 0;
-        return !movement::sprint(ct, m, body_tiles, head, path.value(), now, {}, true, POL).empty();
+        // {target}: the pacing rule, as every other pearl sprint (a no-op today: a sprint only enters tiles seen this
+        // round, and the target is out of view)
+        return !movement::sprint(ct, m, body_tiles, head, path.value(), now, {target}, true, POL).empty();
     }
     if (code == pathfinding::UNREACHABLE) {
         const int t = target;

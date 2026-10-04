@@ -214,6 +214,24 @@ PT_TEST(probable__act_found_sprints_towards_the_target)
     CHECK_EQ(b.ct.logs, (Strs{"PROBABLE target " + std::to_string(i) + " ii 10"}));
 }
 
+PT_TEST(probable__act_found_never_ends_on_the_target_tile)
+{
+    // length 13: 4 free steps, enough to reach a target 4 east (just out of view); the sprint stops one step
+    // short, never standing on the spawn tile (it only enters tiles seen this round; pacing would also stop it)
+    Board b{FakeCt(30, 30, {10, 10}, 13, 5), see_all(blank(30, 30, NOW)), {}, 0};
+    b.m.my_id = 5;
+    b.m.my_team = 0;
+    std::vector<std::pair<int, int>> cells;
+    for (int y = 22; y >= 10; --y) cells.push_back({10, y});
+    b.body = tiles(b.m, cells);
+    stamp_self(b.m, b.body);
+    b.head = b.m.idx(10, 10);
+    const int i = stale(b.m, 14, 10);
+    CHECK(act(b));
+    CHECK_EQ(probable::target, i);
+    CHECK_EQ(actions::take(), move_action({D::EAST, D::EAST, D::EAST}));
+}
+
 PT_TEST(probable__act_no_candidate_returns_false)
 {
     auto b = board();

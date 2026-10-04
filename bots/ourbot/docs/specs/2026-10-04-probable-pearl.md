@@ -89,7 +89,7 @@ Pick: smallest `torus_dist(head, i)`, ties to the lower tile index.
 3. If `target < 0`: `target = pick()`, `blocked = 0`. No candidate → return false.
 4. `astar(m, head, target, now, 0, max_nodes = m.w * m.h)` (A\* can then always finish, so TOO_COSTLY should not
    happen):
-   - **FOUND:** `blocked = 0`; `movement::sprint(ct, m, body_tiles, head, path, now, {}, true, POL)`
+   - **FOUND:** `blocked = 0`; `movement::sprint(ct, m, body_tiles, head, path, now, {target}, true, POL)`
      (room-checked, like explore). Non-empty → return true. Empty (no safe prefix) → return false, target kept.
    - **UNREACHABLE:** run A\* again with `ignore_dragons = true`.
      - still UNREACHABLE (walls / unseen portal exits cut it off) → blacklist `target` until
