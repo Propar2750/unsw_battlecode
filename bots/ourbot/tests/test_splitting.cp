@@ -2,10 +2,16 @@
 // head_pearls / tail_pearls / decide). Expected values were produced by running splitting.py (CPython) on the
 // same boards: open 10x10, every edge open, every tile seen in round 1.
 #include "check.hh"
+#include "config.hpp"
+#include "helper.hpp"
 #include "mapping.hpp"
 #include "policy.hpp"
 #include "safety.hpp"
+#include "selfbody.hpp"
 #include "splitting.hpp"
+#include <iostream>
+#include <sstream>
+#include <string>
 #include <vector>
 
 using mapping::Map;
@@ -184,4 +190,34 @@ TEST(split_trapped_parent_blocks)
     // a 3-long body: the parent is (4,3) only, so (5,3) is free and leads on to (6,3), (7,3) and the region
     const std::vector<int> body3{m.idx(2, 3), m.idx(3, 3), m.idx(4, 3)};
     CHECK(!safety::split_trapped(m, body3, 2, NOW28, POL28));
+}
+
+TEST(splitting_decide_skips_a_trapped_child)
+{
+    // a length-5 dragon, head (6,3), no pearls (rule E passes: H = T = 0), room for a new unit
+    Map m = walled();
+    north_pocket(m);
+    unswbc::Controller ct(5, unswbc::Team('A'), unswbc::Direction('E'), unswbc::Vision(), 10);
+    ct.head.position = unswbc::Position(6, 3);
+    ct.length = 5;
+    selfbody::SelfBody b;
+    b.tiles = body5(m);
+    b.length = 5;
+    const bool debug = config::DEBUG;
+    config::DEBUG = true;
+    std::ostringstream buf;
+    std::streambuf* old = std::cout.rdbuf(buf.rdbuf());
+    const int sealed = splitting::decide(ct, m, b, NOW28, POL28);
+    const std::string sealed_log = buf.str();
+    buf.str("");
+    open_edge(m, 2, 1, mapping::N);
+    open_edge(m, 2, 0, mapping::N);
+    const int open = splitting::decide(ct, m, b, NOW28, POL28);
+    const std::string open_log = buf.str();
+    std::cout.rdbuf(old);
+    config::DEBUG = debug;
+    CHECK_EQ(sealed, 0);
+    CHECK_EQ(sealed_log, std::string("LOG SPLIT trapped 300 2\n"));
+    CHECK_EQ(open, 2);
+    CHECK_EQ(open_log, std::string("LOG SPLIT rule1 300 2 5 H=0 T=0\n"));
 }

@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include "hyperparameters.hpp"
 #include "pathfinding.hpp"
+#include "safety.hpp"
 #include <algorithm>
 #include <string>
 
@@ -24,6 +25,10 @@ int decide(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBo
         return 0;
     }
     if (!ct.can_split(k)) return 0;
+    if (safety::split_trapped(m, tiles, k, now, pol)) {   // issue #28: the child is sure to have no room
+        if (config::DEBUG) ct.output_log("SPLIT trapped", now, k);
+        return 0;
+    }
     if (config::DEBUG) ct.output_log("SPLIT rule1", now, k, L, "H=" + std::to_string(h), "T=" + std::to_string(t));
     return k;
 }
