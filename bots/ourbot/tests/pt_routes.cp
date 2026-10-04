@@ -66,6 +66,17 @@ PT_TEST(routes__test_candidates_in_bfs_order_up_to_the_cap)
     hp::ROUTE_CANDIDATES = 2;
     pathfinding::clear_cache();
     CHECK_EQ(std::get<1>(routes::candidates(m, m.idx(5, 5), 1, body, policy::NORMAL)), tiles(m, XYs{{5, 3}, {7, 5}}));
+    // the default cap is 7: with 9 pearls in reach, the first 7 in BFS order
+    for (auto [x, y] : XYs{{3, 5}, {2, 5}, {5, 2}, {6, 3}, {4, 3}, {8, 6}}) put_pearl(m, x, y);
+    hp::ROUTE_CANDIDATES = 99;
+    pathfinding::clear_cache();
+    const std::vector<int> all = std::get<1>(routes::candidates(m, m.idx(5, 5), 1, body, policy::NORMAL));
+    CHECK_EQ(all.size(), 9u);
+    hp::ROUTE_CANDIDATES = 7;
+    CHECK_EQ(hp_defaults.ROUTE_CANDIDATES, 7);
+    pathfinding::clear_cache();
+    CHECK_EQ(std::get<1>(routes::candidates(m, m.idx(5, 5), 1, body, policy::NORMAL)),
+             std::vector<int>(all.begin(), all.begin() + std::min<std::ptrdiff_t>(7, static_cast<std::ptrdiff_t>(all.size()))));
 }
 
 PT_TEST(routes__test_ranked_scores_pearls_per_estimated_step)

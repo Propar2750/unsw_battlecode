@@ -161,7 +161,7 @@ PT_TEST(pt_fake__reset_restores_globals)
     portalprobe::probe.next_dir = 1;
     CHECK_EQ(items(intel::claimed), (std::vector<std::pair<int, int>>{{5, 9}}));
     reset();
-    CHECK_EQ(hp::ROUTE_CANDIDATES, 5);
+    CHECK_EQ(hp::ROUTE_CANDIDATES, 7);
     CHECK_EQ(config::DEBUG, false);
     CHECK_EQ(enemy_length::enemies.table.size(), 0u);
     CHECK_EQ(intel::claimed.size(), 0u);
