@@ -6,7 +6,7 @@
 
 Tools for the move-for-move C++ port of `bots/ourbot` (spec `bots/ourbot/docs/specs/2026-10-03-cpp-port.md`).
 
-- `gen_setorder.py` writes `lab/cppport/setorder.txt`, the CPython 3.13 iteration order of `{n0,n1,n2,n3} - {-1,-2}` (the oracle for `PySmallIntSet`, spec §6.1).
+- `gen_setorder.py` writes `lab/cppport/setorder.txt` (git-ignored, 2,595,840 lines; `cpptests/build.sh` runs it when the file is missing), the CPython 3.13 iteration order of `{n0,n1,n2,n3} - {-1,-2}` (the oracle for `PySmallIntSet`, spec §6.1).
 - `inventory.py` statically (via `ast`) lists the 185 module-level functions and class methods of `bots/ourbot/*.py` (not `helper.py`) and writes `lab/cppport/inventory.tsv` with columns `qualname module line callers callees stage`. `stage` is the port order of spec §8 (0 = policy/config/hyperparameters, 1 = mapping ... 13 = main; `merge.merging` is stage 5, the rest of `merge` is 11). Calls are resolved through `import x`, `from x import Y`, lazy imports, `self.method`, the singletons (`intel.board`, `enemy_length.enemies`, `portalprobe.probe`, `communication.merge_target`) and, best effort, `m.<method>` (Map) and `s.`/`search.<method>` (Search). Unresolved calls are left out. Running it prints module cycles and stage back-edges (callee in a later stage than the caller).
 - `test_inventory.py` checks the row count, a few known rows, and that no back-edge exists beyond the allowed cycles.
 
@@ -35,7 +35,7 @@ Resolution limits (best effort): `m`/`mp` parameters resolve to `mapping.Map` an
 - `pearls.claimed` is `&intel.claimed` while it is the same dict, inline otherwise; C++ always aliases it, so its `load_world` throws on an inline one.
 - Strictness: a world singleton with attributes other than its declared list, or a hyperparameter missing from `world.HP`, raises `ValueError` in Python; the C++ decoders throw on any wrong type name, field name or order, container kind (list / tuple / set) or scalar kind, and `load_world` assigns nothing unless everything decoded.
 - Excluded compile-time constants are listed in `world.py`'s docstring and `world.cpp`'s header.
-- `test_world.py` plays one FakeCt turn in main.py's order and writes the fixtures `lab/cppport/fixtures/{world1,world_default,map1,body1,policy1}.txt`; then fills the planning state (bfs, routes.plan) for `{world2,map2,route1,vb1,search1,floats}.txt`. These are what `cpptests/test_world.cpp` loads (run the Python test first).
+- `test_world.py` plays one FakeCt turn in main.py's order and writes the fixtures `bots/ourbot/cpptests/fixtures/world/{world1,world_default,map1,body1,policy1}.txt`; then fills the planning state (bfs, routes.plan) for `{world2,map2,route1,vb1,search1,floats}.txt`. These are committed (a regenerate shows up as a git diff) and are what `cpptests/test_world.cpp` loads.
 - `encode_controller(ct)`: `@Controller{id,team,length,unit_count,position,dir,tiles,sonar,echoes,unit_limit}` through the controller's public API only, so a real `helper.Controller` and the tests' `FakeCt` give the same text (the test checks both on one board). Each of the 49 tiles is `(x,y,has_pearl,pearl_time,part,edges)`, part `N` or `(dragon_id,team,dir,is_head)`, edges N, E, S, W `(edge_type,portal_id)`. C++ `decode_controller` builds a real `unswbc::Controller` and throws if `unit_limit` is `N`; outputs (logs, moves, sonar sent) are not part of it. Fixture: `ct1.txt`.
 
 ## tracer (spec §7.1, Task 8)

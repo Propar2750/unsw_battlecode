@@ -9,8 +9,8 @@
 namespace {
 std::string fixture(const std::string& name, int line_no = 0)
 {
-    std::ifstream in("lab/cppport/fixtures/" + name);
-    if (!in) throw std::runtime_error("missing lab/cppport/fixtures/" + name + ": run tools/cppport/test_world.py first");
+    std::ifstream in("bots/ourbot/cpptests/fixtures/world/" + name);
+    if (!in) throw std::runtime_error("missing bots/ourbot/cpptests/fixtures/world/" + name + ": run tools/cppport/test_world.py (pytest) to regenerate");
     std::string line;
     for (int i = 0; i <= line_no; ++i)
         if (!std::getline(in, line)) throw std::runtime_error("short fixture " + name);

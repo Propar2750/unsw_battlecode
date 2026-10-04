@@ -54,10 +54,16 @@ TEST(pylogline_holds_ints_and_strings) {
     CHECK_EQ(std::get<std::string>(line[0]), std::string("PORTAL"));
     CHECK_EQ(std::get<int>(line[2]), 3);
 }
+// Exact line count of gen_setorder.py: 16 masks * (sum of widths 1..64 = 2080) * (sum of heights 1+2+3+8+64 = 78).
+constexpr long SETORDER_LINES = 16L * 2080 * 78;   // 2,595,840
 TEST(pysmallintset_matches_cpython_on_every_neighbour_quadruple) {
     // lab/cppport/setorder.txt: "<v0> <v1> <v2> <v3> | <expected order...>", from tools/cppport/gen_setorder.py
     std::ifstream f("lab/cppport/setorder.txt");
-    CHECK(f.good());
+    if (!f.good()) {
+        ++check::failures;
+        std::fprintf(stderr, "missing lab/cppport/setorder.txt: run cpptests/build.sh (it generates it) or tools/cppport/gen_setorder.py\n");
+        return;
+    }
     int a, b, c, d; std::string bar; long lines = 0;
     while (f >> a >> b >> c >> d >> bar) {
         std::string rest; std::getline(f, rest); std::istringstream rs(rest);
@@ -66,5 +72,5 @@ TEST(pysmallintset_matches_cpython_on_every_neighbour_quadruple) {
         CHECK((s.difference({-1, -2}).values() == want));
         ++lines;
     }
-    CHECK(lines > 2000000);
+    CHECK_EQ(lines, SETORDER_LINES);
 }
