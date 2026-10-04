@@ -234,3 +234,53 @@ PT_TEST(attacking__test_free_steps_fixed_by_the_length_at_the_start)
     path.push_back(b.m.idx(5, 2));
     CHECK(!attacking::simulate(b.m, b.body, path));   // length 2 before step 5
 }
+
+// --- hit_length (#37, spec docs/specs/2026-10-04-trade-attack-37.md §1): our length as the last step runs ---
+
+namespace {
+Dirs north_path(const Board& b, std::initializer_list<int> ys)
+{
+    Dirs path;
+    for (int y : ys) path.push_back(b.m.idx(5, y));
+    return path;
+}
+}  // namespace
+
+PT_TEST(attacking__test_hit_length_straight_path_is_our_length)
+{
+    auto b = board(column(5));   // 2 free steps
+    CHECK(attacking::hit_length(b.m, b.body, north_path(b, {6, 5})) == std::optional<int>(5));
+    CHECK(attacking::hit_length(b.m, b.body, {}) == std::optional<int>(5));   // empty path: len(body)
+    CHECK(attacking::simulate(b.m, b.body, {}));
+}
+
+PT_TEST(attacking__test_hit_length_pearl_on_the_path_adds_one)
+{
+    auto b = board(column(5));
+    put_pearl(b.m, 5, 6);   // eaten on free step 1
+    CHECK(attacking::hit_length(b.m, b.body, north_path(b, {6, 5})) == std::optional<int>(6));
+}
+
+PT_TEST(attacking__test_hit_length_paid_step_before_the_last_removes_one)
+{
+    auto b = board(column(4));   // 1 free step: step 2 is paid, step 3 is the hit
+    CHECK(attacking::hit_length(b.m, b.body, north_path(b, {6, 5, 4})) == std::optional<int>(3));
+}
+
+PT_TEST(attacking__test_hit_length_paid_last_step_removes_nothing)
+{
+    auto b = board(column(4));   // step 2 is paid, but it is the hit: both die before the segment goes
+    CHECK(attacking::hit_length(b.m, b.body, north_path(b, {6, 5})) == std::optional<int>(4));
+}
+
+PT_TEST(attacking__test_hit_length_unpayable_step_is_none)
+{
+    auto b = board(LEN3);   // step 2 paid -> 2, step 3 can't be paid
+    Dirs path = {b.m.idx(5, 4), b.m.idx(5, 3), b.m.idx(5, 2)};
+    CHECK(attacking::hit_length(b.m, b.body, path) == std::nullopt);
+    CHECK(!attacking::simulate(b.m, b.body, path));
+    b = board(len4());   // back through our own neck: dies on step 1
+    path = {b.m.idx(5, 6), b.m.idx(5, 7)};
+    CHECK(attacking::hit_length(b.m, b.body, path) == std::nullopt);
+    CHECK(!attacking::simulate(b.m, b.body, path));
+}

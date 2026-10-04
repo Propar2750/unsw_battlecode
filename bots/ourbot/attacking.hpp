@@ -12,6 +12,12 @@ std::optional<std::vector<int>> sprint_attack_viable(const mapping::Map& m, cons
                                                      int head, int target, int now);
 // attacking.py:76. True if we survive every step before the last and can pay for it.
 bool simulate(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles);
+// #37 (spec 2026-10-04-trade-attack-37 §1): simulate's walk, returning our length as the last step (into the
+// target head) is about to run, or None where simulate is false. Pearls on earlier steps add one; a paid step
+// (index >= max(1, ceil(L/4))) before the last removes one. The last step is paid for but removes nothing: both
+// dragons die at the destination check. Empty path_tiles: len(body_tiles).
+std::optional<int> hit_length(const mapping::Map& m, const std::vector<int>& body_tiles,
+                              const std::vector<int>& path_tiles);
 // attacking.py:103. A sprint into the head of a definitely longer enemy, or None.
 std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int my_length);

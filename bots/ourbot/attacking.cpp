@@ -51,6 +51,12 @@ std::optional<std::vector<int>> sprint_attack_viable(const mapping::Map& m, cons
 
 bool simulate(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles)
 {
+    return hit_length(m, body_tiles, path_tiles).has_value();
+}
+
+std::optional<int> hit_length(const mapping::Map& m, const std::vector<int>& body_tiles,
+                              const std::vector<int>& path_tiles)
+{
     std::vector<int> body = body_tiles;
     const std::vector<int>& pearl = m.pearl;
     const int free = std::max(1, py_floordiv(static_cast<int>(body.size()) + 3, 4));
@@ -58,14 +64,14 @@ bool simulate(const mapping::Map& m, const std::vector<int>& body_tiles, const s
     for (int i = 0; i < static_cast<int>(path_tiles.size()); ++i) {
         const int t = path_tiles[static_cast<std::size_t>(i)];
         const bool paid = i >= free;
-        if (paid && body.size() <= 2) return false;
-        if (i == last) return true;
-        if (std::find(body.begin(), body.end(), t) != body.end()) return false;
+        if (paid && body.size() <= 2) return std::nullopt;
+        if (i == last) return static_cast<int>(body.size());
+        if (std::find(body.begin(), body.end(), t) != body.end()) return std::nullopt;
         body.push_back(t);
         const std::size_t drop = (pearl.at(static_cast<std::size_t>(t)) ? 0 : 1) + (paid ? 1 : 0);
         body.erase(body.begin(), body.begin() + static_cast<std::ptrdiff_t>(std::min(drop, body.size())));
     }
-    return true;
+    return static_cast<int>(body.size());
 }
 
 std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
