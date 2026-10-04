@@ -4,7 +4,8 @@
 // ARGS 3-tuple ((positional...),{kw: v},[implicit maps...]), the RESULT (or `!raise <Name>`), the world
 // and ARGS AFTER, and the protocol lines printed (STDOUT). For every case of a registered qualname the
 // runner resets the world, decodes the Map arguments, loads BEFORE, captures std::cout, calls the adapter,
-// and requires RESULT, the AFTER world, the AFTER args and STDOUT to be byte-equal.
+// and requires RESULT, the AFTER world, the AFTER args and STDOUT to be byte-equal (the world's v22-only
+// fields excepted: world.hh).
 //
 // An adapter is `Val (CaseCtx&)`, registered with REGISTER("module.function", lambda) in
 // tests/adapters_<module>.cpp. It asks the CaseCtx for each argument by the C++ type it needs, calls

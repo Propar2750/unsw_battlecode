@@ -35,22 +35,12 @@ int _code_rank(int code)
 }
 }  // namespace
 
-void _load_rest()
-{
-    if (_rest) return;
-    _rest = true;   // the lazy imports and gc calls have no C++ counterpart
-}
-
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
 {
-    const bool fresh = _first;
-    _first = false;
-    if (!fresh) _load_rest();   // every turn but the first: planning modules
     const unswbc::Position pos = ct.get_position();
     const int head = m.idx(pos.x, pos.y);
     const std::vector<int>& tiles = body.tiles;
     const int heading = movement::DIR_INT[ct.get_dir()];
-    if (fresh) return first_turn(ct, m, tiles, head, now, heading);
     if (defense::defend(ct, m, body, now)) return "defense";
     if (head >= 0 && !tiles.empty()) {
         if (now < hp::QUEEN_SPLIT_UNTIL_ROUND) {
@@ -146,35 +136,6 @@ bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>
     if (config::DEBUG) ct.output_log("IDLE", now, spare);
     movement::step(ct, m, head, spare, now, POL);
     return true;
-}
-
-std::string first_turn(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
-                       int now, int heading)
-{
-    if (head < 0) return "none";
-    const int base = head * 4;
-    const int order[4] = {heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3};
-    std::vector<int> legal;
-    for (int d : order)
-        if (movement::can_move(m, head, d, now, POL)) legal.push_back(d);
-    if (!legal.empty()) {
-        std::vector<int> clear;
-        for (int d : legal)
-            if (!safety::enemy_check(m, py_at(m.nbr, base + d), now, tiles, POL)) clear.push_back(d);
-        const std::vector<int>& pick = clear.empty() ? legal : clear;
-        const std::vector<int>& pearl = m.pearl;
-        int d = pick[0];   // next(..., pick[0]): the first pick onto a pearl, else pick[0]
-        for (int c : pick) {
-            const int n = py_at(m.nbr, base + c);
-            if (n >= 0 && py_at(pearl, n) != 0) {
-                d = c;
-                break;
-            }
-        }
-        movement::step(ct, m, head, d, now, POL);
-        return "first";
-    }
-    return movement::trapped(ct, m, head, now, POL);
 }
 
 std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,

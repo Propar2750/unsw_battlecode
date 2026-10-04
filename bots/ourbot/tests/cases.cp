@@ -555,6 +555,13 @@ Outcome run_case_once(const Case& c, const Adapter& adapter, const Options& o, c
         std::vector<Val> lines;
         for (auto& l : stdout_lines(printed)) lines.push_back(Val::str_(std::move(l)));
         const std::string got_stdout = Val::list(std::move(lines)).str();
+        if (got_world != after) {               // the v22-only fields (world.hh) aren't compared: take AFTER's
+            try {
+                world::v22_only = world::v22_only_of(Val::parse(after));
+                got_world = world::encode_world(ctx.identity());
+            } catch (const std::exception&) {   // AFTER is no world, or C++'s doesn't encode: compared as it is
+            }
+        }
         const bool world_ok = got_world == after, args_ok = got_args == after_args, stdout_ok = got_stdout == c.stdout_text;
         if (result_ok && world_ok && args_ok && stdout_ok) return {Outcome::Match, ""};
 

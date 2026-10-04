@@ -1,7 +1,6 @@
 // Hand tests for queen_turn (Task 26) on what the golden cases don't reach:
-// - _idle's and first_turn's `(heading + k) & 3` orders with every heading (the recorded cases face N),
+// - _idle's `(heading + k) & 3` order with every heading (the recorded cases face N),
 //   _idle's spare/first-pass rule with every heading, and the DEBUG IDLE line;
-// - first_turn's next(..., pick[0]): a pearl on a later choice wins; nothing legal -> movement.trapped;
 // - _least_risky's tie order (first legal of N, E, S, W), no tiles -> legal[0], head -1 -> -1;
 // - _split_safe's tiles[k:-1] slice with k at and past the end.
 // Expected values were printed by the Python reference (queen_turn.py at v22) on the same boards
@@ -109,32 +108,6 @@ TEST(queen_turn_idle_spare_first_pass_with_every_heading)
         CHECK_EQ(out, idle_out(heading));
     }
     config::DEBUG = debug;
-}
-
-TEST(queen_turn_first_turn_orders_and_pearl_pick)
-{
-    // (heading, kelped dirs, dir with a pearl or -1, Python's result, Python's sent)
-    const std::vector<std::tuple<int, std::vector<int>, int, std::string, std::string>> rows = {
-        {0, {}, -1, "first", "MOVE N\n"},  {0, {0}, -1, "first", "MOVE E\n"}, {0, {0}, 3, "first", "MOVE W\n"},
-        {0, {0}, 2, "first", "MOVE S\n"},  {0, {0, 1, 2, 3}, -1, "none", ""},
-        {1, {}, -1, "first", "MOVE E\n"},  {1, {1}, -1, "first", "MOVE S\n"}, {1, {1}, 0, "first", "MOVE N\n"},
-        {1, {1}, 3, "first", "MOVE W\n"},  {1, {0, 1, 2, 3}, -1, "none", ""},
-        {2, {}, -1, "first", "MOVE S\n"},  {2, {2}, -1, "first", "MOVE W\n"}, {2, {2}, 1, "first", "MOVE E\n"},
-        {2, {2}, 0, "first", "MOVE N\n"},  {2, {0, 1, 2, 3}, -1, "none", ""},
-        {3, {}, -1, "first", "MOVE W\n"},  {3, {3}, -1, "first", "MOVE N\n"}, {3, {3}, 2, "first", "MOVE S\n"},
-        {3, {3}, 1, "first", "MOVE E\n"},  {3, {0, 1, 2, 3}, -1, "none", ""}};
-    for (const auto& [heading, kelp, pearl_d, want, sent] : rows) {
-        fresh();
-        mapping::Map m = open_board();
-        const int H = m.idx(5, 5);
-        for (int d : kelp) m.set_edge(H, d, 2, -1);
-        if (pearl_d >= 0) m.pearl[static_cast<std::size_t>(m.nbr[static_cast<std::size_t>(H * 4 + pearl_d)])] = 1;
-        unswbc::Controller ct = fake_ct();
-        std::string r;
-        const std::string out = captured([&] { r = queen_turn::first_turn(ct, m, {H}, H, NOW, heading); });
-        CHECK_EQ(r, want);
-        CHECK_EQ(out, sent);
-    }
 }
 
 TEST(queen_turn_least_risky_ties_and_edges)

@@ -3,3 +3,10 @@
 # under --strict, and a function whose every case is retired doesn't fail as "no case matched".
 # <qualname> all <reason>                          every case of the function (a deleted function)
 # <qualname> <module>.<field>=<pyval> <reason>     the cases whose BEFORE world has that field value
+normal_turn.execute_turn normal_turn._first=T issue #9: first turn now runs the normal planner (v22 played first_turn on a process's first call)
+queen_turn.execute_turn queen_turn._first=T issue #9: first turn now runs the normal planner (v22 played first_turn on a process's first call)
+normal_turn.first_turn all issue #9: first turn now runs the normal planner (function deleted)
+queen_turn.first_turn all issue #9: first turn now runs the normal planner (function deleted)
+normal_turn._load_rest all issue #9: first turn now runs the normal planner (function deleted; it only set _rest)
+queen_turn._load_rest all issue #9: first turn now runs the normal planner (function deleted; it only set _rest)
+fallback.first_turn_dir all issue #9: first turn now runs the normal planner (function deleted; nothing called it)

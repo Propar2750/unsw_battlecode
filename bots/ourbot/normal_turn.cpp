@@ -23,12 +23,6 @@
 
 namespace normal_turn {
 
-void _load_rest()
-{
-    if (_rest) return;
-    _rest = true;   // the gc calls and lazy imports have no C++ effect
-}
-
 void _claim(int idx)
 {
     if (hp::PEARL_CLAIMS) intel::board.claim = idx;
@@ -37,7 +31,7 @@ void _claim(int idx)
 bool _below_limit(unswbc::Controller& ct) { return ct.get_unit_count() < unit_limit; }
 
 namespace {
-// normal_turn.py:147 and :297: heading, right, left, back.
+// normal_turn.py:147: heading, right, left, back.
 std::vector<int> _order(int heading)
 {
     return {heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3};
@@ -105,9 +99,6 @@ std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const s
 
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
 {
-    const bool fresh = _first;   // every new process, round 0 included
-    _first = false;
-    if (!fresh) _load_rest();
     if (intel::board.doomed) {
         if (config::DEBUG) ct.output_log("DISTRESS die", now, ct.get_id());
         return "distress-die";   // no action: we die and the queen gets room
@@ -121,7 +112,6 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
         std::string did = _portal_yield(ct, m, tiles, head, now, heading);
         if (!did.empty()) return did;
     }
-    if (fresh) return first_turn(ct, m, tiles, head, now, heading);
     const bool tagged = pocket_left > 0;
     if (tagged) pocket_left -= 1;   // before attack etc.: a tag nobody refreshes runs out
     {
@@ -188,49 +178,6 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
         }
     }
     return _fallback(ct, m, tiles, head, now, heading);
-}
-
-std::string first_turn(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
-                       int now, int heading)
-{
-    if (head < 0) return "none";
-    const int base = head * 4;
-    std::vector<int> legal;
-    for (int d : _order(heading))
-        if (movement::can_move(m, head, d, now, POL)) legal.push_back(d);
-    std::vector<int> clear;
-    for (int d : legal)
-        if (!safety::enemy_check(m, m.nbr.at(static_cast<std::size_t>(base + d)), now, tiles, POL)) clear.push_back(d);
-    if (!clear.empty()) {
-        std::vector<int> unboxed;
-        for (int d : clear)
-            if (!safety::portal_check(d)
-                && !safety::friendly_check(m, m.nbr.at(static_cast<std::size_t>(base + d)), now, tiles, POL))
-                unboxed.push_back(d);
-        if (!unboxed.empty()) clear = unboxed;   // else every clear step boxes an ally in: take one anyway
-        const std::vector<int>& pearl = m.pearl;
-        int d = clear[0];
-        for (int c : clear) {
-            const int n = m.nbr.at(static_cast<std::size_t>(base + c));
-            if (n >= 0 && pearl.at(static_cast<std::size_t>(n))) {
-                d = c;
-                break;
-            }
-        }
-        movement::step(ct, m, head, d, now, POL);
-        return "first";
-    }
-    if (!legal.empty()) {
-        const int child = ct.get_length() - 2;
-        if (ct.can_split(child)) {
-            if (config::DEBUG) ct.output_log("FIRST split", now, child);
-            actions::split(ct, child);
-            return "split";
-        }
-        movement::step(ct, m, head, movement::first_safe(m, head, heading, now, POL), now, POL);
-        return "first";
-    }
-    return _trapped(ct, m, head, now);
 }
 
 std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,

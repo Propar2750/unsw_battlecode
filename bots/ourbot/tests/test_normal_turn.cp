@@ -4,8 +4,7 @@
 // - execute_turn prints explorer::ally_log under DEBUG (lines left from before included) and empties it,
 //   and leaves it as it is without DEBUG;
 // - _send_route's "ROUTE pocket" line with a negative score (%.3f), the tag from the kind, the claim with
-//   PEARL_CLAIMS on and off, and None;
-// - the first-turn flag is used up by a distress turn, and _load_rest runs only on the turns after it.
+//   PEARL_CLAIMS on and off, and None.
 // Expected values were printed by the Python reference (normal_turn.py at v22) on the same boards
 // (trapboard see_all(blank(16, 16, now=300)), tests/conftest.py's FakeCt at (5, 5), length 3, id 5; FakeCt
 // keeps logs and sends in two lists, the C++ helper prints them in call order as "LOG ..." / "MOVE ...").
@@ -73,7 +72,7 @@ selfbody::SelfBody self_of(const mapping::Map& m)
 }
 // Saves and restores the globals these tests change.
 struct Saved {
-    bool debug = config::DEBUG, claims = hp::PEARL_CLAIMS, first = normal_turn::_first, rest = normal_turn::_rest;
+    bool debug = config::DEBUG, claims = hp::PEARL_CLAIMS;
     int pocket = normal_turn::pocket_left, checks = routes::checks, fails = routes::escape_fails;
     bool no_pearl = routes::no_pearl;
     int claim = intel::board.claim;
@@ -82,8 +81,6 @@ struct Saved {
     {
         config::DEBUG = debug;
         hp::PEARL_CLAIMS = claims;
-        normal_turn::_first = first;
-        normal_turn::_rest = rest;
         normal_turn::pocket_left = pocket;
         routes::checks = checks;
         routes::escape_fails = fails;
@@ -131,14 +128,11 @@ TEST(normal_turn_execute_turn_prints_and_empties_the_explore_ally_log)
         unswbc::Controller ct = fake_ct();
         const PyLogLine left{std::string("EXPLORE ally"), 1, std::string("2,3"), std::string("->"), std::string("4,5")};
         explorer::ally_log = {left};
-        normal_turn::_first = false;
-        normal_turn::_rest = false;
         std::string r;
         const std::string out = captured([&] { r = normal_turn::execute_turn(ct, m, body, NOW); });
         CHECK_EQ(r, std::string("explore"));
         CHECK_EQ(out, std::string(debug ? "LOG EXPLORE ally 1 2,3 -> 4,5\nMOVE N\n" : "MOVE N\n"));
         CHECK(explorer::ally_log == (debug ? std::vector<PyLogLine>{} : std::vector<PyLogLine>{left}));
-        CHECK(normal_turn::_rest);
     }
 }
 
@@ -183,28 +177,7 @@ TEST(normal_turn_send_route_tag_claim_and_pocket_line)
     CHECK_EQ(normal_turn::pocket_left, 3);   // None: the tag is left as it is
 }
 
-TEST(normal_turn_first_flag_used_up_by_a_distress_turn)
-{
-    Saved saved;
-    config::DEBUG = true;
-    normal_turn::_first = true;
-    normal_turn::_rest = false;
-    intel::board.doomed = true;
-    const mapping::Map m = board();
-    const selfbody::SelfBody body = self_of(m);
-    unswbc::Controller ct = fake_ct();
-    std::string r;
-    std::string out = captured([&] { r = normal_turn::execute_turn(ct, m, body, NOW); });
-    CHECK_EQ(r, std::string("distress-die"));
-    CHECK_EQ(out, std::string("LOG DISTRESS die 300 5\n"));
-    CHECK(!normal_turn::_first);
-    CHECK(!normal_turn::_rest);   // a first turn never loads the planning modules
-    out = captured([&] { r = normal_turn::execute_turn(ct, m, body, NOW); });
-    CHECK_EQ(r, std::string("distress-die"));
-    CHECK(normal_turn::_rest);
-}
-
-TEST(normal_turn_below_limit_and_load_rest)
+TEST(normal_turn_below_limit)
 {
     Saved saved;
     const int limit = normal_turn::unit_limit;
@@ -216,9 +189,4 @@ TEST(normal_turn_below_limit_and_load_rest)
     normal_turn::unit_limit = 2;
     CHECK(normal_turn::_below_limit(ct));
     normal_turn::unit_limit = limit;
-    normal_turn::_rest = false;
-    normal_turn::_load_rest();
-    CHECK(normal_turn::_rest);
-    normal_turn::_load_rest();
-    CHECK(normal_turn::_rest);
 }

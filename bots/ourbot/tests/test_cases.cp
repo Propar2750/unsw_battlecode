@@ -416,3 +416,19 @@ TEST(cases_retired_cases_are_counted_and_never_run)
     CHECK_EQ(m.code, 1);
     CHECK(has(m.out, "error: cannot read lab/cppport/tmp/no_such_retired.txt\n"));
 }
+
+// The v22-only world fields (world.hh) aren't compared in AFTER: a C++ world that differs from Python's only
+// there still matches; anywhere else it is still a mismatch.
+TEST(cases_v22_only_fields_are_not_compared_after_the_call)
+{
+    cases::Registry reg;
+    reg["cpptests.echo"] = [](cases::CaseCtx& c) -> Val {
+        world::v22_only.nt_rest = true;          // Python's AFTER has F
+        world::v22_only.first_turn_rows = 9;
+        return echo(c);
+    };
+    Run r = run_fixture("cpptests.echo", reg);
+    CHECK(has(r.out, "cpptests.echo: 2/3 match, 0 dropped (3/0)\n"));   // as with the plain echo adapter
+    CHECK(has(r.out, "world: first difference at hp.PEARL_RADIUS: python 6 | c++ 7"));
+    CHECK(!world::v22_only.nt_rest);             // run() put the world back
+}

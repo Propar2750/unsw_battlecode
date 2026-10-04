@@ -72,19 +72,4 @@ std::tuple<int, int> _decide(const mapping::Map& m, const std::vector<int>& body
     return _pick(m, body_tiles, head, now, dirs, pol);
 }
 
-int first_turn_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now, int heading,
-                   const policy::Policy& pol)
-{
-    if (head < 0) return -1;
-    const int base = head * 4;
-    bool legal = false;
-    for (int d : {heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3}) {
-        if (movement::can_move(m, head, d, now, pol)) {
-            legal = true;
-            if (!safety::enemy_check(m, m.nbr[static_cast<std::size_t>(base + d)], now, body_tiles, pol)) return d;
-        }
-    }
-    return legal ? SPLIT : -1;
-}
-
 }  // namespace fallback

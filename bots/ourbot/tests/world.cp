@@ -17,6 +17,7 @@
 //   - the module references normal_turn / queen_turn._load_rest binds as globals (attacking,
 //     defendqueen, defense, explorer, fallback, patrol, pearls, routes, splitting): their state is
 //     world through those modules; whether they are bound is normal_turn._rest / queen_turn._rest
+//     (v22-only fields since issue #9, kept in world::v22_only: see world.hh)
 //   - helper.py (engine I/O) and main.py's ct, game, m, body: argument objects
 // config::DEBUG IS world.
 #include "world.hh"
@@ -332,7 +333,7 @@ const HpRef HP_TABLE[] = {
     {"POCKET_ROUTES", nullptr, &hp::POCKET_ROUTES},
     {"POCKET_MIN_PEARLS", &hp::POCKET_MIN_PEARLS, nullptr},
     {"ESCAPE_FOG_TILES", &hp::ESCAPE_FOG_TILES, nullptr},
-    {"FIRST_TURN_ROWS", &hp::FIRST_TURN_ROWS, nullptr},
+    {"FIRST_TURN_ROWS", &v22_only.first_turn_rows, nullptr},   // v22-only (world.hh)
 };
 
 }  // namespace
@@ -368,10 +369,10 @@ std::string encode_world(const Args& args)
         {"_friendly_cache", E(safety::_friendly_cache)}, {"_friendly_heads", E(safety::_friendly_heads)},
         {"_friendly_m", enc_map_ref(safety::_friendly_m, args)}, {"_friendly_now", E(safety::_friendly_now)},
         {"friendly_log", E(safety::friendly_log)}}));
-    w.emplace_back("normal_turn", Val::obj("normal_turn", {{"_first", E(normal_turn::_first)}, {"_rest", E(normal_turn::_rest)},
+    w.emplace_back("normal_turn", Val::obj("normal_turn", {{"_first", E(v22_only.nt_first)}, {"_rest", E(v22_only.nt_rest)},
                                                            {"pocket_left", E(normal_turn::pocket_left)},
                                                            {"unit_limit", E(normal_turn::unit_limit)}}));
-    w.emplace_back("queen_turn", Val::obj("queen_turn", {{"_first", E(queen_turn::_first)}, {"_rest", E(queen_turn::_rest)}}));
+    w.emplace_back("queen_turn", Val::obj("queen_turn", {{"_first", E(v22_only.qt_first)}, {"_rest", E(v22_only.qt_rest)}}));
     return Val::obj("World", std::move(w)).str();
 }
 
@@ -512,12 +513,39 @@ void load_world(const Val& v, const Args& args)
     safety::_friendly_m = friendly_m;
     safety::_friendly_now = friendly_now;
     safety::friendly_log = std::move(friendly_log);
-    normal_turn::_first = nt_first;
-    normal_turn::_rest = nt_rest;
+    v22_only.nt_first = nt_first;
+    v22_only.nt_rest = nt_rest;
     normal_turn::pocket_left = pocket_left;
     normal_turn::unit_limit = unit_limit;
-    queen_turn::_first = qt_first;
-    queen_turn::_rest = qt_rest;
+    v22_only.qt_first = qt_first;
+    v22_only.qt_rest = qt_rest;
+}
+
+V22Only v22_only_of(const Val& world)
+{
+    auto field = [](const Val& obj, const std::string& name) -> const Val& {
+        if (obj.kind() != Kind::Obj) fail("v22_only_of: expected an object holding " + name);
+        for (const auto& f : obj.fields())
+            if (f.first == name) return f.second;
+        fail("v22_only_of: no field " + name);
+    };
+    V22Only o;
+    const Val& hpv = field(world, "hp");
+    if (hpv.kind() != Kind::Dict) fail("v22_only_of: hp: expected a dict");
+    bool rows = false;
+    for (const auto& kv : hpv.dict_items())
+        if (kv.first.kind() == Kind::Str && kv.first.as_str() == "FIRST_TURN_ROWS") {
+            o.first_turn_rows = Codec<int>::dec(kv.second);
+            rows = true;
+        }
+    if (!rows) fail("v22_only_of: no hp FIRST_TURN_ROWS");
+    const Val& nt = field(world, "normal_turn");
+    o.nt_first = Codec<bool>::dec(field(nt, "_first"));
+    o.nt_rest = Codec<bool>::dec(field(nt, "_rest"));
+    const Val& qt = field(world, "queen_turn");
+    o.qt_first = Codec<bool>::dec(field(qt, "_first"));
+    o.qt_rest = Codec<bool>::dec(field(qt, "_rest"));
+    return o;
 }
 
 // ---- the controller ----

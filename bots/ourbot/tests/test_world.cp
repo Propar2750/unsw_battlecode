@@ -368,10 +368,15 @@ TEST(world2_safety_and_planner_fields_are_wired)
     CHECK(safety::_friendly_cache.size() > 0);
     CHECK(!safety::_friendly_heads.empty());
     CHECK_EQ(std::get<std::string>(safety::friendly_log.at(0).at(0)), std::string("FRIENDLY"));
-    CHECK(!normal_turn::_first && !normal_turn::_rest);
+    CHECK(!world::v22_only.nt_first && !world::v22_only.nt_rest);   // v22-only fields (world.hh)
     CHECK_EQ(normal_turn::pocket_left, 3);
     CHECK_EQ(normal_turn::unit_limit, 10);
-    CHECK(!queen_turn::_first);
+    CHECK(!world::v22_only.qt_first);
+    {
+        const world::V22Only o = world::v22_only_of(Val::parse(w2));   // the same, looked up by name
+        CHECK(!o.nt_first && !o.nt_rest && !o.qt_first && !o.qt_rest);
+        CHECK_EQ(o.first_turn_rows, 5);
+    }
     // a key lookup by value finds the entry the text holds
     safety::FriendlyKey fk = safety::_friendly_cache.begin()->first;
     CHECK(safety::_friendly_cache.contains(fk));
@@ -379,7 +384,7 @@ TEST(world2_safety_and_planner_fields_are_wired)
     CHECK(!safety::_friendly_cache.contains(fk));
     // two planner globals changed: the re-encode differs exactly there
     normal_turn::pocket_left = 4;
-    queen_turn::_rest = true;
+    world::v22_only.qt_rest = true;
     std::string want = replace1(w2, ",pocket_left=3,unit_limit=10},", ",pocket_left=4,unit_limit=10},");
     want = replace1(want, "queen_turn=@queen_turn{_first=F,_rest=F}}", "queen_turn=@queen_turn{_first=F,_rest=T}}");
     CHECK_EQ(world::encode_world({&map}), want);

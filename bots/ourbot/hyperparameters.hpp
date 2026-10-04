@@ -58,6 +58,5 @@ inline int ROUTE_LEG_MAX_TILES = 40;   // hyperparameters.py:76
 inline bool POCKET_ROUTES = true;   // hyperparameters.py:77
 inline int POCKET_MIN_PEARLS = 3;   // hyperparameters.py:78
 inline int ESCAPE_FOG_TILES = 8;   // hyperparameters.py:79
-inline int FIRST_TURN_ROWS = 5;   // hyperparameters.py:82
 
 }  // namespace hp
