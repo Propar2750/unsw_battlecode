@@ -1,6 +1,8 @@
 // Port of mapping.py (state only so far): one dragon's map memory.
 // Fields in Map.__slots__ order (mapping.py:124-140), set by Map.__init__ (mapping.py:142-217).
-// A default-constructed Map equals Python's Map(0, 0): every array empty, eager (complete, nothing to build).
+// A default-constructed Map equals Python's Map(0, 0): every array empty.
+// v22's lazy nbr rows (Map(w, h, lazy=True), build_rows / build_all, complete / _built / _todo) are gone since
+// issue #9: the bot only ever builds the whole map (docs/specs/2026-10-04-first-turn-normal.md §2).
 #pragma once
 #include "pyutil.hpp"
 #include <cstdint>
@@ -22,17 +24,12 @@ std::tuple<int64_t, int64_t, int64_t, int64_t> unpack_occ(int64_t val);
 class Map {
 public:
     Map() = default;                    // the world codec's empty Map (then filled field by field)
-    Map(int w, int h, bool lazy = false);   // mapping.py:142
+    Map(int w, int h);                  // mapping.py:142 (lazy=False)
 
     // index helpers (mapping.py:223-244)
     int idx(int x, int y) const;
     std::tuple<int, int> xy(int idx) const;
     int geo(int slot) const;
-    // lazy nbr rows (mapping.py:250-313); _build_row's ids are always 0..n-1, so ids[k] == k
-    void build_rows(int y, int r);
-    void build_all();
-    void _build_row(int y);
-    void _build_rows_of(const std::vector<int>& tiles);
     // static edge writing (mapping.py:319-472)
     void set_edge(int idx, int d, int edge_type, int pid);
     void _register_portal(int pid, int slot1, int slot2, int d);
@@ -73,12 +70,12 @@ public:
     int head_seq = 0;
     int my_length = 0;
     PyDict<int, int> self_view;         // idx -> facing, in window order
-    // lazy nbr
-    bool complete = true;
+    // C++ only (not in v22, not in the world codec). The edge slot (head*4 + d) our head may not step through
+    // this turn: an unlinked portal that our unseen neck lies behind (selfbody::update rewrites it every turn).
+    // -1 none. movement::why_not / sprint_steps / portal_step treat it as our own body.
+    int self_wall = -1;
     // internal
     PyDict<int, std::vector<int>> _portals;   // portal id -> canonical slots (which is [0] sets d_opp)
-    std::vector<int> _built;            // Python bytearray(h): 1 = row built
-    int _todo = 0;
 };
 
 }  // namespace mapping

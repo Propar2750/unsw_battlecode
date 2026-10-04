@@ -165,7 +165,7 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
     for (int d : dirs) {
         const int nxt = nbr[static_cast<std::size_t>(base + d)];
         if (nxt == -1) continue;                             // kelp
-        if (nxt == -2) break;                                // first_turn_dir takes an unlinked portal: can't follow
+        if (nxt == -2) break;                                // the child's first step is an unlinked portal: can't follow
         if (child_set.count(nxt) != 0 || parent.count(nxt) != 0) continue;
         const std::vector<int> after = final_body(child, {nxt}, pearl[static_cast<std::size_t>(nxt)] != 0);
         pathfinding::VirtualBody vb(after);

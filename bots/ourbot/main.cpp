@@ -4,10 +4,11 @@
 // main.py's gc.disable/gc.freeze/gc.enable and the lazy planner imports (queen_turn / normal_turn, and safety
 // under DEBUG) have no C++ equivalent and are dropped: both planners are linked in, and the one played is
 // picked by the Policy's identity (pol is policy.QUEEN), as in Python.
+// Since issue #9 (docs/specs/2026-10-04-first-turn-normal.md) the map is linked whole from the start and a
+// process's first turn runs the same planner as every later turn.
 #include "config.hpp"
 #include "enemy_length.hpp"
 #include "helper.hpp"
-#include "hyperparameters.hpp"
 #include "intel.hpp"
 #include "mapping.hpp"
 #include "normal_turn.hpp"
@@ -43,7 +44,7 @@ int main()
     config::init();                                       // Python: config's import-time DEBUG check
     auto [ct, game] = unswbc::init();
     auto [w, h] = game.get_map_size();
-    mapping::Map m(w, h, true);                           // lazy nbr
+    mapping::Map m(w, h);                                 // every row linked from the first turn (issue #9)
     selfbody::SelfBody body;
     const policy::Policy& pol = policy::for_id(ct.get_id());
     const std::string& role = pol.name;
@@ -55,16 +56,8 @@ int main()
         normal_turn::unit_limit = game.get_unit_limit();  // pocket routes: "team below the unit limit"
     }
 
-    bool first = true;
     while (unswbc::update(ct, game)) {
         int now = game.get_round_num();
-        if (!m.complete) {                                // lazy nbr: the band round the head first, the rest next turn
-            if (first)
-                m.build_rows(ct.get_position().y, hp::FIRST_TURN_ROWS);
-            else
-                m.build_all();
-        }
-        first = false;
         m.update(ct, now);                                // vision -> map (pearls, edges, other dragons)
         body.update(ct, m);                               // last turn's prediction, checked -> self layer
         enemy_length::enemies.update(ct, m);              // enemy segments in view -> length estimates

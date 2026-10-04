@@ -22,6 +22,8 @@ std::string why_not(const mapping::Map& m, int head, int d, int now, const polic
     if (!walls.empty() && walls.count(d))
         return "portal";                    // the portal probe says: a dragon's head or body is on the exit
     const int slot = head * 4 + d;
+    if (slot == m.self_wall)
+        return "self";                      // our unseen neck is behind this unlinked portal (selfbody step 4b)
     const int nxt = py_at(m.nbr, slot);
     if (nxt == -1)
         return "kelp";
@@ -86,7 +88,7 @@ int portal_step(const mapping::Map& m, int head, int now)
         if (n >= 0) {
             if (pathfinding::can_enter(m, n, 1, now))
                 return d;
-        } else if (n == -2 && unknown < 0) {
+        } else if (n == -2 && unknown < 0 && static_cast<int>(s) != m.self_wall) {
             unknown = d;
         }
     }
@@ -181,7 +183,7 @@ std::vector<int> sprint_steps(const mapping::Map& m, const std::vector<int>& bod
             break;                                    // the queen never crosses a portal, linked or not
         if (nxt == -2 && i == 0) {
             // unknown landing: a 1-step sprint, nothing to check after it; never for the queen
-            if (pol.cross_unknown_portals && !portalprobe::probe.wall_dirs.count(d))
+            if (pol.cross_unknown_portals && !portalprobe::probe.wall_dirs.count(d) && slot != m.self_wall)
                 return {d};
             return {};
         }

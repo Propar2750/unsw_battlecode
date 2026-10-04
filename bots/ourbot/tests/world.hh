@@ -80,6 +80,21 @@ const policy::Policy& decode_policy_arg(const Val& v, std::optional<policy::Poli
 std::string encode_world(const Args& args = {});
 void load_world(const Val& v, const Args& args = {});
 
+// ---- fields only v22 has ----
+// The recorded worlds hold fields the bot dropped in issue #9 (the first turn runs the normal planner):
+// hp FIRST_TURN_ROWS, normal_turn._first / _rest and queen_turn._first / _rest. load_world reads them into
+// v22_only and encode_world writes them back from it, so recorded worlds still decode and round-trip byte
+// for byte; no bot code reads or writes them. The case runner doesn't compare them in an AFTER world (it
+// takes AFTER's own, see cases.cp): Python's first-turn bookkeeping changed them, the bot no longer can.
+struct V22Only {
+    int first_turn_rows = 5;
+    bool nt_first = true, nt_rest = false;   // normal_turn._first / _rest
+    bool qt_first = true, qt_rest = false;   // queen_turn._first / _rest
+};
+inline V22Only v22_only;
+// The v22-only fields of an encoded world, looked up by name (std::runtime_error if one is missing).
+V22Only v22_only_of(const Val& world);
+
 // ---- the controller ----
 Val encode_controller(const unswbc::Controller& ct);
 unswbc::Controller decode_controller(const Val& v);

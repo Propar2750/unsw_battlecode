@@ -21,8 +21,3 @@ REGISTER("fallback._decide", [](cases::CaseCtx& c) -> Val {
     return c.enc(fallback::_decide(c.arg<Map>(0), c.arg<Dirs>(1), c.int_arg(2), c.int_arg(3), c.arg<Dirs>(4),
                                    c.bool_arg(5), c.pol_arg(6)));
 });
-REGISTER("fallback.first_turn_dir", [](cases::CaseCtx& c) -> Val {
-    const int heading = c.n_args() > 4 ? c.int_arg(4) : (c.has_kw("heading") ? c.kw<int>("heading") : 0);
-    return c.enc(fallback::first_turn_dir(c.arg<Map>(0), c.arg<Dirs>(1), c.int_arg(2), c.int_arg(3), heading,
-                                          c.pol_kw("pol")));
-});

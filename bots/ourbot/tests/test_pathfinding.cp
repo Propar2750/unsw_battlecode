@@ -95,7 +95,7 @@ TEST(pathfinding_astar_toward_edge_cases) {
     m.my_length = 2;
     const int d = astar_toward(m, s, t, 1, [t](int i) { return i == t; }, 1000);
     CHECK(d == N || d == S);
-    Map z(0, 0, true);                                     // lazy: an eager 0-wide Map raises (FOUND.md mapping #3)
+    Map z;                                                 // 0x0 (Map(0, 0) raises, FOUND.md mapping #3)
     bool threw = false;
     try { astar_toward(z, 0, 0, 1, [](int) { return false; }, 5); } catch (const std::domain_error&) { threw = true; }
     CHECK(threw);

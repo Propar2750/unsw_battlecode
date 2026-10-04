@@ -6,10 +6,6 @@
 using mapping::Map;
 using Tiles = std::vector<int>;
 
-REGISTER("queen_turn._load_rest", [](cases::CaseCtx&) -> Val {
-    queen_turn::_load_rest();
-    return Val::none();
-});
 REGISTER("queen_turn.execute_turn", [](cases::CaseCtx& c) -> Val {
     return Val::str_(queen_turn::execute_turn(c.arg<unswbc::Controller>(0), c.arg<Map>(1),
                                               c.arg<selfbody::SelfBody>(2), c.int_arg(3)));
@@ -25,10 +21,6 @@ REGISTER("queen_turn._patrol", [](cases::CaseCtx& c) -> Val {
 REGISTER("queen_turn._idle", [](cases::CaseCtx& c) -> Val {
     return Val::boolean(queen_turn::_idle(c.arg<unswbc::Controller>(0), c.arg<Map>(1), c.arg<Tiles>(2),
                                           c.int_arg(3), c.int_arg(4), c.int_arg(5)));
-});
-REGISTER("queen_turn.first_turn", [](cases::CaseCtx& c) -> Val {
-    return Val::str_(queen_turn::first_turn(c.arg<unswbc::Controller>(0), c.arg<Map>(1), c.arg<Tiles>(2),
-                                            c.int_arg(3), c.int_arg(4), c.int_arg(5)));
 });
 REGISTER("queen_turn._fallback", [](cases::CaseCtx& c) -> Val {
     return Val::str_(queen_turn::_fallback(c.arg<unswbc::Controller>(0), c.arg<Map>(1), c.arg<Tiles>(2),

@@ -1,6 +1,7 @@
 // Port of normal_turn.py (spec docs/specs/cpp-port/normal_turn.md): a normal dragon's whole turn, and the
-// per-process globals (normal_turn.py:106-109). POL (= policy::NORMAL, never reassigned) and the module
-// references _load_rest binds are not state.
+// per-process globals (normal_turn.py:106-109). POL (= policy::NORMAL, never reassigned) is not state.
+// Issue #9: no special first turn (first_turn, _first, _rest and _load_rest are gone); every turn, the first
+// included, runs execute_turn's whole chain.
 #pragma once
 #include "helper.hpp"
 #include "mapping.hpp"
@@ -13,23 +14,16 @@
 
 namespace normal_turn {
 
-inline bool _first = true;       // this process hasn't played a turn yet
-inline bool _rest = false;       // _load_rest has run
 inline int pocket_left = 0;      // turns left on a pocket route, the split turn included; 0 = not in a pocket
 inline int unit_limit = 0;       // the most dragons our team may have; main sets it once; 0 = no pocket routes
 
 inline const policy::Policy& POL = policy::NORMAL;   // normal_turn.py:105
 
-// normal_turn.py:112. Sets _rest (the imports have no C++ effect).
-void _load_rest();
 // normal_turn.py:131. "portal-suicide", "portal-aside" or "" (the turn goes on).
 std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
                           int now, int heading);
-// normal_turn.py:165. What the turn did ("first", "attack", ..., "none").
+// normal_turn.py:165. What the turn did ("attack", ..., "none").
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
-// normal_turn.py:275. A process's cheap first turn.
-std::string first_turn(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
-                       int now, int heading);
 // normal_turn.py:320. Step 2c: "route", "split", or "" with the tag cleared.
 std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
                        int now);
