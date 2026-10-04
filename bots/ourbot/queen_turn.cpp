@@ -8,7 +8,6 @@
 #include "hyperparameters.hpp"
 #include "intel.hpp"
 #include "movement.hpp"
-#include "patrol.hpp"
 #include "pearls.hpp"
 #include "policy.hpp"
 #include "pyutil.hpp"
@@ -79,7 +78,6 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
                 !movement::sprint(ct, m, tiles, head, *p, now, std::set<int>{}, true, POL).empty())
                 return "explore";
         }
-        if (_patrol(ct, m, tiles, head, now)) return "patrol";
         if (_idle(ct, m, tiles, head, now, heading)) return "idle";
     }
     return _fallback(ct, m, tiles, head, now, heading);
@@ -95,27 +93,6 @@ bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head,
     std::vector<int> body{-1};
     for (int i = lo; i < hi; ++i) body.push_back(tiles[static_cast<std::size_t>(i)]);
     return !safety::enemy_check(m, head, now, body, POL);
-}
-
-bool _patrol(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now)
-{
-    const auto pt = patrol::target(m, tiles, head, now, ct.get_length(), POL);
-    if (!pt.has_value()) return false;
-    const int t = std::get<0>(*pt);
-    const std::vector<int>& path = std::get<1>(*pt).value();   // never None (a reached tile); None: TypeError
-    const std::vector<int> k = movement::sprint_steps(m, tiles, head, path, now, std::set<int>{t}, true, POL);
-    if (k.empty()) return false;
-    if (config::DEBUG)
-        ct.output_log("PATROL", now, t, "eat=" + std::to_string(std::max(now, py_at(m.next_spawn, t))),
-                      "d=" + std::to_string(path.size()));
-    if (k.size() == 1) {
-        movement::step(ct, m, head, k[0], now, POL);
-    } else {
-        std::vector<unswbc::Direction> dirs;
-        for (int d : k) dirs.push_back(py_at(movement::DIRS, d));
-        actions::moves(ct, dirs);
-    }
-    return true;
 }
 
 bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,

@@ -108,15 +108,6 @@ PT_TEST(queen_turn__test_explores_when_no_pearl)
     CHECK_EQ(ct.sent.size(), 1u);
 }
 
-PT_TEST(queen_turn__test_patrol_when_nothing_to_explore)
-{
-    hp::EXPLORE = false;
-    auto [ct, m, body] = setup(20, 20, BODY3);
-    spawn_tile(m, 13, 10, NOW + 5);   // 3 steps east
-    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "patrol");
-    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
-}
-
 PT_TEST(queen_turn__test_idle_with_nothing_to_do_takes_a_safe_step)
 {
     // no pearl, nothing to explore, no pearl tile: she just keeps moving, heading first
@@ -142,7 +133,6 @@ PT_TEST(queen_turn__test_idle_never_takes_a_self_trapping_step)
 PT_TEST(queen_turn__test_idle_keeps_off_a_pearl_tile_before_its_spawn)
 {
     hp::EXPLORE = false;
-    hp::PATROL_RADIUS = 0;   // no patrol target: straight to idle
     auto [ct, m, body] = setup(20, 20, BODY3);
     spawn_tile(m, 10, 9, NOW + 10);
     CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "idle");
@@ -152,7 +142,6 @@ PT_TEST(queen_turn__test_idle_keeps_off_a_pearl_tile_before_its_spawn)
 PT_TEST(queen_turn__test_idle_takes_the_pearl_tile_when_it_is_the_only_safe_step)
 {
     hp::EXPLORE = false;
-    hp::PATROL_RADIUS = 0;
     const std::set<XYD> sides = {{10, 10, E}, {10, 10, W}};   // only north is legal
     auto [ct, m, body] = setup(20, 20, BODY3, std::nullopt, sides);
     spawn_tile(m, 10, 9, NOW + 10);

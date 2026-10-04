@@ -253,7 +253,6 @@ PT_TEST(queen_survival__test_defense_avoids_a_portal_side_tile)
 PT_TEST(queen_survival__test_idle_keeps_off_a_portal_side_tile)
 {
     hp::EXPLORE = false;
-    hp::PATROL_RADIUS = 0;
     QueenSetup s(20, 20, QUEEN_BODY);
     s.m.set_edge(s.m.idx(10, 9), N, 3, 4);   // the heading step's tile is portal-side
     CHECK_EQ(queen_turn::execute_turn(s.ct, s.m, s.body, NOW), std::string("idle"));
@@ -263,7 +262,6 @@ PT_TEST(queen_survival__test_idle_keeps_off_a_portal_side_tile)
 PT_TEST(queen_survival__test_fallback_takes_a_portal_side_step_when_it_is_the_only_one)
 {
     hp::EXPLORE = false;
-    hp::PATROL_RADIUS = 0;
     QueenSetup s(20, 20, QUEEN_BODY, {{10, 10, E}, {10, 10, W}});   // only north is legal
     s.m.set_edge(s.m.idx(10, 9), N, 3, 4);
     CHECK_EQ(queen_turn::execute_turn(s.ct, s.m, s.body, NOW), std::string("risky"));
