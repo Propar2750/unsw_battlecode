@@ -30,7 +30,7 @@ const char* excluded(int i, int now);
 // Which rule makes pearl tile i a candidate from head for a dragon of `length` (SPAWN checked first), or
 // NO_RULE. (i): 0 < next_spawn <= min(eat, now + PROBABLE_SPAWN_HORIZON), eat = now - 1 + ceil(d / free); a
 // spawn already due (next_spawn <= now) while nobody watched passes. (ii): now - last_seen >=
-// PROBABLE_STALE_ROUNDS; a never-seen tile (last_seen -1) passes from round PROBABLE_STALE_ROUNDS - 1. length
+// PROBABLE_STALE_ROUNDS; a never-seen tile (last_seen -1: a mirror tile from symmetry.cpp) never passes (ii). length
 // < 1 counts as free_steps' minimum 1. Doesn't look at in_view or the lists.
 int rule(const mapping::Map& m, int head, int i, int now, int length);
 // The nearest candidate (torus distance from head, ties to the lower tile index) among m.pearl_tiles: out of
