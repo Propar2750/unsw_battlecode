@@ -1,0 +1,53 @@
+// Port of intel.py: this process's sonar memory and what it sends. Spec docs/specs/cpp-port/intel.md.
+#pragma once
+#include "helper.hpp"
+#include "mapping.hpp"
+#include "policy.hpp"
+#include "pyutil.hpp"
+#include "selfbody.hpp"
+#include <optional>
+#include <set>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace intel {
+
+// intel.py:60. tile idx -> last round the pearl searches skip it. pearls::claimed is this same dict.
+inline PyDict<int, int> claimed;
+
+// intel.py:63. Wrapped Chebyshev distance between tiles a and b.
+int _cheb(const mapping::Map& m, int a, int b);
+// intel.py:73. Wrapped Manhattan distance between tiles a and b.
+int _manh(const mapping::Map& m, int a, int b);
+
+// intel.py:83-121. Fields in reset() order (a plain __dict__ class: Python's attribute order).
+// The default member values are reset()'s, so Intel() is Intel.__init__ (intel.py:109).
+class Intel {
+public:
+    std::vector<std::tuple<int, int, int>> merge_msgs;            // (x, y, length)
+    std::vector<std::tuple<int, int, int, int, int>> probes;      // PORTAL_PROBE (x, y, length, stuck, intent)
+    std::optional<std::tuple<int, int, int>> queen;               // (x, y, round) or None
+    std::vector<int> reported;                                    // tiles, first-heard order
+    std::vector<int> distress;                                    // dragon ids
+    bool doomed = false;
+    int claim = -1;
+    int last_claim = -1;
+
+    void reset();                                                                          // :112
+    void update(unswbc::Controller& ct, mapping::Map& m, int now, const policy::Policy& pol);   // :123
+    void _hear_claim(int x, int y, int w, int h, int now);                                 // :240
+    std::set<int> ring(const mapping::Map& m, int now) const;                              // :256
+    void _offer(int x, int y, int rnd);                                                    // :280
+    void _look(const mapping::Map& m, int now);                                            // :285
+    void call_distress(unswbc::Controller& ct, const mapping::Map& m, int head, int now);  // :306
+    std::optional<std::tuple<int, int>> queen_xy(int now);                                 // :334
+    std::vector<std::pair<int, int>> enemies_near_queen(const mapping::Map& m, const std::tuple<int, int>& q,
+                                                        int now) const;                    // :344
+    void send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now,
+              const policy::Policy& pol);                                                  // :366
+};
+
+inline Intel board;   // intel.py:427
+
+}  // namespace intel

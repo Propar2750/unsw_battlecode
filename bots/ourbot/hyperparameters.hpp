@@ -1,0 +1,63 @@
+// Port of hyperparameters.py: every tunable number, same names, order and defaults.
+// Mutable globals (a test case sets them; the world codec reads and writes them all), read at call time
+// as hp::NAME, like hyperparameters.X in Python. Constant initialisers: no static-init order issue.
+#pragma once
+
+namespace hp {
+
+inline int PEARL_RADIUS = 5;   // hyperparameters.py:7
+inline int MEMORY_PEARL_RADIUS = 12;   // hyperparameters.py:8
+inline int MEMORY_PEARL_BUDGET = 25;   // hyperparameters.py:9
+inline int PEARL_VETO_ROUNDS = 20;   // hyperparameters.py:10
+inline int ROOM_TILES = 50;   // hyperparameters.py:11
+inline int QUEEN_ROOM_TILES = 75;   // hyperparameters.py:12
+inline int QUEEN_UNSURE_EXTRA = 4;   // hyperparameters.py:13
+inline int QUEEN_FOG_TILES = 25;   // hyperparameters.py:14
+inline int QUEEN_SPRINT_RADIUS = 1;   // hyperparameters.py:15
+inline int QUEEN_FALLBACK_SPLIT = 2;   // hyperparameters.py:16
+inline int QUEEN_SPLIT_UNTIL_ROUND = 75;   // hyperparameters.py:17
+inline int DEFENSE_MAX_STEPS = 4;   // hyperparameters.py:18
+inline int DEFENSE_DIST_CAP = 20;   // hyperparameters.py:19
+inline int DEFENSE_ROOM_CHECKS = 8;   // hyperparameters.py:20
+inline int PATROL_RADIUS = 15;   // hyperparameters.py:21
+inline int SPLIT_UNTIL_ROUND = 350;   // hyperparameters.py:24
+inline int SPLIT_MIN_LEN = 4;   // hyperparameters.py:25
+inline int SPLIT_CHILD_LEN = 2;   // hyperparameters.py:26
+inline int EAT_FIRST_MARGIN = 1;   // hyperparameters.py:27
+inline int PAST_FEW_ROUNDS = 3;   // hyperparameters.py:28
+inline int EAT_FIRST_MAX_STEPS = 4;   // hyperparameters.py:29
+inline int TRAIL_GAP = 1;   // hyperparameters.py:30
+inline bool IDLE_SPLIT = true;   // hyperparameters.py:31
+inline int SPLIT_BEFORE_ROUND = 350;   // hyperparameters.py:32
+inline int SPLIT_MIN_LENGTH = 4;   // hyperparameters.py:33
+inline int SPRINT_ATTACK_MAX_STEPS = 5;   // hyperparameters.py:36
+inline int CHASE_RADIUS = 20;   // hyperparameters.py:37
+inline bool FRIENDLY_CHECK = true;   // hyperparameters.py:40
+inline int SPRINT_MAX_CHECKS = 3;   // hyperparameters.py:44
+inline bool EXPLORE = true;   // hyperparameters.py:46
+inline int EXPLORE_RADIUS = 20;   // hyperparameters.py:47
+inline int EXPLORE_TRIES = 7;   // hyperparameters.py:48
+inline int EXPLORE_ALLY_PENALTY = 3;   // hyperparameters.py:49
+inline int MERGE_ROUNDS = 75;   // hyperparameters.py:52
+inline int MERGE_TARGET_MAX_AGE = 7;   // hyperparameters.py:53
+inline int MERGE_WALK_MAX_NODES = 200;   // hyperparameters.py:54
+inline int QUEEN_POS_MAX_AGE = 2;   // hyperparameters.py:57
+inline int ENEMY_REPORT_MAX_AGE = 1;   // hyperparameters.py:58
+inline int ENEMY_REPORT_RADIUS = 5;   // hyperparameters.py:59
+inline bool PEARL_CLAIMS = true;   // hyperparameters.py:62
+inline int PEARL_CLAIM_ROUNDS = 2;   // hyperparameters.py:63
+inline bool PORTAL_PROBE = true;   // hyperparameters.py:66
+inline int PORTAL_SMALL_LENGTH = 3;   // hyperparameters.py:67
+inline bool ROUTES = true;   // hyperparameters.py:70
+inline int ROUTE_MAX_PEARLS = 4;   // hyperparameters.py:71
+inline int ROUTE_CANDIDATES = 5;   // hyperparameters.py:72
+inline int ROUTE_CHECKS = 4;   // hyperparameters.py:73
+inline int ROUTE_WALKS = 12;   // hyperparameters.py:74
+inline int ROUTE_LEG_SLACK = 4;   // hyperparameters.py:75
+inline int ROUTE_LEG_MAX_TILES = 40;   // hyperparameters.py:76
+inline bool POCKET_ROUTES = true;   // hyperparameters.py:77
+inline int POCKET_MIN_PEARLS = 3;   // hyperparameters.py:78
+inline int ESCAPE_FOG_TILES = 8;   // hyperparameters.py:79
+inline int FIRST_TURN_ROWS = 5;   // hyperparameters.py:82
+
+}  // namespace hp

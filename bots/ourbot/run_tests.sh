@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Runs the working bot's test suite with a clean environment (the machine's ROS install
-# pollutes PYTHONPATH). Usage: bots/ourbot/run_tests.sh [pytest args]
+# Builds and runs the working bot's C++ test suite (bots/ourbot/tests: hand tests plus the frozen
+# v22 golden-case runner). Usage: bots/ourbot/run_tests.sh [test-name substring filter]
+set -euo pipefail
 cd "$(dirname "$0")/../.."
-env -u PYTHONPATH PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest bots/ourbot/tests -q "$@"
+bots/ourbot/tests/build.sh
+bots/ourbot/tests/run.sh "$@"

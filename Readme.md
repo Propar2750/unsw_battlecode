@@ -27,8 +27,9 @@
 │   ├── claudebots/                # claudebot / claudeswarm / claudehive series (not developed further)
 │   │   ├── tests/                 # their test suite (bots/claudebots/run_tests.sh)
 │   │   └── docs/
-│   ├── ourbot/                    # the working bot (own docs/, tests/, run_tests.sh); older versions
-│   │                              # are git tags (botv1..botv7, ladder names): tools/getbot.sh <tag>
+│   ├── ourbot/                    # the working bot, C++ since 2026-10-04 (own docs/, tests/, run_tests.sh); older
+│   │                              # versions are git tags (botv1..botv7, ladder names; v22 = the last Python one):
+│   │                              # tools/getbot.sh <tag>
 │   └── starterbot/
 ├── documentation/                 # Project and game documentation
 │   ├── ai/                         # documentation to improve ai bots
@@ -44,13 +45,14 @@
 ├── tools/
 │   ├── getbot.sh                  # Unpack our bot at a tag/branch/commit into lab/opp/<ref>
 │   ├── submit.sh                  # Upload bots/ourbot at HEAD to the ladder as <name>, tag + push <name>
+│   ├── cppport/                   # C++ port tools: v22 parity tracer, replay.py, lockstep.py (README.md)
 │   └── replayview/                # Read .replay files as text (python -m tools.replayview)
 ├── ladder_replays/                # Downloaded ladder replays, one folder per submission (git-ignored; see its README.md)
 ├── lab/                           # Scratch experiments and analysis tools (git-ignored)
 ├── .gitignore
 ├── pytest.ini
 ├── Readme.md
-└── run_tests.sh                   # Arena tests + the working bot's (bots/ourbot) tests
+└── run_tests.sh                   # Arena tests + the working bot's (bots/ourbot) C++ tests
 ```
 
 The `arena/bench/` and `arena/genmaps/` directories contain multiple generated
