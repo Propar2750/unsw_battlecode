@@ -15,6 +15,9 @@ namespace routes {
 
 inline constexpr int ROOM = 0;     // routes.py:31, Route.kind: the end state has room to keep moving
 inline constexpr int POCKET = 1;   // routes.py:32, Route.kind: the end state is (or may be) a trap
+// Route.kind: the end state is fogged (UNKNOWN_NO_PATH, not taken as a pocket) and the room-checked sprint
+// takes at least one step. Never for the queen (her policy turns fog into ROOM or NO_WAY_BACK).
+inline constexpr int FOG = 2;
 
 // routes.py:41-52, __slots__ order. Built by plan() (routes.py:303); Route.__init__ is a port function.
 class Route {
@@ -27,11 +30,11 @@ public:
     int first_dir = 0;           // path[0], N=0 E=1 S=2 W=3
     std::vector<int> path;       // directions for the whole route, head first (a list)
     std::vector<int> targets;    // the route's pearl tiles in order (a Python tuple: tuple(seq))
-    int kind = 0;                // ROOM or POCKET
+    int kind = 0;                // ROOM, POCKET or FOG
     int pearls = 0;              // pearls eaten, passed-over ones included
     int steps = 0;
     std::vector<int> final;      // our body (tail first) after the last step (a list)
-    double score = 0.0;          // k / steps or (k - 2) / (steps + 1): always a Python float
+    double score = 0.0;          // k / steps (ROOM, FOG) or (k - 2) / (steps + 1) (POCKET): always a Python float
 };
 
 // routes.py:34-36, set by every plan()
@@ -70,7 +73,8 @@ void _veto_first(const mapping::Map& m, const pathfinding::Search& s, int c, con
 std::optional<Walk> walk(const mapping::Map& m, const pathfinding::Search& s, const std::vector<int>& seq,
                          const std::vector<int>& body_tiles, int now, Legs& legs, bool portals = true);
 // routes.py:224. Sets checks, escape_fails and no_pearl. pol is keyword-only in Python. Also vetoes the first
-// pearl of each walked sequence via _veto_first (outside the check and walk budget).
+// pearl of each walked sequence via _veto_first (outside the check and walk budget). Best route by
+// (kind != FOG, score, pearls); a FOG best never stops the search early.
 std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, bool in_pocket,
                           bool can_split_later, const policy::Policy& pol);
 
