@@ -1,9 +1,9 @@
-"""Writes the C++ case runner's test fixture (Task 12): bots/ourbot/cpptests/fixtures/cases/.
+"""Writes the C++ case runner's test fixture (Task 12): bots/ourbot/tests/fixtures/cases/.
 
     env -u PYTHONPATH .venv/bin/python -m tools.cppport.gen_cases_fixture
 
 Hand-made golden cases in the tracer's exact format (tools/cppport/README.md, tracer section), for
-test-only adapters registered by bots/ourbot/cpptests/test_cases.cpp. The worlds are the real
+test-only adapters registered by bots/ourbot/tests/test_cases.cp. The worlds are the real
 world.encode_world() of the real bot modules; the ARGS blobs are written the way trace._encode_args
 writes them (each top-level value through world.encode_value, a world singleton as &<module>.<name>).
 
@@ -36,7 +36,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BOT = ROOT / "bots" / "ourbot"
-OUT = BOT / "cpptests" / "fixtures" / "cases"
+OUT = BOT / "tests" / "fixtures" / "cases"
 
 
 def _bot():
@@ -148,7 +148,7 @@ def main():
     for qn, text in files.items():
         (OUT / f"{qn}.cases").write_text(text, encoding="utf-8")
     (OUT / "no_cases.txt").write_text(
-        "# test no_cases list (test_cases.cpp): qualname, then the reason\n"
+        "# test no_cases list (test_cases.cp): qualname, then the reason\n"
         "cpptests.listed test-only: registered with no cases and listed here\n"
         "cpptests.skip_listed test-only: case file without an adapter, cases not replayable\n", encoding="utf-8")
     print(f"wrote {len(files)} case files to {OUT.relative_to(ROOT)}")

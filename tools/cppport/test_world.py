@@ -1,7 +1,7 @@
 """World codec tests (Task 7a; spec §7.1, task-7-addendum.md).
 
 Builds one turn's world with the real bot modules on the tests' FakeCt, writes the
-fixtures the C++ test (bots/ourbot/cpptests/test_world.cpp) loads, and checks the
+fixtures the C++ test (bots/ourbot/tests/test_world.cp) loads, and checks the
 encoder: determinism, decode -> encode round trip, defaults for unimported modules,
 the pearls.claimed alias, Policy identity, strict field lists, and that FakeCt and a
 real helper.Controller encode the same board the same way.
@@ -44,7 +44,7 @@ from selfbody import SelfBody  # noqa: E402
 from tools.cppport import world  # noqa: E402
 from tools.cppport.pyval import decode, encode  # noqa: E402
 
-FIX = ROOT / "bots" / "ourbot" / "cpptests" / "fixtures" / "world"
+FIX = ROOT / "bots" / "ourbot" / "tests" / "fixtures" / "world"
 NOW = 10
 
 

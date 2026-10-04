@@ -1,4 +1,4 @@
-"""Writes the Search.run reference table for bots/ourbot/cpptests/test_pathfinding.cpp (Task 14).
+"""Writes the Search.run reference table for bots/ourbot/tests/test_pathfinding.cp (Task 14).
 
 > "switch to c++ make the entire ourbot into c++ ,make a proper spec and plan on how you should go about switching our entire bot to c++"
 >
@@ -12,7 +12,7 @@ None), a cross that does the same, and a max_dist. It logs every goal call (1, i
 (2, cur, nxt) in order, each query's found, and the final order, queue, unseen_skipped and the
 dist / first / parent of every reached tile, and prints a 64-bit FNV-1a hash of that sequence per board.
 
-    env -u PYTHONPATH .venv/bin/python tools/cppport/gen_search_run_table.py > bots/ourbot/cpptests/search_run_table.inc
+    env -u PYTHONPATH .venv/bin/python tools/cppport/gen_search_run_table.py > bots/ourbot/tests/search_run_table.inc
 """
 import random
 import sys

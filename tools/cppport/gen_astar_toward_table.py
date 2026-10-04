@@ -1,4 +1,4 @@
-"""Writes the astar_toward reference table for bots/ourbot/cpptests/test_pathfinding.cpp (Task 14).
+"""Writes the astar_toward reference table for bots/ourbot/tests/test_pathfinding.cp (Task 14).
 
 > "switch to c++ make the entire ourbot into c++ ,make a proper spec and plan on how you should go about switching our entire bot to c++"
 >
@@ -9,7 +9,7 @@ real Python function on seeded random boards (kelp, linked portals, other dragon
 own body, a reserved ring, avoid_first sets, caps from 0 up) with the merge-walk goal
 `cheb(idx, target) <= reach`, and prints one C++ initializer per board with Python's answer. Deterministic.
 
-    env -u PYTHONPATH .venv/bin/python tools/cppport/gen_astar_toward_table.py > bots/ourbot/cpptests/astar_toward_table.inc
+    env -u PYTHONPATH .venv/bin/python tools/cppport/gen_astar_toward_table.py > bots/ourbot/tests/astar_toward_table.inc
 """
 import random
 import sys

@@ -4,7 +4,7 @@ Grammar, one value per line, no whitespace outside strings:
   N | T | F | int | f<repr(float)> | "str" (escapes \\ \" \n only)
   [a,b] | (a,b) | (a,) | {k:v,...} (insertion order) | s{a,b} (sorted)
   @Type{field=v,...} | &name
-Mirrored by bots/ourbot/cpptests/pyval.hpp.
+Mirrored by bots/ourbot/tests/pyval.hh.
 """
 import enum
 import re

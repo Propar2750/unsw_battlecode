@@ -1,5 +1,6 @@
-# ourbot in C++ (port of tag v22, spec docs/specs/2026-10-03-cpp-port.md). unswbc compiles every file
-# whose NAME matches include, anywhere under this folder: the tests in tests/ are .cc/.hh so they never match.
+# ourbot in C++ (port of tag v22, spec docs/specs/2026-10-03-cpp-port.md). unswbc builds every file whose
+# NAME matches include, anywhere under this folder, and `unswbc run --sandbox` builds every .c/.cc/.cpp/.cxx/.c++
+# under it: so the tests in tests/ are named .cp (sources) and .hh (headers), which neither picks up.
 [project]
 language = "c++"
 include = [ "*.cpp", "*.hpp" ]

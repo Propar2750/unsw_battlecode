@@ -6,7 +6,7 @@
 
 The world is the bot's complete mutable, cross-call state: every hyperparameter plus a
 fixed list of module globals. Golden cases encode it before and after each recorded
-call; the C++ twin (bots/ourbot/cpptests/world.cpp) must load and re-encode it byte for
+call; the C++ twin (bots/ourbot/tests/world.cp) must load and re-encode it byte for
 byte. Text format: pyval (tools/cppport/pyval.py).
 
     encode_world(modules=None, args=None) -> str   the world, from sys.modules (or the given dict)
@@ -55,7 +55,7 @@ Rules and edge cases:
     import-time values (POLICY_AT_IMPORT, the ones C++ builds at start-up), else ValueError:
     a test that mutated a field would otherwise record a silently wrong reference.
 
-Not world (compile-time constants, never written by the bot; mirrored in world.cpp). From a
+Not world (compile-time constants, never written by the bot; mirrored in world.cp). From a
 scan of every top-level assignment (and `global` statement) in bots/ourbot/*.py:
   - mapping._DX, _DY, _DIR_BY_TEXT, _TEAM_BY_TEXT, and _DIR_MAP, _TEAM_MAP, _EDGE_MAP,
     _DIR_LIST (lazily built lookup tables of the test-only helper-enum path)
