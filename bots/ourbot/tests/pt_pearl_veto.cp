@@ -103,9 +103,9 @@ Stripes stripes_like(int now = 10)
     return Stripes{std::move(m), trap, outside};
 }
 
-const std::vector<XY> CORRIDOR = [] {   // 1-wide dead end like Portals' x=15, entrance (10, 10)
+const std::vector<XY> CORRIDOR = [] {   // 1-wide dead end like Portals' x=15, entrance (10, 10), 12 long
     std::vector<XY> v;
-    for (int y = 10; y < 18; ++y) v.push_back({10, y});
+    for (int y = 10; y < 22; ++y) v.push_back({10, y});
     return v;
 }();
 const std::vector<XY> AT_MOUTH{{8, 9}, {9, 9}, {10, 9}};   // head (10, 9) facing east: first step S enters the corridor
@@ -122,7 +122,7 @@ mapping::Map corridor_board(int now = 10)
         m.set_edge(m.idx(x, y), E, 2, -1);
         m.set_edge(m.idx(x, y), W, 2, -1);
     }
-    m.set_edge(m.idx(10, 17), S, 2, -1);
+    m.set_edge(m.idx(10, 21), S, 2, -1);
     return m;
 }
 
@@ -222,25 +222,25 @@ PT_TEST(pearl_veto__test_near_search_ignores_the_veto)
 PT_TEST(pearl_veto__test_remembered_skips_vetoed_tile_through_expiry_round)
 {
     auto [m, body] = big(10);
-    const int i = put_pearl(m, 13, 5);   // 8 east
+    const int i = put_pearl(m, 16, 5);   // 11 east (PEARL_RADIUS 8)
     pearls::veto.set(i, 12);
     CHECK(remembered(m, m.idx(5, 5), 12, body) == std::nullopt);   // now == expiry: still vetoed
     auto got = remembered(m, m.idx(5, 5), 13, body);               // expiry + 1: a candidate again
-    CHECK(got.has_value() && std::get<0>(*got) == i && std::get<1>(*got) == 8);
+    CHECK(got.has_value() && std::get<0>(*got) == i && std::get<1>(*got) == 11);
 }
 
 PT_TEST(pearl_veto__test_remembered_takes_next_pearl_past_a_vetoed_one)
 {
     auto [m, body] = big(10);
-    const int vetoed = put_pearl(m, 13, 5);   // 8 east
-    const int farther = put_pearl(m, 16, 5);   // 11 east
+    const int vetoed = put_pearl(m, 16, 5);   // 11 east (PEARL_RADIUS 8)
+    const int farther = put_pearl(m, 17, 5);   // 12 east
     CHECK_EQ(idx_of(remembered(m, m.idx(5, 5), 10, body)), vetoed);
     pearls::veto.set(vetoed, 10 + R());
     auto got = remembered(m, m.idx(5, 5), 10, body);
-    CHECK(got.has_value() && std::get<0>(*got) == farther && std::get<1>(*got) == 11 && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == E);
+    CHECK(got.has_value() && std::get<0>(*got) == farther && std::get<1>(*got) == 12 && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == E);
 }
 
-// --- issue #21: the pocket crossing the 5/6-step boundary ---
+// --- issue #21: the pocket crossing the PEARL_RADIUS boundary (8/9 steps) ---
 
 PT_TEST(pearl_veto__test_issue21_remembered_picks_outside_pearl_not_the_vetoed_pocket)
 {
@@ -251,13 +251,13 @@ PT_TEST(pearl_veto__test_issue21_remembered_picks_outside_pearl_not_the_vetoed_p
         CHECK(near(m, m.idx(6, 6), 10, body) == std::nullopt);
         CHECK_EQ(veto_map(), (Veto{{trap, 10 + R()}}));
     }
-    // turn 2: one step back, head (6, 8): the pocket pearl is 6 away, the outside one 7
+    // turn 2: three steps back, head (6, 11): the pocket pearl is 9 away, the outside one 10
     auto [m, trap, outside] = stripes_like();
-    std::vector<int> body = body_at(m, {{6, 10}, {6, 9}, {6, 8}});
-    const int head = m.idx(6, 8);
+    std::vector<int> body = body_at(m, {{6, 13}, {6, 12}, {6, 11}});
+    const int head = m.idx(6, 11);
     CHECK(near(m, head, 11, body) == std::nullopt);   // nothing within PEARL_RADIUS
     auto got = remembered(m, head, 11, body);
-    CHECK(got.has_value() && std::get<0>(*got) == outside && std::get<1>(*got) == 7);
+    CHECK(got.has_value() && std::get<0>(*got) == outside && std::get<1>(*got) == 10);
     // without the veto it would walk back into the pocket (the circling in match 870468)
     pearls::veto.clear();
     CHECK_EQ(idx_of(remembered(m, head, 11, body)), trap);
@@ -268,8 +268,8 @@ PT_TEST(pearl_veto__test_issue21_remembered_picks_outside_pearl_not_the_vetoed_p
 PT_TEST(pearl_veto__test_remembered_refuses_and_vetoes_every_no_way_back_candidate)
 {
     mapping::Map m = corridor_board();
-    const int a = put_pearl(m, 10, 15);   // 6 in from the mouth
-    const int b = put_pearl(m, 10, 17);   // 8 in: same first direction (cached ok[S] False)
+    const int a = put_pearl(m, 10, 18);   // 9 in from the mouth (PEARL_RADIUS 8)
+    const int b = put_pearl(m, 10, 20);   // 11 in: same first direction (cached ok[S] False)
     CHECK(remembered(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH)) == std::nullopt);
     CHECK_EQ(veto_map(), (Veto{{a, 10 + R()}, {b, 10 + R()}}));
     CHECK(remembered(m, m.idx(10, 9), 13, body_at(m, AT_MOUTH)) == std::nullopt);   // vetoed: not judged again
@@ -283,47 +283,47 @@ PT_TEST(pearl_veto__test_portals_circling_refused_pearl_is_skipped_one_step_back
     // turn 1: at the mouth the first step S into the corridor is NO_WAY_BACK
     {
         mapping::Map m = corridor_board();
-        const int trap = put_pearl(m, 10, 15);
-        CHECK(near(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH)) == std::nullopt);   // 6 away: never judged there
+        const int trap = put_pearl(m, 10, 18);
+        CHECK(near(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH)) == std::nullopt);   // 9 away: never judged there
         CHECK(remembered(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH)) == std::nullopt);
         CHECK_EQ(veto_map(), (Veto{{trap, 10 + R()}}));
     }
     // turn 2: one step back, head (9, 9): the first step E passes, but the pearl is vetoed
     mapping::Map m = corridor_board();
-    const int trap = put_pearl(m, 10, 15);
+    const int trap = put_pearl(m, 10, 18);
     std::vector<int> body = body_at(m, ONE_BACK);
     const int head = m.idx(9, 9);
     CHECK(remembered(m, head, 11, body) == std::nullopt);
     // without the veto it walks back to the mouth (the Portals circle)
     pearls::veto.clear();
     auto got = remembered(m, head, 11, body);
-    CHECK(got.has_value() && std::get<0>(*got) == trap && std::get<1>(*got) == 7 && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == E);
+    CHECK(got.has_value() && std::get<0>(*got) == trap && std::get<1>(*got) == 10 && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == E);
 }
 
 PT_TEST(pearl_veto__test_refused_candidate_vetoed_passing_one_returned_later_ones_untouched)
 {
     mapping::Map m = corridor_board();
-    const int trap = put_pearl(m, 10, 15);   // 6 away, first step S: refused
-    const int good = put_pearl(m, 10, 2);    // 7 away, first step N: passes
-    put_pearl(m, 10, 17);                    // 8 away, in the corridor, but never looked at
+    const int trap = put_pearl(m, 10, 18);   // 9 away, first step S: refused
+    const int good = put_pearl(m, 10, 29);   // 10 away (wraps), first step N: passes
+    put_pearl(m, 10, 20);                    // 11 away, in the corridor, but never looked at
     auto got = remembered(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH));
-    CHECK(got.has_value() && std::get<0>(*got) == good && std::get<1>(*got) == 7 && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == N);
+    CHECK(got.has_value() && std::get<0>(*got) == good && std::get<1>(*got) == 10 && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == N);
     CHECK_EQ(veto_map(), (Veto{{trap, 10 + R()}}));
 }
 
 PT_TEST(pearl_veto__test_enemy_flagged_first_step_vetoes_nothing)
 {
-    // head (5, 5) facing north on the loop; the pearl 8 north is reached only by N (S is our body), and the enemy
+    // head (5, 5) facing north on the loop; the pearl 10 north is reached only by N (S is our body), and the enemy
     // head next to (5, 4) flags N: the pearl isn't a candidate, so nothing is vetoed
     int i;
     {
         mapping::Map m = ring_with_enemy_pocket();
-        i = put_pearl(m, 5, 27);
+        i = put_pearl(m, 5, 25);
         CHECK(remembered(m, m.idx(5, 5), 10, body_at(m, SOUTH_TAIL)) == std::nullopt);
         CHECK_EQ(veto_map(), (Veto{}));
     }
     mapping::Map m = ring_with_enemy_pocket(10, false);   // same board, no enemy: N passes, the pearl is taken
-    put_pearl(m, 5, 27);
+    put_pearl(m, 5, 25);
     auto got = remembered(m, m.idx(5, 5), 10, body_at(m, SOUTH_TAIL));
     CHECK(got.has_value() && std::get<0>(*got) == i && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == N);
 }

@@ -5,7 +5,7 @@
 
 namespace hp {
 
-inline int PEARL_RADIUS = 5;   // hyperparameters.py:7
+inline int PEARL_RADIUS = 8;   // hyperparameters.py:7 (5; 8 since spec 2026-10-04-probable-pearl)
 inline int MEMORY_PEARL_RADIUS = 12;   // hyperparameters.py:8
 inline int MEMORY_PEARL_BUDGET = 25;   // hyperparameters.py:9
 inline int PEARL_VETO_ROUNDS = 20;   // hyperparameters.py:10

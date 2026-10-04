@@ -184,7 +184,7 @@ PT_TEST(pearls__test_own_neck_blocks_but_tail_frees)
     mapping::Map m = make();
     std::vector<int> body = body_at(m, SOUTH_TAIL);
     put_pearl(m, 5, 6);   // under our neck: not reachable at t=1
-    put_pearl(m, 2, 2);   // 6 steps: outside PEARL_RADIUS, a distractor only
+    put_pearl(m, 2, 2);   // 6 steps: farther than the neck pearl, a distractor only
     First got = find_nearest_pearl(m, m.idx(5, 5), 1, body);
     CHECK(got.has_value());
     if (!got) return;
@@ -367,18 +367,18 @@ PT_TEST(pearls__test_short_dragon_is_checked_too)
 PT_TEST(pearls__test_remembered_pearl_beyond_pearl_radius)
 {
     auto [m, body] = big();
-    put_pearl(m, 13, 5);   // 8 east
+    put_pearl(m, 16, 5);   // 11 east (PEARL_RADIUS 8)
     CHECK(find_nearest_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
-    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(m.idx(13, 5), 8, E));
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(m.idx(16, 5), 11, E));
 }
 
 PT_TEST(pearls__test_remembered_pearl_budget_counts_age)
 {
     auto [m, body] = big(10);
-    const int i = put_pearl(m, 13, 5);   // 8 steps
-    m.last_seen[static_cast<std::size_t>(i)] = 10 - 17;   // 8 + 17 = 25: still counts
-    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(i, 8, E));
-    m.last_seen[static_cast<std::size_t>(i)] = 10 - 18;   // 26: too old
+    const int i = put_pearl(m, 16, 5);   // 11 steps
+    m.last_seen[static_cast<std::size_t>(i)] = 10 - 14;   // 11 + 14 = 25: still counts
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(i, 11, E));
+    m.last_seen[static_cast<std::size_t>(i)] = 10 - 15;   // 26: too old
     CHECK(find_remembered_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
 }
 
@@ -397,8 +397,8 @@ PT_TEST(pearls__test_remembered_pearl_skips_near_pearls_and_spawn_guesses)
 {
     auto [m, body] = big();
     put_pearl(m, 8, 5);   // 3 east: find_nearest_pearl's job
-    put_spawn(m, 13, 5, 3);   // spawn due round 3 after we looked: a guess, not seen
-    m.last_seen[static_cast<std::size_t>(m.idx(13, 5))] = 1;
+    put_spawn(m, 16, 5, 3);   // 11 east, spawn due round 3 after we looked: a guess, not seen
+    m.last_seen[static_cast<std::size_t>(m.idx(16, 5))] = 1;
     CHECK(find_remembered_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
 }
 
@@ -406,12 +406,12 @@ PT_TEST(pearls__test_remembered_pearl_first_step_not_next_to_enemy_head)
 {
     auto [m, body] = big();
     m.my_team = 0;
-    put_pearl(m, 5, 0);   // 5 north: pearl search's job, so use 8 north
+    put_pearl(m, 5, 0);   // 5 north: pearl search's job, so use 10 north
     m.pearl[static_cast<std::size_t>(m.idx(5, 0))] = 0;
-    put_pearl(m, 5, 27);   // 8 north (wraps)
+    put_pearl(m, 5, 25);   // 10 north (wraps); 12 steps round the enemy-flagged N step
     enemy_head(m, 5, 3, 10);   // 2 north: next to our N step (5, 4); 2 long, shorter than our 3
     First got = find_remembered_pearl(m, m.idx(5, 5), 10, body);
-    CHECK(got.has_value() && std::get<0>(*got) == m.idx(5, 27) && std::get<2>(*got) != N);
+    CHECK(got.has_value() && std::get<0>(*got) == m.idx(5, 25) && std::get<2>(*got) != N);
 }
 
 // --- whole paths, and the remembered budget in turns (free-step sprints) ---
@@ -434,9 +434,9 @@ PT_TEST(pearls__test_remembered_pearl_budget_counts_turns_not_steps)
     mapping::Map m = blank(30, 30, 10);
     see_all(m);
     std::vector<int> body = body_at(m, LONG5);
-    const int i = put_pearl(m, 13, 5);   // 8 steps east = 4 turns at 2 free steps
-    m.last_seen[static_cast<std::size_t>(i)] = 10 - 21;   // 4 + 21 = 25: still counts (8 + 21 = 29 would not)
-    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(i, 8, E));
-    m.last_seen[static_cast<std::size_t>(i)] = 10 - 22;   // 4 + 22 = 26: too old
+    const int i = put_pearl(m, 15, 5);   // 10 steps east = 5 turns at 2 free steps
+    m.last_seen[static_cast<std::size_t>(i)] = 10 - 20;   // 5 + 20 = 25: still counts (10 + 20 = 30 would not)
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(i, 10, E));
+    m.last_seen[static_cast<std::size_t>(i)] = 10 - 21;   // 5 + 21 = 26: too old
     CHECK(find_remembered_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
 }

@@ -146,7 +146,7 @@ const std::vector<std::pair<int, int>> SIZES_BIG{{9, 9}, {14, 11}, {30, 30}, {40
 // The plain form of the D1/D1' test: list every qualifying pearl, then decide.
 bool reference_in_reach(const mapping::Map& m, int head, int now, int free)
 {
-    const int lo = -(-(hp::PEARL_RADIUS + 1) / free) + now - hp::MEMORY_PEARL_BUDGET;   // ceil division
+    const int lo = -py_floordiv(-(hp::PEARL_RADIUS + 1), free) + now - hp::MEMORY_PEARL_BUDGET;   // ceil division
     std::vector<int> listed;
     for (int i : m.pearl_tiles) {
         const std::size_t u = static_cast<std::size_t>(i);
@@ -209,7 +209,7 @@ PT_TEST(cpu_cuts__test_d2_plan_sets_no_pearl_on_every_early_return)
 
 PT_TEST(cpu_cuts__test_d1_prime_portal_shortcut_keeps_the_search)
 {
-    // A pearl 20 steps away by torus distance but 3 steps through a linked portal next to us is still found.
+    // A pearl far away by torus distance but 10 steps through a linked portal next to us is still found.
     const int w = 40, h = 40;
     mapping::Map m(w, h);
     m.my_id = 5;
@@ -224,7 +224,7 @@ PT_TEST(cpu_cuts__test_d1_prime_portal_shortcut_keeps_the_search)
     stamp_self(m, body);
     m.set_edge(m.idx(5, 4), N, 3, 7);     // portal 7: north edge of (5, 4) ...
     m.set_edge(m.idx(25, 25), N, 3, 7);   // ... linked to the north edge of (25, 25)
-    const int target = m.idx(25, 19);     // (5,5)->(5,4)->cross->(25,24)->...->(25,19): 7 steps
+    const int target = m.idx(25, 16);     // (5,5)->(5,4)->cross->(25,24)->...->(25,16): 10 steps (> PEARL_RADIUS 8)
     m.pearl[static_cast<std::size_t>(target)] = 1;
     m.pearl_tiles.insert(target);
     CHECK(pathfinding::torus_dist(m, head, target) > 12);
