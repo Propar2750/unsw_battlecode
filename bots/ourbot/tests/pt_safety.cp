@@ -1,4 +1,5 @@
-// Port of v22 tests/test_safety.py (88 tests; 88 ported, 0 not ported: see NOT_PORTED).
+// Port of v22 tests/test_safety.py (88 tests; 85 ported, 0 not ported: see NOT_PORTED; the 3 _seen_length tests
+// went with _seen_length in #26).
 // Monkeypatch counters (pathfinding.Search, safety._can_reach) have no C++ seam; those tests count the
 // per-turn cache misses instead (one _raw miss runs exactly one Search; see Misses below).
 #include "check.hh"
@@ -206,16 +207,6 @@ bool chk(const mapping::Map& m, int idx, const V& body, int now = 5)
 {
     safety::clear_cache();
     return safety::enemy_check(m, idx, now, body, NORMAL);
-}
-
-// How much of our body after stepping onto idx an enemy head on (x, y) sees.
-int seen_of(const mapping::Map& m, const V& body, int idx, int x, int y)
-{
-    const V post = safety::final_body(body, {idx}, m.pearl[idx] != 0);
-    std::set<int> s;
-    for (int t : post)
-        if (t >= 0) s.insert(t);
-    return safety::_seen_length(m, s, m.idx(x, y));
 }
 
 // --- escape_check ---
@@ -589,44 +580,6 @@ PT_TEST(safety__test_same_room_fully_seen_is_room)
     CHECK_EQ(safety::safe_check(m, body, {}, 1, false, NORMAL), ROOM);   // known risk: a long dead end passes
 }
 
-// --- _seen_length: what an enemy head sees of us ---
-
-// #26: changes when fix/enemy-check-current-length merges
-PT_TEST(safety__test_seen_length_counts_tiles_in_the_7x7_window)
-{
-    mapping::Map m = blank();
-    const V t = tiles(m, {{5, 2}, {5, 3}, {5, 4}, {5, 5}, {5, 6}, {5, 7}, {5, 8}, {5, 9}});
-    const std::set<int> body(t.begin(), t.end());
-    CHECK_EQ(safety::_seen_length(m, body, m.idx(5, 5)), 7);   // y 2..8; (5, 9) is 4 away
-    CHECK_EQ(safety::_seen_length(m, body, m.idx(8, 5)), 7);   // dx 3 still in view
-    CHECK_EQ(safety::_seen_length(m, body, m.idx(9, 5)), 0);   // dx 4: out of view
-    CHECK_EQ(safety::_seen_length(m, body, m.idx(2, 1)), 3);   // rows 10, 11, 0..4: only y 2..4
-    CHECK_EQ(safety::_seen_length(m, {}, m.idx(5, 5)), 0);
-}
-
-// #26: changes when fix/enemy-check-current-length merges
-PT_TEST(safety__test_seen_length_wraps_round_the_board)
-{
-    mapping::Map m = blank();   // 12 x 12
-    const V t = tiles(m, {{0, 0}, {11, 0}, {11, 11}, {0, 11}, {2, 2}, {3, 3}});
-    const std::set<int> body(t.begin(), t.end());
-    CHECK_EQ(safety::_seen_length(m, body, m.idx(10, 10)), 4);   // (2, 2) and (3, 3) are 4+ away
-    CHECK_EQ(safety::_seen_length(m, body, m.idx(1, 1)), 6);
-}
-
-// #26: changes when fix/enemy-check-current-length merges
-PT_TEST(safety__test_seen_length_on_a_board_narrower_than_the_window_counts_each_tile_once)
-{
-    mapping::Map m = blank(5, 20);
-    XYs xys;
-    for (int x = 0; x < 5; ++x) xys.push_back({x, 10});
-    xys.push_back({0, 14});
-    const V t = tiles(m, xys);
-    const std::set<int> body(t.begin(), t.end());
-    CHECK_EQ(safety::_seen_length(m, body, m.idx(2, 10)), 5);   // the window repeats columns
-    CHECK_EQ(safety::_seen_length(m, body, m.idx(2, 11)), 6);
-}
-
 // --- _can_reach: can an enemy head sprint to a tile ---
 
 PT_TEST(safety__test_can_reach_one_step_is_always_affordable)
@@ -763,78 +716,87 @@ PT_TEST(safety__test_can_reach_own_tile_is_not_a_sprint)
 // --- enemy_check ---
 // adjacent enemy heads
 
-// #26: changes when fix/enemy-check-current-length merges
-PT_TEST(safety__test_adjacent_enemy_head_that_sees_us_longer_attacks)
-{
-    for (auto [x, y, seen] : std::vector<std::tuple<int, int, int>>{{5, 4, 3}, {6, 5, 4}, {4, 5, 4}}) {
-        mapping::Map m = head_board();
-        const int idx = m.idx(5, 5);
-        const V body = south(m);
-        put_part(m, x, y);
-        known_length(2);
-        CHECK_EQ(seen_of(m, body, idx, x, y), seen);
-        CHECK(chk(m, idx, body));
-    }
-}
-
-// #26: changes when fix/enemy-check-current-length merges
-PT_TEST(safety__test_adjacent_enemy_head_longer_than_what_it_sees_is_no_threat)
+// #26: our turn-start length 7 > enemy 2, from any side
+PT_TEST(safety__test_adjacent_enemy_head_shorter_than_us_attacks)
 {
     for (auto [x, y] : XYs{{5, 4}, {6, 5}, {4, 5}}) {
         mapping::Map m = head_board();
         const int idx = m.idx(5, 5);
         const V body = south(m);
+        m.my_length = 7;
+        put_part(m, x, y);
+        known_length(2);
+        CHECK(chk(m, idx, body));
+    }
+}
+
+// #26: enemy 5 sees only 3-4 of us but our length 7 > 5 (v22: no threat); an enemy of 8 is no threat
+PT_TEST(safety__test_adjacent_enemy_head_shorter_than_our_length_attacks_however_little_it_sees)
+{
+    for (auto [x, y] : XYs{{5, 4}, {6, 5}, {4, 5}}) {
+        mapping::Map m = head_board();
+        const int idx = m.idx(5, 5);
+        const V body = south(m);
+        m.my_length = 7;
         put_part(m, x, y);
         known_length(5);
+        CHECK(chk(m, idx, body));
+        known_length(8);
         CHECK(!chk(m, idx, body));
     }
 }
 
-// #26: changes when fix/enemy-check-current-length merges
-PT_TEST(safety__test_adjacent_enemy_head_equal_to_what_it_sees_is_no_threat)
+// #26: a tie with our turn-start length 7 is no threat, one shorter is; what the head sees doesn't matter
+PT_TEST(safety__test_adjacent_enemy_head_equal_to_our_length_is_no_threat)
 {
     mapping::Map m = head_board();
     int idx = m.idx(5, 5);
     const V body = south(m);
+    m.my_length = 7;
     put_part(m, 5, 4);   // sees (5, 5), (5, 6), (5, 7)
-    known_length(3);
+    known_length(7);
     CHECK(!chk(m, idx, body));
-    known_length(2);
+    known_length(6);
     CHECK(chk(m, idx, body));
     m = head_board();
     idx = m.idx(5, 5);
+    m.my_length = 7;
     put_part(m, 6, 5);   // sees (5, 5) .. (5, 8)
-    known_length(4);
+    known_length(7);
     CHECK(!chk(m, idx, body));
-    known_length(3);
+    known_length(6);
     CHECK(chk(m, idx, body));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
-PT_TEST(safety__test_most_of_our_body_out_of_its_window_does_not_count)
+// #26: our turn-start length counts, not what the head sees (spec §4, v22 said no threat from the north)
+PT_TEST(safety__test_most_of_our_body_out_of_its_window_still_counts)
 {
-    // 10 long, but a head north of the tile sees only 3 of it: not longer than 3
+    // 10 long; a head north of the tile sees only 3 of it, from the side 4: 10 > 3 either way
     mapping::Map m = head_board();
     int idx = m.idx(5, 5);
     const V body = south(m, 10);
+    m.my_length = 10;
     put_part(m, 5, 4);
     known_length(3);
-    CHECK_EQ(seen_of(m, body, idx, 5, 4), 3);
-    CHECK(!chk(m, idx, body));
+    CHECK(chk(m, idx, body));
     m = head_board();
     idx = m.idx(5, 5);
-    put_part(m, 4, 5);   // from the side it sees 4
+    m.my_length = 10;
+    put_part(m, 4, 5);
     known_length(3);
     CHECK(chk(m, idx, body));
+    known_length(10);   // a tie: no threat
+    CHECK(!chk(m, idx, body));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 3 > enemy 2
 PT_TEST(safety__test_short_dragon_is_checked_too)
 {
     // no length gate: at length 3 a length-2 head next to the tile still attacks
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
     const V body = south(m, 3);
+    m.my_length = 3;
     put_part(m, 4, 5);
     known_length(2);
     CHECK(chk(m, idx, body));
@@ -844,6 +806,7 @@ PT_TEST(safety__test_teammate_head_does_not_count)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
+    m.my_length = 7;   // #26: south(m) is 7 long, so only the reason below keeps the head out
     put_part(m, 5, 4, 0);
     known_length(1);
     CHECK(!chk(m, idx, south(m)));
@@ -853,6 +816,7 @@ PT_TEST(safety__test_enemy_body_segment_does_not_count)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
+    m.my_length = 7;   // #26: south(m) is 7 long, so only the reason below keeps the head out
     put_part(m, 5, 4, 1, 0);
     known_length(1);
     CHECK(!chk(m, idx, south(m)));
@@ -863,6 +827,7 @@ PT_TEST(safety__test_enemy_head_seen_last_round_does_not_count)
     // (a stale enemy_view entry; Map.update only lists this round's)
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
+    m.my_length = 7;   // #26: south(m) is 7 long, so only the reason below keeps the head out
     put_part(m, 5, 4, 1, 1, 4);
     known_length(1);
     CHECK(!chk(m, idx, south(m)));
@@ -872,6 +837,7 @@ PT_TEST(safety__test_enemy_head_without_a_length_record_does_not_count)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
+    m.my_length = 7;   // #26: south(m) is 7 long, so only the reason below keeps the head out
     const V body = south(m);
     put_part(m, 5, 4);
     CHECK(!chk(m, idx, body));
@@ -883,6 +849,7 @@ PT_TEST(safety__test_enemy_head_on_the_tile_itself_does_not_count)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
+    m.my_length = 7;   // #26: south(m) is 7 long, so only the reason below keeps the head out
     put_part(m, 5, 5);
     known_length(1);
     CHECK(!chk(m, idx, south(m)));
@@ -891,42 +858,47 @@ PT_TEST(safety__test_enemy_head_on_the_tile_itself_does_not_count)
 PT_TEST(safety__test_enemy_check_unknown_tile)
 {
     mapping::Map m = head_board();
+    m.my_length = 7;   // #26: longer than the head, so only the unknown tile keeps it out
     put_part(m, 5, 4);
     known_length(1);
     CHECK(!chk(m, -1, south(m)));
     CHECK(!chk(m, -2, south(m)));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: with no body tiles we are just the new head, length 1
 PT_TEST(safety__test_enemy_check_empty_body_is_just_the_new_head)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
+    m.my_length = 1;
     put_part(m, 5, 4);
     known_length(1);
-    CHECK(!chk(m, idx, {}));   // sees 1, not longer than 1
+    CHECK(!chk(m, idx, {}));   // 1 is not longer than 1
     known_length(0);
     CHECK(chk(m, idx, {}));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
-PT_TEST(safety__test_unknown_body_tiles_are_left_out)
+// #26: an unknown body tile doesn't shorten us: our turn-start length 7 > 2 (v22 saw 2 of us: no threat)
+PT_TEST(safety__test_unknown_body_tiles_do_not_shorten_us)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
     V body = south(m);
     body[body.size() - 2] = -1;   // (5, 7) unknown
+    m.my_length = 7;
     put_part(m, 5, 4);
     known_length(2);
-    CHECK_EQ(seen_of(m, body, idx, 5, 4), 2);
+    CHECK(chk(m, idx, body));
+    known_length(7);
     CHECK(!chk(m, idx, body));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 7 > enemy 2
 PT_TEST(safety__test_enemy_head_through_a_linked_portal)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
+    m.my_length = 7;
     m.set_edge(idx, E, 3, 1);
     m.set_edge(m.idx(7, 7), E, 3, 1);
     const int far = m.nbr[idx * 4 + E];
@@ -934,7 +906,6 @@ PT_TEST(safety__test_enemy_head_through_a_linked_portal)
     const V body = south(m);
     put_part(m, 8, 7);
     known_length(2);
-    CHECK_EQ(seen_of(m, body, idx, 8, 7), 6);
     CHECK(chk(m, idx, body));
 }
 
@@ -942,6 +913,7 @@ PT_TEST(safety__test_enemy_head_behind_kelp_or_unlinked_portal_does_not_count)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
+    m.my_length = 7;   // #26: south(m) is 7 long, so only the reason below keeps the head out
     m.set_edge(idx, N, 2, -1);
     m.set_edge(idx, E, 3, 1);
     put_part(m, 5, 4);
@@ -953,26 +925,27 @@ PT_TEST(safety__test_enemy_head_behind_kelp_or_unlinked_portal_does_not_count)
 
 // sprints of more than one step
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 6 > enemy 4 and 3
 PT_TEST(safety__test_three_step_sprint_counts_when_it_can_pay)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
     const V body = tiles(m, ROW6);
+    m.my_length = 6;
     put_part(m, 2, 5);   // (3, 5), (4, 5), then (5, 5)
     known_length(4);
-    CHECK_EQ(seen_of(m, body, idx, 2, 5), 6);
     CHECK(chk(m, idx, body));
-    known_length(3);   // still sees us as longer, can't pay
+    known_length(3);   // still shorter than us, can't pay
     CHECK(!chk(m, idx, body));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 6 > enemy 3
 PT_TEST(safety__test_pearl_on_the_enemys_way_pays_for_a_step)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
     const V body = tiles(m, ROW6);
+    m.my_length = 6;
     put_part(m, 2, 5);
     known_length(3);
     CHECK(!chk(m, idx, body));
@@ -980,16 +953,16 @@ PT_TEST(safety__test_pearl_on_the_enemys_way_pays_for_a_step)
     CHECK(chk(m, idx, body));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 6 > enemy 3
 PT_TEST(safety__test_diagonal_head_needs_one_open_route)
 {
     for (int block = 0; block < 2; ++block) {
         mapping::Map m = head_board();
         const int idx = m.idx(5, 5);
         const V body = tiles(m, ROW6);
+        m.my_length = 6;
         put_part(m, 6, 4);
         known_length(3);
-        CHECK_EQ(seen_of(m, body, idx, 6, 4), 4);
         if (block == 0) m.set_edge(m.idx(5, 5), N, 2, -1);   // kelp into (5, 4)
         else put_part(m, 5, 4, 1, 0, 5, 3);                  // another dragon's body on (5, 4)
         CHECK(chk(m, idx, body));   // still open via (6, 5)
@@ -998,12 +971,13 @@ PT_TEST(safety__test_diagonal_head_needs_one_open_route)
     }
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 6 > enemy 3
 PT_TEST(safety__test_other_dragon_on_the_middle_tile_blocks_this_round_only)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
     const V body = tiles(m, ROW6);
+    m.my_length = 6;
     put_part(m, 5, 3);
     known_length(3);
     CHECK(chk(m, idx, body));
@@ -1013,56 +987,60 @@ PT_TEST(safety__test_other_dragon_on_the_middle_tile_blocks_this_round_only)
     CHECK(chk(m, idx, body));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 8 > enemy 5, so only the blocked route keeps it out
 PT_TEST(safety__test_our_body_after_the_move_blocks_the_route)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
     // our head at (6, 5), next to the checked tile; (5, 4) stays a body segment
     const V body = tiles(m, {{2, 4}, {3, 4}, {4, 4}, {5, 4}, {6, 4}, {7, 4}, {7, 5}, {6, 5}});
+    m.my_length = 8;
     put_part(m, 5, 3);
     known_length(5);
-    CHECK_EQ(seen_of(m, body, idx, 5, 3), 8);
     CHECK(!chk(m, idx, body));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 7 > enemy 3; eating leaves it 7, so only the tail staying blocks the route
 PT_TEST(safety__test_our_tail_moving_away_opens_the_route)
 {
     // the tail leaves (5, 4) as we step, so the head on (5, 3) sprints through it
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
     const V body = tiles(m, {{5, 4}, {6, 4}, {7, 4}, {8, 4}, {8, 5}, {7, 5}, {6, 5}});
+    m.my_length = 7;
     put_part(m, 5, 3);
     known_length(3);
-    CHECK_EQ(seen_of(m, body, idx, 5, 3), 7);
     CHECK(chk(m, idx, body));
     m.pearl[idx] = 1;   // we eat: the tail stays on (5, 4)
     CHECK(!chk(m, idx, body));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 6 > enemy 4, so only the blocked route keeps it out
 PT_TEST(safety__test_kelp_or_unlinked_portal_on_the_route_blocks_it)
 {
     mapping::Map m = head_board();
     int idx = m.idx(5, 5);
     const V body = tiles(m, ROW6);
+    m.my_length = 6;
     put_part(m, 2, 5);
     known_length(4);
+    CHECK(chk(m, idx, body));   // the open route: 3 steps
     m.set_edge(m.idx(3, 5), E, 2, -1);   // kelp between (3, 5) and (4, 5)
     CHECK(!chk(m, idx, body));   // round it is 5 steps
     m = head_board();
     idx = m.idx(5, 5);
+    m.my_length = 6;
     put_part(m, 2, 5);
     m.set_edge(m.idx(3, 5), E, 3, 4);   // a portal we haven't seen the exit of
     CHECK(!chk(m, idx, body));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 6 > enemy 4
 PT_TEST(safety__test_unseen_edge_on_the_route_is_usable)
 {
     mapping::Map m = head_board(5, 16, 16, {{3, 5, E}, {4, 5, W}});
     const int idx = m.idx(5, 5);
+    m.my_length = 6;
     CHECK_EQ(m.edge[m.idx(3, 5) * 4 + E], 0);
     const V body = tiles(m, ROW6);
     put_part(m, 2, 5);
@@ -1070,7 +1048,7 @@ PT_TEST(safety__test_unseen_edge_on_the_route_is_usable)
     CHECK(chk(m, idx, body));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 7 > enemy 3 and 2
 PT_TEST(safety__test_two_step_sprint_through_a_linked_portal)
 {
     mapping::Map m = head_board();
@@ -1078,20 +1056,21 @@ PT_TEST(safety__test_two_step_sprint_through_a_linked_portal)
     m.set_edge(idx, E, 3, 1);
     m.set_edge(m.idx(7, 7), E, 3, 1);
     const V body = south(m);
+    m.my_length = 7;
     put_part(m, 8, 8);   // (8, 7), the exit, then (5, 5)
     known_length(3);
-    CHECK_EQ(seen_of(m, body, idx, 8, 8), 7);
     CHECK(chk(m, idx, body));
     known_length(2);
     CHECK(!chk(m, idx, body));
 }
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 3 > enemy 2 (a tie at 3 is no threat), then 4 > 3
 PT_TEST(safety__test_enemy_across_the_board_edge)
 {
     mapping::Map m = head_board();
     const int edge_idx = m.idx(0, 5);
     V body = tiles(m, {{3, 5}, {2, 5}, {1, 5}});
+    m.my_length = 3;
     put_part(m, 15, 5);   // next to (0, 5) across the edge
     known_length(2);
     CHECK(chk(m, edge_idx, body));
@@ -1101,23 +1080,24 @@ PT_TEST(safety__test_enemy_across_the_board_edge)
     m = head_board();
     const int top = m.idx(5, 0);
     body = tiles(m, {{9, 0}, {8, 0}, {7, 0}, {6, 0}});
+    m.my_length = 4;
     put_part(m, 5, 14);
     known_length(3);
-    CHECK_EQ(seen_of(m, body, top, 5, 14), 4);
     CHECK(chk(m, top, body));
 }
 
 // --- enemy_check: per-turn cache ---
 
-// #26: changes when fix/enemy-check-current-length merges
+// #26: our turn-start length 7 > enemy 2 for both bodies (the length is the Map's, not the body's)
 // Python counts safety._can_reach calls with a monkeypatch; C++ has no seam, so this counts _enemy_cache
-// misses: each counted call misses with one head that sees us longer (one _can_reach). The round-6 call
+// misses: each counted call misses with one head shorter than us (one _can_reach). The round-6 call
 // (no head seen then, so no _can_reach in Python) is left uncounted.
 PT_TEST(safety__test_enemy_check_caches_per_turn)
 {
     mapping::Map m = head_board();
     const int idx = m.idx(5, 5);
     const V body = south(m);
+    m.my_length = 7;
     put_part(m, 5, 4);
     known_length(2);
     EnemyMisses made;
@@ -1158,6 +1138,7 @@ PT_TEST(safety__test_enemy_check_cached_matches_uncached_on_random_states)
         }
         V body{rng.randrange(m.n)};
         for (int k = rng.randrange(1, 8); k > 0; --k) body.insert(body.begin(), m.geo(body[0] * 4 + rng.randrange(4)));
+        m.my_length = static_cast<int>(body.size());   // #26: 2..8 against enemies of 1..7, so some flag
         V queries;
         for (int rep2 = 0; rep2 < 2; ++rep2)
             for (int d = 0; d < 4; ++d) queries.push_back(m.geo(body.back() * 4 + d));
@@ -1214,13 +1195,14 @@ PT_TEST(safety__test_escape_models_first_turn_step_order)
 }
 
 // Python monkeypatches safety.enemy_check to always say True; here the board makes the real enemy_check
-// flag the child's first step (an enemy head next to (5,6) that sees it as longer), and escape_check
-// still passes.
+// flag the child's first step (an enemy head next to (5,6) shorter than our turn-start length, #26), and
+// escape_check still passes.
 PT_TEST(safety__test_escape_ignores_enemy_heads_that_could_reach_the_step)
 {
     // user 2026-09-30: other dragons will have moved by the split; they must not count
     mapping::Map m = _open_board();
     m.my_team = 0;
+    m.my_length = 4;   // #26: _line() is 4 long, the enemy 1
     put_part(m, 5, 7, 1, 1, 1);
     known_length(1, false, 9, 1);
     const V child = tiles(m, {{5, 4}, {5, 5}});   // the child half, tail first
