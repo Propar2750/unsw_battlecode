@@ -449,11 +449,14 @@ struct Outcome {
 
 // One retired.txt line: which cases of a qualname are retired (see cases.hh), and why.
 struct Retire {
-    bool all = false;                       // every case; else those whose BEFORE world has module.field == value
+    bool all = false;                       // every case; else those whose BEFORE world has module.field == value,
     std::string module, field, value, reason;
-    // world: a decoded BEFORE world. False if it has no such field (the case then runs as usual).
-    bool matches(const Val& world) const
+    std::string args_has;                   // or (when set) those whose ARGS text contains it
+    // world: a decoded BEFORE world, args: the ARGS text. False if the world has no such field (the case then
+    // runs as usual).
+    bool matches(const Val& world, const std::string& args) const
     {
+        if (!args_has.empty()) return args.find(args_has) != std::string::npos;
         auto field_of = [](const Val& obj, const std::string& name) -> const Val* {
             if (obj.kind() != Kind::Obj) return nullptr;
             for (const auto& f : obj.fields())
@@ -497,8 +500,8 @@ Outcome run_case_once(const Case& c, const Adapter& adapter, const Options& o, c
         };
         const std::string before = blob(c.before, "BEFORE");
         const Val before_v = parse_blob(before, "BEFORE");
-        if (when != nullptr && when->matches(before_v)) return {Outcome::Retired, ""};
         const std::string args = blob(c.args, "ARGS");
+        if (when != nullptr && when->matches(before_v, args)) return {Outcome::Retired, ""};
         const std::string after = blob(c.after, "AFTER"), after_args = blob(c.after_args, "AFTER args");
         CaseCtx ctx(c.qualname, parse_blob(args, "ARGS"));
         ctx.set_fresh_twin(fresh_twin);
@@ -625,8 +628,9 @@ std::map<std::string, std::string> read_no_cases(const std::string& path)
     return out;
 }
 
-// qualname -> its Retire; {} for path "". Lines: `<qualname> all <reason>` or
-// `<qualname> <module>.<field>=<pyval> <reason>`. Throws std::runtime_error if unreadable, a line is
+// qualname -> its Retire; {} for path "". Lines: `<qualname> all <reason>`,
+// `<qualname> <module>.<field>=<pyval> <reason>` or `<qualname> args~<text> <reason>`. Qualname `*` is the rule
+// of every function without a line of its own (never with `all`). Throws std::runtime_error if unreadable, a line is
 // malformed or has no reason, or a qualname is listed twice.
 std::map<std::string, Retire> read_retired(const std::string& path)
 {
@@ -645,11 +649,15 @@ std::map<std::string, Retire> read_retired(const std::string& path)
         std::getline(words >> std::ws, r.reason);
         if (r.reason.empty()) bad("no reason given");
         if (which == "all") {
+            if (qn == "*") bad("`* all` would retire every case");
             r.all = true;
+        } else if (which.rfind("args~", 0) == 0) {
+            r.args_has = which.substr(5);
+            if (r.args_has.empty()) bad("expected text after args~");
         } else {
             const std::size_t dot = which.find('.'), eq = which.find('=');
             if (dot == 0 || eq == std::string::npos || dot > eq || dot + 1 == eq || eq + 1 == which.size())
-                bad("expected `all` or <module>.<field>=<value>");
+                bad("expected `all`, <module>.<field>=<value> or args~<text>");
             r.module = which.substr(0, dot);
             r.field = which.substr(dot + 1, eq - dot - 1);
             r.value = which.substr(eq + 1);
@@ -725,7 +733,8 @@ int run(const Options& o, const Registry& reg, std::ostream& out)
             fail = true;
             continue;
         }
-        const auto rt = retired.find(qn);
+        auto rt = retired.find(qn);
+        if (rt == retired.end()) rt = retired.find("*");     // the `*` line: every function without its own
         const Retire* when = rt != retired.end() ? &rt->second : nullptr;
         if (when != nullptr && when->all) {      // retired whole (a deleted function): nothing is read or run
             out << qn << ": " << all.size() << " cases retired (retired.txt: " << when->reason << ")\n";
