@@ -1,7 +1,7 @@
 // The world codec, C++ side: see world.hh and tools/cppport/world.py (its twin; same rules).
 //
 // Not world (compile-time constants, never written by the bot; same list as world.py, from a scan of
-// every top-level assignment and `global` statement in bots/ourbot/*.py):
+// every top-level assignment and `global` statement in v22's bots/ourbot/*.py):
 //   - mapping._DX, _DY, _DIR_BY_TEXT, _TEAM_BY_TEXT, and _DIR_MAP, _TEAM_MAP, _EDGE_MAP, _DIR_LIST
 //     (lazily built lookup tables of the test-only helper-enum path)
 //   - communication._DIRS, portalprobe._DIRS, selfbody._DIR_INDEX, movement.DIRS, movement.DIR_INT

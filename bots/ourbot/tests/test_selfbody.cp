@@ -1,5 +1,5 @@
 // Hand test for selfbody with DEBUG on (the golden cases run with DEBUG off, so BODY log lines have none).
-// Expected text produced by CPython running bots/ourbot/selfbody.py on the same scenario.
+// Expected text produced by CPython running v22's bots/ourbot/selfbody.py on the same scenario.
 #include "check.hh"
 #include "config.hpp"
 #include "helper.hpp"

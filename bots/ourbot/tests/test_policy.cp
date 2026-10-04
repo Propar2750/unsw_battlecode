@@ -1,5 +1,5 @@
 // Hand tests for the policy functions with no golden cases (Policy.__hash__, Policy.__repr__), plus identity.
-// Expected repr text produced by CPython (bots/ourbot/policy.py, repr(policy.NORMAL) etc.).
+// Expected repr text produced by CPython (v22's bots/ourbot/policy.py, repr(policy.NORMAL) etc.).
 #include "check.hh"
 #include "policy.hpp"
 
