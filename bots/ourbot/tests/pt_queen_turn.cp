@@ -18,6 +18,7 @@
 #include "safety.hpp"
 #include "selfbody.hpp"
 #include "splitting.hpp"
+#include <algorithm>
 #include <optional>
 #include <set>
 #include <string>
@@ -90,6 +91,19 @@ PT_TEST(queen_turn__test_pearl_before_exploring)
     m.update(ct, NOW);
     CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "pearl");
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // length 3: one free step
+}
+
+// spec 2026-10-04-routes-absorb-nearest §4: a DEBUG line when find_nearest_pearl's target moves her
+PT_TEST(queen_turn__test_debug_logs_a_move_to_the_nearest_pearl)
+{
+    hp::ROUTES = false;
+    config::DEBUG = true;
+    auto [ct, m, body] = setup(20, 20, BODY3);
+    ct.pearls.insert({10, 8});
+    m.update(ct, NOW);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "pearl");
+    CHECK(std::find(ct.logs.begin(), ct.logs.end(),
+                    "PEARL nearest " + std::to_string(NOW) + " " + std::to_string(m.idx(10, 8))) != ct.logs.end());
 }
 
 PT_TEST(queen_turn__test_route_when_routes_on)
