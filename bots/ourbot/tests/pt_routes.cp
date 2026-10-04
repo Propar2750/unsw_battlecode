@@ -76,6 +76,7 @@ PT_TEST(routes__test_ranked_scores_pearls_per_estimated_step)
     auto [s, cands] = routes::candidates(m, m.idx(5, 5), 1, body, policy::NORMAL);
     auto ranked = routes::ranked(m, *s, cands);
     CHECK(!ranked.empty());
+    if (ranked.empty()) return;
     const auto& [est, k, rank, seq] = ranked[0];
     (void)rank;
     CHECK_EQ(seq, tiles(m, XYs{{7, 5}, {8, 5}}));
@@ -97,6 +98,7 @@ PT_TEST(routes__test_walk_tail_stays_on_each_eat)
     routes::Legs legs;
     auto w = routes::walk(m, *s, tiles(m, XYs{{7, 5}, {8, 5}}), body, 1, legs);
     CHECK(w.has_value());
+    if (!w) return;
     CHECK_EQ(std::get<0>(*w), 2);
     CHECK_EQ(std::get<1>(*w), 3);
     CHECK_EQ(std::get<2>(*w), tiles(m, XYs{{5, 6}, {5, 5}, {6, 5}, {7, 5}, {8, 5}}));
@@ -113,6 +115,7 @@ PT_TEST(routes__test_walk_counts_a_pearl_passed_over)
     routes::Legs legs;
     auto w = routes::walk(m, *s, {m.idx(7, 5)}, body, 1, legs);
     CHECK(w.has_value());
+    if (!w) return;
     CHECK_EQ(std::get<0>(*w), 2);
     CHECK_EQ(std::get<1>(*w), 2);
     XYs want = NORTH3;
@@ -134,6 +137,7 @@ PT_TEST(routes__test_walk_eats_a_spawn_only_if_due_by_then)
         routes::Legs legs;
         auto w = routes::walk(m, *s, {m.idx(7, 5)}, body, 5, legs);
         CHECK(w.has_value());
+        if (!w) continue;
         CHECK_EQ(std::get<0>(*w), eaten);
     }
 }
@@ -162,11 +166,12 @@ PT_TEST(routes__test_walk_goes_round_our_body_when_the_direct_leg_hits_it)
     routes::Legs legs;
     auto w = routes::walk(m, *s, tiles(m, XYs{{6, 6}, {4, 6}}), body, 1, legs);
     CHECK(w.has_value());
+    if (!w) return;
     // the straight leg (6,6)->(5,6)->(4,6) crosses our old neck; round the south side is 4 steps
     CHECK_EQ(std::get<0>(*w), 2);
     CHECK_EQ(std::get<1>(*w), 6);
     const auto& final = std::get<2>(*w);
-    CHECK_EQ(final.back(), m.idx(4, 6));
+    CHECK(!final.empty() && final.back() == m.idx(4, 6));
     CHECK_EQ(final.size(), 5u);
 }
 
@@ -186,6 +191,7 @@ PT_TEST(routes__test_plan_takes_a_pocket_worth_three_pearls)
     auto [m, body] = pocket();
     auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
     CHECK(r.has_value());
+    if (!r) return;
     CHECK_EQ(r->kind, routes::POCKET);
     CHECK_EQ(r->pearls, 3);
     CHECK_EQ(r->steps, 3);
@@ -200,6 +206,7 @@ PT_TEST(routes__test_plan_skips_a_pocket_of_two_unless_already_in_one)
     CHECK(!routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL).has_value());
     auto r = routes::plan(m, m.idx(5, 5), 1, body, true, true, policy::NORMAL);
     CHECK(r.has_value());
+    if (!r) return;
     CHECK_EQ(r->kind, routes::POCKET);
     CHECK_EQ(r->pearls, 2);
 }
@@ -209,6 +216,7 @@ PT_TEST(routes__test_plan_in_a_pocket_takes_the_last_pearl)
     auto [m, body] = pocket({{5, 2}}, {{5, 6}, {5, 5}, {5, 4}, {5, 3}});
     auto r = routes::plan(m, m.idx(5, 3), 1, body, true, true, policy::NORMAL);
     CHECK(r.has_value());
+    if (!r) return;
     CHECK_EQ(r->kind, routes::POCKET);
     CHECK_EQ(r->pearls, 1);
     CHECK_EQ(r->steps, 1);
@@ -238,6 +246,7 @@ PT_TEST(routes__test_plan_room_route_beats_a_poorer_pocket)
     auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
     // room 2/3 per step beats the pocket's (3-2)/(3+1); the pocket's orderings don't use up the checks
     CHECK(r.has_value());
+    if (!r) return;
     CHECK_EQ(r->kind, routes::ROOM);
     CHECK_EQ(r->pearls, 2);
     CHECK_EQ(r->first_dir, E);
@@ -252,6 +261,7 @@ PT_TEST(routes__test_plan_pocket_orderings_do_not_crowd_out_a_farther_room_route
     put_pearl(m, 9, 5);
     auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
     CHECK(r.has_value());
+    if (!r) return;
     CHECK_EQ(r->kind, routes::ROOM);
     CHECK_EQ(r->pearls, 2);
     CHECK_EQ(r->first_dir, E);   // 2 in 4 steps: 0.5 beats the pocket's 0.25
@@ -280,9 +290,10 @@ PT_TEST(routes__test_route_carries_the_whole_path_and_its_pearls)
     put_pearl(m, 9, 5);
     auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
     CHECK(r.has_value());
+    if (!r) return;
     CHECK_EQ(r->targets, (std::vector<int>{m.idx(7, 5), m.idx(9, 5)}));
     CHECK_EQ(r->path.size(), static_cast<std::size_t>(r->steps));
-    CHECK_EQ(r->path[0], r->first_dir);
+    if (!r->path.empty()) CHECK_EQ(r->path[0], r->first_dir);
     int t = m.idx(5, 5);
     for (int d : r->path) t = m.nbr[static_cast<std::size_t>(t * 4 + d)];
     CHECK_EQ(t, m.idx(9, 5));   // the walk ends on the last pearl

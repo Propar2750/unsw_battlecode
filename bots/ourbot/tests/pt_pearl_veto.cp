@@ -237,7 +237,7 @@ PT_TEST(pearl_veto__test_remembered_takes_next_pearl_past_a_vetoed_one)
     CHECK_EQ(idx_of(remembered(m, m.idx(5, 5), 10, body)), vetoed);
     pearls::veto.set(vetoed, 10 + R());
     auto got = remembered(m, m.idx(5, 5), 10, body);
-    CHECK(got.has_value() && std::get<0>(*got) == farther && std::get<1>(*got) == 11 && std::get<2>(*got)[0] == E);
+    CHECK(got.has_value() && std::get<0>(*got) == farther && std::get<1>(*got) == 11 && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == E);
 }
 
 // --- issue #21: the pocket crossing the 5/6-step boundary ---
@@ -297,7 +297,7 @@ PT_TEST(pearl_veto__test_portals_circling_refused_pearl_is_skipped_one_step_back
     // without the veto it walks back to the mouth (the Portals circle)
     pearls::veto.clear();
     auto got = remembered(m, head, 11, body);
-    CHECK(got.has_value() && std::get<0>(*got) == trap && std::get<1>(*got) == 7 && std::get<2>(*got)[0] == E);
+    CHECK(got.has_value() && std::get<0>(*got) == trap && std::get<1>(*got) == 7 && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == E);
 }
 
 PT_TEST(pearl_veto__test_refused_candidate_vetoed_passing_one_returned_later_ones_untouched)
@@ -307,7 +307,7 @@ PT_TEST(pearl_veto__test_refused_candidate_vetoed_passing_one_returned_later_one
     const int good = put_pearl(m, 10, 2);    // 7 away, first step N: passes
     put_pearl(m, 10, 17);                    // 8 away, in the corridor, but never looked at
     auto got = remembered(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH));
-    CHECK(got.has_value() && std::get<0>(*got) == good && std::get<1>(*got) == 7 && std::get<2>(*got)[0] == N);
+    CHECK(got.has_value() && std::get<0>(*got) == good && std::get<1>(*got) == 7 && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == N);
     CHECK_EQ(veto_map(), (Veto{{trap, 10 + R()}}));
 }
 
@@ -325,5 +325,5 @@ PT_TEST(pearl_veto__test_enemy_flagged_first_step_vetoes_nothing)
     mapping::Map m = ring_with_enemy_pocket(10, false);   // same board, no enemy: N passes, the pearl is taken
     put_pearl(m, 5, 27);
     auto got = remembered(m, m.idx(5, 5), 10, body_at(m, SOUTH_TAIL));
-    CHECK(got.has_value() && std::get<0>(*got) == i && std::get<2>(*got)[0] == N);
+    CHECK(got.has_value() && std::get<0>(*got) == i && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == N);
 }

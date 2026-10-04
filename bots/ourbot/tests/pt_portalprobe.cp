@@ -76,9 +76,9 @@ bool send(FakeCt& ct, const mapping::Map& m, const std::vector<int>& tiles, cons
 
 communication::PortalProbeMsg decoded(const std::string& s)
 {
-    auto d = communication::decode(std::stoull(split(s)[2]));
+    auto d = communication::decode(std::stoull(split(s).at(2)));
     CHECK(d.has_value());
-    return std::get<communication::PortalProbeMsg>(*d);
+    return std::get<communication::PortalProbeMsg>(d.value());   // throws (the test fails) instead of UB
 }
 
 FakeCt probed(const mapping::Map& m, int h, int length = 5)
@@ -135,6 +135,7 @@ PT_TEST(portalprobe__test_send_probes_portal_edge_only)
     FakeCt ct(16, 16, {5, 5}, 3, 5);
     CHECK(send(ct, b.m, body3(b.m, b.h)));
     CHECK_EQ(ct.sent.size(), 1u);
+    if (ct.sent.empty()) return;
     CHECK(startswith(ct.sent[0], "SONAR N "));
     const auto d = decoded(ct.sent[0]);
     CHECK_EQ(d.x, 5);
@@ -171,6 +172,8 @@ PT_TEST(portalprobe__test_send_stuck_bit)
     for (int d : {E, W}) b.m.set_edge(b.h, d, 2, -1);   // kelp; S is the neck
     FakeCt ct(16, 16, {5, 5}, 3, 5);
     send(ct, b.m, body3(b.m, b.h));
+    CHECK(!ct.sent.empty());
+    if (ct.sent.empty()) return;
     CHECK_EQ(decoded(ct.sent[0]).stuck, 1);
 }
 
@@ -384,11 +387,11 @@ PT_TEST(portalprobe__test_pearl_search_skips_avoided_portal_first_step)
     const auto [ex_x, ex_y] = b.m.xy(b.ex);
     put_pearl(b.m, ex_x, ex_y);   // the pearl is right through the portal
     auto t = pearls::find_nearest_pearl(b.m, b.h, NOW, tiles, policy::NORMAL);
-    CHECK(t.has_value() && std::get<2>(*t)[0] == N);   // today: through the portal
+    CHECK(t.has_value() && !std::get<2>(*t).empty() && std::get<2>(*t)[0] == N);   // today: through the portal
     fresh();
     portalprobe::probe.avoid_dirs = {N};
     t = pearls::find_nearest_pearl(b.m, b.h, NOW, tiles, policy::NORMAL);
-    CHECK(!t.has_value() || std::get<2>(*t)[0] != N);
+    CHECK(!t.has_value() || std::get<2>(*t).empty() || std::get<2>(*t)[0] != N);
 }
 
 PT_TEST(portalprobe__test_fallback_prefers_non_portal_but_takes_it_if_only_one)
@@ -418,7 +421,7 @@ PT_TEST(portalprobe__test_explorer_rejects_avoided_portal_direction)
     fresh();
     portalprobe::probe.avoid_dirs = {N};
     path = explorer::explore_dir(b.m, tiles, b.h, NOW, N, policy::NORMAL);
-    CHECK(!path.has_value() || (*path)[0] != N);
+    CHECK(!path.has_value() || path->empty() || (*path)[0] != N);
 }
 
 // #9: the first turn is a normal turn now, so this runs execute_turn (Python called first_turn).
@@ -429,17 +432,17 @@ PT_TEST(portalprobe__test_first_turn_prefers_non_portal_step_but_takes_it_if_onl
     stamp_self(b.m, tiles);
     FakeCt ct(16, 16, {5, 5}, 3, 5);
     normal_turn::execute_turn(ct, b.m, tiles_body(tiles), NOW);
-    CHECK(startswith(ct.sent.back(), "MOVE N"));
+    CHECK(!ct.sent.empty() && startswith(ct.sent.back(), "MOVE N"));
     fresh();
     portalprobe::probe.avoid_dirs = {N};
     FakeCt ct2(16, 16, {5, 5}, 3, 5);
     normal_turn::execute_turn(ct2, b.m, tiles_body(tiles), NOW);
-    CHECK(!startswith(ct2.sent.back(), "MOVE N"));
+    CHECK(!ct2.sent.empty() && !startswith(ct2.sent.back(), "MOVE N"));
     for (int dd : {E, W}) b.m.set_edge(b.h, dd, 2, -1);
     fresh();
     FakeCt ct3(16, 16, {5, 5}, 3, 5);
     normal_turn::execute_turn(ct3, b.m, tiles_body(tiles), NOW);
-    CHECK(startswith(ct3.sent.back(), "MOVE N"));
+    CHECK(!ct3.sent.empty() && startswith(ct3.sent.back(), "MOVE N"));
 }
 
 // --- step P (normal_turn._portal_yield)
@@ -464,8 +467,8 @@ PT_TEST(portalprobe__test_step_p)
             CHECK_EQ(s.ct.sent, Strs{});
         } else {
             CHECK_EQ(s.ct.sent.size(), 1u);
-            CHECK(startswith(s.ct.sent[0], "MOVE ") && s.ct.sent[0] != "MOVE N");
-            CHECK(s.ct.sent[0].find("SPLIT") == std::string::npos);
+            CHECK(!s.ct.sent.empty() && startswith(s.ct.sent[0], "MOVE ") && s.ct.sent[0] != "MOVE N");
+            CHECK(!s.ct.sent.empty() && s.ct.sent[0].find("SPLIT") == std::string::npos);
         }
     }
 }
@@ -495,7 +498,7 @@ PT_TEST(portalprobe__test_step_p_never_splits)
     StepP s = step_p(8, {{N, 3, 0, 1}});
     CHECK_EQ(s.got, std::string("portal-aside"));
     CHECK_EQ(s.ct.sent.size(), 1u);
-    CHECK(startswith(s.ct.sent[0], "MOVE ") && s.ct.sent[0].find("SPLIT") == std::string::npos);
+    CHECK(!s.ct.sent.empty() && startswith(s.ct.sent[0], "MOVE ") && s.ct.sent[0].find("SPLIT") == std::string::npos);
 }
 
 PT_TEST(portalprobe__test_step_p_longest_crossing_peer_decides)

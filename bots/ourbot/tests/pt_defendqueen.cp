@@ -129,6 +129,8 @@ PT_TEST(defendqueen__test_debug_logs_the_trade)
     config::DEBUG = true;
     auto [ct, m, body] = setup(NEXT_TO_US, {{9, {true, 8}}}, {}, QUEEN, NOW - 1);
     CHECK(defendqueen::defend(ct, m, body, NOW) == true);
+    CHECK(!ct.logs.empty());
+    if (ct.logs.empty()) return;
     CHECK_EQ(ct.logs.back(), "DEFENDQ " + std::to_string(NOW) + " " + std::to_string(m.idx(12, 9)) + " 12,7 1 1");
 }
 

@@ -134,6 +134,7 @@ PT_TEST(pathfinding__test_bfs_goal_stops_and_path_matches_first)
     CHECK_EQ(res->dist.get(target), 4);
     auto p = res->path(target).value();
     CHECK_EQ(p.size(), 4u);
+    if (p.empty()) return;
     CHECK_EQ(p[0], res->first.get(target));
     CHECK_EQ(walk(m, m.idx(5, 5), p), target);
 }
@@ -245,7 +246,7 @@ PT_TEST(pathfinding__test_astar_dragon_next_to_the_head_blocks_the_first_step)
     m.last_seen[static_cast<std::size_t>(block)] = 1;
     auto [code, p] = astar(m, s, t, 1, -1);
     CHECK_EQ(code, pathfinding::FOUND);
-    CHECK(p.has_value() && (*p)[0] != N && p->size() == 4u);
+    CHECK(p.has_value() && p->size() == 4u && (*p)[0] != N);
 }
 
 PT_TEST(pathfinding__test_astar_matches_bfs_length_around_walls)
@@ -257,6 +258,7 @@ PT_TEST(pathfinding__test_astar_matches_bfs_length_around_walls)
     auto [code, p] = astar(m, s, t, 1);
     CHECK_EQ(code, pathfinding::FOUND);
     CHECK(p.has_value() && walk(m, s, *p) == t);
+    if (!p) return;
     CHECK_EQ(static_cast<int>(p->size()), bfs(m, s, 1)->dist.get(t));
 }
 
@@ -269,6 +271,7 @@ PT_TEST(pathfinding__test_astar_uses_portal_shortcut)
     auto [code, p] = astar(m, s, t, 1);
     CHECK_EQ(code, pathfinding::FOUND);
     CHECK(p.has_value() && walk(m, s, *p) == t);
+    if (!p) return;
     CHECK_EQ(p->size(), 2u);
     CHECK_EQ(bfs(m, s, 1)->dist.get(t), 2);
     CHECK_EQ(torus_dist(m, s, t), 30);             // the plain heuristic would overestimate

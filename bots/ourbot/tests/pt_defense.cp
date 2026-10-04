@@ -133,6 +133,8 @@ PT_TEST(defense__test_debug_line)
     auto [ct, m, body] = setup(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, {}, {{9, {true, 2}}});
     see_rest(m);
     defense::defend(ct, m, body, NOW);
+    CHECK(!ct.logs.empty());
+    if (ct.logs.empty()) return;
     CHECK_EQ(ct.logs.back(), "DEFENSE " + std::to_string(NOW) + " " + std::to_string(m.idx(9, 10)) +
                                  " safe=1 trap=ROOM reached=75 dist=5 steps=1 checked=1");
 }

@@ -344,7 +344,7 @@ PT_TEST(selfbody__test_length_mismatch_invisible_pearl)
     CHECK_EQ(body.tiles, idxs(m, {{5, 7}, {5, 6}, {5, 5}, {5, 4}}));
     CHECK_EQ(body.known(), 4);
     CHECK(ct.logs.size() == 1u && starts(ct.logs[0], "BODY len 2"));
-    CHECK(ct.logs[0].find("predicted 3 got 4") != std::string::npos);
+    CHECK(!ct.logs.empty() && ct.logs[0].find("predicted 3 got 4") != std::string::npos);
 }
 
 PT_TEST(selfbody__test_restore_dropped_tail_out_of_view)
@@ -429,6 +429,8 @@ PT_TEST(selfbody__test_window_overrides_history)
     body._dropped = {};
     m.update(ct, 2);
     body.update(ct, m);
+    CHECK(body.tiles.size() >= 2u);
+    if (body.tiles.size() < 2u) return;
     CHECK_EQ(body.tiles[body.tiles.size() - 2], m.idx(10, 11));   // window won
     CHECK_EQ(body.tiles[0], m.idx(10, 15));   // history beyond view survived
     bool any = false;
@@ -600,7 +602,7 @@ PT_TEST(selfbody__test_unlinked_own_segment_goes_in_occ)
 {
     auto [ct, m, body] = loop_child();
     int tail = m.idx(13, 12);
-    CHECK_EQ(body.tiles[0], -1);   // its place in the body is unknown
+    CHECK(!body.tiles.empty() && body.tiles[0] == -1);   // its place in the body is unknown
     CHECK(!m.is_self(tail));
     CHECK(m.occ[static_cast<std::size_t>(tail)] != 0);
     CHECK(m.is_friend(tail, 1, 0));
@@ -644,7 +646,7 @@ PT_TEST(selfbody__test_known_unlinked_segment_stays_self_only)
     m.update(ct, 2);
     body.update(ct, m);
     int tail = m.idx(13, 12);
-    CHECK_EQ(body.tiles[0], tail);
+    CHECK(!body.tiles.empty() && body.tiles[0] == tail);
     CHECK(m.is_self(tail) && m.self_index(tail) == 11);
     CHECK_EQ(m.occ[static_cast<std::size_t>(tail)], 0);
 }

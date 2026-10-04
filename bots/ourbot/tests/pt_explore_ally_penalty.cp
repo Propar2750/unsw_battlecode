@@ -92,7 +92,7 @@ int first(const mapping::Map& m, const std::vector<int>& body, int head, int hea
 {
     clear_caches();
     auto p = explorer::explore_dir(m, body, head, NOW, heading, pol);
-    return p ? (*p)[0] : -1;
+    return p && !p->empty() ? (*p)[0] : -1;
 }
 
 std::vector<Cand> today(std::vector<Cand> cands, int heading)
@@ -200,7 +200,7 @@ PT_TEST(explore_ally_penalty__test_all_candidates_penalised_keep_todays_order)
     auto with_allies = explorer::explore_dir(m, body, head, NOW, E, policy::NORMAL);
     CHECK(with_allies.has_value());
     CHECK(with_allies == explorer::explore_dir(m, body, head, NOW, E, NO_PEN));
-    if (with_allies) CHECK_EQ((*with_allies)[0], N);
+    if (with_allies && !with_allies->empty()) CHECK_EQ((*with_allies)[0], N);
 }
 
 PT_TEST(explore_ally_penalty__test_crossing_from_our_head_tile_is_never_penalised)

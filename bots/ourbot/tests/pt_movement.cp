@@ -155,6 +155,8 @@ PT_TEST(movement__test_step_trapped_splits_first_when_it_can)
     for (int d = 0; d < 4; ++d) m.set_edge(m.idx(5, 5), d, 2, -1);
     CHECK_EQ(movement::step(ct, m, m.idx(5, 5), N, 1, NORMAL), -1);
     CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));
+    CHECK(!ct.logs.empty());
+    if (ct.logs.empty()) return;
     CHECK_EQ(ct.logs.back(), std::string("MOVE trapped 1 split -1"));
 }
 

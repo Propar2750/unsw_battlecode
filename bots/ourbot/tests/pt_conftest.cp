@@ -95,8 +95,10 @@ PT_TEST(pt_fake__output_routes_to_the_last_used_fake_ct)
     CHECK_EQ(a.sent, (Strs{"MOVE E"}));
     CHECK_EQ(a.logs, (Strs{"hello 3", ""}));
     CHECK_EQ(b.sent, (Strs{"MOVE NN", "SPLIT 2", "SONAR W 7"}));
-    CHECK_EQ(std::stoull(split(b.sent[2])[2]), 7ull);
-    CHECK(startswith(b.sent[2], "SONAR"));
+    if (b.sent.size() == 3u) {
+        CHECK_EQ(std::stoull(split(b.sent[2]).at(2)), 7ull);
+        CHECK(startswith(b.sent[2], "SONAR"));
+    }
     CHECK(actions::take() == split_action(2));
     CHECK(actions::take() == std::nullopt);
     // capture() takes everything printed inside it, FakeCt output included

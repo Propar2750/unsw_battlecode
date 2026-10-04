@@ -22,7 +22,8 @@ First first_of(const mapping::Map& m, int head, const pearls::PearlResult& got)
     int t = head;
     for (int d : path) t = m.nbr[static_cast<std::size_t>(t * 4 + d)];
     CHECK_EQ(t, idx);
-    return F(idx, dist, path[0]);
+    CHECK(!path.empty());
+    return F(idx, dist, path.empty() ? -1 : path[0]);
 }
 
 First find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body)
@@ -162,6 +163,7 @@ PT_TEST(pearls__test_kelp_is_not_crossed)
     m.set_edge(m.idx(5, 5), E, 2, -1);   // kelp on our east side
     First got = find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL));
     CHECK(got.has_value());
+    if (!got) return;
     CHECK_EQ(std::get<1>(*got), 3);   // around the kelp
 }
 
@@ -172,6 +174,7 @@ PT_TEST(pearls__test_other_dragon_seen_now_blocks)
     m.occ[static_cast<std::size_t>(m.idx(5, 4))] = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
     First got = find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL));
     CHECK(got.has_value());
+    if (!got) return;
     const int dist = std::get<1>(*got), fd = std::get<2>(*got);
     CHECK(dist == 4 && (fd == E || fd == W));
 }
@@ -184,6 +187,7 @@ PT_TEST(pearls__test_own_neck_blocks_but_tail_frees)
     put_pearl(m, 2, 2);   // 6 steps: outside PEARL_RADIUS, a distractor only
     First got = find_nearest_pearl(m, m.idx(5, 5), 1, body);
     CHECK(got.has_value());
+    if (!got) return;
     CHECK(std::get<0>(*got) == m.idx(5, 6) && std::get<1>(*got) == 3);   // loop round and come back once it's free
 }
 
@@ -257,6 +261,7 @@ PT_TEST(pearls__test_enemy_pocket_pearl_is_skipped)
     put_pearl(m, 1, 6);
     First got = find_nearest_pearl(m, m.idx(6, 6), 1, body_at(m, UP_TO_POCKET));
     CHECK(got.has_value());
+    if (!got) return;
     CHECK_EQ(std::get<0>(*got), m.idx(1, 6));
 }
 
@@ -417,6 +422,7 @@ PT_TEST(pearls__test_nearest_pearl_returns_the_whole_path)
     put_pearl(m, 7, 3);   // 2 east, 2 north of the head
     auto got = pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, SOUTH_TAIL), policy::NORMAL);
     CHECK(got.has_value());
+    if (!got) return;
     auto [idx, dist, path] = *got;
     CHECK(idx == m.idx(7, 3) && dist == 4 && path.size() == 4u);
     std::sort(path.begin(), path.end());

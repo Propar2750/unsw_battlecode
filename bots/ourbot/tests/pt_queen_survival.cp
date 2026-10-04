@@ -316,6 +316,8 @@ PT_TEST(queen_survival__test_trapped_queen_takes_a_linked_portal_before_an_unkno
     FakeCt ct(10, 10, {5, 5}, 3, 0);   // can't split 2
     CHECK_EQ(movement::trapped(ct, m, h, NOW, QUEEN), std::string("portal"));
     CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
+    CHECK(!ct.logs.empty());
+    if (ct.logs.empty()) return;
     CHECK_EQ(ct.logs.back(), "QUEEN portal " + std::to_string(NOW) + " " + std::to_string(W));
 }
 
