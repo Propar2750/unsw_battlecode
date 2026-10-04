@@ -71,7 +71,8 @@ The reach test (2) is unchanged. It still uses `post_set`, our body after the st
   - (f) `enemy_check_pre` agrees with `enemy_check` on (a) and (b).
 - Golden cases: the full sweep (`tests --cases ""`) is no longer a gate (user, via session unsw-battlecode-1e, 2026-10-04); `run_tests.sh` runs the hand tests only. A partial sweep (stopped after ~31 min, functions up to `fallback.fallback_dir`) found exactly three mismatches, all v22 pytests written for the old rule ("a long dragon mostly out of view is not a threat"): `explorer.explore_dir` (`test_explore.py::test_enemy_head_not_shorter_than_what_it_sees_is_ignored`), `fallback._decide` and `fallback.fallback_dir` (`test_fallback.py::test_enemy_heads_not_shorter_than_what_they_see_are_ignored`). They are §4's intended change. Nothing was retired, and 8f9957a was not cherry-picked.
 - The C++ port of the v22 pytests (branch feat/port-pytests, session unsw-battlecode-1e) marks tests pinning `_seen_length` or the old rule with `// #26: changes when fix/enemy-check-current-length merges`. Once that port is on main, update those tests on this branch before merging.
-- `bots/ourbot/run_tests.sh` passes: `131 tests, 0 failed checks` (042c0c6).
+- The 35 ported pytests marked for #26 follow the new rule (one commit per pt file); the 3 pure `_seen_length` tests are removed. Rebased onto main f37c394 (golden harness deleted there, so the `adapters_safety.cp` edit is dropped).
+- `bots/ourbot/run_tests.sh` passes: `866 tests, 0 failed checks`.
 
 ## 6. Delivery
 
