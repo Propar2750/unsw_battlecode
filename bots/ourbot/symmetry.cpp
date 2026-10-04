@@ -120,6 +120,10 @@ void fill_spawn(mapping::Map& m, int i, int mi, int now)
     // symmetry resolves) would make probable_pearl(mi) true at once: that would say the mirror holds a pearl
     // now, which the mirror never tells us (spawns fail on blocked tiles, pearls get eaten).
     if (m.next_spawn[u] <= now) return;
+    // The mirror's own countdown fired while nobody watched it (probable_pearl's timing test): that guess came
+    // from a real sighting of the mirror, so a copied timer does not overwrite it.
+    const int mns = m.next_spawn[mu];
+    if (0 < mns && mns <= now && m.last_seen[mu] < mns) return;
     m.next_spawn[mu] = m.next_spawn[u];
     m.pearl_tiles.insert(mi);
 }
