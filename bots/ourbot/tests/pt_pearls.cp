@@ -320,7 +320,7 @@ PT_TEST(pearls__test_first_step_next_to_enemy_head_goes_round)
     mapping::Map m = make();
     std::vector<int> body = long_body(m);
     put_pearl(m, 4, 2);   // W then N, or N then W
-    enemy_head(m, 5, 1);   // next to (5, 2), our N step; sees 3 of us, is 2 long
+    enemy_head(m, 5, 1);   // next to (5, 2), our N step; 2 long, shorter than our 8
     CHECK_EQ(find_nearest_pearl(m, m.idx(5, 3), 1, body), F(m.idx(4, 2), 2, W));
 }
 
@@ -341,10 +341,10 @@ PT_TEST(pearls__test_pearl_on_the_dangerous_tile_is_not_a_first_step)
     CHECK_EQ(find_nearest_pearl(m, m.idx(5, 3), 1, body), F(m.idx(5, 2), 3, E));   // round by E, N, W
 }
 
-PT_TEST(pearls__test_enemy_head_not_shorter_than_what_it_sees_is_ignored)
+PT_TEST(pearls__test_enemy_head_not_shorter_than_us_is_ignored)
 {
     mapping::Map m = make();
-    std::vector<int> body = body_at(m, SOUTH_TAIL);   // length 3: all of it in the head's view after N
+    std::vector<int> body = body_at(m, SOUTH_TAIL);   // length 3: a tie with the length-3 head
     m.my_team = 0;
     put_pearl(m, 5, 3);   // 2 north, via (5, 4) next to the enemy head
     enemy_head(m, 6, 4, 1, 3);
@@ -409,7 +409,7 @@ PT_TEST(pearls__test_remembered_pearl_first_step_not_next_to_enemy_head)
     put_pearl(m, 5, 0);   // 5 north: pearl search's job, so use 8 north
     m.pearl[static_cast<std::size_t>(m.idx(5, 0))] = 0;
     put_pearl(m, 5, 27);   // 8 north (wraps)
-    enemy_head(m, 5, 3, 10);   // 2 north: next to our N step (5, 4); sees all 3 of us
+    enemy_head(m, 5, 3, 10);   // 2 north: next to our N step (5, 4); 2 long, shorter than our 3
     First got = find_remembered_pearl(m, m.idx(5, 5), 10, body);
     CHECK(got.has_value() && std::get<0>(*got) == m.idx(5, 27) && std::get<2>(*got) != N);
 }

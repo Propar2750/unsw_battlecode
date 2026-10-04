@@ -564,7 +564,7 @@ PT_TEST(friendly_check__test_fallback_never_turns_a_room_step_into_a_split_becau
     auto m = board();
     cornered(m);
     put(m, 7, 7, 1, 1, 9);   // enemy heads next to our E and W steps,
-    put(m, 3, 7, 1, 1, 10);   // 2 long: they see us as longer
+    put(m, 3, 7, 1, 1, 10);   // 2 long: shorter than us
     enemy_length::enemies.table.set(9, {NOW, true, 2});
     enemy_length::enemies.table.set(10, {NOW, true, 2});
     auto body = ours(m, SOUTH);
