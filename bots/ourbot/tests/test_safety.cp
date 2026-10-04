@@ -5,9 +5,11 @@
 // reference (safety.py at v22) on the same boards.
 #include "check.hh"
 #include "config.hpp"
+#include "enemy_length.hpp"
 #include "mapping.hpp"
 #include "policy.hpp"
 #include "safety.hpp"
+#include <set>
 #include <string>
 #include <tuple>
 #include <variant>
@@ -95,4 +97,128 @@ TEST(safety_final_body_clamps_like_a_python_slice)
     CHECK(safety::final_body({}, {5}, true) == (V{5}));
     CHECK(safety::final_body({1, 2}, {3, 4, 5}, false) == (V{4, 5}));
     CHECK(safety::final_body({1, 2}, {3, 4, 5}, true) == (V{3, 4, 5}));
+}
+
+// enemy_check's length rule (#26, docs/specs/2026-10-04-enemy-check-current-length.md): a head flags idx only
+// if our turn-start length m.my_length is greater than its length and it can reach idx; a pearl on idx never
+// counts. Not v22 behaviour: v22 compared the tiles of our post-move body inside the head's 7x7 window, so
+// (a) and (d) are the cases where the two rules differ. Enemy id 9 (team 1) is sure at length 3.
+namespace {
+struct EnemyBoard {
+    mapping::Map m = open_board();
+    int idx = 0;
+    std::vector<int> body;                       // tail first
+};
+// Our head at (5,5), idx = (6,5) east of it, the enemy head at (7,5) next to idx. Our body runs (4,5+L-2)
+// .. (4,5), then the head: all of it in the enemy's window, so v22 saw L (+1 with a pearl).
+EnemyBoard enemy_board(int my_length, bool pearl)
+{
+    EnemyBoard b;
+    mapping::Map& m = b.m;
+    m.my_team = 0;
+    m.my_length = my_length;
+    for (int k = my_length - 2; k >= 0; --k) b.body.push_back(m.idx(4, 5 + k));
+    b.body.push_back(m.idx(5, 5));
+    b.idx = m.idx(6, 5);
+    if (pearl) {
+        m.pearl[static_cast<std::size_t>(b.idx)] = 1;
+        m.pearl_tiles.insert(b.idx);
+    }
+    const int e = m.idx(7, 5);
+    m.occ[static_cast<std::size_t>(e)] = occ_of(1, 1, 3, 9);
+    m.enemy_view = {e};
+    return b;
+}
+void set_enemy_length(int length)
+{
+    enemy_length::enemies.table = {};
+    enemy_length::enemies.table.set(9, std::tuple<int, bool, int>(NOW, true, length));
+}
+bool flags(const EnemyBoard& b, const policy::Policy& pol)
+{
+    safety::clear_cache();
+    return safety::enemy_check(b.m, b.idx, NOW, b.body, pol);
+}
+bool flags_pre(const EnemyBoard& b, const policy::Policy& pol)
+{
+    safety::clear_cache();
+    const std::set<int> blocked(b.body.begin(), b.body.end());
+    const std::vector<safety::Reach> reaches = safety::enemy_reaches(b.m, NOW, blocked, pol);
+    return safety::enemy_check_pre(b.m, b.idx, NOW, b.body, reaches, pol);
+}
+}  // namespace
+
+// (a) the #23 shape: L = E = 3, idx has a pearl. v22 saw 4 > 3 and flagged it; now we eat.
+TEST(safety_enemy_check_equal_length_eats_the_pearl)
+{
+    set_enemy_length(3);
+    const EnemyBoard b = enemy_board(3, true);
+    CHECK(!flags(b, policy::NORMAL));
+    enemy_length::enemies.table = {};
+    safety::clear_cache();
+}
+
+// (b) L = 4 > E = 3, idx has a pearl: flagged.
+TEST(safety_enemy_check_longer_than_enemy_is_flagged)
+{
+    set_enemy_length(3);
+    const EnemyBoard b = enemy_board(4, true);
+    CHECK(flags(b, policy::NORMAL));
+    enemy_length::enemies.table = {};
+    safety::clear_cache();
+}
+
+// (c) L = E = 3, no pearl: a tie is no threat.
+TEST(safety_enemy_check_equal_length_no_pearl_not_flagged)
+{
+    set_enemy_length(3);
+    const EnemyBoard b = enemy_board(3, false);
+    CHECK(!flags(b, policy::NORMAL));
+    enemy_length::enemies.table = {};
+    safety::clear_cache();
+}
+
+// (d) L = 10 > E = 3 with only our head (and idx) in the enemy's window: flagged (v22 saw 2 <= 3). Our head at
+// (6,5), idx = (7,5), the enemy head at (9,5) two steps from idx; the body runs west from (5,5) out of its view.
+TEST(safety_enemy_check_long_dragon_out_of_view_is_flagged)
+{
+    set_enemy_length(3);
+    EnemyBoard b;
+    mapping::Map& m = b.m;
+    m.my_team = 0;
+    m.my_length = 10;
+    b.body = {m.idx(0, 8), m.idx(0, 7), m.idx(0, 6), m.idx(0, 5), m.idx(1, 5),
+              m.idx(2, 5), m.idx(3, 5), m.idx(4, 5), m.idx(5, 5), m.idx(6, 5)};
+    b.idx = m.idx(7, 5);
+    const int e = m.idx(9, 5);
+    m.occ[static_cast<std::size_t>(e)] = occ_of(1, 1, 3, 9);
+    m.enemy_view = {e};
+    CHECK(flags(b, policy::NORMAL));
+    m.my_length = 3;                             // a tie: not flagged
+    CHECK(!flags(b, policy::NORMAL));
+    enemy_length::enemies.table = {};
+    safety::clear_cache();
+}
+
+// (e) the queen fears every head (fear_all_enemy_heads): (a)'s board is flagged for her, at any length.
+TEST(safety_enemy_check_queen_fears_all_heads)
+{
+    set_enemy_length(3);
+    CHECK(flags(enemy_board(3, true), policy::QUEEN));
+    CHECK(flags(enemy_board(2, false), policy::QUEEN));
+    enemy_length::enemies.table = {};
+    safety::clear_cache();
+}
+
+// (f) enemy_check_pre agrees with enemy_check on (a) and (b).
+TEST(safety_enemy_check_pre_agrees_with_enemy_check)
+{
+    set_enemy_length(3);
+    const EnemyBoard a = enemy_board(3, true), b = enemy_board(4, true);
+    CHECK(!flags_pre(a, policy::NORMAL));
+    CHECK(flags_pre(b, policy::NORMAL));
+    CHECK(flags_pre(a, policy::NORMAL) == flags(a, policy::NORMAL));
+    CHECK(flags_pre(b, policy::NORMAL) == flags(b, policy::NORMAL));
+    enemy_length::enemies.table = {};
+    safety::clear_cache();
 }
