@@ -335,6 +335,7 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, SPLIT_UNTIL_ROUND) X(int, SPLIT_MIN_LEN) X(int, SPLIT_CHILD_LEN) X(int, EAT_FIRST_MARGIN)               \
     X(int, PAST_FEW_ROUNDS) X(int, EAT_FIRST_MAX_STEPS) X(int, TRAIL_GAP) X(bool, IDLE_SPLIT)                      \
     X(int, SPLIT_BEFORE_ROUND) X(int, SPLIT_MIN_LENGTH) X(int, SPRINT_ATTACK_MAX_STEPS) X(int, CHASE_RADIUS)       \
+    X(bool, TRADE_ATTACK)                                                                                          \
     X(bool, FRIENDLY_CHECK) X(int, SPRINT_MAX_CHECKS) X(bool, EXPLORE) X(int, EXPLORE_RADIUS)                      \
     X(int, EXPLORE_TRIES) X(int, EXPLORE_ALLY_PENALTY) X(int, MERGE_ROUNDS) X(int, MERGE_TARGET_MAX_AGE)           \
     X(int, MERGE_WALK_MAX_NODES) X(int, QUEEN_POS_MAX_AGE) X(int, ENEMY_REPORT_MAX_AGE)                            \

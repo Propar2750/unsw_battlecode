@@ -31,6 +31,7 @@ inline int SPLIT_BEFORE_ROUND = 350;   // hyperparameters.py:32
 inline int SPLIT_MIN_LENGTH = 4;   // hyperparameters.py:33
 inline int SPRINT_ATTACK_MAX_STEPS = 5;   // hyperparameters.py:36
 inline int CHASE_RADIUS = 20;   // hyperparameters.py:37
+inline bool TRADE_ATTACK = true;   // #37 trade attack (spec 2026-10-04-trade-attack-37)
 inline bool FRIENDLY_CHECK = true;   // hyperparameters.py:40
 inline int SPRINT_MAX_CHECKS = 3;   // hyperparameters.py:44
 inline bool EXPLORE = true;   // hyperparameters.py:46
