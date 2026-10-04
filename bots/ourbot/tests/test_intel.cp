@@ -6,7 +6,6 @@
 #include "intel.hpp"
 #include "mapping.hpp"
 #include "policy.hpp"
-#include "world.hh"
 #include <set>
 #include <tuple>
 #include <vector>
@@ -20,7 +19,7 @@ unswbc::Controller inbox_ct(int id, int hx, int hy, std::vector<std::uint64_t> w
 }
 }  // namespace
 
-// intel.py:109: __init__ is reset(). A fresh Intel encodes exactly like a used one after reset().
+// intel.py:109: __init__ is reset(). A fresh Intel equals a used one after reset(), field by field.
 TEST(intel_init_equals_reset) {
     intel::Intel used;
     used.merge_msgs = {{1, 2, 3}};
@@ -32,7 +31,15 @@ TEST(intel_init_equals_reset) {
     used.claim = 9;
     used.last_claim = 10;
     used.reset();
-    CHECK_EQ(world::encode(intel::Intel()).str(), world::encode(used).str());
+    const intel::Intel fresh;
+    CHECK(used.merge_msgs == fresh.merge_msgs);
+    CHECK(used.probes == fresh.probes);
+    CHECK(used.queen == fresh.queen);
+    CHECK(used.reported == fresh.reported);
+    CHECK(used.distress == fresh.distress);
+    CHECK_EQ(used.doomed, fresh.doomed);
+    CHECK_EQ(used.claim, fresh.claim);
+    CHECK_EQ(used.last_claim, fresh.last_claim);
 }
 
 // intel.py:176: `pol is policy.QUEEN`. The queen drops a heard QUEEN_POS and never rings; an equal copy of

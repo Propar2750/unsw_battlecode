@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Builds the C++ port's tests (sanitizers on) into lab/cppport/bin/tests. Usage: [JOBS=n] build.sh
 # Generates lab/cppport/setorder.txt if missing (python: $PYTHON, else .venv, else python3).
-# zlib (-lz) reads the golden-case blobs (cases.cp).
 set -euo pipefail
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$root"

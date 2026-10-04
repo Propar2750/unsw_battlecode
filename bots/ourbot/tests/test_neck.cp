@@ -2,7 +2,7 @@
 // A split child born on a portal edge has its neck across the portal, out of vision, so the window chain leaves
 // it -1. Step 4b names it from a linked portal, or walls the back step (Map::self_wall) when the portal is
 // unlinked. Boards: 16x16, every edge open, every tile seen this round (as test_normal_turn.cp), a fresh process
-// (world_default.txt), id 5 facing N at (5, 5) so the back step is S.
+// (pt::reset()), id 5 facing N at (5, 5) so the back step is S.
 #include "actions.hpp"
 #include "check.hh"
 #include "config.hpp"
@@ -13,9 +13,8 @@
 #include "policy.hpp"
 #include "safety.hpp"
 #include "selfbody.hpp"
-#include "world.hh"
+#include "pt_fake.hh"
 #include <cstdlib>
-#include <fstream>
 #include <iostream>
 #include <set>
 #include <sstream>
@@ -26,24 +25,12 @@ namespace {
 constexpr int NOW = 300;
 constexpr int PID = 9;
 
-// Loads a fresh process's globals and saves the old ones; restores them on exit.
+// A fresh process's globals (pt::reset(): every global at its import-time value) for the scope, reset again on exit.
 struct FreshWorld {
-    std::string saved = world::encode_world();
-    FreshWorld()
-    {
-        std::ifstream in("bots/ourbot/tests/fixtures/world/world_default.txt");
-        std::string fresh;
-        std::getline(in, fresh);
-        CHECK(!fresh.empty());
-        world::load_world(Val::parse(fresh));
-    }
-    ~FreshWorld()
-    {
-        world::load_world(Val::parse(saved));
-        actions::take();
-        safety::clear_cache();
-        pathfinding::clear_cache();
-    }
+    FreshWorld() { pt::reset(); }
+    ~FreshWorld() { pt::reset(); }
+    FreshWorld(const FreshWorld&) = delete;
+    FreshWorld& operator=(const FreshWorld&) = delete;
 };
 mapping::Map board()
 {

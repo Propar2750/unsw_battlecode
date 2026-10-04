@@ -2,14 +2,13 @@
 
 > "switch-over and kill leftover shells and agents" (user, 2026-10-04, verbatim)
 
-Since the cutover bots/ourbot is the C++ bot. The tools that import or read the Python bot (the
-tracer, the world codec, the inventory, pytest_trace, gen_cases_fixture, gen_*_table and their tests)
+Since the cutover bots/ourbot is the C++ bot. The tools that import the Python bot (gen_*_table)
 read tag v22 instead, unpacked into the git-ignored folder below:
 
     tools/getbot.sh v22 lab/cppport/pyref
 
 PYREF is that folder (relative to this checkout). require() returns it, or raises FileNotFoundError
-naming the command above when it holds no main.py. The pytest files skip instead (they need lab data).
+naming the command above when it holds no main.py.
 """
 from pathlib import Path
 

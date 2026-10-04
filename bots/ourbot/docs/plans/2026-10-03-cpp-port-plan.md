@@ -4,6 +4,8 @@
 >
 > "the portingn should work module by module helper function by helper function with reviews and specs in between at each level. making sure that there are no changes in any logic, it should work move to move identical (Later we will imrpove but after first port it shd behave exactly the same)" (user, 2026-10-03, verbatim)
 
+2026-10-04: the golden-case harness was deleted; tests are bots/ourbot/tests/pt_*.cp + test_*.cp. The plan is history: its golden-case, replay and `--cases` steps can no longer be run from HEAD.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** a C++ bot in `bots/ourbot/cpp/` whose stdout matches Python tag `v22` byte for byte, every turn, built one function at a time and gated by golden cases, open-loop replay and lockstep games.

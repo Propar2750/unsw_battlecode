@@ -15,8 +15,7 @@
 #include "queen_turn.hpp"
 #include "safety.hpp"
 #include "selfbody.hpp"
-#include "world.hh"
-#include <fstream>
+#include "pt_fake.hh"
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -141,16 +140,12 @@ TEST(queen_turn_split_safe_slice_past_the_end)
     CHECK(!queen_turn::_split_safe(m, {H}, -1, 1, NOW));
 }
 
-// Issue #9: the queen's first turn runs the planner too. A new process's world (world_default.txt), a pearl
-// two steps east, the queen facing north: v22's first_turn moved N ("first"); now the first call routes E.
+// Issue #9: the queen's first turn runs the planner too. A new process's world (pt::reset(): every global at its
+// import-time value), a pearl two steps east, the queen facing north: v22's first_turn moved N ("first"); now
+// the first call routes E.
 TEST(queen_turn_first_call_of_a_fresh_process_plans_to_a_pearl)
 {
-    const std::string saved = world::encode_world();
-    std::ifstream in("bots/ourbot/tests/fixtures/world/world_default.txt");
-    std::string fresh_world;
-    std::getline(in, fresh_world);
-    CHECK(!fresh_world.empty());
-    world::load_world(Val::parse(fresh_world));
+    pt::reset();
     fresh();
     mapping::Map m = open_board();
     const int pearl = m.idx(7, 5);
@@ -164,6 +159,6 @@ TEST(queen_turn_first_call_of_a_fresh_process_plans_to_a_pearl)
     const std::string out = captured([&] { r = queen_turn::execute_turn(ct, m, body, 0); });
     CHECK_EQ(r, std::string("route"));
     CHECK_EQ(out, std::string("MOVE E\n"));
-    world::load_world(Val::parse(saved));
+    pt::reset();
     fresh();
 }
