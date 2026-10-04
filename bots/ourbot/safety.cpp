@@ -211,23 +211,6 @@ bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, 
     return true;
 }
 
-// safety.py:307-332. divmod and % with a possibly negative operand: py_floordiv / py_mod (:325, :328).
-int _seen_length(const mapping::Map& m, const std::set<int>& tiles_set, int h)
-{
-    const int w = m.w, bh = m.h;
-    const int hy = py_floordiv(h, w), hx = py_mod(h, w);
-    int count = 0;
-    for (int t : tiles_set) {
-        const int ty = py_floordiv(t, w), tx = py_mod(t, w);
-        const int dx = py_mod(tx - hx, w);
-        if (dx > 3 && w - dx > 3) continue;
-        const int dy = py_mod(ty - hy, bh);
-        if (dy > 3 && bh - dy > 3) continue;
-        count += 1;
-    }
-    return count;
-}
-
 // safety.py:335-393. The layers are insertion-ordered like Python's dicts. n == idx is tested before the
 // last-step and blocked tests.
 bool _can_reach(const mapping::Map& m, int h, int idx, int length, const std::set<int>& post_set, int now)
@@ -377,7 +360,9 @@ void enemy_turn(const mapping::Map& m, int now)
 bool contains(const std::vector<int>& xs, int x) { return std::find(xs.begin(), xs.end(), x) != xs.end(); }
 }  // namespace
 
-// safety.py:508-604. The extra dangers come before the no-enemy exit and the cache; the key holds
+// safety.py:508-604. A head this round flags idx if our turn-start length m.my_length (no pearl eaten on this
+// step counted) is greater than its length and it can reach idx past our body after the step (#26); fear_all
+// skips the length test. The extra dangers come before the no-enemy exit and the cache; the key holds
 // tuple(sorted(ignore_heads)) (a sorted copy, duplicates kept). Early break on the first reaching head.
 bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
                  const policy::Policy& pol, const std::vector<int>& ignore_heads)
@@ -406,7 +391,7 @@ bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>
         done.insert(h);
         const std::optional<int> length = reach_length(m, h, pol);
         if (!length) continue;
-        if (!fear_all && _seen_length(m, post_set, h) <= *length) continue;
+        if (!fear_all && m.my_length <= *length) continue;  // a tie or a longer enemy is no threat
         if (_can_reach(m, h, idx, *length, post_set, now)) {
             res = true;
             break;
@@ -436,7 +421,8 @@ std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<
     return out;
 }
 
-// safety.py:629-682. Same cache as enemy_check, key with ignore ().
+// safety.py:629-682. enemy_check's rule (turn-start length, #26) on the heads whose reach holds idx. Same cache
+// as enemy_check, key with ignore ().
 bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
                      const std::vector<Reach>& reaches, const policy::Policy& pol, bool reported)
 {
@@ -456,7 +442,7 @@ bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<
         const std::set<int> post_set = post_set_of(m, idx, body_tiles);
         const bool fear_all = pol.fear_all_enemy_heads;
         for (const auto& [h, length] : cands) {
-            if (!fear_all && _seen_length(m, post_set, h) <= length) continue;
+            if (!fear_all && m.my_length <= length) continue;
             if (_can_reach(m, h, idx, length, post_set, now)) {
                 res = true;
                 break;
