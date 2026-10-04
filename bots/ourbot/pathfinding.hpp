@@ -97,9 +97,12 @@ int free_steps(int length);                                             // pathf
 std::optional<std::vector<int>> tiles_to_dirs(const mapping::Map& m, int start,
                                               const std::vector<int>& tiles);   // pathfinding.py:388
 int torus_dist(const mapping::Map& m, int a, int b);                    // pathfinding.py:409
-// pathfinding.py:417: (code, path), path None unless code is FOUND.
+// pathfinding.py:417: (code, path), path None unless code is FOUND. ignore_dragons (C++ only, spec
+// 2026-10-04-probable-pearl): no other dragon blocks any step, the first one included; our own body (time-aware)
+// and m.reserved still do.
 std::tuple<int, std::optional<std::vector<int>>> astar(const mapping::Map& m, int start, int target, int now,
-                                                       int max_age = 0, int max_nodes = -1);
+                                                       int max_age = 0, int max_nodes = -1,
+                                                       bool ignore_dragons = false);
 // pathfinding.py:486: goal(idx).
 int astar_toward(const mapping::Map& m, int start, int target, int now, const std::function<bool(int)>& goal,
                  int max_nodes, const std::set<int>* avoid_first = nullptr);

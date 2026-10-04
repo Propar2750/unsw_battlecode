@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <functional>
+#include <limits>
 #include <queue>
 #include <stdexcept>
 #include <unordered_map>
@@ -313,9 +314,11 @@ int torus_dist(const mapping::Map& m, int a, int b)
 
 // pathfinding.py:417-483. The heap holds (f, -g, idx) tuples, all distinct (a tile is pushed again only
 // with a smaller g), so a min priority_queue pops them in heapq's order. g, parent and closed are
-// lookup-only. A dragon seen this round always blocks the first step (max(max_age, 0)).
+// lookup-only. A dragon seen this round always blocks the first step (max(max_age, 0)). ignore_dragons: can_enter
+// gets a max_age below any age (now - last_seen >= -1 > INT_MIN), so no occ tile blocks; is_self and m.reserved
+// are checked as before.
 std::tuple<int, std::optional<std::vector<int>>> astar(const mapping::Map& m, int start, int target, int now,
-                                                       int max_age, int max_nodes)
+                                                       int max_age, int max_nodes, bool ignore_dragons)
 {
     using Result = std::tuple<int, std::optional<std::vector<int>>>;
     if (start < 0 || target < 0) return Result(UNREACHABLE, std::nullopt);
@@ -355,7 +358,8 @@ std::tuple<int, std::optional<std::vector<int>>> astar(const mapping::Map& m, in
             if (t >= (gi == g.end() ? t + 1 : gi->second)) continue;
             // a dragon seen this round is still there for our first step (collisions are
             // checked before anything moves); later steps follow max_age
-            if (!can_enter(m, nxt, t, now, t > 1 ? max_age : std::max(max_age, 0))) continue;
+            const int age = ignore_dragons ? std::numeric_limits<int>::min() : t > 1 ? max_age : std::max(max_age, 0);
+            if (!can_enter(m, nxt, t, now, age)) continue;
             g[nxt] = t;
             parent[nxt] = std::tuple<int, int>(cur, d);
             heap.emplace(t + torus_dist(m, nxt, target), -t, nxt);
