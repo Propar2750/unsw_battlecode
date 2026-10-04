@@ -43,7 +43,7 @@ Process followed:
    At the cutover it was kept working as a frozen "v22 parity" suite (the Python-side tools read v22 from `lab/cppport/pyref`, unpacked by `tools/getbot.sh v22 lab/cppport/pyref`). The choice between (a) and (b) is still yours.
 4. **Minor clean-ups** found by the final review, left for the "improve" phase because they are not logic:
    - the LOG printer exists three times (`main.cpp`, `normal_turn.cpp`, `pyfmt.hpp`);
-   - the sanitizer test build is slow (one ~6-minute g++ call; a Makefile would make it incremental);
+   - ~~the sanitizer test build is slow (one ~6-minute g++ call; a Makefile would make it incremental)~~ done 2026-10-04: `tests/Makefile`, clean build ~51 s, one `.cpp` edit ~5 s;
    - code comments point at v22 Python line numbers.
 5. **Coverage narrower than the spec named** (all recorded in DECISIONS):
    - game cases cover 14 of 23 maps (replay and lockstep cover all 23);

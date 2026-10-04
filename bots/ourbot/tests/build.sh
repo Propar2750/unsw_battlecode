@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the C++ port's tests (sanitizers on) into lab/cppport/bin/tests. Usage: build.sh
+# Builds the C++ port's tests (sanitizers on) into lab/cppport/bin/tests. Usage: [JOBS=n] build.sh
 # Generates lab/cppport/setorder.txt if missing (python: $PYTHON, else .venv, else python3).
 # zlib (-lz) reads the golden-case blobs (cases.cp).
 set -euo pipefail
@@ -18,9 +18,7 @@ if [ ! -s lab/cppport/setorder.txt ]; then
     fi
     env -u PYTHONPATH "$py" tools/cppport/gen_setorder.py
 fi
-# The bot is bots/ourbot/*.cpp minus main.cpp (the tests have their own main); the tests are
-# bots/ourbot/tests/*.cp (.cp, not .cpp/.cc, so neither unswbc's include nor --sandbox builds them
-# into the bot). g++ reads .cp as C++ by its extension, so no -x is needed.
-srcs=$(ls bots/ourbot/*.cpp | grep -v '/main.cpp$' || true)
-g++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined \
-    -Ibots/ourbot -Ibots/ourbot/tests $srcs bots/ourbot/tests/*.cp -o lab/cppport/bin/tests -lz
+# Incremental: tests/Makefile compiles one object per source into lab/cppport/obj and relinks, so
+# an edit rebuilds only the files it touches. JOBS caps parallel compiles (each sanitizer compile
+# takes ~1 GB; this box has 30 GB and crashes when full), default 8.
+make -s -j"${JOBS:-8}" -f bots/ourbot/tests/Makefile
