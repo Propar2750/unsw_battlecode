@@ -1,1 +1,0 @@
-@SelfBody{tiles=[75,76,64,52],length=4,head_seq=3,predicted=[52,40,41],predicted_seq=5,last_action=("move",[@Direction{value="N"},@Direction{value="E"}]),eaten=[],_added=2,_dropped=[75,76,64]}

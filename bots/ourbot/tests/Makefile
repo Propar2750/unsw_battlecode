@@ -3,7 +3,6 @@
 # the objects that include it. The bot is bots/ourbot/*.cpp minus main.cpp (the tests have their own
 # main); the tests are bots/ourbot/tests/*.cp (.cp, not .cpp/.cc, so neither unswbc's include nor
 # --sandbox builds them into the bot). g++ reads .cp as C++ by its extension, so no -x is needed.
-# zlib (-lz) reads the golden-case blobs (cases.cp).
 
 BOT   := bots/ourbot
 TESTS := $(BOT)/tests
@@ -14,7 +13,6 @@ CXX      ?= g++
 CXXFLAGS := -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
             -fno-sanitize-recover=undefined -I$(BOT) -I$(TESTS) -MMD -MP
 LDFLAGS  := -fsanitize=address,undefined
-LDLIBS   := -lz
 
 BOT_SRCS  := $(filter-out $(BOT)/main.cpp,$(wildcard $(BOT)/*.cpp))
 TEST_SRCS := $(wildcard $(TESTS)/*.cp)
@@ -30,7 +28,7 @@ endif
 
 $(BIN): $(OBJS)
 	@mkdir -p $(dir $@)
-	$(CXX) $(LDFLAGS) $^ -o $@ $(LDLIBS)
+	$(CXX) $(LDFLAGS) $^ -o $@
 
 $(OBJ)/bot/%.o: $(BOT)/%.cpp $(FLAGS_STAMP)
 	@mkdir -p $(dir $@)

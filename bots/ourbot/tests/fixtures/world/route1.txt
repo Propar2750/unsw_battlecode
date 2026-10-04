@@ -1,1 +1,0 @@
-@Route{first_dir=0,path=[0,0,1],targets=(29,),kind=0,pearls=1,steps=3,final=[64,52,40,28,29],score=f0.3333333333333333}
