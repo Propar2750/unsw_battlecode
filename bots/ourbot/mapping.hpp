@@ -70,6 +70,10 @@ public:
     int head_seq = 0;
     int my_length = 0;
     PyDict<int, int> self_view;         // idx -> facing, in window order
+    // C++ only (not in v22, not in the world codec). The edge slot (head*4 + d) our head may not step through
+    // this turn: an unlinked portal that our unseen neck lies behind (selfbody::update rewrites it every turn).
+    // -1 none. movement::why_not / sprint_steps / portal_step treat it as our own body.
+    int self_wall = -1;
     // internal
     PyDict<int, std::vector<int>> _portals;   // portal id -> canonical slots (which is [0] sets d_opp)
 };

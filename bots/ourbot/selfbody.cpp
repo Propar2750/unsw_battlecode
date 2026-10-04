@@ -191,6 +191,24 @@ void SelfBody::update(unswbc::Controller& ct, mapping::Map& m)
         t = nxt;
     }
 
+    // 4b. the neck is the tile directly behind the head's facing (the engine's rule, a split child's first turn
+    // included). Vision doesn't see through portals, so a neck across one is missed by step 4. If the neck is
+    // still unknown: a known back edge (open, or a linked portal) names it, unless that tile is in view this
+    // round without our part on it; an unlinked portal can't name it, so the back step is a wall this turn.
+    int wall = -1;
+    if (n >= 2 && tiles_[static_cast<std::size_t>(n - 2)] < 0) {
+        const int slot = head_ * 4 + ((dir_index(ct.get_dir()) + 2) & 3);
+        const int back = py_at(nbr, slot);
+        if (back >= 0 && py_at(m.edge, slot) != 0 && (py_at(m.last_seen, back) != now || view.contains(back))) {
+            if (debug) ct.output_log("BODY neck", now, back);
+            tiles_[static_cast<std::size_t>(n - 2)] = back;
+        } else if (back == -2) {
+            if (debug) ct.output_log("BODY neck", now, "wall", slot & 3);
+            wall = slot;
+        }
+    }
+    m.self_wall = wall;
+
     // 5. write the self layer. NOTE: this loop variable is the same Python name `i` as step 4's, so it
     // overwrites it (selfbody.py:212 vs :226). Python's enumerate leaves i == n - 1 after the last
     // iteration (n > 0 here: n == 0 already threw at step 3), so step 6's guard is len(view) > 1.
