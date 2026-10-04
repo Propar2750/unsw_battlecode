@@ -12,7 +12,6 @@
 #include "policy.hpp"
 #include "portalprobe.hpp"
 #include "selfbody.hpp"
-#include "world.hh"
 #include <iostream>
 #include <optional>
 #include <sstream>
@@ -85,7 +84,7 @@ void check_state(const std::vector<int>& sent, int sent_from, int self_expected)
 }
 }  // namespace
 
-// portalprobe.py:51: __init__ is reset(). A fresh Probe encodes exactly like a used one after reset().
+// portalprobe.py:51: __init__ is reset(). A fresh Probe equals a used one after reset(), field by field.
 TEST(portalprobe_init_equals_reset) {
     portalprobe::Probe used;
     used.sent = {0, 2};
@@ -97,7 +96,15 @@ TEST(portalprobe_init_equals_reset) {
     used.next_dir = 2;
     used.log = {{std::string("PORTAL"), 7, 0, std::string("L1")}};
     used.reset();
-    CHECK_EQ(world::encode(portalprobe::Probe()).str(), world::encode(used).str());
+    const portalprobe::Probe fresh;
+    CHECK(used.sent == fresh.sent);
+    CHECK_EQ(used.sent_from, fresh.sent_from);
+    CHECK_EQ(used.self_expected, fresh.self_expected);
+    CHECK(used.wall_dirs == fresh.wall_dirs);
+    CHECK(used.avoid_dirs == fresh.avoid_dirs);
+    CHECK(used.peers == fresh.peers);
+    CHECK_EQ(used.next_dir, fresh.next_dir);
+    CHECK(used.log == fresh.log);
 }
 
 TEST(portalprobe_send_matches_python) {
