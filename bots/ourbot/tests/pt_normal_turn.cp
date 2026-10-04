@@ -150,12 +150,12 @@ std::set<XYD> ally_end_kelp()
 const std::vector<XY> IN_5{{10, 9}, {10, 10}, {10, 11}, {10, 12}, {11, 12}};   // all in view of the head
 
 // pocket_setup's board (seen last round from (10, 13) too) with the ally on it.
-Setup ally_pocket()
+Setup ally_pocket(const std::set<XY>& pearls = {{10, 8}, {10, 7}})
 {
     Setup s{make_ct(20, 20, {10, 13}), mapping::Map(20, 20), selfbody::SelfBody()};
     s.ct.set_body(IN_5);
     s.ct.place({{10, 6}, {11, 6}}, 4, Team::A);
-    s.ct.pearls.insert({{10, 8}, {10, 7}});
+    s.ct.pearls.insert(pearls.begin(), pearls.end());
     const std::set<XYD> k = ally_end_kelp();
     s.ct.kelp.insert(k.begin(), k.end());
     s.ct.head_xy = {10, 13};
@@ -492,6 +492,139 @@ PT_TEST(normal_turn__test_pocket_routes_off_gives_room_routes_only)
     CHECK_EQ(normal_turn::pocket_left, 0);
 }
 
+// --- pocket early split (issue #36, spec docs/specs/2026-10-04-pocket-early-split.md): a tagged dragon of length
+// L >= 4 with 2+ pearls still ahead on its re-planned route splits off L - 2 instead of sending the route
+
+namespace {
+const std::vector<XY> IN_4_AT_9{{10, 9}, {10, 10}, {10, 11}, {10, 12}};   // length 4: (10, 8), (10, 7) ahead
+const std::vector<XY> LAST_2{{10, 8}, {10, 7}};
+
+// The route _in_pocket's re-plan gets on this board (the same call it makes).
+std::optional<routes::Route> pocket_plan(FakeCt& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
+{
+    const int head = m.idx(ct.head_xy.first, ct.head_xy.second);
+    return routes::plan(m, head, now, body.tiles, true, normal_turn::_below_limit(ct), normal_turn::POL);
+}
+
+bool any_early_log(const FakeCt& ct)
+{
+    return std::any_of(ct.logs.begin(), ct.logs.end(),
+                       [](const std::string& s) { return startswith(s, "POCKET early"); });
+}
+}  // namespace
+
+PT_TEST(normal_turn__test_pocket_early_split_at_length_4_with_2_pearls_ahead)
+{
+    fresh();
+    config::DEBUG = true;
+    normal_turn::pocket_left = 3;
+    auto [ct, m, body] = pocket_setup(IN_4_AT_9, LAST_2);
+    const std::optional<routes::Route> r = pocket_plan(ct, m, body, EARLY);
+    CHECK(r.has_value() && r->kind == routes::POCKET && r->pearls == 2);
+    if (!r) return;
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));   // the old tail (2 segments) walks off, 2 stay on the route
+    CHECK_EQ(normal_turn::pocket_left, r->steps + 1);   // the tag is kept, as _send_route would set it
+    const std::string want = "POCKET early " + std::to_string(EARLY) + " 2 2";
+    CHECK(std::find(ct.logs.begin(), ct.logs.end(), want) != ct.logs.end());
+}
+
+PT_TEST(normal_turn__test_pocket_early_split_at_length_5_gives_a_child_of_3)
+{
+    fresh();
+    config::DEBUG = true;
+    normal_turn::pocket_left = 3;
+    auto [ct, m, body] = pocket_setup(IN_5, LAST_2);
+    const std::optional<routes::Route> r = pocket_plan(ct, m, body, EARLY);
+    CHECK(r.has_value() && r->pearls == 2);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));   // child L - 2 = 3; the parent drops to 2
+    const std::string want = "POCKET early " + std::to_string(EARLY) + " 3 2";
+    CHECK(std::find(ct.logs.begin(), ct.logs.end(), want) != ct.logs.end());
+}
+
+PT_TEST(normal_turn__test_no_pocket_early_split_at_length_3)
+{
+    // 3 pearls ahead but only 3 long: eat first, the split comes at length 4
+    fresh();
+    config::DEBUG = true;
+    normal_turn::pocket_left = 4;
+    auto [ct, m, body] = pocket_setup(BODY3, DEAD_END);
+    const std::optional<routes::Route> r = pocket_plan(ct, m, body, EARLY);
+    CHECK(r.has_value() && r->pearls == 3);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK(!any_early_log(ct));
+}
+
+PT_TEST(normal_turn__test_no_pocket_early_split_with_1_pearl_ahead)
+{
+    // length 4 with only (10, 7) left: eat it, then the final POCKET split
+    fresh();
+    config::DEBUG = true;
+    normal_turn::pocket_left = 2;
+    auto [ct, m, body] = pocket_setup(IN_4, {{10, 7}});
+    const std::optional<routes::Route> r = pocket_plan(ct, m, body, EARLY);
+    CHECK(r.has_value() && r->pearls == 1);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK(!any_early_log(ct));
+}
+
+PT_TEST(normal_turn__test_no_pocket_early_split_when_may_split_is_false)
+{
+    // Open ground, 2 pearls north: the re-plan is a ROOM route. The team one below the limit (the queen's last
+    // slot) makes may_split false: the route is sent. Control: below that, the same board splits early and the
+    // ROOM route sets the tag to 0.
+    const std::vector<XY> body4{{10, 10}, {10, 11}, {10, 12}, {10, 13}};
+    const std::vector<XY> two{{10, 9}, {10, 8}};
+    fresh();
+    {
+        config::DEBUG = true;
+        normal_turn::pocket_left = 3;
+        auto [ct, m, body] = pocket_setup(body4, two, EARLY, std::set<XYD>{});
+        const std::optional<routes::Route> r = pocket_plan(ct, m, body, EARLY);
+        CHECK(r.has_value() && r->kind == routes::ROOM && r->pearls == 2);
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
+        CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+        CHECK_EQ(normal_turn::pocket_left, 0);
+    }
+    actions::take();
+    safety::clear_cache();
+    pathfinding::clear_cache();
+    normal_turn::pocket_left = 3;
+    auto [ct, m, body] = pocket_setup(body4, two, EARLY, std::set<XYD>{});
+    ct.unit_count = ct.unit_limit - 1;
+    CHECK(!actions::may_split(ct, 2, false));
+    const std::optional<routes::Route> r = pocket_plan(ct, m, body, EARLY);
+    CHECK(r.has_value() && r->pearls == 2);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK(!any_split_sent(ct));
+    CHECK(!any_early_log(ct));
+}
+
+PT_TEST(normal_turn__test_no_pocket_early_split_when_the_child_is_trapped)
+{
+    // The dead end one tile longer, to (10, 6), pearls on (10, 7) and (10, 6). Length 4, head (10, 9), tail in a
+    // 1-tile alcove (11, 11) with kelp north, east and south of it. Now the 2-long child's head (11, 11) has its
+    // own body west and kelp all round, so split_trapped is true and the route is sent. (The first step eats
+    // nothing, so the tail leaves the alcove and the route's final POCKET split is not boxed in.)
+    fresh();
+    config::DEBUG = true;
+    normal_turn::pocket_left = 4;
+    std::set<XYD> kelp = dead_end_kelp();
+    kelp.erase({10, 7, 0});
+    kelp.insert({{10, 6, 0}, {10, 6, 1}, {10, 6, 3}});
+    kelp.insert({{11, 11, 0}, {11, 11, 1}, {11, 11, 2}});
+    auto [ct, m, body] = pocket_setup({{10, 9}, {10, 10}, {10, 11}, {11, 11}}, {{10, 7}, {10, 6}}, EARLY, kelp);
+    CHECK(safety::split_trapped(m, body.tiles, 2, EARLY, normal_turn::POL));
+    const std::optional<routes::Route> r = pocket_plan(ct, m, body, EARLY);
+    CHECK(r.has_value() && r->pearls == 2);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK(!any_early_log(ct));
+}
+
 // --- friendly_check (spec docs/specs/2026-10-02-friendly-check.md §5): the chase and a tagged dragon's pocket
 // route ignore it
 
@@ -516,9 +649,20 @@ PT_TEST(normal_turn__test_chase_ignores_the_friendly_flag)
 
 PT_TEST(normal_turn__test_tagged_pocket_route_sprint_ignores_the_friendly_flag)
 {
+    // issue #36: with both pearls ahead the dragon (length 5) splits early instead (child 3); with only (10, 7)
+    // left the 1-pearl route is sent, and its sprint still ends on (10, 7)
     fresh();
+    {
+        normal_turn::pocket_left = 2;
+        auto [ct, m, body] = ally_pocket();
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "split");
+        CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));
+    }
+    actions::take();
+    safety::clear_cache();
+    pathfinding::clear_cache();
     normal_turn::pocket_left = 2;
-    auto [ct, m, body] = ally_pocket();
+    auto [ct, m, body] = ally_pocket({{10, 7}});
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "route");
     CHECK_EQ(ct.sent, (Strs{"MOVE NN"}));   // the end on (10, 7) isn't cut shorter
 }
