@@ -306,21 +306,39 @@ std::optional<int> reach_length(const mapping::Map& m, int h, const policy::Poli
     return length;
 }
 
-// safety.py:458-486. dx is a plain abs difference (no modulo), wrapped by the w - dx test.
-bool reported_danger(const mapping::Map& m, int idx)
+namespace {
+// reported_danger's "could see" test (safety.py:458-486): t within wrapped Chebyshev VISION_RADIUS of idx. dx is
+// a plain abs difference (no modulo), wrapped by the w - dx test.
+bool _in_view_box(const mapping::Map& m, int idx, int t)
+{
+    const int w = m.w, h = m.h;
+    const int r = unswbc::Constants::VISION_RADIUS;
+    const int dx = std::abs(py_mod(t, w) - py_mod(idx, w));
+    if (dx > r && w - dx > r) return false;
+    const int dy = std::abs(py_floordiv(t, w) - py_floordiv(idx, w));
+    return !(dy > r && h - dy > r);
+}
+// some sonar-reported enemy tile is within the 7x7 box of idx: the cheap first test, so a caller builds
+// reported_danger's post_set only when a report is near
+bool _report_near(const mapping::Map& m, int idx)
+{
+    if (idx < 0) return false;
+    for (int t : intel::board.reported)
+        if (_in_view_box(m, idx, t)) return true;
+    return false;
+}
+}  // namespace
+
+// safety.py:458-486, plus #34 (spec docs/specs/2026-10-04-queen-death-34.md §2): a reported tile r flags idx
+// only if the enemy there could see idx (the 7x7 box, tested first) and could reach it: idx == r, or
+// _can_reach from r with the length fear-all assumes for an unknown enemy (4 * SPRINT_ATTACK_MAX_STEPS).
+bool reported_danger(const mapping::Map& m, int idx, const std::set<int>& post_set, int now)
 {
     const std::vector<int>& rep = intel::board.reported;
     if (idx < 0 || rep.empty()) return false;
-    const int w = m.w, h = m.h;
-    const int iy = py_floordiv(idx, w), ix = py_mod(idx, w);
-    const int r = unswbc::Constants::VISION_RADIUS;
     for (int t : rep) {
-        const int ty = py_floordiv(t, w), tx = py_mod(t, w);
-        const int dx = std::abs(tx - ix);
-        if (dx > r && w - dx > r) continue;
-        const int dy = std::abs(ty - iy);
-        if (dy > r && h - dy > r) continue;
-        return true;
+        if (!_in_view_box(m, idx, t)) continue;
+        if (t == idx || _can_reach(m, t, idx, 4 * hp::SPRINT_ATTACK_MAX_STEPS, post_set, now)) return true;
     }
     return false;
 }
@@ -368,7 +386,9 @@ bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>
                  const policy::Policy& pol, const std::vector<int>& ignore_heads)
 {
     if (idx < 0) return false;
-    if (pol.avoid_reported_enemies && reported_danger(m, idx)) return true;
+    if (pol.avoid_reported_enemies && _report_near(m, idx)
+        && reported_danger(m, idx, post_set_of(m, idx, body_tiles), now))
+        return true;
     if (pol.avoid_portal_tiles && portal_side(m, idx)) return true;
     const std::vector<int>& enemy_view = m.enemy_view;
     if (enemy_view.empty()) return false;
@@ -427,7 +447,8 @@ bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<
                      const std::vector<Reach>& reaches, const policy::Policy& pol, bool reported)
 {
     if (idx < 0) return false;
-    if (reported && ((pol.avoid_reported_enemies && reported_danger(m, idx))
+    if (reported && ((pol.avoid_reported_enemies && _report_near(m, idx)
+                      && reported_danger(m, idx, post_set_of(m, idx, body_tiles), now))
                      || (pol.avoid_portal_tiles && portal_side(m, idx))))
         return true;
     if (m.enemy_view.empty()) return false;

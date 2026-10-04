@@ -101,12 +101,35 @@ std::string trapped(unswbc::Controller& ct, const mapping::Map& m, int head, int
     return std::get<0>(_trapped(ct, m, head, now, pol));
 }
 
+// #34 §3. Asked only of a dragon with no legal step (_trapped's callers), so every why_not is non-empty there.
+bool certain_death(const mapping::Map& m, int head, int now, const policy::Policy& pol)
+{
+    if (head < 0)
+        return false;
+    for (int d = 0; d < 4; ++d) {
+        const std::string reason = why_not(m, head, d, now, pol);
+        if (reason.empty() || reason == "dragon")
+            return false;
+    }
+    return true;
+}
+
+// #34 §3: a queen boxed in for sure splits off all she can (the child L - 2 survives her); a box a dragon may
+// open buys turns with the 2-split. Normal dragons: all but 2, as before.
+int trapped_split(const unswbc::Controller& ct, const mapping::Map& m, int head, int now, const policy::Policy& pol)
+{
+    if (&pol != &policy::QUEEN)
+        return ct.get_length() - 2;
+    return certain_death(m, head, now, pol) ? ct.get_length() - unswbc::Constants::MIN_SIZE
+                                            : hp::QUEEN_FALLBACK_SPLIT;
+}
+
 // movement.py:190-211. Split (queen: then distress), else (queen) a portal step, else a trade, else nothing.
 std::tuple<std::string, int> _trapped(unswbc::Controller& ct, const mapping::Map& m, int head, int now,
                                       const policy::Policy& pol)
 {
     const bool queen = &pol == &policy::QUEEN;
-    const int k = queen ? hp::QUEEN_FALLBACK_SPLIT : ct.get_length() - 2;
+    const int k = trapped_split(ct, m, head, now, pol);
     if (actions::may_split(ct, k, queen)) {   // only the queen may take the last slot (2026-10-04-queen-slot.md)
         actions::split(ct, k);
         if (queen)

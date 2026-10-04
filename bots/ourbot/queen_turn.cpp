@@ -137,9 +137,10 @@ std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::
             return "risky";
         }
     }
+    const int k = movement::trapped_split(ct, m, head, now, POL);   // #34: the k trapped splits, for the log
     const std::string what = movement::trapped(ct, m, head, now, POL);   // 4.3-4.5
     if (what == "split" && config::DEBUG)
-        ct.output_log("QUEEN fallback", now, "split", hp::QUEEN_FALLBACK_SPLIT, ct.get_length());
+        ct.output_log("QUEEN fallback", now, "split", k, ct.get_length());
     return what;
 }
 
@@ -153,11 +154,15 @@ int _least_risky(const mapping::Map& m, const std::vector<int>& tiles, int head,
     const std::vector<int>& nbr = m.nbr;
     const std::vector<int>& pearl = m.pearl;
     int best = -1;
-    std::optional<std::tuple<bool, int, int>> best_key;
+    // #34 (spec docs/specs/2026-10-04-queen-death-34.md §1a): a sure dead end (NO_WAY_BACK) ranks below any
+    // enemy flag; room and raw fog still rank below the flag. Then clear first, then ROOM < fog, then most room.
+    std::optional<std::tuple<bool, bool, int, int>> best_key;
     for (int d : legal) {
         const int nxt = py_at(nbr, head * 4 + d);
         const auto [code, count] = safety::_safety(m, tiles, {nxt}, now, py_at(pearl, nxt) != 0, policy::NORMAL);
-        const std::tuple<bool, int, int> key{safety::enemy_check(m, nxt, now, tiles, POL), _code_rank(code), -count};
+        const std::tuple<bool, bool, int, int> key{code == safety::NO_WAY_BACK,
+                                                   safety::enemy_check(m, nxt, now, tiles, POL), _code_rank(code),
+                                                   -count};
         if (!best_key.has_value() || key < *best_key) {
             best = d;
             best_key = key;

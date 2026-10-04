@@ -1240,30 +1240,130 @@ PT_TEST(safety__test_escape_fog_before_enough_tiles_fails)
 
 // --- reported_danger: enemy heads reported by sonar (spec docs/specs/2026-10-02-sonar.md §6) ---
 
+// #34 (spec docs/specs/2026-10-04-queen-death-34.md §2): reported_danger takes our body after the move and the
+// round, and a report flags only a tile its enemy could see AND reach in 5 free steps. On a fresh Map every tile
+// is open and none was seen this round, so the reach is plain walking distance <= 5.
 PT_TEST(safety__test_reported_danger_within_vision_radius_only)
 {
     mapping::Map m(20, 20);
     _reported(m, {{10, 10}});
-    CHECK(safety::reported_danger(m, m.idx(13, 13)));   // Chebyshev 3: it could see her
-    CHECK(safety::reported_danger(m, m.idx(7, 12)));
-    CHECK(!safety::reported_danger(m, m.idx(14, 10)));  // 4
-    CHECK(!safety::reported_danger(m, m.idx(10, 6)));
+    // was true (Chebyshev 3: it could see her); #34: 6 steps on foot, out of its 5-step reach
+    CHECK(!safety::reported_danger(m, m.idx(13, 13), {}, 1));
+    CHECK(safety::reported_danger(m, m.idx(13, 12), {}, 1));   // Chebyshev 3, 5 steps
+    CHECK(safety::reported_danger(m, m.idx(7, 12), {}, 1));
+    CHECK(!safety::reported_danger(m, m.idx(14, 10), {}, 1));  // 4
+    CHECK(!safety::reported_danger(m, m.idx(10, 6), {}, 1));
 }
 
 PT_TEST(safety__test_reported_danger_wraps_round_the_map)
 {
     mapping::Map m(20, 20);
     _reported(m, {{18, 1}});
-    CHECK(safety::reported_danger(m, m.idx(1, 18)));    // dx = dy = 3 across the edges
-    CHECK(!safety::reported_danger(m, m.idx(2, 18)));   // dx = 4 across the edge
+    // was true (dx = dy = 3 across the edges); #34: 6 steps on foot, out of reach
+    CHECK(!safety::reported_danger(m, m.idx(1, 18), {}, 1));
+    CHECK(safety::reported_danger(m, m.idx(1, 19), {}, 1));    // dx = 3, dy = 2 across the edges: 5 steps
+    CHECK(!safety::reported_danger(m, m.idx(2, 18), {}, 1));   // dx = 4 across the edge
 }
 
 PT_TEST(safety__test_reported_danger_no_reports_or_unknown_tile)
 {
     mapping::Map m(20, 20);
-    CHECK(!safety::reported_danger(m, m.idx(10, 10)));
+    CHECK(!safety::reported_danger(m, m.idx(10, 10), {}, 1));
     _reported(m, {{10, 10}});
-    CHECK(!safety::reported_danger(m, -1));
+    CHECK(!safety::reported_danger(m, -1, {}, 1));
+}
+
+PT_TEST(safety__test_reported_danger_in_the_box_and_reachable)
+{
+    mapping::Map m(20, 20);
+    _reported(m, {{10, 10}});
+    CHECK(safety::reported_danger(m, m.idx(12, 11), {m.idx(12, 13), m.idx(12, 12), m.idx(12, 11)}, 1));
+}
+
+PT_TEST(safety__test_reported_danger_in_the_box_behind_kelp_is_no_danger)
+{
+    // a kelp column east of x = 11, y = 4..16: from (10, 10) round it is far more than 5 steps
+    mapping::Map m(20, 20);
+    for (int y = 4; y < 17; ++y) m.set_edge(m.idx(11, y), E, 2, -1);
+    _reported(m, {{10, 10}});
+    CHECK(!safety::reported_danger(m, m.idx(12, 10), {}, 1));
+    CHECK(!safety::reported_danger(m, m.idx(13, 12), {}, 1));
+    CHECK(safety::reported_danger(m, m.idx(11, 10), {}, 1));   // this side of the kelp
+}
+
+PT_TEST(safety__test_reported_danger_blocked_by_our_body_after_the_move)
+{
+    mapping::Map m(20, 20);
+    _reported(m, {{10, 10}});
+    const int idx = m.idx(10, 12);
+    const std::set<int> round_it = {m.idx(10, 11), m.idx(9, 12), m.idx(11, 12), m.idx(10, 13), idx};
+    CHECK(!safety::reported_danger(m, idx, round_it, 1));
+    CHECK(safety::reported_danger(m, idx, {idx}, 1));
+}
+
+PT_TEST(safety__test_reported_danger_blocked_by_a_dragon_seen_this_round)
+{
+    // a dragon seen this round blocks the reach (as for visible heads); seen last round, it may have moved
+    mapping::Map m = see_all(blank(20, 20, 5));
+    _reported(m, {{10, 10}});
+    for (const int x : {9, 10, 11}) m.occ.at(static_cast<std::size_t>(m.idx(x, 11))) = occ_of(1, 0, 0, 7);
+    m.occ.at(static_cast<std::size_t>(m.idx(9, 10))) = occ_of(1, 0, 0, 7);
+    m.occ.at(static_cast<std::size_t>(m.idx(11, 10))) = occ_of(1, 0, 0, 7);
+    m.occ.at(static_cast<std::size_t>(m.idx(10, 9))) = occ_of(1, 0, 0, 7);
+    CHECK(!safety::reported_danger(m, m.idx(10, 12), {}, 5));
+    CHECK(safety::reported_danger(m, m.idx(10, 12), {}, 6));
+}
+
+PT_TEST(safety__test_reported_danger_out_of_the_box_but_reachable_is_no_danger)
+{
+    mapping::Map m(20, 20);
+    _reported(m, {{10, 10}});
+    CHECK(!safety::reported_danger(m, m.idx(14, 10), {}, 1));   // 4 steps in a straight line, Chebyshev 4
+}
+
+PT_TEST(safety__test_reported_danger_on_the_reported_tile_itself)
+{
+    // _can_reach(h, h) is false; the reported tile itself stays flagged
+    mapping::Map m(20, 20);
+    _reported(m, {{10, 10}});
+    const int idx = m.idx(10, 10);
+    for (int d = 0; d < 4; ++d) m.set_edge(idx, d, 2, -1);   // even boxed in by kelp
+    CHECK(safety::reported_danger(m, idx, {idx}, 1));
+}
+
+PT_TEST(safety__test_reported_danger_ignores_the_report_age)
+{
+    // a report a round old is tested from its reported tile like a fresh one (intel keeps both)
+    mapping::Map m(20, 20);
+    _reported(m, {{10, 10}});
+    CHECK(safety::reported_danger(m, m.idx(12, 10), {}, 1));
+    CHECK(safety::reported_danger(m, m.idx(12, 10), {}, 2));
+}
+
+PT_TEST(safety__test_queen_enemy_check_skips_a_report_that_cannot_reach)
+{
+    mapping::Map m(20, 20);
+    for (int y = 4; y < 17; ++y) m.set_edge(m.idx(11, y), E, 2, -1);
+    _reported(m, {{10, 10}});
+    CHECK_EQ(safety::enemy_check(m, m.idx(12, 10), 1, {m.idx(12, 12), m.idx(12, 11)}, QUEEN), false);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 10), 1, {}, {}, QUEEN), false);
+    CHECK_EQ(safety::enemy_check(m, m.idx(11, 10), 1, {m.idx(11, 12), m.idx(11, 11)}, QUEEN), true);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(11, 10), 1, {}, {}, QUEEN), true);
+}
+
+PT_TEST(safety__test_queen_enemy_check_tests_a_report_past_her_body_after_the_step)
+{
+    // idx (10, 12) has kelp W and E; the reported enemy (10, 10) reaches it in 2 steps through (10, 11), else
+    // in 6 round the west side. Stepping S onto it, her neck (10, 11) walls it off; stepping N, it doesn't.
+    mapping::Map m(20, 20);
+    const int idx = m.idx(10, 12);
+    m.set_edge(idx, W, 2, -1);
+    m.set_edge(idx, E, 2, -1);
+    _reported(m, {{10, 10}});
+    CHECK_EQ(safety::enemy_check(m, idx, 1, {m.idx(12, 11), m.idx(11, 11), m.idx(10, 11)}, QUEEN), false);
+    CHECK_EQ(safety::enemy_check_pre(m, idx, 1, {m.idx(12, 11), m.idx(11, 11), m.idx(10, 11)}, {}, QUEEN), false);
+    CHECK_EQ(safety::enemy_check(m, idx, 1, {m.idx(10, 15), m.idx(10, 14), m.idx(10, 13)}, QUEEN), true);
+    CHECK_EQ(safety::enemy_check_pre(m, idx, 1, {m.idx(10, 15), m.idx(10, 14), m.idx(10, 13)}, {}, QUEEN), true);
 }
 
 PT_TEST(safety__test_queen_enemy_check_flags_reported_danger_with_no_enemy_in_view)

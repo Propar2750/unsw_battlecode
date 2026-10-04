@@ -304,7 +304,9 @@ PT_TEST(queen_survival__test_trapped_queen_splits_before_taking_a_portal)
     auto [m, h, exit_w] = portal_box();
     FakeCt ct(10, 10, {5, 5}, 6, 0);
     CHECK_EQ(movement::trapped(ct, m, h, NOW, QUEEN), std::string("split"));
-    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    // #34 (spec 2026-10-04-queen-death-34.md §3): was SPLIT 2. Portals she won't cross and kelp box her in for
+    // sure (no dragon side), so she splits off all but 2.
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 4"}));
 }
 
 PT_TEST(queen_survival__test_trapped_queen_takes_a_linked_portal_before_an_unknown_one)

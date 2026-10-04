@@ -2,6 +2,7 @@
 // Two tests monkeypatch safety functions (safe_check / enemy_check); they are ported on real boards that give
 // the same outcome (see the comments on them).
 #include "check.hh"
+#include "hyperparameters.hpp"
 #include "movement.hpp"
 #include "portalprobe.hpp"
 #include "pt_fake.hh"
@@ -438,4 +439,93 @@ PT_TEST(movement__test_sprint_with_no_passing_prefix_falls_back_to_step)
     m.set_edge(m.idx(5, 7), N, 2, -1);   // first step is kelp
     Ints sent = movement::sprint(ct, m, body, body.back(), {N, N}, NOW, {}, false, NORMAL);
     CHECK(!sent.empty() && sent[0] != N);   // step() picked a safe replacement
+}
+
+// --- #34: certain death, the queen's max tail split (spec docs/specs/2026-10-04-queen-death-34.md §3) ---
+
+namespace {
+// A 20x20 board: the queen (we are team 0), head (5, 5) facing N, n long straight south (neck S), kelp on N, E and W.
+mapping::Map queen_box(int n)
+{
+    mapping::Map m = make(20, 20);
+    m.my_team = 0;
+    std::vector<XY> body;
+    for (int i = 0; i < n; ++i) body.push_back({5, 5 + i});
+    set_body(m, body);
+    for (int d : {N, E, W}) m.set_edge(m.idx(5, 5), d, 2, -1);
+    return m;
+}
+}  // namespace
+
+PT_TEST(movement__test_certain_death_kelp_and_self_box)
+{
+    mapping::Map m = queen_box(6);
+    CHECK(movement::certain_death(m, m.idx(5, 5), 1, QUEEN));
+    CHECK(!movement::certain_death(m, -1, 1, QUEEN));   // head unknown: not sure
+}
+
+PT_TEST(movement__test_certain_death_a_side_she_will_not_cross_is_a_wall)
+{
+    mapping::Map m = queen_box(6);
+    m.set_edge(m.idx(5, 5), N, 3, 4);   // a portal north instead of kelp: the queen never crosses it
+    CHECK_EQ(movement::why_not(m, m.idx(5, 5), N, 1, QUEEN), std::string("portal"));
+    CHECK(movement::certain_death(m, m.idx(5, 5), 1, QUEEN));
+}
+
+PT_TEST(movement__test_certain_death_false_with_a_dragon_on_one_side)
+{
+    for (int team : {0, 1}) {   // ally or enemy: it may move away
+        auto [m, h] = boxed_with_head(team);
+        set_body(m, {{5, 5}, {5, 6}});
+        CHECK(!movement::certain_death(m, h, 1, QUEEN));
+        m.last_seen[static_cast<std::size_t>(m.idx(5, 4))] = 0;   // seen last round: not a "dragon" side, open
+        CHECK(!movement::certain_death(m, h, 1, QUEEN));
+    }
+    mapping::Map m = queen_box(6);
+    m.set_edge(m.idx(5, 5), N, 1, -1);   // one open side
+    CHECK(!movement::certain_death(m, m.idx(5, 5), 1, QUEEN));
+}
+
+PT_TEST(movement__test_queen_in_certain_death_splits_all_but_2)
+{
+    mapping::Map m = queen_box(6);
+    FakeCt ct(20, 20, {5, 5}, 6, 0);
+    CHECK_EQ(movement::trapped_split(ct, m, m.idx(5, 5), 1, QUEEN), 4);
+    CHECK_EQ(movement::trapped(ct, m, m.idx(5, 5), 1, QUEEN), std::string("split"));
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 4"}));   // L - 2: the child keeps the most length that survives her
+}
+
+PT_TEST(movement__test_queen_boxed_by_a_dragon_still_splits_2)
+{
+    auto [m, h] = boxed_with_head(0);   // an ally's head north
+    FakeCt ct(10, 10, {5, 5}, 6, 0);
+    CHECK_EQ(movement::trapped_split(ct, m, h, 1, QUEEN), hp::QUEEN_FALLBACK_SPLIT);
+    CHECK_EQ(movement::trapped(ct, m, h, 1, QUEEN), std::string("split"));
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+}
+
+PT_TEST(movement__test_queen_in_certain_death_length_4_splits_2_and_length_3_cannot)
+{
+    {
+        mapping::Map m = queen_box(4);
+        FakeCt ct(20, 20, {5, 5}, 4, 0);
+        CHECK_EQ(movement::trapped(ct, m, m.idx(5, 5), 1, QUEEN), std::string("split"));
+        CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));   // both rules give 2
+    }
+    safety::clear_cache();
+    {
+        mapping::Map m = queen_box(3);
+        FakeCt ct(20, 20, {5, 5}, 3, 0);
+        CHECK_EQ(movement::trapped(ct, m, m.idx(5, 5), 1, QUEEN), std::string("none"));   // child 1: no split
+        CHECK_EQ(ct.sent, Strs{});
+    }
+}
+
+PT_TEST(movement__test_normal_trapped_split_unchanged_by_certain_death)
+{
+    mapping::Map m = queen_box(6);
+    FakeCt ct(20, 20, {5, 5}, 6, 5);
+    CHECK_EQ(movement::trapped_split(ct, m, m.idx(5, 5), 1, NORMAL), 4);
+    auto [m2, h] = boxed_with_head(1);
+    CHECK_EQ(movement::trapped_split(ct, m2, h, 1, NORMAL), 4);   // a dragon side changes nothing: all but 2
 }
