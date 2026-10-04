@@ -16,6 +16,7 @@
 #include <optional>
 #include <set>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace pathfinding {
@@ -97,6 +98,12 @@ int free_steps(int length);                                             // pathf
 std::optional<std::vector<int>> tiles_to_dirs(const mapping::Map& m, int start,
                                               const std::vector<int>& tiles);   // pathfinding.py:388
 int torus_dist(const mapping::Map& m, int a, int b);                    // pathfinding.py:409
+// C++ only (#13). The known portal shortcuts toward target, as (entry tile, cost): cost is a lower bound on
+// the steps from the entry to target that start through that portal (chains of portals included). Only
+// portals that beat walking are kept, one pair per entry tile (its smallest cost), in tile order.
+std::vector<std::pair<int, int>> portal_costs(const mapping::Map& m, int target);
+// C++ only (#13). The A* distance guess: torus_dist, or a portal_costs shortcut when that is smaller.
+int portal_h(const mapping::Map& m, int idx, int target, const std::vector<std::pair<int, int>>& costs);
 // pathfinding.py:417: (code, path), path None unless code is FOUND.
 std::tuple<int, std::optional<std::vector<int>>> astar(const mapping::Map& m, int start, int target, int now,
                                                        int max_age = 0, int max_nodes = -1);

@@ -19,6 +19,8 @@ using pathfinding::astar;
 using pathfinding::astar_toward;
 using pathfinding::bfs;
 using pathfinding::can_enter;
+using pathfinding::portal_costs;
+using pathfinding::portal_h;
 using pathfinding::torus_dist;
 using pathfinding::VirtualBody;
 using Path = std::optional<std::vector<int>>;
@@ -713,6 +715,143 @@ PT_TEST(pathfinding__test_avoid_first_only_blocks_the_first_step)
     CHECK_EQ(s->dist.get(north), 3);                  // round by E, N, W
     CHECK(s->first.get(m.idx(5, 2)) != 0);
     CHECK(bfs(m, start, 1, {}, -1, 0, nullptr, false, {}, &av) != s);   // uncached
+}
+
+// --- portal_costs / portal_h (#13, C++ only) ---
+
+namespace {
+using Costs = std::vector<std::pair<int, int>>;
+
+// plain BFS over nbr (no blocking): steps from a to target, -1 if unreachable
+int nbr_dist(const mapping::Map& m, int a, int target)
+{
+    std::vector<int> dist(static_cast<std::size_t>(m.n), -1);
+    dist[static_cast<std::size_t>(a)] = 0;
+    std::deque<int> q{a};
+    while (!q.empty()) {
+        const int cur = q.front();
+        q.pop_front();
+        if (cur == target) return dist[static_cast<std::size_t>(cur)];
+        for (int d = 0; d < 4; ++d) {
+            const int nxt = m.nbr[static_cast<std::size_t>(cur * 4 + d)];
+            if (nxt < 0 || dist[static_cast<std::size_t>(nxt)] >= 0) continue;
+            dist[static_cast<std::size_t>(nxt)] = dist[static_cast<std::size_t>(cur)] + 1;
+            q.push_back(nxt);
+        }
+    }
+    return -1;
+}
+
+int cost_at(const Costs& costs, int entry)
+{
+    for (const auto& [e, c] : costs)
+        if (e == entry) return c;
+    return -1;
+}
+}  // namespace
+
+PT_TEST(pathfinding__test_portal_costs_empty_without_a_linked_portal)
+{
+    auto m = make(20, 20);
+    const int t = m.idx(10, 10);
+    CHECK_EQ(portal_costs(m, t), Costs{});
+    m.set_edge(m.idx(5, 5), E, 2, -1);              // kelp is no portal
+    m.set_edge(m.idx(2, 2), E, 3, 7);               // one end only: nbr -2
+    CHECK_EQ(m.nbr[static_cast<std::size_t>(m.idx(2, 2) * 4 + E)], -2);
+    CHECK_EQ(portal_costs(m, t), Costs{});
+}
+
+PT_TEST(pathfinding__test_portal_costs_keeps_the_sides_that_beat_walking)
+{
+    auto m = make(30, 30);
+    const int t = m.idx(15, 15);
+    m.set_edge(m.idx(1, 0), E, 3, 4);
+    m.set_edge(m.idx(14, 15), E, 3, 4);             // (1,0) east lands on (15,15); (2,0) west on (14,15)
+    // exit is the target: cost 1; one step away: cost 2. The far side's two slots lead away: pruned.
+    CHECK_EQ(portal_costs(m, t), (Costs{{m.idx(1, 0), 1}, {m.idx(2, 0), 2}}));
+}
+
+PT_TEST(pathfinding__test_portal_costs_prunes_a_portal_that_never_beats_walking)
+{
+    auto m = make(20, 20);
+    const int t = m.idx(10, 10);
+    m.set_edge(m.idx(5, 10), E, 3, 4);              // both ends 5 from the target, on either side
+    m.set_edge(m.idx(15, 10), E, 3, 4);
+    // (5,10)E -> (16,10): 7 >= 5; (6,10)W -> (15,10): 6 >= 4; (16,10)W -> (5,10): 6 >= 6 (a tie is pruned too);
+    // (15,10)E -> (6,10): 5 >= 5
+    CHECK_EQ(portal_costs(m, t), Costs{});
+}
+
+PT_TEST(pathfinding__test_portal_costs_chains_two_portals)
+{
+    auto m = make(40, 40);
+    const int t = m.idx(20, 20);
+    m.set_edge(m.idx(2, 2), E, 3, 1);
+    m.set_edge(m.idx(10, 35), E, 3, 1);             // (2,2) east lands on (11,35)
+    m.set_edge(m.idx(12, 35), E, 3, 2);
+    m.set_edge(m.idx(19, 20), E, 3, 2);             // (12,35) east lands on (20,20), the target
+    const int s = m.idx(2, 2);
+    const Costs costs = portal_costs(m, t);
+    CHECK_EQ(cost_at(costs, m.idx(12, 35)), 1);
+    // portal 1, one step east, portal 2: 3. Portal 1 alone: 1 + 24; walk to portal 2: 17 + 1.
+    CHECK_EQ(cost_at(costs, s), 3);
+    CHECK_EQ(1 + torus_dist(m, m.idx(11, 35), t), 25);
+    CHECK_EQ(torus_dist(m, s, m.idx(12, 35)) + 1, 18);
+    CHECK_EQ(portal_h(m, s, t, costs), 3);
+    CHECK_EQ(nbr_dist(m, s, t), 3);
+}
+
+PT_TEST(pathfinding__test_portal_h_is_torus_dist_or_the_smaller_portal_term)
+{
+    auto m = make(30, 30);
+    const int t = m.idx(15, 15);
+    for (int i = 0; i < m.n; i += 7) CHECK_EQ(portal_h(m, i, t, {}), torus_dist(m, i, t));
+    m.set_edge(m.idx(1, 0), E, 3, 4);
+    m.set_edge(m.idx(14, 15), E, 3, 4);
+    const Costs costs = portal_costs(m, t);
+    CHECK_EQ(portal_h(m, m.idx(0, 0), t, costs), 2);          // 1 to the entry + 1 through
+    CHECK_EQ(torus_dist(m, m.idx(0, 0), t), 30);
+    CHECK_EQ(portal_h(m, m.idx(15, 14), t, costs), 1);        // walking is shorter: torus_dist
+    CHECK_EQ(portal_h(m, t, t, costs), 0);
+}
+
+PT_TEST(pathfinding__test_portal_h_is_consistent_and_admissible_on_random_boards)
+{
+    std::mt19937 rng(13);
+    int kept = 0, lowered = 0;
+    for (int board = 0; board < 60; ++board) {
+        auto m = make(rnd(rng, 5, 14), rnd(rng, 5, 14));
+        for (int i = rnd(rng, m.n / 2); i > 0; --i) m.set_edge(rnd(rng, m.n), rnd(rng, 4), 2, -1);
+        // map files pair two edges of one orientation per id; here also a lone end or a third endpoint
+        for (int pid = 0, np = rnd(rng, 1, 5); pid < np; ++pid) {
+            const int o = rnd(rng, 2);                                   // N/S or E/W edges
+            auto put = [&] { m.set_edge(rnd(rng, m.n), o + 2 * rnd(rng, 2), 3, pid); };
+            put();
+            if (rnd(rng, 5) != 0) put();                                 // else one end only
+            if (rnd(rng, 4) == 0) put();                                 // a third endpoint
+        }
+        for (int k = 0; k < 4; ++k) {
+            const int t = rnd(rng, m.n);
+            const Costs costs = portal_costs(m, t);
+            kept += static_cast<int>(costs.size());
+            std::vector<int> h(static_cast<std::size_t>(m.n));
+            for (int i = 0; i < m.n; ++i) h[static_cast<std::size_t>(i)] = portal_h(m, i, t, costs);
+            int bad = 0;
+            for (int a = 0; a < m.n; ++a) {
+                const int ha = h[static_cast<std::size_t>(a)];
+                for (int d = 0; d < 4; ++d) {
+                    const int b = m.nbr[static_cast<std::size_t>(a * 4 + d)];
+                    if (b >= 0 && ha > 1 + h[static_cast<std::size_t>(b)]) ++bad;
+                }
+                const int real = nbr_dist(m, a, t);
+                if (real >= 0 && ha > real) ++bad;
+                if (ha > torus_dist(m, a, t)) ++bad;
+                lowered += ha < torus_dist(m, a, t);
+            }
+            CHECK_EQ(bad, 0);
+        }
+    }
+    CHECK(kept > 0 && lowered > 0);                                     // the boards do exercise portals
 }
 
 // --- astar_toward ---

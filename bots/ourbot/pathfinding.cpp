@@ -311,6 +311,61 @@ int torus_dist(const mapping::Map& m, int a, int b)
     return std::min(dx, w - dx) + std::min(dy, h - dy);
 }
 
+// C++ only (#13). Every directed slot with edge 3 and nbr >= 0 is a linked portal side: entry slot >> 2,
+// exit nbr, 1 step. A slot with nbr -2 (other end unknown) or -1 is skipped. A third endpoint seen for one
+// id keeps its geometric nbr (mapping links only [0] and [1]): it is collected like a portal, but a step to
+// a neighbour never beats walking, so it never lowers a guess. Costs start at 1 + torus_dist(exit, target)
+// and are relaxed through other portals (exit -> entry on foot, then that portal's cost) until nothing
+// changes: Bellman-Ford with non-negative steps, at most k rounds for k slots. Then every slot whose cost
+// is >= torus_dist(entry, target) is dropped (it can't beat walking from any tile, nor help another
+// chain). Slots of one tile are adjacent in slot order, so the smallest cost per entry is a running min.
+// No linked portal (or none that helps): empty. target must be a tile (>= 0). A 0-wide Map has no slots: empty.
+std::vector<std::pair<int, int>> portal_costs(const mapping::Map& m, int target)
+{
+    std::vector<int> entry, exit, cost;
+    const int slots = static_cast<int>(m.edge.size());
+    for (int s = 0; s < slots; ++s) {
+        const int x = m.nbr[static_cast<std::size_t>(s)];
+        if (m.edge[static_cast<std::size_t>(s)] != 3 || x < 0) continue;
+        entry.push_back(s >> 2);
+        exit.push_back(x);
+        cost.push_back(1 + torus_dist(m, x, target));
+    }
+    const std::size_t k = entry.size();
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (std::size_t s = 0; s < k; ++s)
+            for (std::size_t q = 0; q < k; ++q) {
+                const int c = 1 + torus_dist(m, exit[s], entry[q]) + cost[q];
+                if (c < cost[s]) {
+                    cost[s] = c;
+                    changed = true;
+                }
+            }
+    }
+    std::vector<std::pair<int, int>> out;
+    for (std::size_t s = 0; s < k; ++s) {
+        if (cost[s] >= torus_dist(m, entry[s], target)) continue;
+        if (!out.empty() && out.back().first == entry[s])
+            out.back().second = std::min(out.back().second, cost[s]);
+        else
+            out.emplace_back(entry[s], cost[s]);
+    }
+    return out;
+}
+
+// C++ only (#13). min(torus_dist(idx, target), torus_dist(idx, e) + c for (e, c) in costs): empty costs give
+// torus_dist exactly. Occupancy is ignored (a blocked exit still gives a lower bound). Admissible and
+// consistent when costs comes from portal_costs(m, target): a grid step changes every term by at most 1,
+// and a portal hop e -> x has h(e) <= its cost <= 1 + h(x).
+int portal_h(const mapping::Map& m, int idx, int target, const std::vector<std::pair<int, int>>& costs)
+{
+    int best = torus_dist(m, idx, target);
+    for (const auto& [e, c] : costs)
+        if (c < best) best = std::min(best, torus_dist(m, idx, e) + c);
+    return best;
+}
+
 // pathfinding.py:417-483. The heap holds (f, -g, idx) tuples, all distinct (a tile is pushed again only
 // with a smaller g), so a min priority_queue pops them in heapq's order. g, parent and closed are
 // lookup-only. A dragon seen this round always blocks the first step (max(max_age, 0)).
