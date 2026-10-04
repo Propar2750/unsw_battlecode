@@ -32,7 +32,8 @@ bool _send_route(unswbc::Controller& ct, const mapping::Map& m, const std::vecto
                  const std::optional<routes::Route>& r, bool friendly = true);
 // normal_turn.py:401. intel::board.claim = idx if hp::PEARL_CLAIMS.
 void _claim(int idx);
-// normal_turn.py:415. ct.get_unit_count() < unit_limit.
+// normal_turn.py:415. ct.get_unit_count() < unit_limit - 1: the last slot is the queen's
+// (docs/specs/2026-10-04-queen-slot.md).
 bool _below_limit(unswbc::Controller& ct);
 // normal_turn.py:423. Step 5.
 std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
