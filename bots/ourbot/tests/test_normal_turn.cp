@@ -4,7 +4,8 @@
 // - execute_turn prints explorer::ally_log under DEBUG (lines left from before included) and empties it,
 //   and leaves it as it is without DEBUG;
 // - _send_route's "ROUTE pocket" line with a negative score (%.3f), the tag from the kind, the claim with
-//   PEARL_CLAIMS on and off, and None.
+//   PEARL_CLAIMS on and off, and None;
+// - _send_route sprints a FOG route with the room check (spec 2026-10-04-routes-absorb-nearest; not in v22).
 // Expected values were printed by the Python reference (normal_turn.py at v22) on the same boards
 // (trapboard see_all(blank(16, 16, now=300)), tests/conftest.py's FakeCt at (5, 5), length 3, id 5; FakeCt
 // keeps logs and sends in two lists, the C++ helper prints them in call order as "LOG ..." / "MOVE ...").
@@ -176,6 +177,34 @@ TEST(normal_turn_send_route_tag_claim_and_pocket_line)
     CHECK(!r);
     CHECK_EQ(out, std::string(""));
     CHECK_EQ(normal_turn::pocket_left, 3);   // None: the tag is left as it is
+}
+
+// spec 2026-10-04-routes-absorb-nearest §2: a FOG route is sprinted with the room check, a ROOM one is not.
+// Length 5 sprints 2 steps; N, N ends in the dead end (5,3), so the room check cuts the sprint to N.
+TEST(normal_turn_send_route_room_checks_a_fog_route)
+{
+    Saved saved;
+    config::DEBUG = false;
+    for (int kind : {routes::ROOM, routes::FOG}) {
+        mapping::Map m = board();
+        const int pearl = m.idx(5, 3);
+        for (int d : {0, 1, 3}) m.set_edge(pearl, d, 2, -1);
+        m.pearl[static_cast<std::size_t>(pearl)] = 1;
+        m.pearl_tiles.insert(pearl);
+        const std::vector<int> body{m.idx(5, 9), m.idx(5, 8), m.idx(5, 7), m.idx(5, 6), m.idx(5, 5)};
+        const std::vector<int> final{m.idx(5, 8), m.idx(5, 7), m.idx(5, 6), m.idx(5, 5), m.idx(5, 4), pearl};
+        unswbc::Controller ct = fake_ct();
+        ct.length = 5;
+        normal_turn::pocket_left = 0;
+        bool r = false;
+        const std::string out = captured([&] {
+            r = normal_turn::_send_route(ct, m, body, m.idx(5, 5), NOW,
+                                         routes::Route({0, 0}, {pearl}, kind, 1, 2, final, 0.5));
+        });
+        CHECK(r);
+        CHECK_EQ(out, std::string(kind == routes::ROOM ? "MOVE NN\n" : "MOVE N\n"));
+        CHECK_EQ(normal_turn::pocket_left, 0);   // FOG: no pocket tag, as ROOM
+    }
 }
 
 TEST(normal_turn_below_limit)

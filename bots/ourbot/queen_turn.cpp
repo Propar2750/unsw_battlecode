@@ -58,9 +58,10 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
         }
         if (hp::ROUTES) {
             const std::optional<routes::Route> r = routes::plan(m, head, now, tiles, false, false, POL);
+            // FOG routes sprint with the room check; her policy never gives her one (fog is ROOM or NO_WAY_BACK)
             if (r.has_value() &&
                 !movement::sprint(ct, m, tiles, head, r->path, now,
-                                  std::set<int>(r->targets.begin(), r->targets.end()), false, POL)
+                                  std::set<int>(r->targets.begin(), r->targets.end()), r->kind == routes::FOG, POL)
                      .empty())
                 return "route";
         }
