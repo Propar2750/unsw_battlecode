@@ -61,19 +61,10 @@ std::optional<std::vector<int>> _leg(const mapping::Map& m, int a, int b, int no
 // routes.py:156. body and eaten are edited in place.
 int _advance(const mapping::Map& m, std::vector<int>& body, std::set<int>& eaten, const std::vector<int>& path, int t,
              int now);
-// walk()'s first leg: body advanced along s's path to p (path is set to it). body and eaten are edited in
-// place. The step count, or -1 if the leg runs into our own body.
-int _first_leg(const mapping::Map& m, const pathfinding::Search& s, int p, std::vector<int>& body,
-               std::set<int>& eaten, std::vector<int>& path, int now);
-// Spec 2026-10-04-routes-absorb-nearest §3: pearls::veto c for PEARL_VETO_ROUNDS when our body right after the
-// first leg to c (as walk() builds it) has NO_WAY_BACK. No check and no veto if that leg hits our own body.
-void _veto_first(const mapping::Map& m, const pathfinding::Search& s, int c, const std::vector<int>& body_tiles,
-                 int now, const policy::Policy& pol);
 // routes.py:177
 std::optional<Walk> walk(const mapping::Map& m, const pathfinding::Search& s, const std::vector<int>& seq,
                          const std::vector<int>& body_tiles, int now, Legs& legs, bool portals = true);
-// routes.py:224. Sets checks, escape_fails and no_pearl. pol is keyword-only in Python. Also vetoes the first
-// pearl of each walked sequence via _veto_first (outside the check and walk budget). Best route by
+// routes.py:224. Sets checks, escape_fails and no_pearl. pol is keyword-only in Python. Best route by
 // (kind != FOG, score, pearls); a FOG best never stops the search early.
 std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, bool in_pocket,
                           bool can_split_later, const policy::Policy& pol);

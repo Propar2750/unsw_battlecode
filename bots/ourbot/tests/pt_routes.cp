@@ -335,84 +335,6 @@ PT_TEST(routes__test_plan_in_pocket_ignores_avoid_but_friendly_plan_skips_it)
     portalprobe::probe.avoid_dirs = {};
 }
 
-// --- first-pearl vetoes (spec 2026-10-04-routes-absorb-nearest §3) ---
-
-PT_TEST(routes__test_plan_vetoes_a_first_pearl_with_no_way_back_after_its_leg)
-{
-    auto [m, body] = pocket();
-    const int a = m.idx(5, 4), b = m.idx(5, 3), c = m.idx(5, 2);
-    // one walk: only the top ordering (5,4),(5,3),(5,2) is walked, so (5,4) starts only a 3-pearl sequence
-    hp::ROUTE_WALKS = 1;
-    auto [s, cands] = routes::candidates(m, m.idx(5, 5), 1, body, policy::NORMAL);
-    const auto rk = routes::ranked(m, *s, cands);
-    CHECK(!rk.empty() && std::get<3>(rk[0]) == (std::vector<int>{a, b, c}));
-    auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
-    CHECK(r.has_value() && r->kind == routes::POCKET);   // vetoed, and still taken as the pocket route
-    CHECK_EQ(items(pearls::veto), (std::vector<std::pair<int, int>>{{a, 1 + hp::PEARL_VETO_ROUNDS}}));
-    // the full budget walks [(5,3)] and [(5,2)] too: every pearl in the dead end has no way back
-    pt::reset();
-    auto [m2, body2] = pocket();
-    r = routes::plan(m2, m2.idx(5, 5), 1, body2, false, true, policy::NORMAL);
-    CHECK(r.has_value() && r->kind == routes::POCKET && r->pearls == 3);
-    CHECK(pearls::veto.contains(a) && pearls::veto.contains(b) && pearls::veto.contains(c));
-}
-
-PT_TEST(routes__test_plan_does_not_veto_the_end_pearl_of_a_failing_route)
-{
-    // a 2x2 dead-end chamber (8,4) (9,4) (8,5) (9,5), entered only from (7,5) into (8,5); c = (9,5) at its back.
-    // Length 3 at c turns round the chamber and follows its trail out; length 4 can't.
-    mapping::Map m = make();
-    m.set_edge(m.idx(8, 5), S, 2, -1);
-    m.set_edge(m.idx(9, 5), E, 2, -1);
-    m.set_edge(m.idx(9, 5), S, 2, -1);
-    m.set_edge(m.idx(9, 4), N, 2, -1);
-    m.set_edge(m.idx(9, 4), E, 2, -1);
-    m.set_edge(m.idx(8, 4), N, 2, -1);
-    m.set_edge(m.idx(8, 4), W, 2, -1);
-    auto body = body_at(m, {{4, 5}, {5, 5}});   // length 2, head (5,5)
-    // a's leg passes (7,5): the leg a -> c goes round our body via (6,6), (6,5), past the default leg tile cap
-    hp::ROUTE_LEG_MAX_TILES = 200;
-    const int a = put_pearl(m, 7, 6), c = put_pearl(m, 9, 5);
-    auto [s, cands] = routes::candidates(m, m.idx(5, 5), 1, body, policy::NORMAL);
-    const auto rk = routes::ranked(m, *s, cands);
-    CHECK(!rk.empty() && std::get<3>(rk[0]) == (std::vector<int>{a, c}));   // walked first
-    routes::Legs legs;
-    auto one = routes::walk(m, *s, {c}, body, 1, legs);
-    auto two = routes::walk(m, *s, {a, c}, body, 1, legs);
-    CHECK(one.has_value() && two.has_value());
-    if (!one || !two) return;
-    CHECK_EQ(safety::safe_check(m, std::get<2>(*one), {}, 1, false, policy::NORMAL), safety::ROOM);
-    CHECK_EQ(safety::safe_check(m, std::get<2>(*two), {}, 1, false, policy::NORMAL), safety::NO_WAY_BACK);
-    clear_caches();
-    routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
-    CHECK(!pearls::veto.contains(c));
-    CHECK(!pearls::veto.contains(a));   // a's own leg ends in the open
-}
-
-PT_TEST(routes__test_first_pearl_check_leaves_the_budget_and_the_route_alone)
-{
-    // pocket + a room pair: the room route needs exactly 7 walks and 4 checks, as before the first-pearl
-    // check, which vetoes (5,4) and (5,3) on the way. (walks, checks) -> kind, checks used, pearls vetoed
-    for (auto [walks, checks, kind, used, vetoed] : std::vector<std::tuple<int, int, int, int, std::size_t>>{
-             {7, 4, routes::ROOM, 4, 2}, {6, 4, routes::POCKET, 3, 2}, {7, 3, routes::POCKET, 3, 1}}) {
-        pt::reset();
-        hp::ROUTE_WALKS = walks;
-        hp::ROUTE_CHECKS = checks;
-        auto [m, body] = pocket();
-        put_pearl(m, 7, 5);
-        put_pearl(m, 8, 5);
-        auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
-        CHECK(r.has_value());
-        if (!r) continue;
-        CHECK_EQ(r->kind, kind);
-        CHECK_EQ(r->pearls, kind == routes::ROOM ? 2 : 3);
-        CHECK_EQ(routes::checks, used);
-        CHECK_EQ(pearls::veto.size(), vetoed);
-        CHECK(pearls::veto.contains(m.idx(5, 4)));
-        if (vetoed == 2) CHECK(pearls::veto.contains(m.idx(5, 3)));
-    }
-}
-
 // --- FOG routes (spec 2026-10-04-routes-absorb-nearest §2) ---
 
 PT_TEST(routes__test_plan_takes_a_fogged_one_pearl_end_state_as_a_fog_route)
@@ -427,7 +349,6 @@ PT_TEST(routes__test_plan_takes_a_fogged_one_pearl_end_state_as_a_fog_route)
     CHECK_EQ(r->steps, 1);
     CHECK_EQ(r->first_dir, N);
     CHECK(approx(r->score, 1.0));   // k / steps, as a ROOM route
-    CHECK_EQ(pearls::veto.size(), 0u);   // fog is not NO_WAY_BACK
     // without the fog the same end state has no way back: no route at all
     pt::reset();
     auto [m2, body2] = pocket({{5, 4}});
