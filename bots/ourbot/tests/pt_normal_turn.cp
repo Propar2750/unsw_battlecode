@@ -1,0 +1,752 @@
+// Port of v22 tests/test_normal_turn.py (40 tests; 39 ported, 1 not ported: see NOT_PORTED).
+// Python's autouse fixtures: fresh (actions.take, caches, enemy table: pt::reset) sets normal_turn._first = False
+// and calls _load_rest (gone with issue #9); no_pocket sets pocket_left = 0 and unit_limit = 10. pt::reset puts
+// unit_limit back to 0, so every test here starts with fresh(), which sets it to 10.
+// Issue #9: the first turn runs the normal chain. The tests that set _first = True are rewritten to that rule
+// (marked "#9 rewrite"): setup() already gives a fresh process's state (a new Map and SelfBody, one update).
+#include "check.hh"
+#include "pt_fake.hh"
+#include "attacking.hpp"
+#include "actions.hpp"
+#include "pyfmt.hpp"
+#include "communication.hpp"
+#include "config.hpp"
+#include "enemy_length.hpp"
+#include "hyperparameters.hpp"
+#include "intel.hpp"
+#include "mapping.hpp"
+#include "normal_turn.hpp"
+#include "pathfinding.hpp"
+#include "routes.hpp"
+#include "safety.hpp"
+#include "selfbody.hpp"
+#include "splitting.hpp"
+#include <algorithm>
+#include <optional>
+#include <set>
+#include <string>
+#include <variant>
+#include <vector>
+
+using namespace pt;
+
+namespace {
+
+const int NOW = 350;     // SPLIT_UNTIL_ROUND (350): split rule 1 is off
+const int EARLY = 20;    // round < SPLIT_UNTIL_ROUND: split rule 1 is on
+
+const std::vector<XY> BODY3{{10, 10}, {10, 11}, {10, 12}};   // head (10, 10) facing north
+
+// The autouse no_pocket fixture (fresh is pt::reset): untagged, below the unit limit as main.py would set it.
+void fresh()
+{
+    normal_turn::pocket_left = 0;
+    normal_turn::unit_limit = 10;
+}
+
+struct Setup {
+    FakeCt ct;
+    mapping::Map m;
+    selfbody::SelfBody body;
+};
+
+FakeCt make_ct(int w, int h, XY head) { return FakeCt(w, h, head, 3, 5, Team::A, D::NORTH, -1); }
+
+Setup setup(const std::vector<XY>& body_xys, const std::set<XY>& pearls = {}, const std::set<XYD>& kelp = {},
+            int w = 20, int h = 20)
+{
+    Setup s{make_ct(w, h, body_xys[0]), mapping::Map(w, h), selfbody::SelfBody()};
+    s.ct.set_body(body_xys);
+    s.ct.pearls.insert(pearls.begin(), pearls.end());
+    s.ct.kelp.insert(kelp.begin(), kelp.end());
+    s.m.update(s.ct, NOW);
+    s.body.update(s.ct, s.m);
+    enemy_length::enemies.update(s.ct, s.m);
+    return s;
+}
+
+// --- attack
+
+Setup with_enemy(const std::vector<XY>& body_xys, const std::vector<XY>& enemy_xys, int enemy_id,
+                 const std::set<XY>& pearls = {})
+{
+    Setup s{make_ct(20, 20, body_xys[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+    s.ct.set_body(body_xys);
+    s.ct.place(enemy_xys, enemy_id, Team::B);
+    s.ct.pearls.insert(pearls.begin(), pearls.end());
+    s.m.update(s.ct, NOW);
+    s.body.update(s.ct, s.m);
+    enemy_length::enemies.update(s.ct, s.m);
+    return s;
+}
+
+bool in(const std::string& s, std::initializer_list<const char*> options)
+{
+    return std::any_of(options.begin(), options.end(), [&](const char* o) { return s == o; });
+}
+
+// --- pocket routes: a 1-wide dead end north of the mouth (10, 10): (10, 9), (10, 8), (10, 7), kelp on both
+// sides and north of (10, 7). Open ground round the mouth.
+
+const std::vector<XY> DEAD_END{{10, 9}, {10, 8}, {10, 7}};
+std::set<XYD> dead_end_kelp()
+{
+    std::set<XYD> k;
+    for (const auto& [x, y] : DEAD_END)
+        for (int d : {1, 3}) k.insert({x, y, d});
+    k.insert({10, 7, 0});
+    return k;
+}
+
+// Our dragon on the board; the open ground south of the mouth was seen last round (from (10, 13), as on the way
+// in), so the child's way out isn't fog.
+Setup pocket_setup(const std::vector<XY>& body_xys, const std::vector<XY>& pearls = {}, int now = EARLY,
+                   std::optional<std::set<XYD>> kelp = std::nullopt)
+{
+    Setup s{make_ct(20, 20, body_xys[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+    s.ct.set_body(body_xys);
+    s.ct.pearls.insert(pearls.begin(), pearls.end());
+    const std::set<XYD> k = kelp ? *kelp : dead_end_kelp();
+    s.ct.kelp.insert(k.begin(), k.end());
+    s.ct.head_xy = {10, 13};
+    s.m.update(s.ct, now - 1);
+    s.ct.head_xy = body_xys[0];
+    s.m.update(s.ct, now);
+    s.body.update(s.ct, s.m);
+    enemy_length::enemies.update(s.ct, s.m);
+    return s;
+}
+
+const std::vector<XY> AT_MOUTH{{10, 10}, {10, 11}};                              // length 2, head on the mouth facing north
+const std::vector<XY> IN_4{{10, 8}, {10, 9}, {10, 10}, {10, 11}};                // length 4: 2 of 3 pearls eaten, (10, 7) left
+const std::vector<XY> AT_END_5{{10, 7}, {10, 8}, {10, 9}, {10, 10}, {10, 11}};   // length 5: all 3 eaten
+
+// Python's spy_decide counts splitting.decide calls; C++ has no seam. Under config::DEBUG, decide logs
+// "SPLIT rule1 ..." when it returns a split and "SPLIT eat-first ..." when rule E blocks it: on the boards
+// below (length >= SPLIT_MIN_LEN, round < SPLIT_UNTIL_ROUND, team not full) every call logs one of the two.
+int decide_logs(const FakeCt& ct)
+{
+    return static_cast<int>(std::count_if(ct.logs.begin(), ct.logs.end(), [](const std::string& s) {
+        return startswith(s, "SPLIT rule1 ") || startswith(s, "SPLIT eat-first ");
+    }));
+}
+
+bool any_split_sent(const FakeCt& ct)
+{
+    return std::any_of(ct.sent.begin(), ct.sent.end(), [](const std::string& s) { return startswith(s, "SPLIT"); });
+}
+
+// --- friendly_check: the dead end (10, 9), (10, 8), (10, 7), open north into an ally head on (10, 6) (body
+// (11, 6), kelp north and west of it). We are 5 long (2 free steps), head on (10, 9), pearls on (10, 8) and
+// (10, 7): the 2-step sprint ends on (10, 7), the ally's last way out.
+std::set<XYD> ally_end_kelp()
+{
+    std::set<XYD> k = dead_end_kelp();
+    k.erase({10, 7, 0});
+    k.insert({10, 6, 0});
+    k.insert({10, 6, 3});
+    return k;
+}
+const std::vector<XY> IN_5{{10, 9}, {10, 10}, {10, 11}, {10, 12}, {11, 12}};   // all in view of the head
+
+// pocket_setup's board (seen last round from (10, 13) too) with the ally on it.
+Setup ally_pocket()
+{
+    Setup s{make_ct(20, 20, {10, 13}), mapping::Map(20, 20), selfbody::SelfBody()};
+    s.ct.set_body(IN_5);
+    s.ct.place({{10, 6}, {11, 6}}, 4, Team::A);
+    s.ct.pearls.insert({{10, 8}, {10, 7}});
+    const std::set<XYD> k = ally_end_kelp();
+    s.ct.kelp.insert(k.begin(), k.end());
+    s.ct.head_xy = {10, 13};
+    s.m.update(s.ct, NOW - 1);
+    s.ct.head_xy = IN_5[0];
+    s.m.update(s.ct, NOW);
+    s.body.update(s.ct, s.m);
+    enemy_length::enemies.update(s.ct, s.m);
+    CHECK(s.m.ally_heads == std::vector<int>{s.m.idx(10, 6)});
+    CHECK(std::find(s.body.tiles.begin(), s.body.tiles.end(), -1) == s.body.tiles.end());
+    return s;
+}
+
+// A first turn (#9: the normal chain): an ally head on (10, 8) (body (10, 7), kelp east and west of it) has
+// (10, 9), our step north, as its last way out. Python set normal_turn._first = True here.
+Setup ally_north(const std::set<XY>& pearls = {}, const std::set<XYD>& kelp = {})
+{
+    Setup s{make_ct(20, 20, BODY3[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+    s.ct.set_body(BODY3);
+    s.ct.place({{10, 8}, {10, 7}}, 4, Team::A);
+    s.ct.pearls.insert(pearls.begin(), pearls.end());
+    s.ct.kelp.insert({{10, 8, 1}, {10, 8, 3}});
+    s.ct.kelp.insert(kelp.begin(), kelp.end());
+    s.m.update(s.ct, NOW);
+    s.body.update(s.ct, s.m);
+    enemy_length::enemies.update(s.ct, s.m);
+    return s;
+}
+
+// --- pearl claims
+
+// What main does before execute_turn: intel.board.update (claim -> last_claim, claim = -1).
+void new_turn(FakeCt& ct, mapping::Map& m, int now) { intel::board.update(ct, m, now, normal_turn::POL); }
+
+// Python's decoded word as its tuple repr, e.g. "(5, 10, 9)".
+std::string decoded_repr(const communication::Decoded& d)
+{
+    using namespace communication;
+    if (auto* q = std::get_if<QueenPosMsg>(&d)) return py_tuple(TYPE_QUEEN_POS, q->x, q->y, q->r4);
+    if (auto* s = std::get_if<StatusMsg>(&d)) return py_tuple(TYPE_STATUS, s->x, s->y, s->length);
+    if (auto* c = std::get_if<PearlClaimMsg>(&d)) return py_tuple(TYPE_PEARL_CLAIM, c->x, c->y);
+    if (auto* c = std::get_if<QueenClaimMsg>(&d)) return py_tuple(TYPE_QUEEN_CLAIM, c->qx, c->qy, c->qr4, c->cx, c->cy);
+    return "<type " + std::to_string(d.index() + 1) + ">";
+}
+
+// What main does after execute_turn: body.predict, then intel.board.send; the decoded word (None: nullopt).
+std::optional<std::string> sonar_word(FakeCt& ct, mapping::Map& m, selfbody::SelfBody& body, int now)
+{
+    body.predict(ct, m);
+    intel::board.send(ct, m, body, now, normal_turn::POL);
+    std::set<std::uint64_t> words;
+    for (const std::string& s : ct.sent)
+        if (startswith(s, "SONAR")) words.insert(std::stoull(split(s)[2]));
+    CHECK(words.size() <= 1u);
+    if (words.empty()) return std::nullopt;
+    const auto d = communication::decode(*words.begin());
+    if (!d) return "<undecodable>";
+    return decoded_repr(*d);
+}
+
+}  // namespace
+
+PT_TEST(normal_turn__test_attack_comes_first)
+{
+    // Python patched attacking.find_attack -> [0] and splitting.decide -> 2 on BODY3 at NOW. No seam: decide
+    // can't give 2 at length 3 (can_split leaves < 2), so the board is a length-4 dragon at EARLY (rule 1
+    // gives 2) with a definitely longer ordinary enemy (id 7, length 5, all in view) head-on north.
+    fresh();
+    const std::vector<XY> body4{{10, 10}, {10, 11}, {10, 12}, {10, 13}};
+    Setup s{make_ct(20, 20, body4[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+    auto& [ct, m, body] = s;
+    ct.set_body(body4);
+    ct.place({{10, 9}, {10, 8}, {10, 7}, {11, 7}, {12, 7}}, 7, Team::B);
+    m.update(ct, EARLY);
+    body.update(ct, m);
+    enemy_length::enemies.update(ct, m);
+    CHECK(attacking::find_attack(m, body.tiles, m.idx(10, 10), EARLY, 4) == std::vector<int>{0});   // the patches
+    CHECK_EQ(splitting::decide(ct, m, body, EARLY, normal_turn::POL), 2);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "attack");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+PT_TEST(normal_turn__test_defend_queen_before_pearls)
+{
+    // Python patched defendqueen.defend -> True (sending nothing). No seam: the board makes the real defend
+    // return True. Our queen is heard at (11, 11); an ordinary enemy (id 7, length 2, not longer: no attack)
+    // has its head on (11, 10), next to her (length 2 reaches 1 step) and to us. The real defend sends its
+    // attack (MOVE E), where the patch sent nothing; the pearl north is not taken.
+    fresh();
+    Setup s{make_ct(20, 20, BODY3[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+    auto& [ct, m, body] = s;
+    ct.set_body(BODY3);
+    ct.place({{11, 10}, {12, 10}}, 7, Team::B);
+    ct.pearls.insert({10, 9});
+    m.update(ct, NOW);
+    body.update(ct, m);
+    enemy_length::enemies.update(ct, m);
+    ct.sonar_in = {communication::encode_queen(11, 11, NOW)};
+    new_turn(ct, m, NOW);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "defendqueen");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
+PT_TEST(normal_turn__test_pearl_when_no_split)
+{
+    fresh();
+    auto [ct, m, body] = setup(BODY3, {{10, 8}});   // length 3, round 350: no split rule
+    CHECK(in(normal_turn::execute_turn(ct, m, body, NOW), {"route", "pearl"}));
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+PT_TEST(normal_turn__test_explore_then_fallback)
+{
+    fresh();
+    {
+        auto [ct, m, body] = setup(BODY3);   // no pearls; unseen tiles beyond the view
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
+    }
+    hp::EXPLORE = false;
+    auto [ct, m, body] = setup(BODY3);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "fallback");
+}
+
+PT_TEST(normal_turn__test_split_childs_first_turn_takes_an_adjacent_pearl)
+{
+    // #9 rewrite: was "first" (the blind first step onto a pearl). Now a fresh process plans: it eats the
+    // pearl west of its head (heading north) by route or pearl search.
+    fresh();
+    auto [ct, m, body] = setup(BODY3, {{9, 10}});
+    CHECK(in(normal_turn::execute_turn(ct, m, body, NOW), {"route", "pearl"}));
+    CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
+}
+
+PT_TEST(normal_turn__test_first_turn_of_the_game_is_cheap_too)
+{
+    // #9 rewrite: round 0 was "first" (no full planning). Now round 0 runs the chain too: length 3 can't
+    // split, so it plans to the pearl 2 north.
+    fresh();
+    auto [ct, m, body] = setup(BODY3, {{10, 8}});
+    CHECK(in(normal_turn::execute_turn(ct, m, body, 0), {"route", "pearl"}));
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+PT_TEST(normal_turn__test_trapped_without_a_split_sends_nothing)
+{
+    // length 3 boxed in: kelp N, W, E of the head, neck south
+    fresh();
+    auto [ct, m, body] = setup(BODY3, {}, {{10, 10, 0}, {10, 10, 1}, {10, 10, 3}});
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "none");
+    CHECK_EQ(ct.sent, Strs{});
+}
+
+PT_TEST(normal_turn__test_trapped_splits_off_all_but_2_before_dying)
+{
+    fresh();
+    const std::vector<XY> body5{{10, 10}, {10, 11}, {10, 12}, {10, 13}, {10, 14}};
+    auto [ct, m, body] = setup(body5, {}, {{10, 10, 0}, {10, 10, 1}, {10, 10, 3}});
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));
+}
+
+PT_TEST(normal_turn__test_first_turn_with_no_legal_step_splits)
+{
+    // #9 rewrite: was the first turn's own split rule. Now the normal fallback (fallback_dir says SPLIT, the
+    // HEAD split) splits off all but 2, as on any turn: length 4 sends SPLIT 2.
+    fresh();
+    const std::vector<XY> body4{{10, 10}, {10, 11}, {10, 12}, {10, 13}};
+    auto [ct, m, body] = setup(body4, {}, {{10, 10, 0}, {10, 10, 1}, {10, 10, 3}});
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+}
+
+PT_TEST(normal_turn__test_doomed_by_the_queens_distress_sends_nothing)
+{
+    // #9: Python also set _first = True ("before the first-turn step too"); there is no first-turn step now.
+    fresh();
+    config::DEBUG = true;
+    auto [ct, m, body] = setup(BODY3, {{10, 9}});
+    ct.sonar_in = {communication::encode_distress({5})};   // setup's dragon is id 5
+    intel::board.update(ct, m, NOW, normal_turn::POL);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "distress-die");
+    CHECK_EQ(ct.sent, Strs{});
+    CHECK(!ct.logs.empty() && ct.logs.back() == "DISTRESS die " + std::to_string(NOW) + " 5");
+}
+
+// --- attack: the enemy queen (head only), then a definitely-longer enemy, then the chase
+
+PT_TEST(normal_turn__test_kills_the_enemy_queen_at_any_length)
+{
+    // we are team A and the enemy queen is id 1; her head is right in front of ours, and she is longer
+    fresh();
+    auto [ct, m, body] = with_enemy(BODY3, {{10, 9}, {10, 8}, {10, 7}, {10, 6}, {10, 5}}, 1);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "attack-queen");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+PT_TEST(normal_turn__test_kills_the_enemy_queen_with_id_0_too)
+{
+    // spec 2026-10-02-queen-id.md §5.3: we are team A, but on the ladder the enemy queen can hold id 0
+    fresh();
+    auto [ct, m, body] = with_enemy(BODY3, {{10, 9}, {10, 8}, {10, 7}, {10, 6}, {10, 5}}, 0);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "attack-queen");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+PT_TEST(normal_turn__test_does_not_attack_an_ordinary_enemy_that_is_not_longer)
+{
+    fresh();
+    auto [ct, m, body] = with_enemy(BODY3, {{10, 9}, {10, 8}}, 7);   // id 7, length 2: not the queen, not longer
+    CHECK(!in(normal_turn::execute_turn(ct, m, body, NOW), {"attack", "attack-queen"}));
+}
+
+PT_TEST(normal_turn__test_chases_the_enemy_queen_out_of_reach)
+{
+    // her head (13, 10) is 3 steps east: a length-3 dragon can't pay for that sprint, so it closes in
+    fresh();
+    auto [ct, m, body] = with_enemy(BODY3, {{13, 10}, {14, 10}, {15, 10}}, 1);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "chase");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
+PT_TEST(normal_turn__test_no_chase_with_only_her_body_in_view)
+{
+    // her head (10, 5) is out of view (5 north); only the tail end of her body is in view
+    fresh();
+    auto [ct, m, body] = with_enemy(BODY3, {{10, 5}, {10, 6}, {10, 7}}, 1);
+    CHECK(!in(normal_turn::execute_turn(ct, m, body, NOW), {"chase", "attack-queen"}));
+}
+
+// --- pocket routes (spec docs/specs/2026-10-02-pocket-routes.md §5)
+
+PT_TEST(normal_turn__test_pocket_of_three_from_the_mouth_is_a_route_and_tags)
+{
+    fresh();
+    auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(normal_turn::pocket_left, 4);   // 3 steps + the split turn
+}
+
+PT_TEST(normal_turn__test_pocket_of_two_is_not_taken)
+{
+    fresh();
+    auto [ct, m, body] = pocket_setup(AT_MOUTH, {DEAD_END[0], DEAD_END[1]});
+    CHECK(in(normal_turn::execute_turn(ct, m, body, EARLY), {"explore", "pearl", "fallback"}));
+    CHECK(!ct.sent.empty() && ct.sent[0] != "MOVE N");   // never into the corridor
+    CHECK_EQ(normal_turn::pocket_left, 0);
+}
+
+PT_TEST(normal_turn__test_tagged_takes_the_last_pearl_without_asking_splitting)
+{
+    // control: untagged, the same board splits by rule 1 (length 4, round < 350)
+    fresh();
+    {
+        auto [ct, m, body] = pocket_setup(IN_4, {{10, 7}});
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
+        CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+        CHECK(safety::safe_check(m, body.tiles, {}, EARLY, false, normal_turn::POL) != safety::ROOM);
+    }
+    // tagged: the gate skips decide; the in-pocket re-plan takes the 1-pearl route
+    actions::take();
+    safety::clear_cache();
+    pathfinding::clear_cache();
+    config::DEBUG = true;   // spy_decide: decide's DEBUG logs stand in for the call count (see decide_logs)
+    normal_turn::pocket_left = 2;
+    auto [ct, m, body] = pocket_setup(IN_4, {{10, 7}});
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(decide_logs(ct), 0);              // calls == []
+    CHECK_EQ(normal_turn::pocket_left, 2);     // refreshed: 1 step + 1
+}
+
+PT_TEST(normal_turn__test_tagged_trapped_with_no_pearl_left_does_the_planned_split)
+{
+    fresh();
+    config::DEBUG = true;
+    normal_turn::pocket_left = 1;
+    auto [ct, m, body] = pocket_setup(AT_END_5);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));   // the old tail (3 segments) walks out, 2 stay
+    CHECK_EQ(normal_turn::pocket_left, 0);
+    const std::string want = "POCKET split " + std::to_string(EARLY) + " 3";
+    CHECK(std::find(ct.logs.begin(), ct.logs.end(), want) != ct.logs.end());
+}
+
+PT_TEST(normal_turn__test_tagged_not_trapped_clears_the_tag_and_runs_the_ordinary_turn)
+{
+    // no pearls, open ground: no route, safe_check is ROOM -> untagged turn, where split rule 1 (round < 350)
+    // gives 2 segments, not the planned split's L - 2 = 3
+    fresh();
+    const std::vector<XY> body5{{10, 10}, {10, 11}, {10, 12}, {10, 13}, {10, 14}};
+    config::DEBUG = true;   // spy_decide: decide's DEBUG logs stand in for the call count (see decide_logs)
+    normal_turn::pocket_left = 3;
+    auto [ct, m, body] = pocket_setup(body5, {}, EARLY, std::set<XYD>{});
+    CHECK(safety::safe_check(m, body.tiles, {}, EARLY, false, normal_turn::POL) == safety::ROOM);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK_EQ(decide_logs(ct), 1);              // calls == [1]
+    CHECK_EQ(normal_turn::pocket_left, 0);
+}
+
+PT_TEST(normal_turn__test_tagged_trapped_split_blocked_clears_the_tag)
+{
+    fresh();
+    config::DEBUG = true;
+    normal_turn::pocket_left = 1;
+    auto [ct, m, body] = pocket_setup(AT_END_5);
+    ct.unit_count = ct.unit_limit;   // the team is full
+    CHECK(normal_turn::execute_turn(ct, m, body, EARLY) != "split");
+    CHECK(!any_split_sent(ct));
+    CHECK_EQ(normal_turn::pocket_left, 0);
+    const std::string want = "POCKET split blocked " + std::to_string(EARLY) + " 3";
+    CHECK(std::find(ct.logs.begin(), ct.logs.end(), want) != ct.logs.end());
+}
+
+PT_TEST(normal_turn__test_no_pocket_route_at_the_unit_limit)
+{
+    fresh();
+    auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
+    ct.unit_count = ct.unit_limit;
+    CHECK(normal_turn::execute_turn(ct, m, body, EARLY) != "route");
+    CHECK(!ct.sent.empty() && ct.sent[0] != "MOVE N");
+    CHECK_EQ(normal_turn::pocket_left, 0);
+}
+
+PT_TEST(normal_turn__test_pocket_routes_off_gives_room_routes_only)
+{
+    fresh();
+    hp::POCKET_ROUTES = false;
+    auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
+    CHECK(normal_turn::execute_turn(ct, m, body, EARLY) != "route");
+    CHECK(!ct.sent.empty() && ct.sent[0] != "MOVE N");
+    CHECK_EQ(normal_turn::pocket_left, 0);
+}
+
+// --- friendly_check (spec docs/specs/2026-10-02-friendly-check.md §5): the chase and a tagged dragon's pocket
+// route ignore it
+
+PT_TEST(normal_turn__test_chase_ignores_the_friendly_flag)
+{
+    // the chase's step east onto (11, 10) takes the last way out of an ally head on (11, 9)
+    fresh();
+    Setup s{make_ct(20, 20, BODY3[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+    auto& [ct, m, body] = s;
+    ct.set_body(BODY3);
+    ct.place({{13, 10}, {14, 10}, {15, 10}}, 1, Team::B);   // the enemy queen, 3 east
+    ct.place({{11, 9}, {11, 8}}, 4, Team::A);
+    ct.kelp.insert({{11, 9, 1}, {11, 9, 3}});
+    m.update(ct, NOW);
+    body.update(ct, m);
+    enemy_length::enemies.update(ct, m);
+    CHECK(m.ally_heads == std::vector<int>{m.idx(11, 9)});
+    CHECK(safety::friendly_check(m, m.idx(11, 10), NOW, body.tiles, normal_turn::POL));
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "chase");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
+PT_TEST(normal_turn__test_tagged_pocket_route_sprint_ignores_the_friendly_flag)
+{
+    fresh();
+    normal_turn::pocket_left = 2;
+    auto [ct, m, body] = ally_pocket();
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "route");
+    CHECK_EQ(ct.sent, (Strs{"MOVE NN"}));   // the end on (10, 7) isn't cut shorter
+}
+
+PT_TEST(normal_turn__test_send_route_cuts_the_sprint_unless_told_not_to)
+{
+    fresh();
+    auto [ct, m, body] = ally_pocket();
+    const int head = m.idx(10, 9);
+    const std::optional<routes::Route> r = routes::plan(m, head, NOW, body.tiles, true, true, normal_turn::POL);
+    CHECK(r.has_value() && r->path.size() >= 2u && r->path[0] == 0 && r->path[1] == 0);
+    if (!r) return;
+    CHECK(normal_turn::_send_route(ct, m, body.tiles, head, NOW, r));
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // untagged default: the end boxing the ally in is cut
+    ct.sent.clear();
+    CHECK(normal_turn::_send_route(ct, m, body.tiles, head, NOW, r, false));
+    CHECK_EQ(ct.sent, (Strs{"MOVE NN"}));
+}
+
+PT_TEST(normal_turn__test_first_turn_prefers_a_step_that_does_not_box_in_an_ally)
+{
+    // #9 rewrite: was "first" (the blind step, skipping N for the ally). Now the normal chain explores, and
+    // still steps east: N, its heading, boxes the ally in.
+    fresh();
+    auto [ct, m, body] = ally_north();
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
+PT_TEST(normal_turn__test_first_turn_takes_a_pearl_among_the_unflagged_steps_only)
+{
+    // #9 rewrite: both halves were "first". Now the normal chain plans: the pearl west is eaten (route or
+    // pearl search); the pearl on the flagged step N is not stepped onto: the route's first step is east.
+    fresh();
+    {
+        auto [ct, m, body] = ally_north({{9, 10}});
+        CHECK(in(normal_turn::execute_turn(ct, m, body, NOW), {"route", "pearl"}));
+        CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
+    }
+    actions::take();
+    auto [ct, m, body] = ally_north({{10, 9}});   // the pearl is on the flagged step
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "route");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
+PT_TEST(normal_turn__test_first_turn_takes_the_flagged_step_when_it_is_the_only_one)
+{
+    // #9 rewrite: was "first" + MOVE N. Now the normal chain: with kelp east and west of the head, north (the
+    // ally's last way out) is the only legal step, and the fallback takes it.
+    fresh();
+    auto [ct, m, body] = ally_north({}, {{10, 10, 1}, {10, 10, 3}});
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "fallback");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+// --- pearl claims (spec docs/specs/2026-10-02-pearl-claims.md §2, §3)
+
+PT_TEST(normal_turn__test_a_sent_route_claims_its_first_pearl)
+{
+    fresh();
+    auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
+    new_turn(ct, m, EARLY);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(intel::board.claim, m.idx(10, 9));
+    CHECK_EQ(sonar_word(ct, m, body, EARLY), std::optional<std::string>(py_tuple(communication::TYPE_PEARL_CLAIM, 10, 9)));
+}
+
+PT_TEST(normal_turn__test_a_tagged_pocket_route_claims_too)
+{
+    fresh();
+    normal_turn::pocket_left = 2;
+    auto [ct, m, body] = pocket_setup(IN_4, {{10, 7}});
+    new_turn(ct, m, EARLY);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(intel::board.claim, m.idx(10, 7));
+}
+
+PT_TEST(normal_turn__test_a_sent_pearl_move_claims_its_pearl)
+{
+    fresh();
+    hp::ROUTES = false;
+    auto [ct, m, body] = setup(BODY3, {{10, 8}});
+    new_turn(ct, m, NOW);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
+    CHECK_EQ(intel::board.claim, m.idx(10, 8));
+}
+
+PT_TEST(normal_turn__test_a_remembered_pearl_move_claims_its_pearl)
+{
+    fresh();
+    hp::ROUTES = false;
+    auto [ct, m, body] = setup(BODY3, {{10, 7}});   // seen, 3 north
+    ct.pearls.clear();
+    hp::PEARL_RADIUS = 2;                            // beyond the near search: the remembered one
+    new_turn(ct, m, NOW);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
+    CHECK_EQ(intel::board.claim, m.idx(10, 7));
+}
+
+PT_TEST(normal_turn__test_explore_fallback_attack_and_split_claim_nothing)
+{
+    fresh();
+    {
+        auto [ct, m, body] = setup(BODY3);
+        new_turn(ct, m, NOW);
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
+        CHECK_EQ(intel::board.claim, -1);
+    }
+    hp::EXPLORE = false;
+    {
+        auto [ct, m, body] = setup(BODY3);
+        new_turn(ct, m, NOW);
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "fallback");
+        CHECK_EQ(intel::board.claim, -1);
+    }
+    // Python patched splitting.decide -> 2, then also attacking.find_attack -> [0], on BODY3 with a pearl
+    // (10, 9) at NOW. No seam: decide can't give 2 at length 3, so both boards are a length-4 dragon at EARLY
+    // (rule 1 gives 2; rule E: 1 head pearl - 0 tail pearls is within the margin), the second with a
+    // definitely longer ordinary enemy (id 7, length 5, all in view) whose head is next to ours, east.
+    const std::vector<XY> body4{{10, 10}, {10, 11}, {10, 12}, {10, 13}};
+    {
+        Setup s{make_ct(20, 20, body4[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+        auto& [ct, m, body] = s;
+        ct.set_body(body4);
+        ct.pearls.insert({10, 9});
+        m.update(ct, EARLY);
+        body.update(ct, m);
+        enemy_length::enemies.update(ct, m);
+        new_turn(ct, m, EARLY);
+        CHECK_EQ(splitting::decide(ct, m, body, EARLY, normal_turn::POL), 2);   // the patch
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
+        CHECK_EQ(intel::board.claim, -1);
+    }
+    {
+        Setup s{make_ct(20, 20, body4[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+        auto& [ct, m, body] = s;
+        ct.set_body(body4);
+        ct.place({{11, 10}, {12, 10}, {13, 10}, {13, 9}, {13, 8}}, 7, Team::B);
+        ct.pearls.insert({10, 9});
+        m.update(ct, EARLY);
+        body.update(ct, m);
+        enemy_length::enemies.update(ct, m);
+        new_turn(ct, m, EARLY);
+        // a patch (its [0] was north; the enemy is east here because the pearl is north)
+        CHECK(attacking::find_attack(m, body.tiles, m.idx(10, 10), EARLY, 4) == std::vector<int>{1});
+        CHECK_EQ(splitting::decide(ct, m, body, EARLY, normal_turn::POL), 2);                          // the other
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "attack");
+        CHECK_EQ(intel::board.claim, -1);
+    }
+}
+
+PT_TEST(normal_turn__test_first_turn_claims_nothing)
+{
+    // #9 rewrite: the first turn ("first") claimed nothing. Now it is an ordinary turn: the pearl west is
+    // taken by route or pearl search, and that claims it, as on any turn.
+    fresh();
+    auto [ct, m, body] = setup(BODY3, {{9, 10}});
+    new_turn(ct, m, NOW);
+    CHECK(in(normal_turn::execute_turn(ct, m, body, NOW), {"route", "pearl"}));
+    CHECK_EQ(intel::board.claim, m.idx(9, 10));
+}
+
+PT_TEST(normal_turn__test_last_claim_rolls_over_and_our_own_claim_coming_back_is_ignored)
+{
+    fresh();
+    auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
+    new_turn(ct, m, EARLY);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    const int p = m.idx(10, 9);
+    // next turn: an ally (or our own ray) claims the same pearl: first claim heard wins, ours
+    ct.sonar_in = {communication::encode_claim(10, 9), communication::encode_claim(3, 3)};
+    new_turn(ct, m, EARLY + 1);
+    CHECK_EQ(XY(intel::board.last_claim, intel::board.claim), XY(p, -1));
+    CHECK_EQ(items(intel::claimed), (std::vector<std::pair<int, int>>{{m.idx(3, 3), EARLY + 2}}));
+}
+
+PT_TEST(normal_turn__test_a_heard_claim_makes_us_take_the_next_pearl)
+{
+    fresh();
+    hp::ROUTES = false;
+    {
+        auto [ct, m, body] = setup(BODY3, {{10, 8}, {12, 10}});   // 2 north, 2 east: north first (BFS order)
+        new_turn(ct, m, NOW);
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
+        CHECK_EQ(intel::board.claim, m.idx(10, 8));
+    }
+    actions::take();
+    safety::clear_cache();
+    pathfinding::clear_cache();
+    intel::board.reset();
+    auto [ct, m, body] = setup(BODY3, {{10, 8}, {12, 10}});
+    ct.sonar_in = {communication::encode_claim(10, 8)};   // an ally heads for the north one
+    new_turn(ct, m, NOW);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
+    CHECK_EQ(intel::board.claim, m.idx(12, 10));
+}
+
+PT_TEST(normal_turn__test_claims_off_send_todays_words)
+{
+    fresh();
+    hp::PEARL_CLAIMS = false;
+    {
+        auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
+        ct.sonar_in = {communication::encode_queen(3, 3, EARLY), communication::encode_claim(10, 9)};
+        new_turn(ct, m, EARLY);
+        CHECK_EQ(intel::claimed.size(), 0u);
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+        CHECK(!ct.sent.empty() && ct.sent[0] == "MOVE N");   // the claim heard didn't change the route
+        CHECK_EQ(intel::board.claim, -1);
+        CHECK_EQ(sonar_word(ct, m, body, EARLY),
+                 std::optional<std::string>(py_tuple(communication::TYPE_QUEEN_POS, 3, 3, EARLY % 4)));
+    }
+    actions::take();
+    safety::clear_cache();
+    pathfinding::clear_cache();
+    intel::board.reset();
+    auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
+    new_turn(ct, m, EARLY);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(sonar_word(ct, m, body, EARLY), std::nullopt);   // no queen, no claim: nothing, as before
+}
+
+PT_TEST(normal_turn__test_claims_on_with_a_known_queen_send_queen_claim)
+{
+    fresh();
+    auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
+    ct.sonar_in = {communication::encode_queen(3, 3, EARLY)};
+    new_turn(ct, m, EARLY);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(sonar_word(ct, m, body, EARLY),
+             std::optional<std::string>(py_tuple(communication::TYPE_QUEEN_CLAIM, 3, 3, EARLY % 4, 10, 9)));
+}
