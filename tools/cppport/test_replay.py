@@ -138,7 +138,10 @@ def test_pristine_pyref_equals_fresh_v22(tmp_path):
     subprocess.run([str(record_io.ROOT / "tools/getbot.sh"), "v22", fresh], cwd=record_io.ROOT, check=True,
                    stdout=subprocess.DEVNULL)
     try:
-        r = subprocess.run(["diff", "-r", "-x", "__pycache__", str(pyref), str(record_io.ROOT / fresh)], capture_output=True, text=True)
+        # __pycache__ and .unswbc-build are build output (unswbc run stages a Python bot into .unswbc-build,
+        # e.g. in test_lockstep's real games), not the bot's code
+        r = subprocess.run(["diff", "-r", "-x", "__pycache__", "-x", ".unswbc-build", str(pyref), str(record_io.ROOT / fresh)],
+                           capture_output=True, text=True)
         assert r.returncode == 0, r.stdout
     finally:
         subprocess.run(["rm", "-rf", str(record_io.ROOT / fresh)])
