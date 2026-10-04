@@ -1,0 +1,236 @@
+// Port of v22 tests/test_attacking.py (16 tests; 16 ported, 0 not ported: see NOT_PORTED).
+#include "attacking.hpp"
+#include "check.hh"
+#include "enemy_length.hpp"
+#include "hyperparameters.hpp"
+#include "mapping.hpp"
+#include "pt_fake.hh"
+#include "pt_trapboard.hh"
+#include <utility>
+#include <vector>
+
+using namespace pt;
+using Dirs = std::vector<int>;
+using XYs = std::vector<std::pair<int, int>>;
+
+namespace {
+
+const int NOW = 5;
+
+struct Board {
+    mapping::Map m;
+    std::vector<int> body;
+};
+
+Board board(const XYs& body_xys_tail_first, int w = 12, int h = 12)
+{
+    Board b{see_all(blank(w, h, NOW)), {}};
+    b.m.my_team = 0;
+    b.body = tiles(b.m, body_xys_tail_first);
+    stamp_self(b.m, b.body);
+    return b;
+}
+
+int part(mapping::Map& m, int x, int y, int team = 1, int is_head = 1, int seen = NOW)
+{
+    const int i = m.idx(x, y);
+    m.occ[static_cast<std::size_t>(i)] = static_cast<int>(mapping::pack_occ(team, is_head, 0, 9));
+    m.last_seen[static_cast<std::size_t>(i)] = seen;
+    return i;
+}
+
+const XYs LEN3 = {{5, 7}, {5, 6}, {5, 5}};   // head (5, 5) facing north
+XYs len4()
+{
+    XYs v = {{5, 8}};
+    v.insert(v.end(), LEN3.begin(), LEN3.end());
+    return v;
+}
+
+std::optional<Dirs> viable(const Board& b, int target)
+{
+    return attacking::sprint_attack_viable(b.m, b.body, b.body.back(), target, NOW);
+}
+
+int enemy_in_view(mapping::Map& m, int x, int y, int dragon_id, int min_len)
+{
+    const int i = part(m, x, y);
+    m.occ[static_cast<std::size_t>(i)] = static_cast<int>(mapping::pack_occ(1, 1, 0, dragon_id));
+    m.enemy_view.push_back(i);
+    enemy_length::enemies.table.set(dragon_id, {NOW, false, min_len});
+    return i;
+}
+
+// A straight body of length n (n <= 5 fits the board), tail first, head (5, 7) facing north.
+XYs column(int n)
+{
+    XYs v;
+    for (int i = 0; i < n; ++i) v.push_back({5, 7 + n - 1 - i});
+    return v;
+}
+
+}  // namespace
+
+PT_TEST(attacking__test_enemy_head_next_to_us_is_one_step)
+{
+    auto b = board(LEN3);
+    CHECK(viable(b, part(b.m, 5, 4)) == std::optional<Dirs>(Dirs{N}));
+}
+
+PT_TEST(attacking__test_length_pays_for_the_steps)
+{
+    auto b = board(LEN3);
+    int t = part(b.m, 5, 3);   // 2 steps: length 3 pays for step 2
+    CHECK(viable(b, t) == std::optional<Dirs>(Dirs{N, N}));
+    b = board(LEN3);
+    t = part(b.m, 5, 2);   // 3 steps: length 2 before step 3, can't pay
+    CHECK(viable(b, t) == std::nullopt);
+    b = board(len4());
+    t = part(b.m, 5, 2);
+    CHECK(viable(b, t) == std::optional<Dirs>(Dirs{N, N, N}));
+}
+
+PT_TEST(attacking__test_pearl_midway_pays_for_a_step)
+{
+    auto b = board(LEN3);
+    put_pearl(b.m, 5, 3);   // eaten on step 2: length stays 3
+    const int t = part(b.m, 5, 2);
+    CHECK(viable(b, t) == std::optional<Dirs>(Dirs{N, N, N}));
+}
+
+PT_TEST(attacking__test_pearl_on_the_first_step_counts_too)
+{
+    auto b = board(LEN3);
+    put_pearl(b.m, 5, 4);
+    const int t = part(b.m, 5, 2);
+    CHECK(viable(b, t) == std::optional<Dirs>(Dirs{N, N, N}));
+}
+
+PT_TEST(attacking__test_cap_on_steps)
+{
+    XYs long_body;   // (5, 11) .. (5, 5), length 7
+    for (int i = 0; i < 7; ++i) long_body.push_back({5, 11 - i});
+    auto b = board(long_body, 12, 20);
+    const int t = part(b.m, 5, 0);   // 5 steps north
+    CHECK(viable(b, t) == std::optional<Dirs>(Dirs(5, N)));
+    hp::SPRINT_ATTACK_MAX_STEPS = 4;
+    CHECK(viable(b, t) == std::nullopt);
+}
+
+PT_TEST(attacking__test_only_enemy_heads_seen_this_round)
+{
+    auto b = board(LEN3);
+    CHECK(viable(b, part(b.m, 5, 4, 0)) == std::nullopt);   // teammate head
+    b = board(LEN3);
+    CHECK(viable(b, part(b.m, 5, 4, 1, 0)) == std::nullopt);   // enemy body
+    b = board(LEN3);
+    CHECK(viable(b, part(b.m, 5, 4, 1, 1, NOW - 1)) == std::nullopt);   // old sighting
+    b = board(LEN3);
+    const int t = part(b.m, 5, 4);
+    CHECK(attacking::sprint_attack_viable(b.m, b.body, -1, t, NOW) == std::nullopt);
+    CHECK(attacking::sprint_attack_viable(b.m, b.body, b.body.back(), -1, NOW) == std::nullopt);
+}
+
+PT_TEST(attacking__test_other_dragons_block_the_path)
+{
+    auto b = board(len4());
+    part(b.m, 5, 4, 1, 0);   // enemy body straight ahead
+    int t = part(b.m, 5, 3);
+    CHECK(viable(b, t) == std::nullopt);   // round it is 4 steps: length 4 can't pay step 4
+    XYs five = {{5, 9}};
+    for (const auto& p : len4()) five.push_back(p);
+    b = board(five);
+    part(b.m, 5, 4, 1, 0);
+    t = part(b.m, 5, 3);
+    const auto got = viable(b, t);
+    CHECK(got == std::optional<Dirs>(Dirs{E, N, N, W}) || got == std::optional<Dirs>(Dirs{W, N, N, E}));
+}
+
+PT_TEST(attacking__test_unseen_edges_are_not_sprinted_over)
+{
+    mapping::Map m = blank(12, 12, NOW);   // nothing seen
+    m.my_team = 0;
+    const auto body = tiles(m, len4());
+    stamp_self(m, body);
+    carve(m, {{5, 5}, {5, 4}, {5, 6}, {5, 7}, {5, 8}}, {{5, 4, N}});
+    const int t = part(m, 5, 3);
+    CHECK(attacking::sprint_attack_viable(m, body, body.back(), t, NOW) == std::nullopt);
+}
+
+PT_TEST(attacking__test_simulate_own_body)
+{
+    auto b = board(len4());
+    // a path back through our own neck dies on step 1
+    CHECK(!attacking::simulate(b.m, b.body, {b.m.idx(5, 6), b.m.idx(5, 7)}));
+    CHECK(attacking::simulate(b.m, b.body, {b.m.idx(6, 5), b.m.idx(6, 6)}));
+}
+
+// --- find_attack / attack ---
+
+PT_TEST(attacking__test_find_attack_only_definitely_longer_enemies)
+{
+    auto b = board(LEN3);
+    enemy_in_view(b.m, 5, 3, 11, 3);   // same length: no
+    CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::nullopt);
+    enemy_length::enemies.table.set(11, {NOW, false, 4});
+    CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::optional<Dirs>(Dirs{N, N}));
+}
+
+PT_TEST(attacking__test_find_attack_needs_a_length_record)
+{
+    auto b = board(LEN3);
+    const int i = enemy_in_view(b.m, 5, 3, 11, 9);
+    enemy_length::enemies.table.erase(11);
+    CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::nullopt);
+    bool in_view = false;
+    for (int v : b.m.enemy_view) in_view |= (v == i);
+    CHECK(in_view);
+}
+
+PT_TEST(attacking__test_find_attack_prefers_the_longest_viable)
+{
+    auto b = board(LEN3);
+    enemy_in_view(b.m, 5, 3, 11, 5);   // 2 steps north
+    enemy_in_view(b.m, 7, 5, 12, 8);   // 2 steps east, longer
+    CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::optional<Dirs>(Dirs{E, E}));
+    enemy_in_view(b.m, 5, 0, 13, 20);   // longest, but 5 steps: length 3 can't pay
+    CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::optional<Dirs>(Dirs{E, E}));
+}
+
+PT_TEST(attacking__test_attack_sends_move_or_sprint)
+{
+    FakeCt ct(10, 10, {5, 5});
+    attacking::attack(ct, {E});
+    attacking::attack(ct, {N, N, W});
+    CHECK_EQ(ct.sent, (Strs{"MOVE E", "MOVE NNW"}));
+}
+
+// --- sprint cost since unswbc 1.2.3: the first ceil(L/4) steps are free ------
+
+PT_TEST(attacking__test_length5_has_two_free_steps_and_reaches_5)
+{
+    // old rule (only step 1 free): length 2 before step 5, can't pay
+    // new rule: steps 1-2 free, 3-5 paid: length 3 before step 5, pays
+    auto b = board(column(5));
+    const int t = part(b.m, 5, 2);
+    CHECK(viable(b, t) == std::optional<Dirs>(Dirs(5, N)));
+}
+
+PT_TEST(attacking__test_length4_has_one_free_step_and_cannot_reach_5)
+{
+    auto b = board(column(4));
+    const int t = part(b.m, 5, 2);
+    CHECK(viable(b, t) == std::nullopt);
+}
+
+PT_TEST(attacking__test_free_steps_fixed_by_the_length_at_the_start)
+{
+    // length 4 -> 1 free step; the pearl on step 1 makes us 5, but still 1 free step
+    auto b = board(column(4));
+    put_pearl(b.m, 5, 6);
+    Dirs path;
+    for (int y : {6, 5, 4, 3}) path.push_back(b.m.idx(5, y));   // 4 -> 5 -> 4 -> 3, pays the last step
+    CHECK(attacking::simulate(b.m, b.body, path));
+    path.push_back(b.m.idx(5, 2));
+    CHECK(!attacking::simulate(b.m, b.body, path));   // length 2 before step 5
+}
