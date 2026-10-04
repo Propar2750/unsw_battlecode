@@ -1,7 +1,7 @@
 # Spec: A* guesses through known portals (#13)
 
 Date: 2026-10-04
-Status: **shelved** (see "Outcome" at the end). No code was merged. The portal guess is parked on branch `shelved/astar-portals-13`.
+Status: **shelved, not to be implemented** (user decision, 2026-10-04; see "Outcome" at the end). No code was merged. The portal guess is parked on branch `shelved/astar-portals-13`.
 Issue: #13 (botv4: A* does not properly use portals (heuristic ignores them))
 
 ## What the user said (verbatim)
@@ -11,6 +11,8 @@ Issue: #13 (botv4: A* does not properly use portals (heuristic ignores them))
 > 1. fix it as written
 
 > Shelve #13
+
+> merge the spec and note that this is to not be implemented
 
 (Option 1 was: "Fix it as written: a branch with the portal-aware h in `astar_toward`, pt_* tests for the edge cases, and the dead `astar()` deleted.")
 
@@ -146,6 +148,7 @@ changed answer; 3 of them were worse by 1. All 3 are on mixed-orientation portal
 makes but map files don't allow.
 
 The user chose to shelve #13 rather than accept the worse region results or re-spec the guess to aim at the region.
+**This spec is not to be implemented.** It is kept as a record of what was tried and measured.
 
 `astar()` was **not** deleted. While this branch was open, feat/probable-pearl (merged 1e43ea2) started calling it
 from `probable.cpp`, with a node cap and a single target tile (plus a new `ignore_dragons` flag).
