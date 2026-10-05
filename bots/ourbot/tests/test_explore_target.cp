@@ -122,6 +122,7 @@ PT_TEST(explore_target__blacklist_expires_after_20_rounds)
     CHECK_EQ(explorer::blacklist.at(key(st.m, 8, 7)), 1);
     CHECK_EQ(first(st, 20), E);   // r + 19: still skipped, not tried again
     CHECK(explorer::blacklist == bl({{key(st.m, 8, 7), 1}, {key(st.m, 8, 6), 1}}));
+    hp::EXPLORE_STICKY_MARGIN = 0;   // else round 20's target (13, 10) is kept and (8, 7) never tried
     CHECK_EQ(first(st, 21), E);   // r + 20: a candidate again, refused again, blacklisted from round 21
     CHECK(explorer::blacklist == bl({{key(st.m, 8, 7), 21}, {key(st.m, 8, 6), 21}}));
 }
@@ -174,4 +175,132 @@ PT_TEST(explore_target__blacklisted_head_crossing_is_skipped)
     explorer::reset();
     explorer::blacklist[Key(st.head, E)] = 2;
     CHECK_EQ(first(st, 2), N);
+}
+
+// --- B. sticky target ---
+
+namespace {
+// Round 1: only (12, 10) unseen (E, 4 steps), so it becomes the target; then `more` are marked unseen too.
+Start sticky_start(const XYs& more)
+{
+    Start st = start({{12, 10}});
+    CHECK_EQ(first(st, 1), E);
+    CHECK(explorer::target == key(st.m, 12, 10));
+    CHECK_EQ(explorer::target_round, 1);
+    unseen(st.m, more);
+    return st;
+}
+}  // namespace
+
+PT_TEST(explore_target__kept_over_a_candidate_2_steps_closer)
+{
+    Start st = sticky_start({{8, 8}});   // N, 2 steps
+    config::DEBUG = true;
+    CHECK_EQ(first(st, 2), E);
+    CHECK(explorer::target == key(st.m, 12, 10));
+    CHECK_EQ(explorer::target_round, 2);
+    CHECK_EQ(explorer::ally_log.size(), 1u);
+    if (!explorer::ally_log.empty()) {
+        const PyLogLine& l = explorer::ally_log[0];
+        CHECK_EQ(std::get<std::string>(l.at(0)), std::string("EXPLORE keep"));
+        CHECK_EQ(std::get<int>(l.at(1)), 2);
+        CHECK_EQ(std::get<std::string>(l.at(2)), std::string("12,10"));
+        CHECK_EQ(std::get<int>(l.at(3)), 4);
+        CHECK_EQ(std::get<int>(l.at(4)), 2);
+    }
+}
+
+PT_TEST(explore_target__dropped_for_a_candidate_3_steps_closer)
+{
+    Start st = sticky_start({{8, 9}});   // N, 1 step
+    config::DEBUG = true;
+    CHECK_EQ(first(st, 2), N);
+    CHECK(explorer::target == key(st.m, 8, 9));
+    CHECK_EQ(explorer::ally_log.size(), 1u);
+    if (!explorer::ally_log.empty()) {
+        const PyLogLine& l = explorer::ally_log[0];
+        CHECK_EQ(std::get<std::string>(l.at(0)), std::string("EXPLORE switch"));
+        CHECK_EQ(std::get<std::string>(l.at(2)), std::string("12,10"));
+        CHECK_EQ(std::get<std::string>(l.at(4)), std::string("8,9"));
+    }
+}
+
+PT_TEST(explore_target__dropped_when_seen)
+{
+    Start st = sticky_start({{8, 8}});
+    st.m.last_seen[static_cast<std::size_t>(st.m.idx(12, 10))] = 2;
+    CHECK_EQ(first(st, 2), N);
+}
+
+PT_TEST(explore_target__dropped_when_blacklisted)
+{
+    Start st = sticky_start({{8, 8}});
+    explorer::blacklist[key(st.m, 12, 10)] = 1;
+    CHECK_EQ(first(st, 2), N);
+}
+
+PT_TEST(explore_target__dropped_when_out_of_radius)
+{
+    Start st = sticky_start({{8, 8}});
+    hp::EXPLORE_RADIUS = 3;   // (12, 10) is 4 steps
+    CHECK_EQ(first(st, 2), N);
+}
+
+PT_TEST(explore_target__dropped_unless_returned_the_round_before)
+{
+    Start st = sticky_start({{8, 8}});
+    CHECK_EQ(first(st, 3), N);   // target_round 1 != 3 - 1
+}
+
+PT_TEST(explore_target__sticky_off_at_zero_margin)
+{
+    Start st = sticky_start({{8, 8}});
+    hp::EXPLORE_STICKY_MARGIN = 0;
+    CHECK_EQ(first(st, 2), N);
+}
+
+PT_TEST(explore_target__kept_beyond_the_first_7_candidates)
+{
+    // round 1: only (8, 4) unseen, 6 steps N. Round 2: 7 tiles 4 steps away fill `tries` before the BFS gets to
+    // (8, 4); best 4 > 6 - 3, so (8, 4) is kept, found by running the same search on.
+    Start st = start({{8, 4}});
+    CHECK_EQ(first(st, 1), N);
+    const XYs four{{9, 7}, {7, 7}, {10, 8}, {6, 8}, {12, 10}, {4, 10}, {11, 9}};
+    unseen(st.m, four);
+    const auto p = explorer::explore_dir(st.m, st.body, st.head, 2, N, policy::NORMAL);
+    CHECK(p.has_value());
+    if (p) CHECK_EQ(*p, (std::vector<int>{N, N, N, N, N, N}));
+    CHECK(explorer::target == key(st.m, 8, 4));
+    // control: without the kept target, one of the 4-step tiles
+    explorer::reset();
+    fresh_board();
+    const auto q = explorer::explore_dir(st.m, st.body, st.head, 3, N, policy::NORMAL);
+    CHECK(q.has_value());
+    if (q) CHECK_EQ(static_cast<int>(q->size()), 4);
+}
+
+PT_TEST(explore_target__refused_target_falls_back_with_its_step_refused)
+{
+    // round 2: an enemy head on (9, 11) refuses the E step (not a dead end: no blacklist). (11, 10) also starts E
+    // and sorts first (heading E), so it is skipped; (8, 7) N is taken.
+    Start st = sticky_start({{11, 10}, {8, 7}});
+    enemy_head(st.m, 9, 11, 2);
+    CHECK(safety::enemy_check(st.m, st.m.idx(9, 10), 2, st.body, policy::NORMAL));
+    CHECK(!safety::enemy_check(st.m, st.m.idx(8, 9), 2, st.body, policy::NORMAL));
+    CHECK_EQ(first(st, 2, E), N);
+    CHECK(explorer::target == key(st.m, 8, 7));
+    CHECK(explorer::blacklist.empty());
+}
+
+PT_TEST(explore_target__dead_end_target_is_blacklisted_with_its_first_step)
+{
+    // round 1: (8, 6) N at 4 on the open board. Round 2: the corridor is sealed; (8, 7) N at 3 and (12, 10) E at 4.
+    // T is kept (best 3 > 4 - 3), refused for no way back: T and (8, 7) are blacklisted, (12, 10) taken.
+    Start st = start({{8, 6}});
+    CHECK_EQ(first(st, 1), N);
+    pocket_north(st.m);
+    unseen(st.m, {{8, 7}, {12, 10}});
+    CHECK_EQ(first(st, 2), E);
+    CHECK(explorer::blacklist == bl({{key(st.m, 8, 6), 2}, {key(st.m, 8, 7), 2}}));
+    CHECK(explorer::target == key(st.m, 12, 10));
 }
