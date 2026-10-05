@@ -32,7 +32,7 @@ inline int target_round = -1;         // the round it was returned
 // The first step d from the head: taken, or why it is refused.
 inline constexpr int STEP_OK = 0;
 inline constexpr int STEP_REFUSED = 1;    // can_move (not the probe's wall_dirs), an enemy or an ally head
-inline constexpr int STEP_DEAD_END = 2;   // all those pass but safe_check says NO_WAY_BACK
+inline constexpr int STEP_DEAD_END = 2;   // all those pass but safe_check says DEAD_END
 inline constexpr int STEP_PROBE = 3;      // the portal probe: wall_dirs (why_not's "portal") or avoid_dirs
 
 // Clears the per-dragon state above.
@@ -50,7 +50,7 @@ bool _blacklisted(const Key& key, int now);
 void _blacklist(const Key& key, int until);
 // explore_dir's first-step check on d (spec 2026-10-05-explore-probe-blacklist.1): wall_dirs has d -> STEP_PROBE;
 // !can_move -> STEP_REFUSED; portal_check(d) -> STEP_PROBE; then for a step onto a tile enemy_check /
-// friendly_check -> STEP_REFUSED, safe_check NO_WAY_BACK -> STEP_DEAD_END. The step is taken or refused exactly as
+// friendly_check -> STEP_REFUSED, safe_check DEAD_END -> STEP_DEAD_END. The step is taken or refused exactly as
 // before the probe kind (wall_dirs having d makes can_move false anyway). A step into an unlinked portal (nbr -2)
 // gets no safety checks, so it is never STEP_DEAD_END.
 int _refusal(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int d, int now,

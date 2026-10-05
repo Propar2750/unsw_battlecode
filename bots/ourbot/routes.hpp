@@ -15,8 +15,8 @@ namespace routes {
 
 inline constexpr int ROOM = 0;     // routes.py:31, Route.kind: the end state has room to keep moving
 inline constexpr int POCKET = 1;   // routes.py:32, Route.kind: the end state is (or may be) a trap
-// Route.kind: the end state is fogged (UNKNOWN_NO_PATH, not taken as a pocket) and the room-checked sprint
-// takes at least one step. Never for the queen (her policy turns fog into ROOM or NO_WAY_BACK).
+// Route.kind: the end state is fogged (UNCERTAIN_DEAD_END, not taken as a pocket) and the room-checked sprint
+// takes at least one step. Never for the queen (her policy turns fog into ROOM or DEAD_END).
 inline constexpr int FOG = 2;
 
 // routes.py:41-52, __slots__ order. Built by plan() (routes.py:303); Route.__init__ is a port function.

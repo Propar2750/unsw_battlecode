@@ -270,7 +270,7 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
             if (pocket) {
                 kind = POCKET;
                 score = static_cast<double>(k - 2) / static_cast<double>(steps + 1);
-            } else if (code == safety::UNKNOWN_NO_PATH) {
+            } else if (code == safety::UNCERTAIN_DEAD_END) {
                 // spec 2026-10-04-routes-absorb-nearest §2: a fogged end state, only if the room-checked sprint
                 // the caller will send takes at least one step (each tried sprint end has a way back, fog = room)
                 dirs = route_dirs();
@@ -282,7 +282,7 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
                 kind = FOG;
                 score = static_cast<double>(k) / static_cast<double>(steps);
             } else {
-                continue;   // NO_WAY_BACK, and not a pocket
+                continue;   // DEAD_END, and not a pocket
             }
         }
         // (kind != FOG, score, pearls), highest wins: any ROOM or POCKET route beats any FOG route

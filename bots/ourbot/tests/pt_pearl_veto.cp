@@ -153,7 +153,7 @@ mapping::Map ring_with_enemy_pocket(int now = 10, bool enemy = true)
 PT_TEST(pearl_veto__test_no_way_back_candidate_is_vetoed_and_room_pick_is_not)
 {
     mapping::Map m = pocket_board();
-    const int trap = put_pearl(m, 6, 2);   // 4 away, inside the pocket: NO_WAY_BACK
+    const int trap = put_pearl(m, 6, 2);   // 4 away, inside the pocket: DEAD_END
     const int safe = put_pearl(m, 1, 6);   // 5 away, open ground: ROOM
     auto got = near(m, m.idx(6, 6), 1, body_at(m, UP_TO_POCKET));
     CHECK_EQ(idx_of(got), safe);
@@ -184,7 +184,7 @@ PT_TEST(pearl_veto__test_candidates_after_the_first_room_are_not_judged)
 PT_TEST(pearl_veto__test_unknown_no_path_candidate_is_not_vetoed)
 {
     mapping::Map m = room_and_corridor();
-    put_pearl(m, 8, 5);   // 3 away, only exit unseen: UNKNOWN_NO_PATH
+    put_pearl(m, 8, 5);   // 3 away, only exit unseen: UNCERTAIN_DEAD_END
     const int room = put_pearl(m, 5, 9);   // 4 away, in the seen room
     auto got = near(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}}));
     CHECK_EQ(idx_of(got), room);
@@ -244,7 +244,7 @@ PT_TEST(pearl_veto__test_remembered_takes_next_pearl_past_a_vetoed_one)
 
 PT_TEST(pearl_veto__test_issue21_remembered_picks_outside_pearl_not_the_vetoed_pocket)
 {
-    // turn 1: head (6, 6), the pocket pearl is 4 away; the near search rates it NO_WAY_BACK
+    // turn 1: head (6, 6), the pocket pearl is 4 away; the near search rates it DEAD_END
     {
         auto [m, trap, outside] = stripes_like();
         std::vector<int> body = body_at(m, UP_TO_POCKET);
@@ -280,7 +280,7 @@ PT_TEST(pearl_veto__test_remembered_refuses_and_vetoes_every_no_way_back_candida
 
 PT_TEST(pearl_veto__test_portals_circling_refused_pearl_is_skipped_one_step_back)
 {
-    // turn 1: at the mouth the first step S into the corridor is NO_WAY_BACK
+    // turn 1: at the mouth the first step S into the corridor is DEAD_END
     {
         mapping::Map m = corridor_board();
         const int trap = put_pearl(m, 10, 18);

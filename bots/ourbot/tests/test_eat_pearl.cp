@@ -5,7 +5,7 @@
 //
 // Ring board (one-step checks): a 1-wide 12-tile loop carved out of kelp, our 10-long body on it clockwise, head
 // (2, 5) with its only free step N onto (2, 4); two free tiles. A plain step leaves the tail free to follow round
-// the loop (ROOM); eating on (2, 4) keeps the tail, leaving one free tile, too few to follow the trail (NO_WAY_BACK).
+// the loop (ROOM); eating on (2, 4) keeps the tail, leaving one free tile, too few to follow the trail (DEAD_END).
 // Under ROOM_TILES (40), so the trail is the only way to ROOM.
 #include "actions.hpp"
 #include "check.hh"
@@ -121,12 +121,12 @@ PT_TEST(eat_pearl__body_after_empty_body_keeps_one_tile_per_pearl)
 
 PT_TEST(eat_pearl__ring_board_room_hinges_on_the_pearl)
 {
-    // the board itself: plain step ROOM, eating NO_WAY_BACK
+    // the board itself: plain step ROOM, eating DEAD_END
     Ring b = ring_board(false);
     const V step = tiles(b.m, {{2, 4}});
     CHECK_EQ(b.m.nbr[static_cast<std::size_t>(b.head * 4 + N)], step[0]);
     CHECK_EQ(safety::safe_check(b.m, b.body, step, 1, false, policy::NORMAL), safety::ROOM);
-    CHECK_EQ(safety::safe_check(b.m, b.body, step, 1, true, policy::NORMAL), safety::NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(b.m, b.body, step, 1, true, policy::NORMAL), safety::DEAD_END);
 }
 
 PT_TEST(eat_pearl__explore_step_onto_a_pearl_is_a_dead_end)
@@ -140,7 +140,7 @@ PT_TEST(eat_pearl__explore_step_onto_a_pearl_is_a_dead_end)
 PT_TEST(eat_pearl__fallback_step_onto_a_pearl_is_not_room)
 {
     Ring b = ring_board(true);
-    CHECK_EQ(fallback::_pick(b.m, b.body, b.head, 1, {N}, policy::NORMAL), std::make_tuple(N, safety::NO_WAY_BACK));
+    CHECK_EQ(fallback::_pick(b.m, b.body, b.head, 1, {N}, policy::NORMAL), std::make_tuple(N, safety::DEAD_END));
     Ring c = ring_board(false);
     CHECK_EQ(fallback::_pick(c.m, c.body, c.head, 1, {N}, policy::NORMAL), std::make_tuple(N, safety::ROOM));
 }
@@ -168,7 +168,7 @@ PT_TEST(eat_pearl__nearest_pearl_path_through_a_claimed_pearl_is_vetoed)
 {
     // ring(2, 2, 4) with a 9-long body r[0..8], head r[8] = (3, 5); free r[9] = (2, 5), r[10] = (2, 4), r[11]. The
     // target (2, 4) is 2 steps W, N, through (2, 5). Eating one pearl leaves 2 free tiles (ROOM, the trail); eating
-    // both leaves 1 (NO_WAY_BACK).
+    // both leaves 1 (DEAD_END).
     const int now = 1;
     for (bool skipped : {true, false}) {
         pt::reset();

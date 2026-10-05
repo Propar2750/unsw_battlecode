@@ -385,7 +385,7 @@ PT_TEST(routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_b
     CHECK(w.has_value());
     if (!w) return;
     CHECK_EQ(std::get<3>(*w), tiles(m, XYs{{3, 4}, {3, 3}, {4, 3}}));
-    CHECK_EQ(safety::safe_check(m, std::get<2>(*w), {}, 1, false, policy::NORMAL), safety::UNKNOWN_NO_PATH);
+    CHECK_EQ(safety::safe_check(m, std::get<2>(*w), {}, 1, false, policy::NORMAL), safety::UNCERTAIN_DEAD_END);
     const std::vector<int> dirs{N, N, E};
     // without the room check the sprint takes its 1 step; with it, (3,4) has no way back
     CHECK_EQ(movement::sprint_steps(m, body, head, dirs, 1, {c}, false, policy::NORMAL), (std::vector<int>{N}));
@@ -396,7 +396,7 @@ PT_TEST(routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_b
 
 PT_TEST(routes__test_plan_gives_the_queen_no_fog_route)
 {
-    // her policy turns fog into NO_WAY_BACK below QUEEN_FOG_TILES tiles reached (2 here)
+    // her policy turns fog into DEAD_END below QUEEN_FOG_TILES tiles reached (2 here)
     auto [m, body] = pocket({{5, 4}}, {{5, 6}, {5, 5}}, {{5, 2, N}});
     CHECK(!routes::plan(m, m.idx(5, 5), 1, body, false, false, policy::QUEEN).has_value());
     // with a room route beside it she takes that one

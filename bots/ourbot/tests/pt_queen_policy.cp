@@ -68,7 +68,7 @@ std::pair<mapping::Map, std::vector<int>> fog_strip(int n)
 PT_TEST(queen_policy__test_queen_needs_40_tiles_of_room)
 {
     fresh();
-    const std::pair<int, int> cases[] = {{59, safety::ROOM}, {40, safety::ROOM}, {39, safety::NO_WAY_BACK}};
+    const std::pair<int, int> cases[] = {{59, safety::ROOM}, {40, safety::ROOM}, {39, safety::DEAD_END}};
     for (auto [free, code] : cases) {
         mapping::Map m = blank(80, 3, NOW);
         Tiles open_xy;
@@ -92,8 +92,8 @@ PT_TEST(queen_policy__test_queen_reads_unknown_no_path_as_no_way_back)
     carve(m, open_xy, {{8, 7, S}});
     const auto body = tiles(m, Tiles{{2, 5}, {3, 5}, {4, 5}});
     const auto path = tiles(m, Tiles{{5, 5}, {6, 5}, {7, 5}});
-    CHECK_EQ(safety::safe_check(m, body, path, NOW, true, NORMAL), safety::UNKNOWN_NO_PATH);
-    CHECK_EQ(safety::safe_check(m, body, path, NOW, true, QUEEN), safety::NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(m, body, path, NOW, true, NORMAL), safety::UNCERTAIN_DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, path, NOW, true, QUEEN), safety::DEAD_END);
 }
 
 PT_TEST(queen_policy__test_queen_escape_check_never_counts_fog)
@@ -182,13 +182,13 @@ PT_TEST(queen_policy__test_queen_counts_wide_fog_as_room)
     };
     {
         auto [m, body] = corridor(31);                             // 28 tiles reached, then fog
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), safety::UNKNOWN_NO_PATH);
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), safety::UNCERTAIN_DEAD_END);
         CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, QUEEN), safety::ROOM);   // >= QUEEN_FOG_TILES (25): wide fog
     }
     {
         auto [m, body] = corridor(20);                             // 17 tiles, then fog
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), safety::UNKNOWN_NO_PATH);
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, QUEEN), safety::NO_WAY_BACK);   // too little known before the fog
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), safety::UNCERTAIN_DEAD_END);
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, QUEEN), safety::DEAD_END);   // too little known before the fog
     }
 }
 

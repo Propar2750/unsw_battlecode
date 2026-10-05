@@ -80,9 +80,9 @@ Start start(const XYs& unknown = {}, const XYs& body_xys = BODY)
     return Start{std::move(m), std::move(b), head};
 }
 
-// Python's fake safe_check gave NO_WAY_BACK to a chosen first step. The seam here is the policy: a room of 1000
+// Python's fake safe_check gave DEAD_END to a chosen first step. The seam here is the policy: a room of 1000
 // tiles never fits on the 21x21 board, and with allow_unknown_no_path off a fog-only room (< 1000 tiles) is
-// NO_WAY_BACK too, so the real safe_check rejects every one-step check.
+// DEAD_END too, so the real safe_check rejects every one-step check.
 policy::Policy no_room()
 {
     policy::Policy p = policy::NORMAL;
@@ -168,13 +168,13 @@ PT_TEST(explore__test_equal_distance_prefers_the_heading)
 
 PT_TEST(explore__test_unknown_no_path_is_accepted)
 {
-    // Python: safe_check answered UNKNOWN_NO_PATH for the north step. Here no_room() makes the real safe_check
-    // answer UNKNOWN_NO_PATH (an unseen edge reached, fewer than 1000 tiles) for every step, and NORMAL allows it.
+    // Python: safe_check answered UNCERTAIN_DEAD_END for the north step. Here no_room() makes the real safe_check
+    // answer UNCERTAIN_DEAD_END (an unseen edge reached, fewer than 1000 tiles) for every step, and NORMAL allows it.
     auto [m, body, head] = start({{8, 7}});
     m.edge[static_cast<std::size_t>(m.idx(9, 9) * 4 + E)] = 0;   // one edge never seen
     policy::Policy p = no_room();
     p.allow_unknown_no_path = true;
-    CHECK_EQ(safety::safe_check(m, body, {m.idx(8, 9)}, 1, false, p), safety::UNKNOWN_NO_PATH);   // the patch's code
+    CHECK_EQ(safety::safe_check(m, body, {m.idx(8, 9)}, 1, false, p), safety::UNCERTAIN_DEAD_END);   // the patch's code
     CHECK_EQ(explore_first(m, body, head, 1, N, p), N);
 }
 
@@ -191,7 +191,7 @@ PT_TEST(explore__test_first_step_movement_refuses_is_not_taken)
 
 PT_TEST(explore__test_all_rejected_gives_minus_one)
 {
-    // Python: safe_check gave NO_WAY_BACK for everything; here no_room() does it for real.
+    // Python: safe_check gave DEAD_END for everything; here no_room() does it for real.
     auto [m, body, head] = start({{8, 7}, {11, 10}});
     CHECK_EQ(explore_first(m, body, head, 1, N, no_room()), -1);
 }
@@ -286,11 +286,11 @@ PT_TEST(explore__test_short_snake_is_checked_too)
 
 PT_TEST(explore__test_on_an_unlinked_portal_tile_crosses)
 {
-    // Python: safe_check gave NO_WAY_BACK for everything; no_room() does it for real. A crossing is not checked.
+    // Python: safe_check gave DEAD_END for everything; no_room() does it for real. A crossing is not checked.
     auto [m, body, head] = start();
     m.set_edge(head, N, PORTAL, 7);
     const policy::Policy p = no_room();
-    CHECK_EQ(safety::safe_check(m, body, {m.idx(8, 9)}, 1, false, p), safety::NO_WAY_BACK);   // N, if it were checked
+    CHECK_EQ(safety::safe_check(m, body, {m.idx(8, 9)}, 1, false, p), safety::DEAD_END);   // N, if it were checked
     CHECK_EQ(explore_first(m, body, head, 1, N, p), N);   // no safety check on a crossing
 }
 

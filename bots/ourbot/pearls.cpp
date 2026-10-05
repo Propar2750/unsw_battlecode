@@ -63,9 +63,9 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
         // #45: every pearl on the path grows the body, not only the target
         const int code = safety::safe_check(m, safety::body_after(m, body_tiles, path, now), {}, now, false, pol);
         if (code == safety::ROOM) return std::make_tuple(idx, s->dist.get(idx), s->path(idx).value());
-        if (code == safety::NO_WAY_BACK)
+        if (code == safety::DEAD_END)
             veto.set(idx, until);
-        else if (code == safety::UNKNOWN_NO_PATH && !unknown.has_value())
+        else if (code == safety::UNCERTAIN_DEAD_END && !unknown.has_value())
             unknown = std::make_pair(idx, path);
     }
     if (unknown.has_value()) {
@@ -108,7 +108,7 @@ PearlResult find_remembered_pearl(const mapping::Map& m, int head, int now, cons
         if (!ok.contains(d)) {
             const int step = m.nbr.at(static_cast<std::size_t>(hb + d));
             ok.set(d, safety::safe_check(m, body_tiles, {step}, now, py_at(pearl, step) != 0, pol)
-                          != safety::NO_WAY_BACK);
+                          != safety::DEAD_END);
         }
         if (ok.get(d)) return std::make_tuple(idx, s->dist.get(idx), s->path(idx).value());
         veto.set(idx, until);   // refused: don't circle back for it next turn
