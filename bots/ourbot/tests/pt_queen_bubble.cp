@@ -222,15 +222,15 @@ PT_TEST(queen_bubble__test_queen_room_search_does_not_count_tiles_behind_a_porta
     carve(m, corridor);   // a dead-end corridor ...
     carve(m, room);       // ... and a big room, apart
     const std::vector<int> body = tiles(m, std::vector<XY>{{0, 1}, {1, 1}, {2, 1}});
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::NORMAL), safety::NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::NORMAL), safety::DEAD_END);
     safety::clear_cache();
     m.set_edge(m.idx(7, 1), E, 3, 9);   // the corridor's end: a portal ...
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::NORMAL), safety::UNKNOWN_NO_PATH);   // exit unseen
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::QUEEN), safety::NO_WAY_BACK);        // kelp to her
+    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::NORMAL), safety::UNCERTAIN_DEAD_END);   // exit unseen
+    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::QUEEN), safety::DEAD_END);        // kelp to her
     safety::clear_cache();
     m.set_edge(m.idx(20, 20), E, 3, 9);   // ... into the big room
     CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::NORMAL), safety::ROOM);
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::QUEEN), safety::NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::QUEEN), safety::DEAD_END);
     // the cache keeps the two apart: the NORMAL answer is still ROOM after the queen's
     CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::NORMAL), safety::ROOM);
 }

@@ -25,9 +25,9 @@ using namespace pt;
 namespace {
 using V = std::vector<int>;
 using XYs = std::vector<std::pair<int, int>>;
-using safety::NO_WAY_BACK;
+using safety::DEAD_END;
 using safety::ROOM;
-using safety::UNKNOWN_NO_PATH;
+using safety::UNCERTAIN_DEAD_END;
 const policy::Policy& NORMAL = policy::NORMAL;
 const policy::Policy& QUEEN = policy::QUEEN;
 
@@ -286,7 +286,7 @@ PT_TEST(safety__test_fully_seen_dead_end_is_no_way_back)
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V path = tiles(m, {{5, 5}, {6, 5}, {7, 5}});
     CHECK_EQ(m.nbr[m.idx(7, 5) * 4 + E], m.idx(8, 5));   // a free tile right after eating
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), DEAD_END);
 }
 
 PT_TEST(safety__test_dead_end_ending_in_an_unlinked_portal_is_unknown)
@@ -295,7 +295,7 @@ PT_TEST(safety__test_dead_end_ending_in_an_unlinked_portal_is_unknown)
     m.set_edge(m.idx(8, 7), S, 3, 4);   // the far end: a portal we haven't seen the exit of
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V path = tiles(m, {{5, 5}, {6, 5}, {7, 5}});
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), UNKNOWN_NO_PATH);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), UNCERTAIN_DEAD_END);
 }
 
 PT_TEST(safety__test_open_ground_is_room)
@@ -323,7 +323,7 @@ PT_TEST(safety__test_unknown_body_tile_blocks_trail_proof_beyond_it)
     carve(m, r);
     const V body = tiles(m, {r[0], r[1], r[2], r[3], std::nullopt});   // final segment 1 unknown
     const V path = tiles(m, {r[5]});
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), DEAD_END);
 }
 
 PT_TEST(safety__test_dead_end_with_unseen_exit_is_unknown)
@@ -337,7 +337,7 @@ PT_TEST(safety__test_dead_end_with_unseen_exit_is_unknown)
     carve(m, open, {{8, 7, S}});
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V path = tiles(m, {{5, 5}, {6, 5}, {7, 5}});
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), UNKNOWN_NO_PATH);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), UNCERTAIN_DEAD_END);
 }
 
 PT_TEST(safety__test_room_wins_over_unseen_edges)
@@ -357,8 +357,8 @@ PT_TEST(safety__test_room_wins_over_unseen_edges)
 PT_TEST(safety__test_empty_body_or_unknown_head_is_no_way_back)
 {
     mapping::Map m = see_all(blank());
-    CHECK_EQ(safety::safe_check(m, {}, tiles(m, {{1, 1}}), 1, true, NORMAL), NO_WAY_BACK);
-    CHECK_EQ(safety::safe_check(m, tiles(m, {{1, 1}, std::nullopt}), {}, 1, true, NORMAL), NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(m, {}, tiles(m, {{1, 1}}), 1, true, NORMAL), DEAD_END);
+    CHECK_EQ(safety::safe_check(m, tiles(m, {{1, 1}, std::nullopt}), {}, 1, true, NORMAL), DEAD_END);
 }
 
 // --- safe_check: traps made of other dragons ---
@@ -369,7 +369,7 @@ PT_TEST(safety__test_open_ground_closed_off_by_enemies_is_no_way_back)
     dragon_box(m, 5, AROUND);
     const V body = tiles(m, slice(LINE, 0, 2));
     const V path = tiles(m, slice(LINE, 2, 3));
-    CHECK_EQ(safety::safe_check(m, body, path, 5, true, NORMAL), NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(m, body, path, 5, true, NORMAL), DEAD_END);
 }
 
 PT_TEST(safety__test_enemies_seen_last_round_do_not_block)
@@ -393,7 +393,7 @@ PT_TEST(safety__test_pocket_of_kelp_and_friendly_body_is_no_way_back)
             if (line_idx.count(m.geo(m.idx(x, y) * 4 + d))) m.set_edge(m.idx(x, y), d, 2, -1);
     const V body = tiles(m, slice(LINE, 0, 2));
     const V path = tiles(m, slice(LINE, 2, 3));
-    CHECK_EQ(safety::safe_check(m, body, path, 5, true, NORMAL), NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(m, body, path, 5, true, NORMAL), DEAD_END);
 }
 
 PT_TEST(safety__test_dead_end_under_room_tiles_is_no_way_back)
@@ -405,7 +405,7 @@ PT_TEST(safety__test_dead_end_under_room_tiles_is_no_way_back)
     carve(m, open);
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V path = tiles(m, {{5, 5}});
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, pol), NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, pol), DEAD_END);
 }
 
 PT_TEST(safety__test_two_wide_pocket_is_room_by_trail)
@@ -430,7 +430,7 @@ PT_TEST(safety__test_small_loop_is_not_enough_for_a_long_snake)
     const V body = tiles(m, {{2, 6}, {2, 5}, {3, 5}});   // eats -> 4: tail frees in time
     CHECK_EQ(safety::safe_check(m, body, tiles(m, {{4, 5}}), 1, true, NORMAL), ROOM);
     const V long_body = tiles(m, {{3, 6}, {2, 6}, {2, 5}, {3, 5}});   // eats -> 5: no spare step
-    CHECK_EQ(safety::safe_check(m, long_body, tiles(m, {{4, 5}}), 1, true, NORMAL), NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(m, long_body, tiles(m, {{4, 5}}), 1, true, NORMAL), DEAD_END);
 }
 
 // --- per-turn cache ---
@@ -554,7 +554,7 @@ PT_TEST(safety__test_pocket_under_room_tiles_is_no_way_back)
     auto [m, body] = corridor_board(90);
     safety::clear_cache();
     auto [code, count] = safety::_safety(m, body, {}, 1, false, pol);
-    CHECK(code == NO_WAY_BACK && count == 90);
+    CHECK(code == DEAD_END && count == 90);
 }
 
 PT_TEST(safety__test_room_exactly_at_room_tiles)
@@ -565,7 +565,7 @@ PT_TEST(safety__test_room_exactly_at_room_tiles)
     CHECK_EQ(safety::_safety(m, body, {}, 1, false, pol), std::make_tuple(ROOM, 90));
     pol = NORMAL._replace({{"room_tiles", 91}});
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m, body, {}, 1, false, pol), std::make_tuple(NO_WAY_BACK, 90));
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, pol), std::make_tuple(DEAD_END, 90));
 }
 
 PT_TEST(safety__test_room_behind_unseen_edges_is_unknown)
@@ -573,7 +573,7 @@ PT_TEST(safety__test_room_behind_unseen_edges_is_unknown)
     auto [m, body] = corridor_board(120, 150, false);
     safety::clear_cache();
     auto [code, count] = safety::_safety(m, body, {}, 1, false, NORMAL);
-    CHECK(code == UNKNOWN_NO_PATH && count < 10);   // only the seen stub counts
+    CHECK(code == UNCERTAIN_DEAD_END && count < 10);   // only the seen stub counts
 }
 
 PT_TEST(safety__test_same_room_fully_seen_is_room)
@@ -593,7 +593,7 @@ PT_TEST(safety__room40_short_body_needs_40_tiles)
     CHECK_EQ(safety::_safety(m, body, {}, 1, false, NORMAL), std::make_tuple(ROOM, 40));
     auto [m2, body2] = corridor_board(39, 150, true, 4);  // one tile short of the floor
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, NORMAL), std::make_tuple(NO_WAY_BACK, 39));
+    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, NORMAL), std::make_tuple(DEAD_END, 39));
 }
 
 PT_TEST(safety__room40_long_body_needs_length_plus_10)
@@ -603,7 +603,7 @@ PT_TEST(safety__room40_long_body_needs_length_plus_10)
     CHECK_EQ(safety::_safety(m, body, {}, 1, false, NORMAL), std::make_tuple(ROOM, 45));
     auto [m2, body2] = corridor_board(44, 150, true, 35);  // 44 reachable tiles, no trail
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, NORMAL), std::make_tuple(NO_WAY_BACK, 44));
+    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, NORMAL), std::make_tuple(DEAD_END, 44));
     auto [m3, body3] = corridor_board(45, 150, true, 35);  // exactly 45
     safety::clear_cache();
     CHECK_EQ(safety::_safety(m3, body3, {}, 1, false, NORMAL), std::make_tuple(ROOM, 45));

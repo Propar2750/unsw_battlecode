@@ -17,8 +17,8 @@ namespace safety {
 
 // safety.py:26-28: safe_check's codes
 inline constexpr int ROOM = 0;
-inline constexpr int UNKNOWN_NO_PATH = 1;
-inline constexpr int NO_WAY_BACK = 2;
+inline constexpr int UNCERTAIN_DEAD_END = 1;
+inline constexpr int DEAD_END = 2;
 // safety.py:231: segment index of the parent's tiles in escape_check's search (never frees)
 inline constexpr int BLOCKED = -(1 << 30);
 
@@ -120,7 +120,7 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
 // tiles[k-1..0]) is sure to have no room on its first turn. The parent (tiles[k:], >= 0) is held still and
 // blocks; a dragon seen this round blocks the first step, but no later one (max_age -1). Every first step from
 // tiles[0] is tried: kelp, the child's body, the parent and a dragon seen this round are skipped; a portal with an unknown exit (nbr -2) is not a sure trap (false); a pearl
-// on the step grows the child by one. Any room-search code but NO_WAY_BACK (ROOM, or fog UNKNOWN_NO_PATH) is a
+// on the step grows the child by one. Any room-search code but DEAD_END (ROOM, or fog UNCERTAIN_DEAD_END) is a
 // way out (false). tiles empty or an unknown tail (tiles[0] < 0): false. -1 tiles in the child or the parent
 // are skipped (neither body nor blocked). k is clamped to [0, len(tiles)]. Not cached.
 bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, int now,

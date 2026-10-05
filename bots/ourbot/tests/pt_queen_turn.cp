@@ -540,7 +540,7 @@ PT_TEST(queen_turn__test_least_risky_takes_a_flagged_room_step_over_a_clear_dead
     kelp_edge(m, 10, 8, E);
     kelp_edge(m, 10, 8, W);
     intel::board.reported = {m.idx(14, 10)};   // 3 east of E's step, 4 steps on foot; 4 east of N's step
-    CHECK_EQ(raw_code(m, body, 10, 8), safety::NO_WAY_BACK);
+    CHECK_EQ(raw_code(m, body, 10, 8), safety::DEAD_END);
     CHECK_EQ(raw_code(m, body, 11, 9), safety::ROOM);
     CHECK(!flagged(m, body, 10, 8));
     CHECK(flagged(m, body, 11, 9));
@@ -558,7 +558,7 @@ PT_TEST(queen_turn__test_least_risky_takes_a_clear_fog_step_over_a_flagged_room_
     kelp_edge(m, 10, 7, W);
     m.set_edge(m.idx(10, 7), N, 0, -1);
     intel::board.reported = {m.idx(14, 10)};
-    CHECK_EQ(raw_code(m, body, 10, 8), safety::UNKNOWN_NO_PATH);
+    CHECK_EQ(raw_code(m, body, 10, 8), safety::UNCERTAIN_DEAD_END);
     CHECK_EQ(raw_code(m, body, 11, 9), safety::ROOM);
     CHECK(!flagged(m, body, 10, 8));
     CHECK(flagged(m, body, 11, 9));
@@ -578,8 +578,8 @@ PT_TEST(queen_turn__test_least_risky_with_every_step_a_dead_end_takes_the_clear_
     }
     kelp_edge(m, 14, 9, E);
     intel::board.reported = {m.idx(14, 9)};   // 4 east of N's step: only E is in its 7x7 box
-    CHECK_EQ(raw_code(m, body, 10, 8), safety::NO_WAY_BACK);
-    CHECK_EQ(raw_code(m, body, 11, 9), safety::NO_WAY_BACK);
+    CHECK_EQ(raw_code(m, body, 10, 8), safety::DEAD_END);
+    CHECK_EQ(raw_code(m, body, 11, 9), safety::DEAD_END);
     CHECK(!flagged(m, body, 10, 8));
     CHECK(flagged(m, body, 11, 9));
     CHECK_EQ(queen_turn::_least_risky(m, body, m.idx(10, 9), NOW), N);   // as before #34
@@ -590,7 +590,7 @@ PT_TEST(queen_turn__test_968480_cornered_queen_runs_past_a_far_report_not_into_t
     // ladder match 968480 round 379, on a 20x20 board: the queen, length 9, head (19, 1) facing E. A kelp
     // column runs down the east side of x = 19 (so E is kelp); W is her body. N (19, 0) is a one-tile dead end;
     // S (19, 2) has room. Sonar reported an enemy at (1, 5): Chebyshev 3 of S across the wrap, but 18 steps
-    // away on foot past the kelp column. Before #34 she took N (clear, NO_WAY_BACK), split down to 2 and died.
+    // away on foot past the kelp column. Before #34 she took N (clear, DEAD_END), split down to 2 and died.
     mapping::Map m = blank(20, 20, NOW);
     see_all(m);
     for (int y = 0; y < 20; ++y) kelp_edge(m, 19, y, E);

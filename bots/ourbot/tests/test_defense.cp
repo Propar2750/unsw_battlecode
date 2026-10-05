@@ -1,6 +1,6 @@
 // Hand tests for defense (Task 23) on what the golden cases don't reach:
 // - choose's ranking and its DEFENSE_ROOM_CHECKS cap with Python's slice rule (a negative cap counts from the
-//   end; 0 checks nothing and returns (-1, NO_WAY_BACK, 0, 0)). The queen-survival tests do this with a
+//   end; 0 checks nothing and returns (-1, DEAD_END, 0, 0)). The queen-survival tests do this with a
 //   monkeypatched trap_class (not recorded); here the trap classes are seeded into safety's turn cache,
 //   which trap_class reads first, under the same (body, room_tiles, cross_portals) key;
 // - TRAP_NAMES, including a code it lacks (KeyError).
@@ -43,7 +43,7 @@ using C = std::tuple<int, int, int, int>;
 TEST(defense_choose_ranking_like_fake_choose)
 {
     const mapping::Map m(16, 16);
-    const int ROOM = safety::ROOM, MAYBE = safety::UNKNOWN_NO_PATH, TRAPPED = safety::NO_WAY_BACK;
+    const int ROOM = safety::ROOM, MAYBE = safety::UNCERTAIN_DEAD_END, TRAPPED = safety::DEAD_END;
     const int cap = hp::DEFENSE_ROOM_CHECKS;
     hp::DEFENSE_ROOM_CHECKS = 8;
     // test_queen_survival.py §4 asserts
@@ -89,8 +89,8 @@ TEST(defense_choose_ranking_like_fake_choose)
 TEST(defense_trap_names)
 {
     CHECK_EQ(defense::TRAP_NAMES[safety::ROOM], std::string("ROOM"));
-    CHECK_EQ(defense::TRAP_NAMES[safety::UNKNOWN_NO_PATH], std::string("MAYBE"));
-    CHECK_EQ(defense::TRAP_NAMES[safety::NO_WAY_BACK], std::string("TRAPPED"));
+    CHECK_EQ(defense::TRAP_NAMES[safety::UNCERTAIN_DEAD_END], std::string("MAYBE"));
+    CHECK_EQ(defense::TRAP_NAMES[safety::DEAD_END], std::string("TRAPPED"));
     bool threw = false;
     try {
         (void)defense::TRAP_NAMES[3];
