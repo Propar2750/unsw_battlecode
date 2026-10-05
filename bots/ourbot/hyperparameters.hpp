@@ -39,6 +39,9 @@ inline bool EXPLORE = true;   // hyperparameters.py:46
 inline int EXPLORE_RADIUS = 20;   // hyperparameters.py:47
 inline int EXPLORE_TRIES = 7;   // hyperparameters.py:48
 inline int EXPLORE_ALLY_PENALTY = 3;   // hyperparameters.py:49
+// C++ only, spec 2026-10-05-explore-target (explorer)
+inline int EXPLORE_BLACKLIST_ROUNDS = 20;   // a dead-end refused candidate is skipped this many rounds; 0 = off
+inline int EXPLORE_STICKY_MARGIN = 3;   // last round's target is dropped for one this many steps closer; 0 = off
 inline int MERGE_ROUNDS = 75;   // hyperparameters.py:52
 inline int MERGE_TARGET_MAX_AGE = 7;   // hyperparameters.py:53
 inline int MERGE_WALK_MAX_NODES = 200;   // hyperparameters.py:54
