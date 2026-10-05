@@ -591,6 +591,8 @@ PT_TEST(normal_turn__test_pocket_early_split_at_length_4_with_2_pearls_ahead)
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));   // the old tail (2 segments) walks off, 2 stay on the route
     CHECK_EQ(normal_turn::pocket_left, r->steps + 1);   // the tag is kept, as _send_route would set it
+    CHECK_EQ(intel::board.claims, (std::vector<int>{m.idx(10, 8), m.idx(10, 7)}));   // issue #43: both pearls ahead
+    CHECK_EQ(intel::board.claims, r->targets);
     const std::string want = "POCKET early " + std::to_string(EARLY) + " 2 2";
     CHECK(std::find(ct.logs.begin(), ct.logs.end(), want) != ct.logs.end());
 }
@@ -654,6 +656,7 @@ PT_TEST(normal_turn__test_no_pocket_early_split_when_may_split_is_false)
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
         CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
         CHECK_EQ(normal_turn::pocket_left, 0);
+        if (r) CHECK_EQ(intel::board.claims, std::vector<int>{r->targets.at(0)});   // issue #43: ROOM claims one
     }
     actions::take();
     safety::clear_cache();
@@ -798,11 +801,23 @@ PT_TEST(normal_turn__test_first_turn_takes_the_flagged_step_when_it_is_the_only_
 PT_TEST(normal_turn__test_a_sent_route_claims_its_first_pearl)
 {
     fresh();
+    hp::POCKET_CLAIM_ALL = false;   // issue #43 off: v22's single claim
     auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
     new_turn(ct, m, EARLY);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
     CHECK_EQ(intel::board.claims, std::vector<int>{m.idx(10, 9)});
     CHECK_EQ(sonar_word(ct, m, body, EARLY), std::optional<std::string>(py_tuple(communication::TYPE_PEARL_CLAIM, 10, 9)));
+}
+
+// issue #43: a POCKET route claims every target, in route order
+PT_TEST(normal_turn__test_a_sent_pocket_route_claims_every_pearl)
+{
+    fresh();
+    auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
+    new_turn(ct, m, EARLY);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(intel::board.claims, (std::vector<int>{m.idx(10, 9), m.idx(10, 8), m.idx(10, 7)}));
+    CHECK_EQ(sonar_word(ct, m, body, EARLY), std::optional<std::string>("(5, 10, 9, 10, 8, 10, 7)"));
 }
 
 PT_TEST(normal_turn__test_a_tagged_pocket_route_claims_too)
@@ -909,11 +924,11 @@ PT_TEST(normal_turn__test_last_claim_rolls_over_and_our_own_claim_coming_back_is
     auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
     new_turn(ct, m, EARLY);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
-    const int p = m.idx(10, 9);
-    // next turn: an ally (or our own ray) claims the same pearl: first claim heard wins, ours
-    ct.sonar_in = {communication::encode_claim({{10, 9}}), communication::encode_claim({{3, 3}})};
+    const std::vector<int> ps{m.idx(10, 9), m.idx(10, 8), m.idx(10, 7)};   // issue #43: the whole pocket
+    // next turn: an ally (or our own ray) claims the same pearls: first claim heard wins, ours
+    ct.sonar_in = {communication::encode_claim({{10, 9}, {10, 7}}), communication::encode_claim({{3, 3}})};
     new_turn(ct, m, EARLY + 1);
-    CHECK_EQ(intel::board.last_claims, std::vector<int>{p});
+    CHECK_EQ(intel::board.last_claims, ps);
     CHECK(intel::board.claims.empty());
     CHECK_EQ(items(intel::claimed), (std::vector<std::pair<int, int>>{{m.idx(3, 3), EARLY + 2}}));
 }
@@ -972,5 +987,5 @@ PT_TEST(normal_turn__test_claims_on_with_a_known_queen_send_queen_claim)
     new_turn(ct, m, EARLY);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
     CHECK_EQ(sonar_word(ct, m, body, EARLY),
-             std::optional<std::string>(py_tuple(communication::TYPE_QUEEN_CLAIM, 3, 3, EARLY % 4, 10, 9)));
+             std::optional<std::string>(py_tuple(communication::TYPE_QUEEN_CLAIM, 3, 3, EARLY % 4, 10, 9, 10, 8, 10, 7)));
 }

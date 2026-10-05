@@ -29,6 +29,15 @@ void _claim(int idx)
     if (hp::PEARL_CLAIMS) intel::board.claims = {idx};
 }
 
+void _claim_route(const routes::Route& r)
+{
+    if (!hp::PEARL_CLAIMS) return;
+    if (r.kind == routes::POCKET && hp::POCKET_CLAIM_ALL)
+        intel::board.claims = r.targets;   // allies leave the whole pocket to us
+    else
+        intel::board.claims = {r.targets.at(0)};
+}
+
 bool _below_limit(unswbc::Controller& ct) { return ct.get_unit_count() < unit_limit - 1; }
 
 namespace {
@@ -228,6 +237,7 @@ bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const st
     if (!actions::may_split(ct, child, false) || safety::split_trapped(m, tiles, child, now, POL)) return false;
     actions::split(ct, child);   // the old tail walks off; 2 segments stay on the route
     pocket_left = r.kind == routes::POCKET ? r.steps + 1 : 0;
+    _claim_route(r);   // the parent stays on r: claim it as _send_route would
     if (config::DEBUG) ct.output_log("POCKET early", now, child, r.pearls);
     return true;
 }
@@ -240,7 +250,7 @@ bool _send_route(unswbc::Controller& ct, const mapping::Map& m, const std::vecto
     // a FOG route sprints with the room check, so it takes the steps plan() verified (pocket_left stays 0)
     if (movement::sprint(ct, m, tiles, head, r->path, now, targets, r->kind == routes::FOG, POL, {}, friendly).empty())
         return false;
-    _claim(r->targets.at(0));
+    _claim_route(*r);
     if (r->kind == routes::POCKET) {
         pocket_left = r->steps + 1;
         if (config::DEBUG)

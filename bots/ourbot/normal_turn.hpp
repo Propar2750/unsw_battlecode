@@ -29,7 +29,7 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
 std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
                        int now);
 // Issue #36 (docs/specs/2026-10-04-pocket-early-split.md): split off L - 2 now while route r still has 2+ pearls
-// ahead. True if the split was sent; sets the pocket tag from r.kind as _send_route would.
+// ahead. True if the split was sent; sets the pocket tag from r.kind and the claims (issue #43) as _send_route would.
 bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int now,
                          const routes::Route& r);
 // normal_turn.py:369. True if route r (nullopt = None) was sent; sets the pocket tag from r.kind.
@@ -37,6 +37,8 @@ bool _send_route(unswbc::Controller& ct, const mapping::Map& m, const std::vecto
                  const std::optional<routes::Route>& r, bool friendly = true);
 // normal_turn.py:401. intel::board.claims = {idx} if hp::PEARL_CLAIMS.
 void _claim(int idx);
+// Issue #43: if hp::PEARL_CLAIMS, claims every target of a POCKET route (hp::POCKET_CLAIM_ALL), else targets[0].
+void _claim_route(const routes::Route& r);
 // normal_turn.py:415. ct.get_unit_count() < unit_limit - 1: the last slot is the queen's
 // (docs/specs/2026-10-04-queen-slot.md).
 bool _below_limit(unswbc::Controller& ct);
