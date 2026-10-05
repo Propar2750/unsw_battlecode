@@ -529,3 +529,63 @@ PT_TEST(movement__test_normal_trapped_split_unchanged_by_certain_death)
     auto [m2, h] = boxed_with_head(1);
     CHECK_EQ(movement::trapped_split(ct, m2, h, 1, NORMAL), 4);   // a dragon side changes nothing: all but 2
 }
+
+// --- A: only the neck is a permanent "self" side (spec docs/specs/2026-10-05-queen-escape-split.md §A) ---
+
+namespace {
+// A 20x20 board, the queen L6 at head (5, 5): neck S (5, 6), then (4, 6), segment 3 on W (4, 5), (3, 5), tail
+// (3, 6). Kelp N and E of her head; kelp W and S of the tail, so the child's head (old tail) has no free step.
+mapping::Map queen_coil()
+{
+    mapping::Map m = make(20, 20);
+    m.my_team = 0;
+    set_body(m, {{5, 5}, {5, 6}, {4, 6}, {4, 5}, {3, 5}, {3, 6}});
+    for (int d : {N, E}) m.set_edge(m.idx(5, 5), d, 2, -1);
+    for (int d : {S, W}) m.set_edge(m.idx(3, 6), d, 2, -1);
+    return m;
+}
+}  // namespace
+
+PT_TEST(movement__test_certain_death_own_segment_3_is_not_a_wall)
+{
+    mapping::Map m = queen_coil();
+    const int h = m.idx(5, 5);
+    CHECK_EQ(movement::why_not(m, h, W, 1, QUEEN), std::string("self"));
+    CHECK_EQ(m.self_index(m.idx(4, 5)), 3);
+    CHECK(!movement::certain_death(m, h, 1, QUEEN));   // segment 3 frees as she splits
+    FakeCt ct(20, 20, {5, 5}, 6, 0);
+    CHECK_EQ(movement::trapped_split(ct, m, h, 1, QUEEN), hp::QUEEN_FALLBACK_SPLIT);
+    CHECK_EQ(movement::trapped(ct, m, h, 1, QUEEN), std::string("split"));
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));   // v24's 2-split, not L - 2
+}
+
+PT_TEST(movement__test_certain_death_her_tail_on_a_side_is_not_a_wall)
+{
+    // L4 coiled: head (5, 5), neck S (5, 6), (4, 6), tail W (4, 5); kelp N and E
+    mapping::Map m = make(20, 20);
+    m.my_team = 0;
+    set_body(m, {{5, 5}, {5, 6}, {4, 6}, {4, 5}});
+    for (int d : {N, E}) m.set_edge(m.idx(5, 5), d, 2, -1);
+    CHECK(!movement::certain_death(m, m.idx(5, 5), 1, QUEEN));
+}
+
+PT_TEST(movement__test_certain_death_portal_sides_and_neck)
+{
+    mapping::Map m = queen_box(6);
+    const int h = m.idx(5, 5);
+    m.set_edge(h, N, 3, 4);
+    m.set_edge(h, E, 3, 5);   // two portals she won't cross, kelp W, neck S
+    CHECK(movement::certain_death(m, h, 1, QUEEN));
+    FakeCt ct(20, 20, {5, 5}, 6, 0);
+    CHECK_EQ(movement::trapped_split(ct, m, h, 1, QUEEN), 4);   // L - 2, as in #34
+}
+
+PT_TEST(movement__test_certain_death_self_wall_slot_is_the_neck)
+{
+    mapping::Map m = queen_box(6);
+    const int h = m.idx(5, 5);
+    m.set_edge(h, W, 3, 4);   // an unlinked portal W with our unseen neck behind it (selfbody step 4b)
+    m.self_wall = h * 4 + W;
+    CHECK_EQ(movement::why_not(m, h, W, 1, QUEEN), std::string("self"));
+    CHECK(movement::certain_death(m, h, 1, QUEEN));
+}

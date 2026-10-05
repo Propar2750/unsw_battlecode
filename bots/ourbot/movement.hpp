@@ -35,8 +35,10 @@ int first_safe(const mapping::Map& m, int head, int d, int now, const policy::Po
 int last_resort(const mapping::Map& m, int head, int now, const policy::Policy& pol);                 // :101
 int portal_step(const mapping::Map& m, int head, int now);                                             // :120
 // #34 (spec docs/specs/2026-10-04-queen-death-34.md §3): a box nothing can open. True iff every direction's
-// why_not is non-empty and none is "dragon" (each side is kelp/wall, a portal she won't cross, her own body, ...);
-// a side blocked by any dragon seen this round (ally or enemy) may open, so false. head < 0: false.
+// why_not is non-empty and none is "dragon" (each side is kelp/wall, a portal she won't cross, or her neck);
+// a side blocked by any dragon seen this round (ally or enemy) may open, so false. A "self" side counts only if
+// it is the neck (self_index 1) or the self_wall slot; any other own segment frees as she splits, so false
+// (spec docs/specs/2026-10-05-queen-escape-split.md §A). head < 0: false.
 bool certain_death(const mapping::Map& m, int head, int now, const policy::Policy& pol);
 // The k _trapped splits off: the queen L - MIN_SIZE (she keeps 2) on certain_death, else QUEEN_FALLBACK_SPLIT;
 // a normal dragon L - 2. Whether the split is allowed is may_split's call.

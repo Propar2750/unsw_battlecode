@@ -102,6 +102,8 @@ std::string trapped(unswbc::Controller& ct, const mapping::Map& m, int head, int
 }
 
 // #34 §3. Asked only of a dragon with no legal step (_trapped's callers), so every why_not is non-empty there.
+// Spec 2026-10-05-queen-escape-split.md §A: of her own body only the neck (self_index 1, or the self_wall slot:
+// the neck behind an unlinked portal) never moves; any other segment frees as she splits, so not certain.
 bool certain_death(const mapping::Map& m, int head, int now, const policy::Policy& pol)
 {
     if (head < 0)
@@ -110,6 +112,11 @@ bool certain_death(const mapping::Map& m, int head, int now, const policy::Polic
         const std::string reason = why_not(m, head, d, now, pol);
         if (reason.empty() || reason == "dragon")
             return false;
+        if (reason == "self" && head * 4 + d != m.self_wall) {
+            const int nxt = py_at(m.nbr, head * 4 + d);   // why_not's "self" here: m.is_self(nxt), so nxt >= 0
+            if (nxt < 0 || m.self_index(nxt) != 1)
+                return false;
+        }
     }
     return true;
 }
