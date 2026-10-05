@@ -22,7 +22,7 @@ dragon (``documentation/official/protocol.md``):
 
 Edge cases:
 - A split child's segments are the parent's tail reversed; segment j faces the opposite of the parent segment
-  that pointed at it (the one a step closer to the parent's head), i.e. towards the child's head. Its head faces
+  that pointed at it (the one a step closer to the parent's tail), i.e. towards the child's head. Its head faces
   ``child_facing``.
 - Initial dragons (map ``DRAGON`` lines) face from their first two segments (``initial_state``), and body
   segments face their wrapped neighbour towards the head.
