@@ -3,6 +3,12 @@
 Date: 2026-10-05
 Branch: `feat/early-push` (off main b7c9840), worktree `../unsw_battlecode-early-push`
 Test maps: issue #49
+Status: **REVERTED** on main (branch `revert/early-push`). The code lives in tag `v29` (ladder sub 17885). Ladder
+review `lab/ladder_review/v29/early_push_review.md` (v27b 60 games vs v29 151): heads 3.9 tiles nearer the centre in
+r20-39, but spawn share and dragon counts unchanged, win rate flat (38% vs 38%), and on centre-poor maps spawn share
+-9 pt and win rate about -22 pt. User: "yeah the map samples are small and ig we need a more robust strategy" and
+"also revert the exploration change locally and i will make the older version the active version on the site". To
+bring it back, revert the revert commit; don't re-merge.
 
 ## What the user said (verbatim)
 

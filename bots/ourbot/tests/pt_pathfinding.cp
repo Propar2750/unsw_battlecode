@@ -317,32 +317,6 @@ PT_TEST(pathfinding__test_astar_uses_portal_shortcut)
     CHECK_EQ(torus_dist(m, s, t), 30);             // the plain heuristic would overestimate
 }
 
-// C++ only, spec 2026-10-05-early-push: portals = false never steps through a portal edge, linked or not
-PT_TEST(pathfinding__astar_without_portals_never_steps_through_one)
-{
-    auto m = make(30, 30);
-    const int s = m.idx(0, 0), t = m.idx(15, 15);
-    m.set_edge(m.idx(1, 0), E, 3, 4);
-    m.set_edge(m.idx(14, 15), E, 3, 4);            // linked: east across (1,0) lands on (15,15)
-    CHECK_EQ(std::get<1>(astar(m, s, t, 1)).value().size(), 2u);   // the default still takes the portal
-    auto [code, p] = astar(m, s, t, 1, 0, -1, false, false);
-    CHECK_EQ(code, pathfinding::FOUND);
-    CHECK(p.has_value() && walk(m, s, *p) == t);
-    if (p) CHECK_EQ(static_cast<int>(p->size()), torus_dist(m, s, t));   // on foot: 30 steps
-    // (15,15) boxed in by kelp but for its west side, the portal: reachable only through it
-    for (int d : {N, E, S}) m.set_edge(t, d, 2, -1);
-    CHECK_EQ(std::get<0>(astar(m, s, t, 1)), pathfinding::FOUND);
-    CHECK(astar(m, s, t, 1, 0, -1, false, false) == ar(pathfinding::UNREACHABLE));
-    CHECK(astar(m, s, t, 1, 0, -1, true, false) == ar(pathfinding::UNREACHABLE));   // ignore_dragons too
-    // an unlinked portal (exit unknown) is never stepped through either way
-    auto m2 = make(20, 20);
-    const int a = m2.idx(5, 5), b = m2.idx(5, 4);
-    for (int d : {E, S, W}) m2.set_edge(a, d, 2, -1);
-    m2.set_edge(a, N, 3, 7);
-    CHECK(astar(m2, a, b, 1) == ar(pathfinding::UNREACHABLE));
-    CHECK(astar(m2, a, b, 1, 0, -1, false, false) == ar(pathfinding::UNREACHABLE));
-}
-
 PT_TEST(pathfinding__test_astar_unreachable)
 {
     auto m = make();
