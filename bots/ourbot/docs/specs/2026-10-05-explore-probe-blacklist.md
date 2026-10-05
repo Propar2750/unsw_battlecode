@@ -65,3 +65,17 @@ rounds for 100+ rounds (B#5 mirrors it).
 - `EXPLORE_PROBE_BLACKLIST_ROUNDS = 0`: no blacklist on a probe refusal;
 - a kept (sticky) target refused by the probe is blacklisted and the other direction is taken;
 - the g07 shape: two adjacent crossing candidates, both exits probe-blocked → after two refusals neither is picked.
+
+## Lab check (2026-10-05)
+
+Explore-only self-play, 22 genmaps, explore-target (before) vs this fix:
+
+| | explore-target | + probe blacklist |
+|---|---|---|
+| normal flip-flops / 100 consecutive explore pairs | 1.50 | 0.03 |
+| normal head oscillation / 100 explore turns | 1.73 | 0.01 |
+| team coverage r50 / r100 | 78.3 / 89.5% | 79.9 / 90.4% |
+| normal dragons died | 105/113 | 105/113 |
+
+g07_max_maze: the A#4 / B#5 ping-pong (59 / 53 oscillations) is gone; 6 `EXPLORE black ... probe` lines in that game.
+`portals` (2 games): no oscillation or flip-flops either way.
