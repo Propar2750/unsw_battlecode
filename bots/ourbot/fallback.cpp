@@ -16,15 +16,15 @@ std::tuple<int, int> _pick(const mapping::Map& m, const std::vector<int>& body_t
         if (nxt < 0) continue;
         const auto [code, room] = safety::_safety(m, body_tiles, {nxt}, now, py_at(m.pearl, nxt) != 0, pol);   // #45
         if (code == safety::ROOM) return {d, code};
-        if (code == safety::UNKNOWN_NO_PATH) {
+        if (code == safety::UNCERTAIN_DEAD_END) {
             if (unknown < 0) unknown = d;
         } else if (room > best_room) {          // strict: the first of equals wins
             best = d;
             best_room = room;
         }
     }
-    if (unknown >= 0) return {unknown, safety::UNKNOWN_NO_PATH};
-    return {best, best_room >= 0 ? safety::NO_WAY_BACK : -1};
+    if (unknown >= 0) return {unknown, safety::UNCERTAIN_DEAD_END};
+    return {best, best_room >= 0 ? safety::DEAD_END : -1};
 }
 
 int fallback_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now, int heading,
@@ -44,7 +44,7 @@ int fallback_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int 
                 unboxed.push_back(d);
         if (!unboxed.empty() && unboxed.size() < dirs.size()) {
             const auto [d, code] = _decide(m, body_tiles, head, now, unboxed, avoid_heads, pol);
-            if (code == safety::ROOM || code == safety::UNKNOWN_NO_PATH) return d;
+            if (code == safety::ROOM || code == safety::UNCERTAIN_DEAD_END) return d;
         }
     }
     return std::get<0>(_decide(m, body_tiles, head, now, dirs, avoid_heads, pol));
@@ -62,7 +62,7 @@ std::tuple<int, int> _decide(const mapping::Map& m, const std::vector<int>& body
         if (clear.size() < dirs.size()) {
             if (clear.empty()) return {SPLIT, -1};
             const auto [d, code] = _pick(m, body_tiles, head, now, clear, pol);
-            if (code != safety::NO_WAY_BACK) return {d, code};
+            if (code != safety::DEAD_END) return {d, code};
             // a portal step with an unknown exit isn't a certain trap: take it over a split
             for (int c : clear)
                 if (m.nbr[static_cast<std::size_t>(base + c)] < 0) return {c, -1};

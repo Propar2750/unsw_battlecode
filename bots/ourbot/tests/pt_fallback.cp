@@ -187,13 +187,13 @@ PT_TEST(fallback__test_fallback_nothing_passes_picks_roomiest_under_room_tiles)
     safety::clear_cache();
     for (int d : {E, W}) {
         auto [code, room] = safety::_safety(m, body, {m.nbr[static_cast<std::size_t>(h * 4 + d)]}, 1, false, pol);
-        CHECK_EQ(code, safety::NO_WAY_BACK);
+        CHECK_EQ(code, safety::DEAD_END);
         CHECK(room < pol.room_tiles);
     }
     CHECK_EQ(fb(m, body, h, N, pol), W);   // heading order would try E first
 }
 
-// --- fallback_dir: ROOM, then UNKNOWN_NO_PATH, then most tiles ---
+// --- fallback_dir: ROOM, then UNCERTAIN_DEAD_END, then most tiles ---
 
 PT_TEST(fallback__test_fallback_prefers_unknown_over_bigger_certain_trap)
 {
@@ -274,7 +274,7 @@ PT_TEST(fallback__test_clear_directions_all_certain_traps_split)
     // #26: our turn-start length 7 > enemy 3
     auto p = pocket_beside_head();
     safety::clear_cache();
-    CHECK_EQ(safety::safe_check(p.m, p.body, {p.m.idx(6, 5)}, 1, false, NORMAL), safety::NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(p.m, p.body, {p.m.idx(6, 5)}, 1, false, NORMAL), safety::DEAD_END);
     CHECK_EQ(fb(p.m, p.body, p.h, N, NORMAL), fallback::SPLIT);
     CHECK_EQ(fb(p.m, p.body, p.h, N, NORMAL, false), N);   // room up there
 }

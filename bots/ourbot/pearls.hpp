@@ -17,7 +17,7 @@ inline PyDict<int, int>& claimed = intel::claimed;   // pearls.py:18: the same d
 using PearlResult = std::optional<std::tuple<int, int, std::vector<int>>>;
 
 // pearls.py:46. Closest pearl we can walk to without sprinting, with room after eating it and every pearl on the
-// way (#45); vetoes NO_WAY_BACK pearls.
+// way (#45); vetoes DEAD_END pearls.
 PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
                                const policy::Policy& pol);
 // pearls.py:162. Closest remembered pearl beyond PEARL_RADIUS (first step checked only).

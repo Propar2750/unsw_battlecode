@@ -378,8 +378,8 @@ PT_TEST(movement__test_sprint_shortened_by_an_enemy_head_in_reach_of_the_end)
     CHECK_EQ(steps(m, column(m, 5), {N, N}), (Ints{N}));
 }
 
-// Python stubs safe_check (NO_WAY_BACK when the end is (5, 5), else ROOM). Here (5, 5) is a real dead end
-// (kelp on its N, E, W edges), so the real safe_check gives NO_WAY_BACK for the 2-step end only.
+// Python stubs safe_check (DEAD_END when the end is (5, 5), else ROOM). Here (5, 5) is a real dead end
+// (kelp on its N, E, W edges), so the real safe_check gives DEAD_END for the 2-step end only.
 PT_TEST(movement__test_sprint_room_check_shortens)
 {
     auto m = open_board();

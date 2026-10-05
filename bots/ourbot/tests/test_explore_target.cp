@@ -59,7 +59,7 @@ Start start(const XYs& unknown = {})
 }
 
 // Seals the 1-wide corridor (8, 9) .. (8, 6) north of the head: kelp on its W and E sides and north of (8, 6). The
-// only way out is back through our own neck, so stepping N is NO_WAY_BACK (with TRAIL_GAP 1000: no trail round our
+// only way out is back through our own neck, so stepping N is DEAD_END (with TRAIL_GAP 1000: no trail round our
 // own body counts as room).
 void pocket_north(mapping::Map& m)
 {
@@ -101,7 +101,7 @@ PT_TEST(explore_target__dead_end_blacklists_the_candidate_and_its_first_step)
     // (8, 7) at 3 and (8, 6) at 4 both start N into the sealed corridor; (13, 10) at 5 starts E
     Start st = start({{8, 7}, {8, 6}, {13, 10}});
     pocket_north(st.m);
-    CHECK_EQ(safety::safe_check(st.m, st.body, {st.m.idx(8, 9)}, 1, false, policy::NORMAL), safety::NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(st.m, st.body, {st.m.idx(8, 9)}, 1, false, policy::NORMAL), safety::DEAD_END);
     config::DEBUG = true;
     CHECK_EQ(first(st, 1), E);
     CHECK(explorer::blacklist == bl({{key(st.m, 8, 7), 21}, {key(st.m, 8, 6), 21}}));   // until: round 1 + 20

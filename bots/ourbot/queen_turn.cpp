@@ -31,8 +31,8 @@ const policy::Policy& POL = policy::QUEEN;
 int _code_rank(int code)
 {
     if (code == safety::ROOM) return 0;
-    if (code == safety::UNKNOWN_NO_PATH) return 1;
-    if (code == safety::NO_WAY_BACK) return 2;
+    if (code == safety::UNCERTAIN_DEAD_END) return 1;
+    if (code == safety::DEAD_END) return 2;
     throw std::out_of_range("_CODE_RANK");
 }
 }  // namespace
@@ -61,7 +61,7 @@ static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const s
         }
         if (hp::ROUTES) {
             const std::optional<routes::Route> r = routes::plan(m, head, now, tiles, false, false, POL);
-            // FOG routes sprint with the room check; her policy never gives her one (fog is ROOM or NO_WAY_BACK)
+            // FOG routes sprint with the room check; her policy never gives her one (fog is ROOM or DEAD_END)
             if (r.has_value() &&
                 !movement::sprint(ct, m, tiles, head, r->path, now,
                                   std::set<int>(r->targets.begin(), r->targets.end()), r->kind == routes::FOG, POL)
@@ -192,13 +192,13 @@ int _least_risky(const mapping::Map& m, const std::vector<int>& tiles, int head,
     const std::vector<int>& nbr = m.nbr;
     const std::vector<int>& pearl = m.pearl;
     int best = -1;
-    // #34 (spec docs/specs/2026-10-04-queen-death-34.md §1a): a sure dead end (NO_WAY_BACK) ranks below any
+    // #34 (spec docs/specs/2026-10-04-queen-death-34.md §1a): a sure dead end (DEAD_END) ranks below any
     // enemy flag; room and raw fog still rank below the flag. Then clear first, then ROOM < fog, then most room.
     std::optional<std::tuple<bool, bool, int, int>> best_key;
     for (int d : legal) {
         const int nxt = py_at(nbr, head * 4 + d);
         const auto [code, count] = safety::_safety(m, tiles, {nxt}, now, py_at(pearl, nxt) != 0, policy::NORMAL);
-        const std::tuple<bool, bool, int, int> key{code == safety::NO_WAY_BACK,
+        const std::tuple<bool, bool, int, int> key{code == safety::DEAD_END,
                                                    safety::enemy_check(m, nxt, now, tiles, POL), _code_rank(code),
                                                    -count};
         if (!best_key.has_value() || key < *best_key) {

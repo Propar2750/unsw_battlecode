@@ -111,7 +111,7 @@ TEST(split_trapped_sealed_dead_end)
     Map m = walled();
     CHECK(safety::split_trapped(m, body5(m), 2, NOW28, POL28));   // no free first step at all
     north_pocket(m);
-    CHECK(safety::split_trapped(m, body5(m), 2, NOW28, POL28));   // one step into a 2-tile dead end: NO_WAY_BACK
+    CHECK(safety::split_trapped(m, body5(m), 2, NOW28, POL28));   // one step into a 2-tile dead end: DEAD_END
 }
 
 TEST(split_trapped_one_open_exit)
@@ -143,7 +143,7 @@ TEST(split_trapped_fogged_exit_is_room)
 {
     Map m = walled();
     north_pocket(m);
-    fog(m, 2, 1, mapping::N);                                      // the pocket's end was never seen: UNKNOWN_NO_PATH
+    fog(m, 2, 1, mapping::N);                                      // the pocket's end was never seen: UNCERTAIN_DEAD_END
     CHECK(!safety::split_trapped(m, body5(m), 2, NOW28, POL28));
 }
 

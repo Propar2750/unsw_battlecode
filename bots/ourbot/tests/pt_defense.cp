@@ -79,7 +79,7 @@ std::tuple<int, int, int, int> seeded_choose(const mapping::Map& m,
 }
 using C = std::tuple<int, int, int, int>;
 using Cands = std::vector<std::tuple<int, int, int, int, int>>;
-const int ROOM = safety::ROOM, MAYBE = safety::UNKNOWN_NO_PATH, TRAPPED = safety::NO_WAY_BACK;
+const int ROOM = safety::ROOM, MAYBE = safety::UNCERTAIN_DEAD_END, TRAPPED = safety::DEAD_END;
 
 }  // namespace
 
@@ -122,7 +122,7 @@ PT_TEST(defense__test_room_beats_fog_that_is_only_maybe_room)
     auto [ct, m, body] = setup(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, walls, {{9, {true, 2}}});
     auto ends = defense::end_tiles(m, body.tiles, m.idx(10, 10), NOW, 3);
     CHECK_EQ(std::get<0>(safety::trap_class(m, std::get<2>(ends.get(m.idx(9, 10))), NOW, defense::POL)),
-             safety::UNKNOWN_NO_PATH);
+             safety::UNCERTAIN_DEAD_END);
     CHECK(defense::defend(ct, m, body, NOW) == true);
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
 }

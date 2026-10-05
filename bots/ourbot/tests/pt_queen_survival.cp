@@ -562,7 +562,7 @@ PT_TEST(queen_survival__test_trap_class_room_maybe_trapped)
         const auto body = tiles(m, Tiles{{2, 5}, {3, 5}, {4, 5}});
         CHECK_EQ(std::get<0>(safety::trap_class(m, body, NOW, QUEEN)), safety::ROOM);
     }
-    // a dead end whose far edge is unseen: maybe trapped (the queen's safe_check calls it NO_WAY_BACK)
+    // a dead end whose far edge is unseen: maybe trapped (the queen's safe_check calls it DEAD_END)
     Tiles dead_end;
     for (int x = 2; x < 9; ++x) dead_end.push_back({x, 5});
     dead_end.push_back({8, 6});
@@ -572,12 +572,12 @@ PT_TEST(queen_survival__test_trap_class_room_maybe_trapped)
     carve(m, dead_end, {{8, 7, S}});
     const auto body = tiles(m, Tiles{{5, 5}, {6, 5}, {7, 5}});
     const auto [code, reached] = safety::trap_class(m, body, NOW, QUEEN);
-    CHECK(code == safety::UNKNOWN_NO_PATH && reached > 0);
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, false, QUEEN), safety::NO_WAY_BACK);
+    CHECK(code == safety::UNCERTAIN_DEAD_END && reached > 0);
+    CHECK_EQ(safety::safe_check(m, body, {}, NOW, false, QUEEN), safety::DEAD_END);
     // the same dead end, every edge seen: definitely trapped
     mapping::Map m2 = blank(12, 12, NOW);
     carve(m2, dead_end);
-    CHECK_EQ(std::get<0>(safety::trap_class(m2, body, NOW, QUEEN)), safety::NO_WAY_BACK);
+    CHECK_EQ(std::get<0>(safety::trap_class(m2, body, NOW, QUEEN)), safety::DEAD_END);
 }
 
 PT_TEST(queen_survival__test_trap_class_reached_ranks_pockets)
@@ -592,15 +592,15 @@ PT_TEST(queen_survival__test_trap_class_reached_ranks_pockets)
     mapping::Map m2 = blank(12, 12, NOW);
     carve(m2, b);
     const auto big = safety::trap_class(m2, tiles(m2, Tiles{{8, 5}, {7, 5}, {6, 5}}), NOW, QUEEN);
-    CHECK(std::get<0>(small) == std::get<0>(big) && std::get<0>(big) == safety::NO_WAY_BACK);
+    CHECK(std::get<0>(small) == std::get<0>(big) && std::get<0>(big) == safety::DEAD_END);
     CHECK(std::get<1>(big) > std::get<1>(small));
 }
 
 PT_TEST(queen_survival__test_trap_class_empty_body_or_unknown_head)
 {
     mapping::Map m = see_all(blank(12, 12, NOW));
-    CHECK_EQ(safety::trap_class(m, {}, NOW, QUEEN), (std::tuple<int, int>(safety::NO_WAY_BACK, 0)));
-    CHECK_EQ(safety::trap_class(m, {m.idx(2, 2), -1}, NOW, QUEEN), (std::tuple<int, int>(safety::NO_WAY_BACK, 0)));
+    CHECK_EQ(safety::trap_class(m, {}, NOW, QUEEN), (std::tuple<int, int>(safety::DEAD_END, 0)));
+    CHECK_EQ(safety::trap_class(m, {m.idx(2, 2), -1}, NOW, QUEEN), (std::tuple<int, int>(safety::DEAD_END, 0)));
 }
 
 // --- §4 defense.choose ------------------------------------------------------------
@@ -608,7 +608,7 @@ PT_TEST(queen_survival__test_trap_class_empty_body_or_unknown_head)
 PT_TEST(queen_survival__test_a_flagged_room_tile_beats_an_unflagged_trapped_one)
 {
     const mapping::Map m(16, 16);
-    const int ROOM = safety::ROOM, TRAPPED = safety::NO_WAY_BACK;
+    const int ROOM = safety::ROOM, TRAPPED = safety::DEAD_END;
     // Python also asserts the check order calls == [1, 2] (unflagged first); only the count (4th) is visible.
     CHECK(fake_choose(m, {{1, 9, 1, TRAPPED, 3}, {2, 2, 1, ROOM, 40}}, {2}) == (C{2, ROOM, 40, 2}));
 }
@@ -616,7 +616,7 @@ PT_TEST(queen_survival__test_a_flagged_room_tile_beats_an_unflagged_trapped_one)
 PT_TEST(queen_survival__test_maybe_beats_trapped_and_trapped_ranks_by_reached)
 {
     const mapping::Map m(16, 16);
-    const int MAYBE = safety::UNKNOWN_NO_PATH, TRAPPED = safety::NO_WAY_BACK;
+    const int MAYBE = safety::UNCERTAIN_DEAD_END, TRAPPED = safety::DEAD_END;
     {
         const C r = fake_choose(m, {{1, 9, 1, TRAPPED, 30}, {2, 1, 1, MAYBE, 2}});
         CHECK(std::get<0>(r) == 2 && std::get<1>(r) == MAYBE);
@@ -628,7 +628,7 @@ PT_TEST(queen_survival__test_maybe_beats_trapped_and_trapped_ranks_by_reached)
 PT_TEST(queen_survival__test_unflagged_before_flagged_within_a_class)
 {
     const mapping::Map m(16, 16);
-    const int MAYBE = safety::UNKNOWN_NO_PATH;
+    const int MAYBE = safety::UNCERTAIN_DEAD_END;
     CHECK_EQ(std::get<0>(fake_choose(m, {{1, 9, 1, MAYBE, 50}, {2, 1, 1, MAYBE, 4}}, {1})), 2);
 }
 
@@ -643,7 +643,7 @@ PT_TEST(queen_survival__test_room_tiles_rank_by_distance_not_by_reached)
 PT_TEST(queen_survival__test_all_flagged_takes_the_best_class)
 {
     const mapping::Map m(16, 16);
-    const int MAYBE = safety::UNKNOWN_NO_PATH, TRAPPED = safety::NO_WAY_BACK;
+    const int MAYBE = safety::UNCERTAIN_DEAD_END, TRAPPED = safety::DEAD_END;
     const C r = fake_choose(m, {{1, 9, 1, TRAPPED, 9}, {2, 5, 1, MAYBE, 3}, {3, 1, 1, MAYBE, 6}}, {1, 2, 3});
     CHECK(std::get<0>(r) == 3 && std::get<1>(r) == MAYBE);
 }
@@ -651,7 +651,7 @@ PT_TEST(queen_survival__test_all_flagged_takes_the_best_class)
 PT_TEST(queen_survival__test_checks_stop_at_the_first_unflagged_room)
 {
     const mapping::Map m(16, 16);
-    const int ROOM = safety::ROOM, TRAPPED = safety::NO_WAY_BACK;
+    const int ROOM = safety::ROOM, TRAPPED = safety::DEAD_END;
     // Python also asserts calls == [2] (2 is the farthest unflagged tile: checked first); here checked == 1.
     const C r = fake_choose(m, {{1, 2, 1, TRAPPED, 5}, {2, 8, 1, ROOM, 75}, {3, 9, 1, ROOM, 75}}, {3});
     CHECK(std::get<3>(r) == 1 && std::get<0>(r) == 2);
@@ -661,7 +661,7 @@ PT_TEST(queen_survival__test_checks_are_capped)
 {
     hp::DEFENSE_ROOM_CHECKS = 8;
     const mapping::Map m(16, 16);
-    const int MAYBE = safety::UNKNOWN_NO_PATH, ROOM = safety::ROOM;
+    const int MAYBE = safety::UNCERTAIN_DEAD_END, ROOM = safety::ROOM;
     std::vector<std::tuple<int, int, int, int, int>> cands;
     for (int t = 1; t < 11; ++t) cands.push_back({t, 20 - t, 1, MAYBE, 1});
     cands.push_back({11, 0, 1, ROOM, 75});   // nearest to the threats: never checked

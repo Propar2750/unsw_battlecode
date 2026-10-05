@@ -44,8 +44,8 @@ struct TrapNames {
     std::string operator[](int code) const
     {
         if (code == safety::ROOM) return "ROOM";
-        if (code == safety::UNKNOWN_NO_PATH) return "MAYBE";
-        if (code == safety::NO_WAY_BACK) return "TRAPPED";
+        if (code == safety::UNCERTAIN_DEAD_END) return "MAYBE";
+        if (code == safety::DEAD_END) return "TRAPPED";
         throw std::out_of_range("TRAP_NAMES");
     }
 };

@@ -348,7 +348,7 @@ bool _end_ok(const mapping::Map& m, const std::vector<int>& body_tiles, const st
         return false;
     if (friendly && safety::friendly_check(m, end, now, before, pol))
         return false;                                 // the end boxes in an ally
-    if (room_check && safety::safe_check(m, final, {}, now, false, pol) == safety::NO_WAY_BACK)
+    if (room_check && safety::safe_check(m, final, {}, now, false, pol) == safety::DEAD_END)
         return false;
     return true;
 }

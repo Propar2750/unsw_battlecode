@@ -93,9 +93,9 @@ std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::Virt
     if (search.found >= 0)
         code = ROOM;
     else if (search.unseen_skipped)
-        code = UNKNOWN_NO_PATH;
+        code = UNCERTAIN_DEAD_END;
     else
-        code = NO_WAY_BACK;
+        code = DEAD_END;
     return {code, count};
 }
 
@@ -103,19 +103,19 @@ std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::Virt
 std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body_tiles,
                              const std::vector<int>& path_tiles, int now, bool eat, const policy::Policy& pol)
 {
-    if (body_tiles.empty()) return {NO_WAY_BACK, 0};
+    if (body_tiles.empty()) return {DEAD_END, 0};
     const std::tuple<int, int> res = _raw(m, final_body(body_tiles, path_tiles, eat), now, pol);
-    if (std::get<0>(res) == UNKNOWN_NO_PATH && !pol.allow_unknown_no_path)
-        return {std::get<1>(res) >= pol.fog_room_tiles ? ROOM : NO_WAY_BACK, std::get<1>(res)};
+    if (std::get<0>(res) == UNCERTAIN_DEAD_END && !pol.allow_unknown_no_path)
+        return {std::get<1>(res) >= pol.fog_room_tiles ? ROOM : DEAD_END, std::get<1>(res)};
     return res;
 }
 
 // safety.py:158-176. The early returns come before _turn_cache (no reset).
 std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now, const policy::Policy& pol)
 {
-    if (final.empty()) return {NO_WAY_BACK, 0};
+    if (final.empty()) return {DEAD_END, 0};
     const int head = final.back();
-    if (head < 0) return {NO_WAY_BACK, 0};
+    if (head < 0) return {DEAD_END, 0};
     auto& cache = _turn_cache(m, now);
     SafetyKey key;
     key.body = final;
@@ -186,7 +186,7 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
         pathfinding::VirtualBody vb(after);
         for (int p : parent) vb.seg.set(p, BLOCKED);
         const auto [code, count] = _room_search(m, vb, nxt, now, -1, pol.room_tiles, pol.cross_portals);
-        res = code == ROOM || (pol.unseen_counts_as_room && code == UNKNOWN_NO_PATH && count >= hp::ESCAPE_FOG_TILES);
+        res = code == ROOM || (pol.unseen_counts_as_room && code == UNCERTAIN_DEAD_END && count >= hp::ESCAPE_FOG_TILES);
         break;
     }
     cache.set(key, SafetyVal(res));
@@ -221,7 +221,7 @@ bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, 
         pathfinding::VirtualBody vb(after);
         for (int p : parent) vb.seg.set(p, BLOCKED);
         const int code = std::get<0>(_room_search(m, vb, nxt, now, -1, pol.room_tiles, pol.cross_portals));
-        if (code != NO_WAY_BACK) return false;               // ROOM, or fog (UNKNOWN_NO_PATH): a way out
+        if (code != DEAD_END) return false;               // ROOM, or fog (UNCERTAIN_DEAD_END): a way out
     }
     return true;
 }

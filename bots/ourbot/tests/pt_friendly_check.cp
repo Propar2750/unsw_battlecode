@@ -520,7 +520,7 @@ PT_TEST(friendly_check__test_end_ok_checks_the_body_from_before_the_last_step)
     CHECK(movement::_end_ok(m, body, bodies, 2, NOW, {}, false, NORMAL, {}, false));
 }
 
-// --- callers: the fallback prefers an unflagged ROOM / UNKNOWN_NO_PATH step, survival first ---
+// --- callers: the fallback prefers an unflagged ROOM / UNCERTAIN_DEAD_END step, survival first ---
 
 PT_TEST(friendly_check__test_fallback_prefers_an_unflagged_step)
 {
@@ -554,7 +554,7 @@ PT_TEST(friendly_check__test_fallback_takes_a_flagged_room_step_over_unflagged_d
     for (int d : {N, E, S}) kelp(m, 6, 7, d);   // (6, 7) and (4, 7): 1-tile dead ends
     for (int d : {N, W, S}) kelp(m, 4, 7, d);
     auto body = ours(m, SOUTH);
-    CHECK_EQ(safety::safe_check(m, body, {m.idx(6, 7)}, NOW, false, NORMAL), safety::NO_WAY_BACK);
+    CHECK_EQ(safety::safe_check(m, body, {m.idx(6, 7)}, NOW, false, NORMAL), safety::DEAD_END);
     CHECK_EQ(fb(m, body), N);
 }
 
