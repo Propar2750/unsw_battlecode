@@ -7,36 +7,180 @@
 #include "pathfinding.hpp"
 #include "safety.hpp"
 #include <algorithm>
+#include <iostream>
 #include <set>
 #include <string>
 
 namespace explorer {
 
+namespace {
+// "x,y" of tile idx, for the DEBUG lines.
+std::string _xy(const mapping::Map& m, int idx)
+{
+    return std::to_string(idx % m.w) + "," + std::to_string(idx / m.w);
+}
+
+// Spec 2026-10-05-explore-target A.5: drops the keys whose window is over (now - since >= EXPLORE_BLACKLIST_ROUNDS;
+// all of them when the blacklist is off). A key added at a later round than now (a test going back) stays.
+void _prune(int now)
+{
+    for (auto it = blacklist.begin(); it != blacklist.end();) {
+        if (now - it->second >= hp::EXPLORE_BLACKLIST_ROUNDS && it->second <= now)
+            it = blacklist.erase(it);
+        else
+            ++it;
+    }
+}
+
+// Spec A.2: after a dead-end refusal of `key` (first step d), blacklists it and every candidate in this turn's
+// list whose first step is d, at round now (a key already there gets the new round). Logs
+// "EXPLORE black <round> <x,y> <cross> <n>" under DEBUG: key's tile and crossing dir, n distinct keys. Off
+// (EXPLORE_BLACKLIST_ROUNDS <= 0): nothing.
+void _blacklist_dir(const mapping::Map& m, const std::vector<Cand>& cands, const Key& key, int d, int now)
+{
+    if (hp::EXPLORE_BLACKLIST_ROUNDS <= 0) return;
+    std::set<Key> keys{key};
+    for (const Cand& c : cands)
+        if (std::get<1>(c) == d) keys.insert(Key(std::get<2>(c), std::get<3>(c)));
+    for (const Key& k : keys) blacklist[k] = now;
+    if (config::DEBUG)
+        ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE black")), PyLogItem(now),
+                                     PyLogItem(_xy(m, key.first)), PyLogItem(key.second),
+                                     PyLogItem(static_cast<int>(keys.size()))});
+}
+// The ally heads _sort penalises: none when pol.explore_ally_penalty is 0, else every ally head but our queen's
+// (id 0/1).
+std::vector<int> _allies(const mapping::Map& m, const policy::Policy& pol)
+{
+    std::vector<int> allies;
+    if (pol.explore_ally_penalty != 0)
+        for (int a : m.ally_heads)
+            if ((m.occ.at(static_cast<std::size_t>(a)) >> 5) > 1) allies.push_back(a);   // not our queen (id 0/1)
+    return allies;
+}
+
+// c's distance, + pen if an ally in allies is strictly nearer (Chebyshev) c's tile than our head. The crossing
+// from the head tile is never penalised.
+int _ranked(const mapping::Map& m, const Cand& c, int head, const std::vector<int>& allies, int pen)
+{
+    const int t = std::get<2>(c);
+    if (t != head) {
+        const int mine = intel::_cheb(m, head, t);
+        for (int a : allies)
+            if (intel::_cheb(m, a, t) < mine) return std::get<0>(c) + pen;
+    }
+    return std::get<0>(c);
+}
+
+// The path to candidate (idx, cross): s's path to idx (none for the head tile), then the crossing step if any.
+// Records the candidate as the target of round now (spec B.4).
+std::vector<int> _take(const pathfinding::Search* s, int idx, int cross, int head, int now)
+{
+    std::vector<int> path;
+    if (idx != head) path = s->path(idx).value();
+    if (cross >= 0) path.push_back(cross);
+    target = Key(idx, cross);
+    target_round = now;
+    return path;
+}
+}  // namespace
+
+void reset()
+{
+    blacklist.clear();
+    target = Key(-1, -1);
+    target_round = -1;
+}
+
+int _rank_dist(const mapping::Map& m, const Cand& c, int head, const policy::Policy& pol)
+{
+    return _ranked(m, c, head, _allies(m, pol), pol.explore_ally_penalty);
+}
+
+std::optional<Cand> _kept_target(const mapping::Map& m, std::shared_ptr<pathfinding::Search>& s, int head, int now,
+                                 const policy::Policy& pol)
+{
+    if (hp::EXPLORE_STICKY_MARGIN <= 0 || target_round != now - 1) return std::nullopt;
+    const auto [t, cross] = target;
+    if (t < 0 || t >= m.n) return std::nullopt;
+    if (cross >= 0) {
+        if (!pol.cross_unknown_portals || m.nbr[static_cast<std::size_t>(t * 4 + cross)] != -2) return std::nullopt;
+    } else if (t == head || m.last_seen[static_cast<std::size_t>(t)] != -1) {
+        return std::nullopt;
+    }
+    if (_blacklisted(target, now)) return std::nullopt;
+    if (t == head) return Cand(1, cross, head, cross);
+    if (!s) s = pathfinding::bfs(m, head, now, {}, 0, 0, nullptr, false, {}, nullptr, pol.cross_portals);
+    if (!s->reached(t)) s->run([t](int i, int) { return i == t; }, hp::EXPLORE_RADIUS);
+    if (!s->reached(t)) return std::nullopt;
+    const int dt = s->dist.get(t);
+    if (dt > hp::EXPLORE_RADIUS) return std::nullopt;
+    return Cand(cross >= 0 ? dt + 1 : dt, s->first.get(t), t, cross);
+}
+
+void flush_log()
+{
+    for (const PyLogLine& line : ally_log) {
+        std::string out = "LOG";
+        for (const PyLogItem& it : line) {
+            out += ' ';
+            out += std::holds_alternative<int>(it) ? std::to_string(std::get<int>(it)) : std::get<std::string>(it);
+        }
+        std::cout << out << '\n';
+    }
+    ally_log.clear();
+}
+
+bool _blacklisted(const Key& key, int now)
+{
+    if (hp::EXPLORE_BLACKLIST_ROUNDS <= 0) return false;
+    const auto it = blacklist.find(key);
+    return it != blacklist.end() && now - it->second < hp::EXPLORE_BLACKLIST_ROUNDS;
+}
+
+int _refusal(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int d, int now,
+             const policy::Policy& pol)
+{
+    if (!movement::can_move(m, head, d, now, pol) || safety::portal_check(d)) return STEP_REFUSED;
+    const int nxt = m.nbr[static_cast<std::size_t>(head * 4 + d)];
+    if (nxt == -2) return STEP_OK;                                   // a crossing: no safety checks
+    if (safety::enemy_check(m, nxt, now, body_tiles, pol)            // cheaper than safe_check, so first
+        || safety::friendly_check(m, nxt, now, body_tiles, pol))
+        return STEP_REFUSED;
+    if (safety::safe_check(m, body_tiles, {nxt}, now, false, pol) == safety::NO_WAY_BACK) return STEP_DEAD_END;
+    return STEP_OK;
+}
+
 std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int heading, const policy::Policy& pol)
 {
     if (head < 0 || body_tiles.empty()) return std::nullopt;
+    _prune(now);
     const int tries = hp::EXPLORE_TRIES;
     const std::vector<int>& nbr = m.nbr;
     std::vector<Cand> cands;
     const int base = head * 4;
     const bool portals = pol.cross_unknown_portals;
+    // spec A.4: a blacklisted key is never collected, so it doesn't use up `tries`
     for (int d = 0; d < 4; ++d)
-        if (portals && nbr[static_cast<std::size_t>(base + d)] == -2) cands.emplace_back(1, d, head, d);
+        if (portals && nbr[static_cast<std::size_t>(base + d)] == -2 && !_blacklisted(Key(head, d), now))
+            cands.emplace_back(1, d, head, d);
     std::shared_ptr<pathfinding::Search> s;
     if (static_cast<int>(cands.size()) < tries) {
         const std::vector<int>& last_seen = m.last_seen;
         s = pathfinding::bfs(m, head, now, {}, 0, 0, nullptr, false, {}, nullptr, pol.cross_portals);
         const PyDict<int, int>& first = s->first;
         auto collect = [&](int idx, int t) -> bool {
-            if (last_seen[static_cast<std::size_t>(idx)] == -1) cands.emplace_back(t, first.get(idx), idx, -1);
+            if (last_seen[static_cast<std::size_t>(idx)] == -1 && !_blacklisted(Key(idx, -1), now))
+                cands.emplace_back(t, first.get(idx), idx, -1);
             const int b = idx * 4;
             bool has = false;
             for (int k = 0; k < 4; ++k) has = has || nbr[static_cast<std::size_t>(b + k)] == -2;
             if (portals && has) {
                 const int fd = first.get(idx);
                 for (int d = 0; d < 4; ++d)
-                    if (nbr[static_cast<std::size_t>(b + d)] == -2) cands.emplace_back(t + 1, fd, idx, d);
+                    if (nbr[static_cast<std::size_t>(b + d)] == -2 && !_blacklisted(Key(idx, d), now))
+                        cands.emplace_back(t + 1, fd, idx, d);
             }
             return static_cast<int>(cands.size()) >= tries;
         };
@@ -44,6 +188,30 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
     }
     _sort(m, cands, head, now, heading, pol);
     std::set<int> rejected;
+    // spec B: last round's target first, unless the best candidate is EXPLORE_STICKY_MARGIN steps closer
+    if (const std::optional<Cand> kept = _kept_target(m, s, head, now, pol)) {
+        const auto [kdist, kd, kidx, kcross] = *kept;
+        (void)kdist;
+        const int d_t = _rank_dist(m, *kept, head, pol);
+        const std::optional<int> d_best =
+            cands.empty() ? std::nullopt : std::optional<int>(_rank_dist(m, cands[0], head, pol));
+        if (d_best && *d_best <= d_t - hp::EXPLORE_STICKY_MARGIN) {
+            if (config::DEBUG)
+                ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE switch")), PyLogItem(now),
+                                             PyLogItem(_xy(m, kidx)), PyLogItem(std::string("->")),
+                                             PyLogItem(_xy(m, std::get<2>(cands[0])))});
+        } else {
+            const int why = _refusal(m, body_tiles, head, kd, now, pol);
+            if (why == STEP_OK) {
+                if (config::DEBUG && d_best && *d_best < d_t)
+                    ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE keep")), PyLogItem(now),
+                                                 PyLogItem(_xy(m, kidx)), PyLogItem(d_t), PyLogItem(*d_best)});
+                return _take(s.get(), kidx, kcross, head, now);
+            }
+            if (why == STEP_DEAD_END) _blacklist_dir(m, cands, Key(kidx, kcross), kd, now);
+            rejected.insert(kd);   // B.3: T dropped, its first step counts as refused for the list
+        }
+    }
     // cands[:tries]: a negative tries counts from the end (Python slice semantics).
     const int csz = static_cast<int>(cands.size());
     const std::size_t take =
@@ -52,17 +220,9 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
         const auto [dist, d, idx, cross] = cands[i];
         (void)dist;
         if (rejected.count(d)) continue;
-        const int nxt = nbr[static_cast<std::size_t>(base + d)];
-        if (movement::can_move(m, head, d, now, pol) && !safety::portal_check(d) &&
-            (nxt == -2 ||
-             (!safety::enemy_check(m, nxt, now, body_tiles, pol)     // cheaper than safe_check, so first
-              && !safety::friendly_check(m, nxt, now, body_tiles, pol) &&
-              safety::safe_check(m, body_tiles, {nxt}, now, false, pol) != safety::NO_WAY_BACK))) {
-            std::vector<int> path;
-            if (idx != head) path = s->path(idx).value();
-            if (cross >= 0) path.push_back(cross);
-            return path;
-        }
+        const int why = _refusal(m, body_tiles, head, d, now, pol);
+        if (why == STEP_OK) return _take(s.get(), idx, cross, head, now);
+        if (why == STEP_DEAD_END) _blacklist_dir(m, cands, Key(idx, cross), d, now);   // spec A.1-A.2
         rejected.insert(d);
     }
     return std::nullopt;
@@ -72,15 +232,12 @@ void _sort(const mapping::Map& m, std::vector<Cand>& cands, int head, int now, i
            const policy::Policy& pol)
 {
     const int pen = pol.explore_ally_penalty;
-    const std::vector<int>& occ = m.occ;
-    std::vector<int> allies;
-    if (pen != 0)
-        for (int a : m.ally_heads)
-            if ((occ.at(static_cast<std::size_t>(a)) >> 5) > 1) allies.push_back(a);   // not our queen (id 0/1)
-    using Key = std::tuple<int, bool>;
+    const std::vector<int> allies = _allies(m, pol);
+    using SortKey = std::tuple<int, bool>;
     if (allies.empty()) {
         std::stable_sort(cands.begin(), cands.end(), [&](const Cand& a, const Cand& b) {
-            return Key(std::get<0>(a), std::get<1>(a) != heading) < Key(std::get<0>(b), std::get<1>(b) != heading);
+            return SortKey(std::get<0>(a), std::get<1>(a) != heading) <
+                   SortKey(std::get<0>(b), std::get<1>(b) != heading);
         });
         return;
     }
@@ -88,20 +245,14 @@ void _sort(const mapping::Map& m, std::vector<Cand>& cands, int head, int now, i
     if (config::DEBUG && !cands.empty()) {   // min: the first of equals, as the stable sort
         old = cands[0];
         for (const Cand& c : cands)
-            if (Key(std::get<0>(c), std::get<1>(c) != heading) <
-                Key(std::get<0>(*old), std::get<1>(*old) != heading))
+            if (SortKey(std::get<0>(c), std::get<1>(c) != heading) <
+                SortKey(std::get<0>(*old), std::get<1>(*old) != heading))
                 old = c;
     }
-    auto key = [&](const Cand& c) -> Key {
-        const int t = std::get<2>(c);
-        if (t != head) {                         // the crossing from the head tile: never penalised
-            const int mine = intel::_cheb(m, head, t);
-            for (int a : allies)
-                if (intel::_cheb(m, a, t) < mine) return {std::get<0>(c) + pen, std::get<1>(c) != heading};
-        }
-        return {std::get<0>(c), std::get<1>(c) != heading};
+    auto key = [&](const Cand& c) -> SortKey {
+        return {_ranked(m, c, head, allies, pen), std::get<1>(c) != heading};
     };
-    std::vector<std::pair<Key, Cand>> dec;
+    std::vector<std::pair<SortKey, Cand>> dec;
     for (const Cand& c : cands) dec.emplace_back(key(c), c);
     std::stable_sort(dec.begin(), dec.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     for (std::size_t i = 0; i < dec.size(); ++i) cands[i] = dec[i].second;

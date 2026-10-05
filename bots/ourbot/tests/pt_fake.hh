@@ -10,8 +10,8 @@
 // - pt::dir_between, pt::DIRS, pt::OFF: conftest's helpers.
 // - pt::reset(): every autouse fixture (enemy table, intel board, pearl veto, pearl claims, portal probe) plus
 //   the C++ per-process state that would leak between tests (safety/pathfinding caches, friendly_log,
-//   ally_log, actions::_sent, normal_turn/routes/probable globals, merge_target, symmetry::sym, every hp:: value,
-//   config::DEBUG).
+//   ally_log, explorer::reset(), actions::_sent, normal_turn/routes/probable globals, merge_target,
+//   symmetry::sym, every hp:: value, config::DEBUG).
 // - PT_TEST(name): TEST(name) with pt::reset() before and after the body; an uncaught exception fails the
 //   test instead of aborting the run.
 // - pt::HpGuard: saves every hp:: value and config::DEBUG, restores them when it goes out of scope.
@@ -338,7 +338,8 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, SPLIT_BEFORE_ROUND) X(int, SPLIT_MIN_LENGTH) X(int, SPRINT_ATTACK_MAX_STEPS) X(int, CHASE_RADIUS)       \
     X(bool, TRADE_ATTACK)                                                                                          \
     X(bool, FRIENDLY_CHECK) X(int, SPRINT_MAX_CHECKS) X(bool, EXPLORE) X(int, EXPLORE_RADIUS)                      \
-    X(int, EXPLORE_TRIES) X(int, EXPLORE_ALLY_PENALTY) X(int, MERGE_ROUNDS) X(int, MERGE_TARGET_MAX_AGE)           \
+    X(int, EXPLORE_TRIES) X(int, EXPLORE_ALLY_PENALTY) X(int, EXPLORE_BLACKLIST_ROUNDS)                           \
+    X(int, EXPLORE_STICKY_MARGIN) X(int, MERGE_ROUNDS) X(int, MERGE_TARGET_MAX_AGE)                                \
     X(int, MERGE_WALK_MAX_NODES) X(int, QUEEN_POS_MAX_AGE) X(int, ENEMY_REPORT_MAX_AGE)                            \
     X(int, ENEMY_REPORT_RADIUS) X(bool, PEARL_CLAIMS) X(int, PEARL_CLAIM_ROUNDS) X(bool, PORTAL_PROBE)             \
     X(int, PORTAL_SMALL_LENGTH) X(bool, ROUTES) X(int, ROUTE_MAX_PEARLS) X(int, ROUTE_CANDIDATES)                  \
@@ -399,6 +400,7 @@ inline void reset()
     safety::friendly_log.clear();
     pathfinding::clear_cache();
     explorer::ally_log.clear();
+    explorer::reset();                         // blacklist / kept target (spec 2026-10-05-explore-target)
     actions::_sent.reset();                    // actions.take() in setup_function
     normal_turn::pocket_left = 0;
     normal_turn::unit_limit = 0;

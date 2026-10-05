@@ -78,6 +78,7 @@ static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const s
             return "pearl";
         if (hp::EXPLORE) {
             const std::optional<std::vector<int>> p = explorer::explore_dir(m, tiles, head, now, heading, POL);
+            if (config::DEBUG) explorer::flush_log();   // EXPLORE black ... (spec 2026-10-05-explore-target)
             if (p.has_value() && !p->empty() &&
                 !movement::sprint(ct, m, tiles, head, *p, now, std::set<int>{}, true, POL).empty())
                 return "explore";
