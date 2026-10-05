@@ -609,3 +609,141 @@ PT_TEST(queen_turn__test_968480_cornered_queen_runs_past_a_far_report_not_into_t
     CHECK_EQ(queen_turn::_fallback(ct, m, body, m.idx(19, 1), NOW, E), "fallback");
     CHECK_EQ(ct.sent, (Strs{"MOVE S"}));
 }
+
+// --- early distress: her move this turn boxes her in (spec docs/specs/2026-10-05-queen-early-distress.md) ---
+
+namespace {
+// The sonar word type intel::board.send sends after this turn (predict first, as main does), or -1.
+int sonar_type(Setup& s)
+{
+    s.body.predict(s.ct, s.m);
+    s.ct.sent.clear();
+    intel::board.send(s.ct, s.m, s.body, NOW, policy::QUEEN);
+    if (s.ct.sent.empty()) return -1;
+    const auto dec = communication::decode(std::stoull(split(s.ct.sent.front()).at(2)));
+    return dec ? static_cast<int>(dec->index()) + 1 : -1;
+}
+
+// BODY3, head (10, 10) facing N: kelp E and W of her head, so N (10, 9) is her only step. At (10, 9): kelp N and
+// W, and her neck S after the step; east_ally puts our dragon 7's body on (11, 9), else kelp there when east_kelp.
+Setup pocket(bool east_ally, bool east_kelp)
+{
+    std::set<XYD> kelp = {{10, 10, E}, {10, 10, W}, {10, 9, N}, {10, 9, W}};
+    if (east_kelp) kelp.insert({10, 9, E});
+    Setup s = setup(20, 20, BODY3, std::nullopt, kelp);
+    if (east_ally) {
+        s.ct.place({{12, 9}, {11, 9}}, 7, Team::A);
+        s.m.update(s.ct, NOW);
+    }
+    intel::board.update(s.ct, s.m, NOW, policy::QUEEN);
+    return s;
+}
+}  // namespace
+
+PT_TEST(queen_turn__test_early_distress_move_into_a_pocket_closed_by_an_ally)
+{
+    config::DEBUG = true;
+    Setup s = pocket(true, false);
+    const std::string did = queen_turn::execute_turn(s.ct, s.m, s.body, NOW);
+    CHECK(did != "split");
+    CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));   // the ally next to her new head
+    CHECK(!s.ct.logs.empty() && s.ct.logs.back() == "QUEEN early distress 5 [7]");
+    CHECK_EQ(sonar_type(s), communication::TYPE_DISTRESS);    // replaces her position this turn
+}
+
+PT_TEST(queen_turn__test_early_distress_box_of_kelp_and_her_body_sends_her_position)
+{
+    Setup s = pocket(false, true);
+    queen_turn::execute_turn(s.ct, s.m, s.body, NOW);
+    CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
+    CHECK(intel::board.distress.empty());                     // boxed, but no ally to call
+    CHECK_EQ(sonar_type(s), communication::TYPE_QUEEN_POS);
+}
+
+PT_TEST(queen_turn__test_early_distress_not_called_with_a_side_left_free)
+{
+    config::DEBUG = true;
+    Setup s = pocket(false, false);                           // (11, 9) open
+    queen_turn::execute_turn(s.ct, s.m, s.body, NOW);
+    CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
+    CHECK(intel::board.distress.empty());
+    for (const auto& l : s.ct.logs) CHECK(!startswith(l, "QUEEN early distress"));
+    CHECK_EQ(sonar_type(s), communication::TYPE_QUEEN_POS);
+}
+
+PT_TEST(queen_turn__test_early_distress_a_pearl_eaten_keeps_the_tail_blocking)
+{
+    // L5 coiled, head first: (10, 10), (10, 11), (9, 11), (9, 10), tail (9, 9). MOVE N to (10, 9): kelp N, our
+    // dragon 7 east (11, 9), her old head S, her tail W. Eating a pearl on (10, 9) keeps the tail: boxed.
+    for (bool pearl : {true, false}) {
+        pt::fresh_board();
+        intel::board.reset();
+        actions::_sent.reset();
+        const std::set<XYD> kelp = {{10, 9, N}};
+        auto [ct, m, body] = setup(20, 20, {{10, 10}, {10, 11}, {9, 11}, {9, 10}, {9, 9}}, std::nullopt, kelp);
+        ct.place({{12, 9}, {11, 9}}, 7, Team::A);
+        if (pearl) ct.pearls.insert({10, 9});
+        m.update(ct, NOW);
+        CHECK_EQ(m.pearl[static_cast<std::size_t>(m.idx(10, 9))] != 0, pearl);
+        actions::move(ct, D::NORTH);
+        queen_turn::_early_distress(ct, m, body.tiles, m.idx(10, 10), NOW);
+        CHECK_EQ(intel::board.distress, pearl ? std::vector<int>{7} : std::vector<int>{});   // no pearl: W free
+    }
+}
+
+PT_TEST(queen_turn__test_early_distress_a_sprint_checks_the_final_head)
+{
+    // BODY3, MOVE NN to (10, 8): kelp N and W, our dragon 7 east (11, 8), her body S. Dragon 8 is east of the
+    // first step (10, 9) only: distress names 7, not 8.
+    const std::set<XYD> kelp = {{10, 8, N}, {10, 8, W}};
+    auto [ct, m, body] = setup(20, 20, BODY3, std::nullopt, kelp);
+    ct.place({{12, 8}, {11, 8}}, 7, Team::A);
+    ct.place({{11, 10}, {11, 9}}, 8, Team::A);
+    m.update(ct, NOW);
+    actions::moves(ct, {D::NORTH, D::NORTH});
+    queen_turn::_early_distress(ct, m, body.tiles, m.idx(10, 10), NOW);
+    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));
+}
+
+PT_TEST(queen_turn__test_early_distress_no_call_on_a_split_no_action_or_unknown_head)
+{
+    // her head (10, 10) already boxed: kelp N and W, our dragon 7 east, her neck S
+    const std::set<XYD> kelp = {{10, 10, N}, {10, 10, W}};
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, kelp);
+    ct.place({{11, 10}, {12, 10}}, 7, Team::A);
+    m.update(ct, NOW);
+    const int head = m.idx(10, 10);
+    queen_turn::_early_distress(ct, m, body.tiles, head, NOW);   // no action
+    CHECK(intel::board.distress.empty());
+    actions::split(ct, 2);                                       // a split: the split-time call is not this one
+    queen_turn::_early_distress(ct, m, body.tiles, head, NOW);
+    CHECK(intel::board.distress.empty());
+    // a move into a box with an ally (kelp N and W of (10, 9), dragon 7 east), but head unknown or no tiles
+    pt::fresh_board();
+    const std::set<XYD> kelp2 = {{10, 9, N}, {10, 9, W}};
+    auto [ct2, m2, body2] = setup(20, 20, BODY3, std::nullopt, kelp2);
+    ct2.place({{12, 9}, {11, 9}}, 7, Team::A);
+    m2.update(ct2, NOW);
+    actions::move(ct2, D::NORTH);
+    queen_turn::_early_distress(ct2, m2, body2.tiles, m2.idx(10, 10), NOW);
+    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));   // the same move with her head known: called
+    intel::board.distress.clear();
+    queen_turn::_early_distress(ct2, m2, body2.tiles, -1, NOW);
+    queen_turn::_early_distress(ct2, m2, {}, m2.idx(10, 10), NOW);
+    CHECK(intel::board.distress.empty());
+}
+
+PT_TEST(queen_turn__test_early_distress_no_call_through_an_unknown_portal_exit)
+{
+    // MOVE N onto an unknown portal exit (nbr -2): her new head is unknown, no call (even with an ally around)
+    auto [ct, m, body] = setup(20, 20, BODY3);
+    ct.place({{11, 10}, {12, 10}}, 7, Team::A);
+    m.update(ct, NOW);
+    const int head = m.idx(10, 10);
+    m.set_edge(head, N, 3, 7);
+    CHECK_EQ(m.nbr[static_cast<std::size_t>(head * 4 + N)], -2);
+    actions::move(ct, D::NORTH);
+    queen_turn::_early_distress(ct, m, body.tiles, head, NOW);
+    CHECK(intel::board.distress.empty());
+}
