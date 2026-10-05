@@ -67,7 +67,7 @@ TEST(splitting_most_pearls_direct_callables) {
 // the body's corridor (2,3)-(6,3), the parent's way out from (6,3) east to (7,3) and down column 7 to row 8,
 // and a 128-tile open region in rows 8..15. The body is tail first: tail (2,3), head (6,3). With k = 2 the
 // child is (3,3) -> (2,3) (its head at (2,3)) and the parent (4,3), (5,3), (6,3). Each test opens its own
-// pocket off the child's head; the region is far more than ROOM_TILES (50).
+// pocket off the child's head; the region is far more than ROOM_TILES (40).
 namespace {
 constexpr int NOW28 = 300;
 Map walled()
