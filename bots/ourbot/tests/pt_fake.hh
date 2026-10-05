@@ -10,7 +10,7 @@
 // - pt::dir_between, pt::DIRS, pt::OFF: conftest's helpers.
 // - pt::reset(): every autouse fixture (enemy table, intel board, pearl veto, pearl claims, portal probe) plus
 //   the C++ per-process state that would leak between tests (safety/pathfinding caches, friendly_log,
-//   ally_log, explorer::reset(), actions::_sent, normal_turn/routes/probable globals, merge_target,
+//   ally_log, explorer::reset(), actions::_sent, normal_turn/routes/probable/push globals, merge_target,
 //   symmetry::sym, every hp:: value, config::DEBUG).
 // - PT_TEST(name): TEST(name) with pt::reset() before and after the body; an uncaught exception fails the
 //   test instead of aborting the run.
@@ -34,6 +34,7 @@
 #include "pearls.hpp"
 #include "portalprobe.hpp"
 #include "probable.hpp"
+#include "push.hpp"
 #include "routes.hpp"
 #include "safety.hpp"
 #include "symmetry.hpp"
@@ -348,7 +349,8 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, ROUTE_CHECKS) X(int, ROUTE_WALKS) X(int, ROUTE_LEG_SLACK) X(int, ROUTE_LEG_MAX_TILES)                   \
     X(bool, POCKET_ROUTES) X(int, POCKET_MIN_PEARLS) X(int, ESCAPE_FOG_TILES) X(bool, PROBABLE_PEARL)              \
     X(int, PROBABLE_SPAWN_HORIZON) X(int, PROBABLE_STALE_ROUNDS) X(int, PROBABLE_BLACKLIST_ROUNDS)                 \
-    X(int, PROBABLE_BLOCKED_TURNS)
+    X(int, PROBABLE_BLOCKED_TURNS) X(bool, PUSH) X(int, PUSH_UNTIL_ROUND) X(int, PUSH_BLOCKED_TURNS)                \
+    X(int, PUSH_PORTAL_FACTOR)
 
 // Every hp:: value and config::DEBUG, as they are when it is made.
 struct HpSnapshot {
@@ -414,6 +416,7 @@ inline void reset()
     probable::blocked = 0;
     probable::blacklist.clear();
     probable::node_cap = -1;
+    push::reset();                             // per-dragon push state (spec 2026-10-05-early-push)
     symmetry::sym.reset();
     hp_defaults.restore();
     config::DEBUG = false;
