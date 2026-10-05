@@ -99,3 +99,22 @@ change only where this behaviour explains it. New tests:
   of radius, or when `target_round != now - 1`;
 - T beyond the first 7 collected candidates is still found and kept;
 - a refused T falls back to the sorted list with T's direction counted as refused.
+
+## Lab results (2026-10-05, merged as is)
+
+The user's answer to "merge as is / fix the portal edge case first / leave unmerged" (verbatim): "merge as is".
+
+Explore-only self-play (lab/explore_only, 46 `maps/` + 22 genmap games per arm), room-40 alone vs room-40 + this:
+
+| | room-40 | room-40 + explore-target |
+|---|---|---|
+| queen approach-loop turns (all dragon-turns) | 8.5% | 1.2% |
+| queen flip-flops / 100 consecutive explore pairs | 1.75 | 0.19 |
+| queen head oscillation / 100 explore turns | 12.3 | 3.4 |
+| normal flip-flops / 100 pairs (maps / genmaps) | 0.35 / 0.73 | 0.16 / 1.50 |
+| team coverage r100 (maps / genmaps) | 78.1 / 86.0% | 80.7 / 89.5% |
+| queens died (maps) | 35/92 | 34/92 |
+
+Known edge case: two adjacent unlinked-portal candidates whose final crossing step is refused with `portal` (portal
+probe / why_not, not a dead end) are not blacklisted. The sticky target walks fully to one, gets refused, switches to
+the other, and repeats every 4 rounds (genmap g07_max_maze, mirrored dragons A#4 / B#5, 100+ rounds). Not fixed.
