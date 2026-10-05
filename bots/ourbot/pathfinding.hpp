@@ -99,10 +99,11 @@ std::optional<std::vector<int>> tiles_to_dirs(const mapping::Map& m, int start,
 int torus_dist(const mapping::Map& m, int a, int b);                    // pathfinding.py:409
 // pathfinding.py:417: (code, path), path None unless code is FOUND. ignore_dragons (C++ only, spec
 // 2026-10-04-probable-pearl): no other dragon blocks any step, the first one included; our own body (time-aware)
-// and m.reserved still do.
+// and m.reserved still do. portals (C++ only, spec 2026-10-05-early-push): false = no step through any portal
+// edge (edge code 3), linked or not; an unlinked one (nbr -2) is never stepped through either way.
 std::tuple<int, std::optional<std::vector<int>>> astar(const mapping::Map& m, int start, int target, int now,
                                                        int max_age = 0, int max_nodes = -1,
-                                                       bool ignore_dragons = false);
+                                                       bool ignore_dragons = false, bool portals = true);
 // pathfinding.py:486: goal(idx).
 int astar_toward(const mapping::Map& m, int start, int target, int now, const std::function<bool(int)>& goal,
                  int max_nodes, const std::set<int>* avoid_first = nullptr);

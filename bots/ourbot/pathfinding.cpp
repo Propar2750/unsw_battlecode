@@ -318,7 +318,7 @@ int torus_dist(const mapping::Map& m, int a, int b)
 // gets a max_age below any age (now - last_seen >= -1 > INT_MIN), so no occ tile blocks; is_self and m.reserved
 // are checked as before.
 std::tuple<int, std::optional<std::vector<int>>> astar(const mapping::Map& m, int start, int target, int now,
-                                                       int max_age, int max_nodes, bool ignore_dragons)
+                                                       int max_age, int max_nodes, bool ignore_dragons, bool portals)
 {
     using Result = std::tuple<int, std::optional<std::vector<int>>>;
     if (start < 0 || target < 0) return Result(UNREACHABLE, std::nullopt);
@@ -354,6 +354,7 @@ std::tuple<int, std::optional<std::vector<int>>> astar(const mapping::Map& m, in
         for (int d = 0; d < 4; ++d) {
             const int nxt = py_at(nbr, base + d);
             if (nxt < 0 || closed.count(nxt) != 0) continue;
+            if (!portals && py_at(m.edge, base + d) == 3) continue;   // a linked portal edge
             const auto gi = g.find(nxt);
             if (t >= (gi == g.end() ? t + 1 : gi->second)) continue;
             // a dragon seen this round is still there for our first step (collisions are
