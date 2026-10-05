@@ -13,7 +13,6 @@
 #include "pearls.hpp"
 #include "portalprobe.hpp"
 #include "probable.hpp"
-#include "push.hpp"
 #include "pyfmt.hpp"
 #include "safety.hpp"
 #include "splitting.hpp"
@@ -186,8 +185,6 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             _claim(std::get<0>(*t));
             return "pearl";
         }
-        // spec 2026-10-05-early-push: through the middle towards the mirror of our birth tile, until round 60
-        if (hp::PUSH && push::act(ct, m, tiles, head, now, POL)) return "push";
         if (hp::EXPLORE) {
             const auto p = explorer::explore_dir(m, tiles, head, now, heading, POL);
             if (config::DEBUG) {

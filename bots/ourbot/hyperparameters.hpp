@@ -72,10 +72,5 @@ inline int PROBABLE_SPAWN_HORIZON = 35;   // rule (i): a spawn at most this many
 inline int PROBABLE_STALE_ROUNDS = 50;   // rule (ii): not seen for this many rounds (2 x MEMORY_PEARL_BUDGET)
 inline int PROBABLE_BLACKLIST_ROUNDS = 20;   // how long a given-up target is skipped (as PEARL_VETO_ROUNDS)
 inline int PROBABLE_BLOCKED_TURNS = 5;   // dragon-blocked runs in a row before the target is blacklisted
-// C++ only, spec docs/specs/2026-10-05-early-push.md: the early push to the middle, then the birth tile's mirror
-inline bool PUSH = true;   // the step before explore on/off
-inline int PUSH_UNTIL_ROUND = 60;   // time's up after this round; a goal must be reachable by it (in-time rule)
-inline int PUSH_BLOCKED_TURNS = 5;   // dragon-blocked runs in a row before the goal counts as unreachable
-inline int PUSH_PORTAL_FACTOR = 2;   // portal rule: test an unlinked portal d steps away if factor * d < W; 0 = off
 
 }  // namespace hp

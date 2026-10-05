@@ -22,8 +22,8 @@ inline const policy::Policy& POL = policy::NORMAL;   // normal_turn.py:105
 // normal_turn.py:131. "portal-suicide", "portal-aside" or "" (the turn goes on).
 std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
                           int now, int heading);
-// normal_turn.py:165. What the turn did ("attack", ..., "none"). Before explore, push::act ("push", spec
-// 2026-10-05-early-push); after explore, probable::act ("probable", spec 2026-10-04-probable-pearl) before _fallback.
+// normal_turn.py:165. What the turn did ("attack", ..., "none"). After explore, probable::act ("probable",
+// spec 2026-10-04-probable-pearl) before _fallback.
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 // normal_turn.py:320. Step 2c: "route", "split", or "" with the tag cleared.
 std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
