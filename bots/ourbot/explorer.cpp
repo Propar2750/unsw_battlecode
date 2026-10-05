@@ -5,6 +5,7 @@
 #include "intel.hpp"
 #include "movement.hpp"
 #include "pathfinding.hpp"
+#include "portalprobe.hpp"
 #include "safety.hpp"
 #include <algorithm>
 #include <iostream>
@@ -20,33 +21,46 @@ std::string _xy(const mapping::Map& m, int idx)
     return std::to_string(idx % m.w) + "," + std::to_string(idx / m.w);
 }
 
-// Spec 2026-10-05-explore-target A.5: drops the keys whose window is over (now - since >= EXPLORE_BLACKLIST_ROUNDS;
-// all of them when the blacklist is off). A key added at a later round than now (a test going back) stays.
+// Spec 2026-10-05-explore-target A.5: drops the keys whose window is over (until <= now). A key whose until is
+// later than now (still blacklisted, or a test going back in time) stays.
 void _prune(int now)
 {
     for (auto it = blacklist.begin(); it != blacklist.end();) {
-        if (now - it->second >= hp::EXPLORE_BLACKLIST_ROUNDS && it->second <= now)
+        if (it->second <= now)
             it = blacklist.erase(it);
         else
             ++it;
     }
 }
 
-// Spec A.2: after a dead-end refusal of `key` (first step d), blacklists it and every candidate in this turn's
-// list whose first step is d, at round now (a key already there gets the new round). Logs
-// "EXPLORE black <round> <x,y> <cross> <n>" under DEBUG: key's tile and crossing dir, n distinct keys. Off
-// (EXPLORE_BLACKLIST_ROUNDS <= 0): nothing.
-void _blacklist_dir(const mapping::Map& m, const std::vector<Cand>& cands, const Key& key, int d, int now)
+// Spec 2026-10-05-explore-probe-blacklist.2: how many rounds a refusal of kind `why` blacklists for. STEP_DEAD_END:
+// EXPLORE_BLACKLIST_ROUNDS; STEP_PROBE: EXPLORE_PROBE_BLACKLIST_ROUNDS; STEP_OK / STEP_REFUSED (enemy, ally, kelp,
+// dragon, self ...): 0. A value <= 0 means that kind never blacklists (its switch is off).
+int _black_rounds(int why)
 {
-    if (hp::EXPLORE_BLACKLIST_ROUNDS <= 0) return;
+    if (why == STEP_DEAD_END) return hp::EXPLORE_BLACKLIST_ROUNDS;
+    if (why == STEP_PROBE) return hp::EXPLORE_PROBE_BLACKLIST_ROUNDS;
+    return 0;
+}
+
+// Spec 2026-10-05-explore-target A.2 + explore-probe-blacklist.2: after a refusal of kind `why` of `key` (first step
+// d), blacklists it and every candidate in this turn's list whose first step is d until round now + rounds (a key
+// already there keeps the later until). Logs "EXPLORE black <round> <x,y> <cross> <n> <noway|probe>" under DEBUG:
+// key's tile and crossing dir, n distinct keys, the kind. A kind with 0 rounds (not blacklisted, or its switch is
+// off): nothing.
+void _blacklist_dir(const mapping::Map& m, const std::vector<Cand>& cands, const Key& key, int d, int now, int why)
+{
+    const int rounds = _black_rounds(why);
+    if (rounds <= 0) return;
     std::set<Key> keys{key};
     for (const Cand& c : cands)
         if (std::get<1>(c) == d) keys.insert(Key(std::get<2>(c), std::get<3>(c)));
-    for (const Key& k : keys) blacklist[k] = now;
+    for (const Key& k : keys) _blacklist(k, now + rounds);
     if (config::DEBUG)
         ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE black")), PyLogItem(now),
                                      PyLogItem(_xy(m, key.first)), PyLogItem(key.second),
-                                     PyLogItem(static_cast<int>(keys.size()))});
+                                     PyLogItem(static_cast<int>(keys.size())),
+                                     PyLogItem(std::string(why == STEP_PROBE ? "probe" : "noway"))});
 }
 // The ally heads _sort penalises: none when pol.explore_ally_penalty is 0, else every ally head but our queen's
 // (id 0/1).
@@ -133,15 +147,24 @@ void flush_log()
 
 bool _blacklisted(const Key& key, int now)
 {
-    if (hp::EXPLORE_BLACKLIST_ROUNDS <= 0) return false;
     const auto it = blacklist.find(key);
-    return it != blacklist.end() && now - it->second < hp::EXPLORE_BLACKLIST_ROUNDS;
+    return it != blacklist.end() && now < it->second;
+}
+
+void _blacklist(const Key& key, int until)
+{
+    const auto [it, added] = blacklist.emplace(key, until);
+    if (!added) it->second = std::max(it->second, until);
 }
 
 int _refusal(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int d, int now,
              const policy::Policy& pol)
 {
-    if (!movement::can_move(m, head, d, now, pol) || safety::portal_check(d)) return STEP_REFUSED;
+    // spec 2026-10-05-explore-probe-blacklist.1: the probe's wall_dirs first (why_not's first "portal"), so a step
+    // the probe blocks is STEP_PROBE even though can_move is false for it
+    if (portalprobe::probe.wall_dirs.count(d)) return STEP_PROBE;
+    if (!movement::can_move(m, head, d, now, pol)) return STEP_REFUSED;
+    if (safety::portal_check(d)) return STEP_PROBE;                  // the probe's avoid_dirs
     const int nxt = m.nbr[static_cast<std::size_t>(head * 4 + d)];
     if (nxt == -2) return STEP_OK;                                   // a crossing: no safety checks
     if (safety::enemy_check(m, nxt, now, body_tiles, pol)            // cheaper than safe_check, so first
@@ -208,7 +231,7 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
                                                  PyLogItem(_xy(m, kidx)), PyLogItem(d_t), PyLogItem(*d_best)});
                 return _take(s.get(), kidx, kcross, head, now);
             }
-            if (why == STEP_DEAD_END) _blacklist_dir(m, cands, Key(kidx, kcross), kd, now);
+            _blacklist_dir(m, cands, Key(kidx, kcross), kd, now, why);   // dead end or probe only
             rejected.insert(kd);   // B.3: T dropped, its first step counts as refused for the list
         }
     }
@@ -222,7 +245,7 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
         if (rejected.count(d)) continue;
         const int why = _refusal(m, body_tiles, head, d, now, pol);
         if (why == STEP_OK) return _take(s.get(), idx, cross, head, now);
-        if (why == STEP_DEAD_END) _blacklist_dir(m, cands, Key(idx, cross), d, now);   // spec A.1-A.2
+        _blacklist_dir(m, cands, Key(idx, cross), d, now, why);   // spec A.1-A.2: dead end or probe only
         rejected.insert(d);
     }
     return std::nullopt;
