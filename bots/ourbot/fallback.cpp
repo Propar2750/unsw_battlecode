@@ -14,7 +14,7 @@ std::tuple<int, int> _pick(const mapping::Map& m, const std::vector<int>& body_t
     for (int d : dirs) {
         const int nxt = m.nbr[static_cast<std::size_t>(head * 4 + d)];
         if (nxt < 0) continue;
-        const auto [code, room] = safety::_safety(m, body_tiles, {nxt}, now, false, pol);
+        const auto [code, room] = safety::_safety(m, body_tiles, {nxt}, now, py_at(m.pearl, nxt) != 0, pol);   // #45
         if (code == safety::ROOM) return {d, code};
         if (code == safety::UNKNOWN_NO_PATH) {
             if (unknown < 0) unknown = d;
