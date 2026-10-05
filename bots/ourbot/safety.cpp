@@ -75,7 +75,13 @@ std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::Virt
         return count >= need;
     };
 
-    pathfinding::Search search(m, head, now, max_age, &vb, true, nullptr, portals);
+    // room timed bodies (spec docs/specs/2026-10-05-room-timed-bodies.md): with max_age 0 (_raw: the room check
+    // of _safety / safe_check / trap_class) another dragon's cell seen this round opens at BFS depth t once
+    // now + t >= m.vacate[cell] + BODY_VACATE_SLACK (depth t = round now + t, as if the final body stood there at
+    // the end of this turn, so room is only under-counted). Unlabelled cells (vacate 0) stay walls; an opened cell
+    // counts toward need like any tile; our own body (vb) and m.reserved block as before. max_age -1
+    // (escape_check, split_trapped): no dragon blocks anyway, so the flag changes nothing there.
+    pathfinding::Search search(m, head, now, max_age, &vb, true, nullptr, portals, max_age == 0);
     search.run(trail);
     int code;
     if (search.found >= 0)
