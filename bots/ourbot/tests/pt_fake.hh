@@ -333,7 +333,8 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, QUEEN_FOG_TILES)                                                                                        \
     X(int, QUEEN_SPRINT_RADIUS) X(int, QUEEN_FALLBACK_SPLIT) X(int, QUEEN_SPLIT_UNTIL_ROUND)                       \
     X(int, DEFENSE_MAX_STEPS) X(int, DEFENSE_DIST_CAP) X(int, DEFENSE_ROOM_CHECKS)                                 \
-    X(int, SPLIT_UNTIL_ROUND) X(int, SPLIT_MIN_LEN) X(int, SPLIT_CHILD_LEN) X(int, EAT_FIRST_MARGIN)               \
+    X(int, SPLIT_UNTIL_ROUND) X(int, SPLIT_MIN_LEN) X(int, SPLIT_CHILD_LEN) X(int, SPLIT_UNIT_CAP)                 \
+    X(int, EAT_FIRST_MARGIN)                                                                                       \
     X(int, PAST_FEW_ROUNDS) X(int, EAT_FIRST_MAX_STEPS) X(int, TRAIL_GAP) X(bool, IDLE_SPLIT)                      \
     X(int, SPLIT_BEFORE_ROUND) X(int, SPLIT_MIN_LENGTH) X(int, SPRINT_ATTACK_MAX_STEPS) X(int, CHASE_RADIUS)       \
     X(bool, TRADE_ATTACK)                                                                                          \
