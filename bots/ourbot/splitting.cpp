@@ -15,10 +15,6 @@ int decide(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBo
     if (!pol.may_split) return 0;
     const int L = ct.get_length();
     if (!(now < hp::SPLIT_UNTIL_ROUND && L >= hp::SPLIT_MIN_LEN)) return 0;
-    if (ct.get_unit_count() >= hp::SPLIT_UNIT_CAP) {   // issue #39: keep the last slots for conditional splits
-        if (config::DEBUG) ct.output_log("SPLIT cap", now, ct.get_unit_count());
-        return 0;
-    }
     const int k = hp::SPLIT_CHILD_LEN;
     const std::vector<int>& tiles = body.tiles;
     const unswbc::Position pos = ct.get_position();
