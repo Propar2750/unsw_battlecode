@@ -110,7 +110,16 @@ PT_TEST(defense__test_room_beats_fog_that_is_only_maybe_room)
 {
     // as above with only the 7x7 view seen: from W the room search stops at fog before 75 tiles (MAYBE),
     // from N it finds her trail (ROOM)
-    auto [ct, m, body] = setup(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, {}, {{9, {true, 2}}});
+    // room-40 (spec docs/specs/2026-10-05-room-40.md): the queen needs 40 tiles now, which W reaches in the
+    // open 7x7 view, so kelp seals W's side to rows 8..12, x <= 11 (W reaches 29 tiles, then fog); N's trail
+    // is inside it
+    std::set<XYD> walls;
+    for (int x = 7; x <= 13; ++x) {
+        walls.insert({x, 8, N});
+        walls.insert({x, 13, N});
+    }
+    for (int y : {8, 9, 11, 12}) walls.insert({11, y, E});   // (11, 10) stays open: the enemy's one step
+    auto [ct, m, body] = setup(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, walls, {{9, {true, 2}}});
     auto ends = defense::end_tiles(m, body.tiles, m.idx(10, 10), NOW, 3);
     CHECK_EQ(std::get<0>(safety::trap_class(m, std::get<2>(ends.get(m.idx(9, 10))), NOW, defense::POL)),
              safety::UNKNOWN_NO_PATH);
@@ -163,7 +172,7 @@ PT_TEST(defense__test_debug_line)
     CHECK(!ct.logs.empty());
     if (ct.logs.empty()) return;
     CHECK_EQ(ct.logs.back(), "DEFENSE " + std::to_string(NOW) + " " + std::to_string(m.idx(9, 10)) +
-                                 " safe=1 trap=ROOM reached=75 dist=5 steps=1 checked=1");
+                                 " safe=1 trap=ROOM reached=40 dist=5 steps=1 checked=1");   // room-40: stops at 40
 }
 
 // --- sonar reports (spec docs/specs/2026-10-02-sonar.md §6) ---

@@ -23,13 +23,14 @@ PT_TEST(policy__test_queen_differs_from_normal_in_exactly_the_spec_fields)
     }
     // every field differs (spec table) except may_split (field 1): the queen splits by the normal rules too
     all.erase(1);
+    all.erase(3);   // room-40: room_tiles is 40 for both (spec docs/specs/2026-10-05-room-40.md)
     CHECK(differ == all);
 }
 
 PT_TEST(policy__test_values)
 {
-    CHECK(policy::QUEEN.room_tiles == hp::QUEEN_ROOM_TILES && hp::QUEEN_ROOM_TILES == 75);
-    CHECK(policy::NORMAL.room_tiles == hp::ROOM_TILES && hp::ROOM_TILES == 50);
+    CHECK(policy::QUEEN.room_tiles == hp::QUEEN_ROOM_TILES && hp::QUEEN_ROOM_TILES == 40);
+    CHECK(policy::NORMAL.room_tiles == hp::ROOM_TILES && hp::ROOM_TILES == 40);
     CHECK(policy::QUEEN.unsure_enemy_extra == 4 && policy::NORMAL.unsure_enemy_extra == 0);
     CHECK(!policy::QUEEN.may_trade && policy::QUEEN.may_split && policy::NORMAL.may_split);
     CHECK(policy::QUEEN.avoid_reported_enemies && !policy::NORMAL.avoid_reported_enemies);
@@ -48,9 +49,9 @@ PT_TEST(policy__test_plain_class_keeps_the_namedtuple_api)
 {
     // Policy is a plain class now (spec docs/specs/2026-10-03-cpu-cuts.md section P)
     policy::Policy p = policy::NORMAL._replace({{"room_tiles", 9}});
-    CHECK(p.room_tiles == 9 && policy::NORMAL.room_tiles == 50 && p.name == "NORMAL");
-    CHECK(!(p == policy::NORMAL) && p._replace({{"room_tiles", 50}}) == policy::NORMAL);
-    CHECK_EQ(p._replace({{"room_tiles", 50}}).hash(), policy::NORMAL.hash());
+    CHECK(p.room_tiles == 9 && policy::NORMAL.room_tiles == 40 && p.name == "NORMAL");
+    CHECK(!(p == policy::NORMAL) && p._replace({{"room_tiles", 40}}) == policy::NORMAL);
+    CHECK_EQ(p._replace({{"room_tiles", 40}}).hash(), policy::NORMAL.hash());
     CHECK_EQ(policy::NORMAL._values().size(), 16u);
     bool type_error = false;
     try { policy::init({std::string("X"), true}); } catch (const std::invalid_argument&) { type_error = true; }

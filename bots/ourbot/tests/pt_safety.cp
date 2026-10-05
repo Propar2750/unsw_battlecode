@@ -128,13 +128,13 @@ std::pair<mapping::Map, V> snake_board(int length = 210, int w = 40, int h = 40)
 
 // 1-wide dead-end corridor on y=1 from x=0: a 3-tile body at x=0..2 (head at 2, facing east) then `free`
 // tiles. Kelp on every side of the corridor. seen=false leaves the edges between the free tiles beyond x=5
-// unseen.
-std::pair<mapping::Map, V> corridor_board(int free, int w = 150, bool seen = true)
+// unseen. room-40: body_len sets the body's length (x=0..body_len-1, head at body_len-1).
+std::pair<mapping::Map, V> corridor_board(int free, int w = 150, bool seen = true, int body_len = 3)
 {
     mapping::Map m = blank(w, 3);
     std::set<int> open_idx;
-    for (int x = 0; x < 3 + free; ++x) open_idx.insert(m.idx(x, 1));
-    for (int x = 0; x < 3 + free; ++x) {
+    for (int x = 0; x < body_len + free; ++x) open_idx.insert(m.idx(x, 1));
+    for (int x = 0; x < body_len + free; ++x) {
         const int idx = m.idx(x, 1);
         for (int d = 0; d < 4; ++d) {
             const int nb = m.geo(idx * 4 + d);
@@ -146,7 +146,9 @@ std::pair<mapping::Map, V> corridor_board(int free, int w = 150, bool seen = tru
             }
         }
     }
-    V body = tiles(m, {{0, 1}, {1, 1}, {2, 1}});
+    XYs xys;
+    for (int x = 0; x < body_len; ++x) xys.push_back({x, 1});
+    V body = tiles(m, xys);
     return {std::move(m), body};
 }
 
@@ -537,7 +539,8 @@ PT_TEST(safety__test_big_open_region_is_room_and_stops_at_room_tiles)
     const int step = m.nbr[head * 4 + S];
     safety::clear_cache();
     auto [code, count] = safety::_safety(m, body, {step}, 1, false, NORMAL);
-    CHECK(code == ROOM && count == hp::ROOM_TILES);
+    // room-40: the 210-long body needs max(ROOM_TILES, 210 + ROOM_LENGTH_MARGIN) = 220 tiles
+    CHECK(code == ROOM && count == std::max(hp::ROOM_TILES, 210 + hp::ROOM_LENGTH_MARGIN) && count == 220);
     // without the rule the same state needs many more tiles before the trail proves it
     const policy::Policy pol = NORMAL._replace({{"room_tiles", 1000000000}});
     safety::clear_cache();
@@ -578,6 +581,76 @@ PT_TEST(safety__test_same_room_fully_seen_is_room)
     auto [m, body] = corridor_board(120);
     safety::clear_cache();
     CHECK_EQ(safety::safe_check(m, body, {}, 1, false, NORMAL), ROOM);   // known risk: a long dead end passes
+}
+
+// --- room-40 (spec docs/specs/2026-10-05-room-40.md): the check needs max(room_tiles, L + ROOM_LENGTH_MARGIN) ---
+// The corridor's dead end is behind the body, so the trail rule never fires and count is the tiles reached.
+
+PT_TEST(safety__room40_short_body_needs_40_tiles)
+{
+    auto [m, body] = corridor_board(90, 150, true, 4);   // L = 4: need max(40, 14) = 40
+    safety::clear_cache();
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, NORMAL), std::make_tuple(ROOM, 40));
+    auto [m2, body2] = corridor_board(39, 150, true, 4);  // one tile short of the floor
+    safety::clear_cache();
+    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, NORMAL), std::make_tuple(NO_WAY_BACK, 39));
+}
+
+PT_TEST(safety__room40_long_body_needs_length_plus_10)
+{
+    auto [m, body] = corridor_board(90, 150, true, 35);   // L = 35: need 45
+    safety::clear_cache();
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, NORMAL), std::make_tuple(ROOM, 45));
+    auto [m2, body2] = corridor_board(44, 150, true, 35);  // 44 reachable tiles, no trail
+    safety::clear_cache();
+    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, NORMAL), std::make_tuple(NO_WAY_BACK, 44));
+    auto [m3, body3] = corridor_board(45, 150, true, 35);  // exactly 45
+    safety::clear_cache();
+    CHECK_EQ(safety::_safety(m3, body3, {}, 1, false, NORMAL), std::make_tuple(ROOM, 45));
+}
+
+PT_TEST(safety__room40_eating_path_checks_the_grown_body)
+{
+    auto [m, body] = corridor_board(90, 150, true, 35);
+    const V step = tiles(m, {{35, 1}});
+    safety::clear_cache();
+    CHECK_EQ(safety::_safety(m, body, step, 1, true, NORMAL), std::make_tuple(ROOM, 46));    // grows to 36
+    safety::clear_cache();
+    CHECK_EQ(safety::_safety(m, body, step, 1, false, NORMAL), std::make_tuple(ROOM, 45));   // stays 35
+}
+
+PT_TEST(safety__room40_queen_and_normal_need_the_same)
+{
+    CHECK_EQ(QUEEN.room_tiles, NORMAL.room_tiles);
+    for (int len : {4, 35}) {
+        auto [m, body] = corridor_board(90, 150, true, len);
+        safety::clear_cache();
+        const auto normal = safety::_safety(m, body, {}, 1, false, NORMAL);
+        safety::clear_cache();
+        const auto queen = safety::_safety(m, body, {}, 1, false, QUEEN);
+        CHECK(normal == queen && std::get<0>(queen) == ROOM && std::get<1>(queen) == std::max(40, len + 10));
+    }
+}
+
+PT_TEST(safety__room40_policy_room_tiles_is_the_floor)
+{
+    auto [m, body] = corridor_board(90, 150, true, 35);
+    safety::clear_cache();
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, NORMAL._replace({{"room_tiles", 60}})), std::make_tuple(ROOM, 60));
+    safety::clear_cache();
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, NORMAL._replace({{"room_tiles", 9}})), std::make_tuple(ROOM, 45));
+}
+
+PT_TEST(safety__room40_escape_check_uses_the_child_length)
+{
+    // a 40-tile body, head in the dead end at x=0, tail at x=39 facing the free tiles east. The child is
+    // 38 tiles: need max(40, 48) = 48 (the parent's length would need 50).
+    for (auto [free, expect] : {std::pair{49, true}, std::pair{48, false}}) {
+        auto [m, body] = corridor_board(free, 150, true, 40);
+        const V final_tiles(body.rbegin(), body.rend());   // tail first: tail at x=39, head at x=0
+        safety::clear_cache();
+        CHECK_EQ(safety::escape_check(m, final_tiles, 1, NORMAL), expect);
+    }
 }
 
 // --- _can_reach: can an enemy head sprint to a tile ---

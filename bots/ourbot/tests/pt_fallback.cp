@@ -1,6 +1,7 @@
 // Port of v22 tests/test_fallback.py (21 tests; 20 ported, 1 not ported: see NOT_PORTED).
 #include "check.hh"
 #include "fallback.hpp"
+#include "hyperparameters.hpp"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
 #include "safety.hpp"
@@ -205,6 +206,7 @@ PT_TEST(fallback__test_fallback_prefers_unknown_over_bigger_certain_trap)
 PT_TEST(fallback__test_fallback_takes_later_room_over_earlier_unknown)
 {
     const policy::Policy pol = NORMAL._replace({{"room_tiles", 9}});
+    hp::ROOM_LENGTH_MARGIN = 0;      // room-40: else the 3-long body needs max(9, 13) = 13 tiles and west fails
     auto j = junction(10, 8, 'E');   // east: 7 tiles then fog; west: 9
     safety::clear_cache();
     CHECK_EQ(fb(j.m, j.body, j.h, N, pol), W);

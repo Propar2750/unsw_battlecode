@@ -64,16 +64,21 @@ std::pair<mapping::Map, std::vector<int>> fog_strip(int n)
 }
 }  // namespace
 
-PT_TEST(queen_policy__test_queen_needs_75_tiles_of_room)
+// room-40 (spec docs/specs/2026-10-05-room-40.md): the queen needs 40 tiles like a normal dragon (was 75)
+PT_TEST(queen_policy__test_queen_needs_40_tiles_of_room)
 {
     fresh();
-    mapping::Map m = blank(80, 3, NOW);
-    Tiles open_xy;
-    for (int x = 0; x < 62; ++x) open_xy.push_back({x, 1});   // 1-wide dead end, 59 tiles east of the head
-    carve(m, open_xy);
-    const auto body = tiles(m, Tiles{{0, 1}, {1, 1}, {2, 1}});
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), safety::ROOM);   // 50 tiles reached
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, QUEEN), safety::NO_WAY_BACK);
+    const std::pair<int, int> cases[] = {{59, safety::ROOM}, {40, safety::ROOM}, {39, safety::NO_WAY_BACK}};
+    for (auto [free, code] : cases) {
+        mapping::Map m = blank(80, 3, NOW);
+        Tiles open_xy;
+        for (int x = 0; x < 3 + free; ++x) open_xy.push_back({x, 1});   // 1-wide dead end east of the head
+        carve(m, open_xy);
+        const auto body = tiles(m, Tiles{{0, 1}, {1, 1}, {2, 1}});
+        safety::clear_cache();
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), code);
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, QUEEN), code);
+    }
 }
 
 PT_TEST(queen_policy__test_queen_reads_unknown_no_path_as_no_way_back)
