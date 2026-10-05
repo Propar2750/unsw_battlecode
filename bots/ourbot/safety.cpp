@@ -51,7 +51,7 @@ PyDict<SafetyKey, SafetyVal, SafetyKey::Hash>& _turn_cache(const mapping::Map& m
     return _safety_cache;
 }
 
-// safety.py:101-136. trail counts every goal call (count += 1 first); the count is returned.
+// safety.py:101-136. trail counts every goal call (count += 1 first); the count is returned (it stops at need).
 std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::VirtualBody& vb, int head, int now,
                                   int max_age, int room, bool portals)
 {
@@ -59,17 +59,20 @@ std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::Virt
     const int length = vb.length;
     const PyDict<int, int>& seg = vb.seg;
     const int known = vb.known_prefix;
+    // room-40 (spec docs/specs/2026-10-05-room-40.md): the goal is max(room, length + ROOM_LENGTH_MARGIN)
+    // tiles, length = the checked body's (the final body, or the child for escape_check / split_trapped)
+    const int need = std::max(room, length + hp::ROOM_LENGTH_MARGIN);
     int count = 0;
 
     auto trail = [&](int idx, int t) -> bool {
         // a trail tile our body has already left, with spare steps: follow the trail back round
-        // or ROOM_TILES tiles reached: room to keep moving
+        // or need tiles reached: room to keep moving
         count += 1;
         if (seg.contains(idx)) {
             const int k = seg.get(idx);
             if (1 <= k && k <= known && (t - 1) - (length - k) >= gap) return true;
         }
-        return count >= room;
+        return count >= need;
     };
 
     pathfinding::Search search(m, head, now, max_age, &vb, true, nullptr, portals);
