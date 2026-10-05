@@ -23,6 +23,7 @@ inline int DEFENSE_ROOM_CHECKS = 8;   // hyperparameters.py:20
 inline int SPLIT_UNTIL_ROUND = 350;   // hyperparameters.py:24
 inline int SPLIT_MIN_LEN = 4;   // hyperparameters.py:25
 inline int SPLIT_CHILD_LEN = 2;   // hyperparameters.py:26
+inline int SPLIT_UNIT_CAP = 58;   // #39 split unit cap (spec 2026-10-05-split-unit-cap-39)
 inline int EAT_FIRST_MARGIN = 1;   // hyperparameters.py:27
 inline int PAST_FEW_ROUNDS = 3;   // hyperparameters.py:28
 inline int EAT_FIRST_MAX_STEPS = 4;   // hyperparameters.py:29
