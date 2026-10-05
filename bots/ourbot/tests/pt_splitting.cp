@@ -1,6 +1,7 @@
 // Port of v22 tests/test_splitting.py (10 tests; 9 ported, 1 not ported: see NOT_PORTED).
 #include "check.hh"
 #include "pt_fake.hh"
+#include "hyperparameters.hpp"
 #include "mapping.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
@@ -120,6 +121,36 @@ PT_TEST(splitting__test_illegal_split_is_not_sent)
     auto [ct, m, body] = setup(STRAIGHT4, 10);
     ct.unit_count = ct.unit_limit;   // the team is full
     CHECK_EQ(splitting::decide(ct, m, body, 10, policy::NORMAL), 0);
+}
+
+// Issue #39 (spec 2026-10-05-split-unit-cap-39): rule 1 stops once the team has SPLIT_UNIT_CAP dragons.
+// unit_limit 64 (the ladder's) so the cap is reachable and may_split still allows the split below it.
+PT_TEST(splitting__test_rule1_splits_one_below_the_unit_cap)
+{
+    auto [ct, m, body] = setup(STRAIGHT4, 10);
+    ct.unit_limit = 64;
+    ct.unit_count = hp::SPLIT_UNIT_CAP - 1;
+    CHECK_EQ(splitting::decide(ct, m, body, 10, policy::NORMAL), 2);
+}
+
+PT_TEST(splitting__test_rule1_stops_at_the_unit_cap)
+{
+    for (int extra : {0, 1, 3}) {   // at the cap and above
+        safety::clear_cache();
+        pathfinding::clear_cache();
+        auto [ct, m, body] = setup(STRAIGHT4, 10);
+        ct.unit_limit = 64;
+        ct.unit_count = hp::SPLIT_UNIT_CAP + extra;
+        CHECK_EQ(splitting::decide(ct, m, body, 10, policy::NORMAL), 0);
+    }
+}
+
+PT_TEST(splitting__test_queen_stops_at_the_unit_cap)
+{
+    auto [ct, m, body] = setup(STRAIGHT4, 10, {}, 20, 20, 0);
+    ct.unit_limit = 64;
+    ct.unit_count = hp::SPLIT_UNIT_CAP;
+    CHECK_EQ(splitting::decide(ct, m, body, 10, policy::QUEEN), 0);
 }
 
 PT_TEST(splitting__test_unknown_tail_still_splits_by_rule1)
