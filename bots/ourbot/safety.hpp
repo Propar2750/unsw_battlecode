@@ -96,6 +96,11 @@ using Reach = std::tuple<int, int, std::set<int>>;
 // safe_check (the Python order is kept).
 std::vector<int> final_body(const std::vector<int>& body_tiles, const std::vector<int>& path_tiles,
                             bool eat = true);                                                    // safety.py:31
+// Issue #45: our body after walking path_tiles, tail first, head last (as final_body). Step s (1-based) appends its
+// tile and drops the tail unless m.probable_pearl(tile, now - 1 + s): every pearl on the path grows the body by one.
+// An empty path returns body_tiles.
+std::vector<int> body_after(const mapping::Map& m, const std::vector<int>& body_tiles,
+                            const std::vector<int>& path_tiles, int now);
 void clear_cache();                                                                              // safety.py:72
 PyDict<SafetyKey, SafetyVal, SafetyKey::Hash>& _turn_cache(const mapping::Map& m, int now);     // safety.py:91
 std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::VirtualBody& vb, int head, int now,
