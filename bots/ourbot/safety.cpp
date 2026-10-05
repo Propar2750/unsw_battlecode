@@ -25,6 +25,18 @@ std::vector<int> final_body(const std::vector<int>& body_tiles, const std::vecto
     return std::vector<int>(tiles.begin() + static_cast<std::ptrdiff_t>(from), tiles.end());
 }
 
+// Issue #45. Appending a tile and dropping the tail leaves the last L + (pearls eaten) tiles of body + path.
+std::vector<int> body_after(const mapping::Map& m, const std::vector<int>& body_tiles,
+                            const std::vector<int>& path_tiles, int now)
+{
+    std::size_t keep = body_tiles.size();
+    for (std::size_t s = 1; s <= path_tiles.size(); ++s)
+        if (m.probable_pearl(path_tiles[s - 1], now - 1 + static_cast<int>(s))) ++keep;
+    std::vector<int> tiles(body_tiles);
+    tiles.insert(tiles.end(), path_tiles.begin(), path_tiles.end());
+    return std::vector<int>(tiles.end() - static_cast<std::ptrdiff_t>(keep), tiles.end());
+}
+
 // safety.py:72-88. friendly_log is not touched.
 void clear_cache()
 {

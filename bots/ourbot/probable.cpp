@@ -35,8 +35,8 @@ void blacklist_target(unswbc::Controller& ct, int t, int now)
 }
 
 // TOO_COSTLY: one step to the neighbour closest to t by torus distance, only if it is closer than head and the
-// move is legal, not a portal, not flagged by enemy_check / friendly_check and not NO_WAY_BACK (eat false). Ties
-// go to the lower direction. False (nothing sent) if no neighbour passes.
+// move is legal, not a portal, not flagged by enemy_check / friendly_check and not NO_WAY_BACK (a pearl on the
+// neighbour is eaten, #45). Ties go to the lower direction. False (nothing sent) if no neighbour passes.
 bool greedy(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& body_tiles, int head, int t,
             int now)
 {
@@ -49,7 +49,7 @@ bool greedy(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int
         if (nd >= here || nd >= best_dist) continue;
         if (!movement::can_move(m, head, d, now, POL) || safety::portal_check(d)
             || safety::enemy_check(m, n, now, body_tiles, POL) || safety::friendly_check(m, n, now, body_tiles, POL)
-            || safety::safe_check(m, body_tiles, {n}, now, false, POL) == safety::NO_WAY_BACK)
+            || safety::safe_check(m, body_tiles, {n}, now, py_at(m.pearl, n) != 0, POL) == safety::NO_WAY_BACK)
             continue;
         best = d;
         best_dist = nd;
