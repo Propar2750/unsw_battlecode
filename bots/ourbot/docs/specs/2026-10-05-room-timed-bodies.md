@@ -2,6 +2,11 @@
 
 Date: 2026-10-05
 Branch: `feat/room-timed-bodies`
+**Status: REVERTED 2026-10-05 (issue #46).** On the ladder as v26 it made our own length-2/3 dragons gridlock
+each other: a move that passes the room check only through timed bodies is followed by a no-valid-action death
+within 10 rounds about twice as often (report `ladder_replays/17421-v26/analysis/why-worse/attribution.md`).
+The user: "revert timed bodies and put a comment on the issue." Body tracking (8aac172) stays.
+
 Builds on: body tracking (spec `2026-10-05-body-tracking.md`, merged 8aac172): `Map::vacate`.
 
 ## What the user said (verbatim)

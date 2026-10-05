@@ -98,7 +98,6 @@ std::vector<int> final_body(const std::vector<int>& body_tiles, const std::vecto
                             bool eat = true);                                                    // safety.py:31
 void clear_cache();                                                                              // safety.py:72
 PyDict<SafetyKey, SafetyVal, SafetyKey::Hash>& _turn_cache(const mapping::Map& m, int now);     // safety.py:91
-// max_age 0: Search timed_bodies on (spec 2026-10-05-room-timed-bodies; the rule is in safety.cpp / pathfinding.hpp)
 std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::VirtualBody& vb, int head, int now,
                                   int max_age, int room, bool portals = true);                  // safety.py:101
 std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body_tiles,

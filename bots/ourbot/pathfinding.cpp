@@ -1,7 +1,6 @@
 // Port of pathfinding.py (module spec docs/specs/cpp-port/pathfinding.md). Functions in the Python file's
 // order; every line mirrors its Python counterpart (file:line in the comments).
 #include "pathfinding.hpp"
-#include "hyperparameters.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>
@@ -69,9 +68,8 @@ bool in_skip(const Skip& skip, int code) { return (code == 0 && skip.unseen) || 
 // pathfinding.py:135-152. start = -1 still writes key -1 into dist / parent / first / order; the queue
 // stays empty. avoid_first is used only if truthy (non-empty) and start >= 0.
 Search::Search(const mapping::Map& m, int start, int now, int max_age, const VirtualBody* body, bool known_only,
-               const std::set<int>* avoid_first, bool portals, bool timed_bodies)
-    : m(&m), start(start), now(now), max_age(max_age), body(body), known_only(known_only), portals(portals),
-      timed_bodies(timed_bodies)
+               const std::set<int>* avoid_first, bool portals)
+    : m(&m), start(start), now(now), max_age(max_age), body(body), known_only(known_only), portals(portals)
 {
     dist.set(start, 0);
     parent.set(start, std::tuple<int, int>(-1, -1));
@@ -186,10 +184,6 @@ Search& Search::run(const Goal& goal, int max_dist, const Cross& cross)
     const std::vector<int>& occ = mm.occ;
     const std::vector<int>& last_seen = mm.last_seen;
     const std::set<int>& reserved = mm.reserved;
-    // timed bodies (spec 2026-10-05-room-timed-bodies): a dragon cell opens at depth t once now + t >= vacate + slack
-    const bool timed = timed_bodies;
-    const std::vector<int>& vacate = mm.vacate;
-    const int slack = hp::BODY_VACATE_SLACK;
     const bool real = body == nullptr;
     // is_self and my_length - self_index > t - 1 together reduce to s >= 0 and
     // my_length - (head_seq - s) > t - 1 (pathfinding.py:267-270)
@@ -226,9 +220,7 @@ Search& Search::run(const Goal& goal, int max_dist, const Cross& cross)
                 const int k = body->seg.get(nxt);
                 if (blen - k > tm1) continue;
             }
-            if (occ[ni] != 0 && now - last_seen[ni] <= max_age
-                && !(timed && vacate[ni] != 0 && now + t >= vacate[ni] + slack))
-                continue;                                                   // a dragon cell, not yet vacated
+            if (occ[ni] != 0 && now - last_seen[ni] <= max_age) continue;
             if (!reserved.empty() && reserved.count(nxt) != 0) continue;   // the ring round our queen's head
             dist.set(nxt, t);
             parent.set(nxt, std::tuple<int, int>(cur, d));
