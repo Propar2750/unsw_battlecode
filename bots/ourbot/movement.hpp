@@ -40,6 +40,13 @@ int portal_step(const mapping::Map& m, int head, int now);                      
 // it is the neck (self_index 1) or the self_wall slot; any other own segment frees as she splits, so false
 // (spec docs/specs/2026-10-05-queen-escape-split.md §A). head < 0: false.
 bool certain_death(const mapping::Map& m, int head, int now, const policy::Policy& pol);
+// Spec docs/specs/2026-10-05-queen-early-distress.md: after her move this turn, is she boxed in? post_body is her
+// body after the move (tail first, head last). True iff every side of the new head (post_body.back()) is blocked:
+// nbr < 0 (kelp/wall, an unknown portal exit), a portal edge (edge == 3, she never crosses one), a tile of
+// post_body (her tail included), or a dragon seen this round (occ != 0 && last_seen == now), ally or enemy, even
+// one about to move. Our own old tiles have occ 0: post_body covers what she still holds. Empty post_body or a
+// head < 0: false.
+bool boxed_after(const mapping::Map& m, const std::vector<int>& post_body, int now);
 // Spec docs/specs/2026-10-05-queen-escape-split.md §B, queen only, asked by trapped_split (she has no legal step).
 // The k (0 = none) that makes the own segment i on a side of her head the child's tail, so the child's first step
 // frees that tile and she can step there next round. Candidates: sides whose why_not is "self" with a tile (never
