@@ -50,16 +50,16 @@ void Intel::reset()
     reported.clear();
     distress.clear();
     doomed = false;
-    claim = -1;
-    last_claim = -1;
+    claims.clear();
+    last_claims.clear();
 }
 
 void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const policy::Policy& pol)
 {
     distress.clear();
     doomed = false;
-    last_claim = claim;                                  // a new turn: no claim yet (normal_turn sets it)
-    claim = -1;
+    last_claims = claims;                                // a new turn: no claim yet (normal_turn sets it)
+    claims.clear();
     const bool is_queen = &pol == &policy::QUEEN;        // identity: a _replace copy of QUEEN is not her
     const unswbc::Position pos = ct.get_position();
     const int w = m.w, h = m.h;
@@ -70,7 +70,7 @@ void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const polic
     PyDict<int, bool> rep;                               // Python's `reported` dict: insertion order, value unused
     const int q_max = hp::QUEEN_POS_MAX_AGE;
     const int e_max = hp::ENEMY_REPORT_MAX_AGE;
-    const bool claims = hp::PEARL_CLAIMS;
+    const bool claims_on = hp::PEARL_CLAIMS;
     for (std::uint64_t word : ct.get_sonar_messages()) {
         const std::optional<communication::Decoded> dec = communication::decode(word);
         if (!dec.has_value()) continue;
@@ -86,14 +86,16 @@ void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const polic
             continue;
         }
         if (typ >= communication::TYPE_PEARL_CLAIM) {    // PEARL_CLAIM (5) or QUEEN_CLAIM (6)
-            if (!claims) continue;                       // switched off: dropped as before the types existed
+            if (!claims_on) continue;                    // switched off: dropped as before the types existed
             if (typ == communication::TYPE_PEARL_CLAIM) {
                 const auto& c = std::get<communication::PearlClaimMsg>(msg);
-                if (!is_queen) _hear_claim(c.x, c.y, w, h, now);         // msg[-2], msg[-1]
+                if (!is_queen)
+                    for (const auto& [x, y] : c.xys) _hear_claim(x, y, w, h, now);   // issue #43: every tile
                 continue;
             }
             const auto& c = std::get<communication::QueenClaimMsg>(msg);
-            if (!is_queen) _hear_claim(c.cx, c.cy, w, h, now);           // msg[-2], msg[-1]
+            if (!is_queen)
+                for (const auto& [x, y] : c.xys) _hear_claim(x, y, w, h, now);       // issue #43: every tile
             typ = communication::TYPE_QUEEN_POS;         // QUEEN_CLAIM's queen part: a QUEEN_POS word
             qp_x = c.qx; qp_y = c.qy; qp_r4 = c.qr4;
         } else if (typ == communication::TYPE_QUEEN_POS) {
@@ -150,7 +152,7 @@ void Intel::_hear_claim(int x, int y, int w, int h, int now)
 {
     if (x >= w || y >= h) return;
     const int t = y * w + x;
-    if (t == last_claim) return;
+    if (std::find(last_claims.begin(), last_claims.end(), t) != last_claims.end()) return;   // our own, per tile
     const int until = now + hp::PEARL_CLAIM_ROUNDS - 1;
     if ((claimed.contains(t) ? claimed.get(t) : -1) < until) claimed.set(t, until);
 }
@@ -262,12 +264,13 @@ void Intel::send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::
         return;
     }
     const std::optional<std::tuple<int, int>> q = queen_xy(now);
-    const int c = claim;
+    std::vector<std::pair<int, int>> cxys;               // issue #43: the claimed tiles as (x, y)
+    for (int t : claims) {
+        const auto [cx, cy] = m.xy(t);
+        cxys.emplace_back(cx, cy);
+    }
     if (!q.has_value()) {
-        if (c >= 0) {
-            const auto [cx, cy] = m.xy(c);
-            communication::send_all(ct, communication::encode_claim(cx, cy));
-        }
+        if (!cxys.empty()) communication::send_all(ct, communication::encode_claim(cxys));
         return;
     }
     const auto [qx, qy] = *q;
@@ -276,9 +279,8 @@ void Intel::send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::
         communication::send_all(ct, communication::encode_enemies(xys, now, qx, qy, std::get<2>(*queen)));
         return;
     }
-    if (c >= 0) {
-        const auto [cx, cy] = m.xy(c);
-        communication::send_all(ct, communication::encode_queen_claim(qx, qy, std::get<2>(*queen), cx, cy));
+    if (!cxys.empty()) {
+        communication::send_all(ct, communication::encode_queen_claim(qx, qy, std::get<2>(*queen), cxys));
         return;
     }
     communication::send_all(ct, communication::encode_queen(qx, qy, std::get<2>(*queen)));

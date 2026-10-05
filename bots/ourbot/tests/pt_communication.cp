@@ -19,8 +19,7 @@ using XYs = std::vector<std::pair<int, int>>;
 using QueenT = std::tuple<int, int, int>;
 using EnemiesT = std::tuple<XYs, int, int, int, int>;
 using StatusT = std::tuple<int, int, int>;
-using ClaimT = std::tuple<int, int>;
-using QueenClaimT = std::tuple<int, int, int, int, int>;
+using QueenClaimT = std::tuple<int, int, int, XYs>;
 using ProbeT = std::tuple<int, int, int, int, int>;
 
 // Python's decode(w) result minus the type tag; throws (the test fails) if the type is not T.
@@ -33,8 +32,8 @@ QueenT queen_t(u64 w) { auto m = dec<comm::QueenPosMsg>(w); return {m.x, m.y, m.
 EnemiesT enemies_t(u64 w) { auto m = dec<comm::EnemiesMsg>(w); return {m.xys, m.r4, m.qx, m.qy, m.qr4}; }
 StatusT status_t(u64 w) { auto m = dec<comm::StatusMsg>(w); return {m.x, m.y, m.length}; }
 std::vector<int> distress_t(u64 w) { return dec<comm::DistressMsg>(w).ids; }
-ClaimT claim_t(u64 w) { auto m = dec<comm::PearlClaimMsg>(w); return {m.x, m.y}; }
-QueenClaimT qclaim_t(u64 w) { auto m = dec<comm::QueenClaimMsg>(w); return {m.qx, m.qy, m.qr4, m.cx, m.cy}; }
+XYs claim_t(u64 w) { return dec<comm::PearlClaimMsg>(w).xys; }
+QueenClaimT qclaim_t(u64 w) { auto m = dec<comm::QueenClaimMsg>(w); return {m.qx, m.qy, m.qr4, m.xys}; }
 ProbeT probe_t(u64 w) { auto m = dec<comm::PortalProbeMsg>(w); return {m.x, m.y, m.length, m.stuck, m.intent}; }
 
 bool rejected(u64 w) { return !comm::decode(w).has_value(); }
@@ -259,28 +258,70 @@ PT_TEST(communication__test_merge_target_empty_msgs_keep_old)
     CHECK_EQ(comm::MergeTarget().get(0, 0), std::nullopt);
 }
 
-// --- pearl claims ---
+// --- pearl claims (issue #43: tile lists) ---
 
 PT_TEST(communication__test_pearl_claim_round_trips)
 {
     for (auto [x, y] : std::vector<std::pair<int, int>>{{0, 0}, {63, 63}, {17, 40}, {5, 0}})
-        CHECK_EQ(claim_t(comm::encode_claim(x, y)), (ClaimT{x, y}));
+        CHECK_EQ(claim_t(comm::encode_claim({{x, y}})), (XYs{{x, y}}));
+}
+
+PT_TEST(communication__test_pearl_claim_round_trips_one_to_four_tiles)
+{
+    const XYs all{{63, 0}, {17, 40}, {0, 63}, {63, 63}};
+    CHECK_EQ(comm::MAX_CLAIMS, 4);
+    for (int n = 1; n <= 4; ++n) {
+        const XYs xys(all.begin(), all.begin() + n);
+        CHECK_EQ(claim_t(comm::encode_claim(xys)), xys);
+    }
+}
+
+PT_TEST(communication__test_pearl_claim_keeps_the_first_four_tiles)
+{
+    const XYs xys{{1, 2}, {3, 4}, {5, 6}, {7, 8}, {9, 10}};
+    CHECK_EQ(claim_t(comm::encode_claim(xys)), XYs(xys.begin(), xys.begin() + 4));
 }
 
 PT_TEST(communication__test_queen_claim_round_trips_every_queen_r4)
 {
     for (auto [qx, qy, cx, cy] : std::vector<std::tuple<int, int, int, int>>{{0, 0, 0, 0}, {63, 63, 63, 63}, {17, 40, 3, 9}, {63, 0, 0, 63}})
         for (int qr = 0; qr < 4; ++qr)
-            CHECK_EQ(qclaim_t(comm::encode_queen_claim(qx, qy, 200 + qr, cx, cy)), (QueenClaimT{qx, qy, qr, cx, cy}));
+            CHECK_EQ(qclaim_t(comm::encode_queen_claim(qx, qy, 200 + qr, {{cx, cy}})), (QueenClaimT{qx, qy, qr, XYs{{cx, cy}}}));
+}
+
+PT_TEST(communication__test_queen_claim_round_trips_one_to_three_tiles)
+{
+    const XYs all{{63, 0}, {17, 40}, {63, 63}};
+    CHECK_EQ(comm::MAX_QUEEN_CLAIMS, 3);
+    for (int n = 1; n <= 3; ++n) {
+        const XYs xys(all.begin(), all.begin() + n);
+        CHECK_EQ(qclaim_t(comm::encode_queen_claim(63, 63, 3, xys)), (QueenClaimT{63, 63, 3, xys}));
+        CHECK_EQ(qclaim_t(comm::encode_queen_claim(0, 0, 0, xys)), (QueenClaimT{0, 0, 0, xys}));
+    }
+}
+
+PT_TEST(communication__test_queen_claim_keeps_the_first_three_tiles)
+{
+    const XYs xys{{1, 2}, {3, 4}, {5, 6}, {7, 8}};
+    CHECK_EQ(qclaim_t(comm::encode_queen_claim(9, 9, 1, xys)), (QueenClaimT{9, 9, 1, XYs(xys.begin(), xys.begin() + 3)}));
+}
+
+PT_TEST(communication__test_queen_claim_with_four_entries_is_rejected)
+{
+    u64 w = (u64{static_cast<u64>(comm::TYPE_QUEEN_CLAIM)} << 61) | (u64{3} << 45) | (ONE << 39);   // n-1 = 3: only 3 slots
+    CHECK(rejected(w | comm::checksum(w)));
+    w = comm::encode_queen_claim(1, 2, 0, {{3, 4}}) | (u64{3} << 45);   // a real word with n-1 forced to 3
+    w = (w & ~u64{0x3F}) | static_cast<u64>(comm::checksum(w));
+    CHECK(rejected(w));
 }
 
 PT_TEST(communication__test_queen_claim_parts_do_not_spill_into_each_other)
 {
-    auto a = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(0, 0, 0, 5, 6));
-    auto b = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(63, 63, 3, 5, 6));
-    auto c = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(7, 8, 1, 63, 63));
-    CHECK_EQ(std::make_pair(a.cx, a.cy), std::make_pair(5, 6));
-    CHECK_EQ(std::make_pair(b.cx, b.cy), std::make_pair(5, 6));
+    auto a = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(0, 0, 0, {{5, 6}}));
+    auto b = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(63, 63, 3, {{5, 6}}));
+    auto c = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(7, 8, 1, {{63, 63}, {63, 63}, {63, 63}}));
+    CHECK_EQ(a.xys, (XYs{{5, 6}}));
+    CHECK_EQ(b.xys, (XYs{{5, 6}}));
     CHECK_EQ((QueenT{c.qx, c.qy, c.qr4}), (QueenT{7, 8, 1}));
 }
 
@@ -288,23 +329,31 @@ PT_TEST(communication__test_queen_claim_queen_part_reads_like_queen_pos)
 {
     // The first 14 payload bits sit where QUEEN_POS keeps x, y, r4.
     auto q = dec<comm::QueenPosMsg>(comm::encode_queen(20, 21, 99));
-    auto qc = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(20, 21, 99, 4, 5));
+    auto qc = dec<comm::QueenClaimMsg>(comm::encode_queen_claim(20, 21, 99, {{4, 5}, {6, 7}, {8, 9}}));
     CHECK_EQ((QueenT{q.x, q.y, q.r4}), (QueenT{qc.qx, qc.qy, qc.qr4}));
 }
 
 PT_TEST(communication__test_claim_words_fit_u64_type_on_top_check_at_the_bottom_unused_bits_zero)
 {
+    // full words: PEARL_CLAIM ends at bit 11 (2 + 4 * 12 payload bits), QUEEN_CLAIM at bit 9 (14 + 2 + 3 * 12)
+    const XYs four{{63, 63}, {63, 63}, {63, 63}, {63, 63}};
     for (auto [w, typ, low] : std::vector<std::tuple<u64, int, int>>{
-             {comm::encode_claim(63, 63), 5, 49}, {comm::encode_queen_claim(63, 63, 3, 63, 63), 6, 35}}) {
+             {comm::encode_claim(four), 5, 11}, {comm::encode_queen_claim(63, 63, 3, four), 6, 9}}) {
         CHECK_EQ(static_cast<int>(w >> 61), typ);
         CHECK_EQ(static_cast<int>(w & 0x3F), comm::checksum(w));
         CHECK_EQ(w & ((ONE << low) - 1) & ~u64{0x3F}, u64{0});
+        CHECK_EQ(w >> low & 1, u64{1});   // the lowest payload bit is used
     }
+    // one tile: the unused slots are zero
+    CHECK_EQ(comm::encode_claim({{63, 63}}) & ((ONE << 47) - 1) & ~u64{0x3F}, u64{0});
+    CHECK_EQ(comm::encode_queen_claim(63, 63, 3, {{63, 63}}) & ((ONE << 33) - 1) & ~u64{0x3F}, u64{0});
 }
 
 PT_TEST(communication__test_claim_words_fail_the_check_on_a_flipped_bit)
 {
-    for (u64 w : {comm::encode_claim(10, 20), comm::encode_queen_claim(10, 20, 1, 30, 40)})
+    for (u64 w : {comm::encode_claim({{10, 20}}), comm::encode_queen_claim(10, 20, 1, {{30, 40}}),
+                  comm::encode_claim({{1, 2}, {3, 4}, {5, 6}, {7, 8}}),
+                  comm::encode_queen_claim(10, 20, 1, {{1, 2}, {3, 4}, {5, 6}})})
         for (int bit = 0; bit < 64; ++bit) CHECK(rejected(w ^ (ONE << bit)));
 }
 
@@ -331,5 +380,5 @@ PT_TEST(communication__test_probe_type_is_seven_and_others_unchanged)
 {
     CHECK_EQ(comm::TYPE_PORTAL_PROBE, 7);
     CHECK_EQ(queen_t(comm::encode_queen(3, 4, 1)), (QueenT{3, 4, 1}));
-    CHECK_EQ(claim_t(comm::encode_claim(5, 6)), (ClaimT{5, 6}));
+    CHECK_EQ(claim_t(comm::encode_claim({{5, 6}})), (XYs{{5, 6}}));
 }

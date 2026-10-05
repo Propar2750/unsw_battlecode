@@ -89,8 +89,8 @@ std::string rs(const comm::Decoded& d)
                 std::string s = "(4, [";
                 for (std::size_t i = 0; i < v.ids.size(); ++i) s += (i ? ", " : "") + std::to_string(v.ids[i]);
                 return s + "])";
-            } else if constexpr (std::is_same_v<T, comm::PearlClaimMsg>) return "(5" + n(v.x, v.y) + ")";
-            else if constexpr (std::is_same_v<T, comm::QueenClaimMsg>) return "(6" + n(v.qx, v.qy, v.qr4, v.cx, v.cy) + ")";
+            } else if constexpr (std::is_same_v<T, comm::PearlClaimMsg>) return "(5, " + xs(v.xys) + ")";
+            else if constexpr (std::is_same_v<T, comm::QueenClaimMsg>) return "(6" + n(v.qx, v.qy, v.qr4) + ", " + xs(v.xys) + ")";
             else return "(7" + n(v.x, v.y, v.length, v.stuck, v.intent) + ")";
         },
         d);
@@ -484,58 +484,83 @@ PT_TEST(intel__test_call_distress_names_a_dragon_once)
 
 PT_TEST(intel__test_a_heard_claim_blacklists_the_tile_this_round_and_the_next)
 {
-    update(100, sonar({comm::encode_claim(4, 5)}));
+    update(100, sonar({comm::encode_claim({{4, 5}})}));
     claimed_is({{5 * W + 4, 100 + hp::PEARL_CLAIM_ROUNDS - 1}});
     claimed_is({{5 * W + 4, 101}});
 }
 
 PT_TEST(intel__test_a_repeated_claim_extends_and_never_shortens)
 {
-    update(100, sonar({comm::encode_claim(4, 5)}));
-    update(101, sonar({comm::encode_claim(4, 5)}));
+    update(100, sonar({comm::encode_claim({{4, 5}})}));
+    update(101, sonar({comm::encode_claim({{4, 5}})}));
     claimed_is({{5 * W + 4, 102}});
     intel::claimed.set(5 * W + 4, 110);
-    update(102, sonar({comm::encode_claim(4, 5)}));
+    update(102, sonar({comm::encode_claim({{4, 5}})}));
     claimed_is({{5 * W + 4, 110}});
 }
 
 PT_TEST(intel__test_several_claims_in_one_turn_are_all_kept)
 {
-    update(100, sonar({comm::encode_claim(4, 5), comm::encode_queen_claim(20, 21, 100, 6, 7)}));
+    update(100, sonar({comm::encode_claim({{4, 5}}), comm::encode_queen_claim(20, 21, 100, {{6, 7}})}));
     claimed_is({{5 * W + 4, 101}, {7 * W + 6, 101}});
 }
 
 PT_TEST(intel__test_an_off_map_claim_is_dropped)
 {
-    update(100, sonar({comm::encode_claim(40, 5), comm::encode_claim(4, 30),
-                       comm::encode_queen_claim(20, 21, 100, 63, 1)}));
+    update(100, sonar({comm::encode_claim({{40, 5}}), comm::encode_claim({{4, 30}}),
+                       comm::encode_queen_claim(20, 21, 100, {{63, 1}})}));
     claimed_is({});
     CHECK_EQ(intel::board.queen, Q(20, 21, 100));                  // an off-map claim part leaves the queen part usable
 }
 
 PT_TEST(intel__test_a_claim_for_our_last_claim_is_ignored)
 {
-    intel::board.claim = 5 * W + 4;                                // what we claimed last turn
-    update(100, sonar({comm::encode_claim(4, 5), comm::encode_queen_claim(20, 21, 100, 4, 5),
-                       comm::encode_claim(6, 7)}));
+    intel::board.claims = {5 * W + 4};                             // what we claimed last turn
+    update(100, sonar({comm::encode_claim({{4, 5}}), comm::encode_queen_claim(20, 21, 100, {{4, 5}}),
+                       comm::encode_claim({{6, 7}})}));
     claimed_is({{7 * W + 6, 101}});
-    CHECK(intel::board.last_claim == 5 * W + 4 && intel::board.claim == -1);
+    CHECK(intel::board.last_claims == std::vector<int>{5 * W + 4} && intel::board.claims.empty());
 }
 
 PT_TEST(intel__test_claim_rolls_over_into_last_claim_every_update)
 {
-    intel::board.claim = 77;
+    intel::board.claims = {77, 78};
     update(100);
-    CHECK_EQ((std::pair{intel::board.last_claim, intel::board.claim}), (std::pair{77, -1}));
+    CHECK_EQ(intel::board.last_claims, (std::vector<int>{77, 78}));
+    CHECK(intel::board.claims.empty());
     update(101);
-    CHECK_EQ((std::pair{intel::board.last_claim, intel::board.claim}), (std::pair{-1, -1}));
-    update(102, sonar({comm::encode_claim(17, 2)}));               // last_claim -1: 77 was two turns ago
-    claimed_is({{77, 103}});
+    CHECK(intel::board.last_claims.empty() && intel::board.claims.empty());
+    update(102, sonar({comm::encode_claim({{17, 2}, {18, 2}})}));    // last_claims empty: 77, 78 were two turns ago
+    claimed_is({{77, 103}, {78, 103}});
+}
+
+// issue #43: one word, several tiles
+PT_TEST(intel__test_a_multi_tile_claim_blacklists_every_tile)
+{
+    update(100, sonar({comm::encode_claim({{4, 5}, {6, 7}, {8, 9}, {1, 1}}),
+                       comm::encode_queen_claim(20, 21, 100, {{2, 3}, {12, 13}, {14, 15}})}));
+    claimed_is({{5 * W + 4, 101}, {7 * W + 6, 101}, {9 * W + 8, 101}, {1 * W + 1, 101},
+                {3 * W + 2, 101}, {13 * W + 12, 101}, {15 * W + 14, 101}});
+    CHECK_EQ(intel::board.queen, Q(20, 21, 100));
+}
+
+PT_TEST(intel__test_a_tile_in_last_claims_is_skipped_the_rest_of_the_word_is_kept)
+{
+    intel::board.claims = {7 * W + 6, 3 * W + 2};                  // what we claimed last turn
+    update(100, sonar({comm::encode_claim({{4, 5}, {6, 7}, {8, 9}}),
+                       comm::encode_queen_claim(20, 21, 100, {{2, 3}, {12, 13}})}));
+    claimed_is({{5 * W + 4, 101}, {9 * W + 8, 101}, {13 * W + 12, 101}});
+}
+
+PT_TEST(intel__test_off_map_tiles_of_a_multi_tile_claim_are_dropped_alone)
+{
+    update(100, sonar({comm::encode_claim({{40, 5}, {4, 5}, {4, 30}})}));
+    claimed_is({{5 * W + 4, 101}});
 }
 
 PT_TEST(intel__test_the_queen_ignores_claims)
 {
-    update(100, policy::QUEEN, sonar({comm::encode_claim(4, 5), comm::encode_queen_claim(20, 21, 100, 6, 7)}));
+    update(100, policy::QUEEN, sonar({comm::encode_claim({{4, 5}}), comm::encode_queen_claim(20, 21, 100, {{6, 7}})}));
     claimed_is({});
     CHECK(intel::board.queen == std::nullopt && intel::board.merge_msgs.empty());
 }
@@ -548,7 +573,7 @@ PT_TEST(intel__test_queen_claim_queen_part_is_exactly_a_queen_pos)
         update(now, sonar({comm::encode_queen(20, 21, now - age), comm::encode_status(15, 15, 9)}));
         auto want = std::make_pair(intel::board.queen, intel::board.merge_msgs);
         intel::board.reset();
-        update(now, sonar({comm::encode_queen_claim(20, 21, now - age, 4, 5), comm::encode_status(15, 15, 9)}));
+        update(now, sonar({comm::encode_queen_claim(20, 21, now - age, {{4, 5}}), comm::encode_status(15, 15, 9)}));
         CHECK(std::make_pair(intel::board.queen, intel::board.merge_msgs) == want);
         claimed_is({{5 * W + 4, now + 1}});
     }
@@ -556,11 +581,11 @@ PT_TEST(intel__test_queen_claim_queen_part_is_exactly_a_queen_pos)
 
 PT_TEST(intel__test_queen_claim_queen_part_off_map_or_before_round_0_is_dropped)
 {
-    update(100, sonar({comm::encode_queen_claim(40, 2, 100, 4, 5)}));
+    update(100, sonar({comm::encode_queen_claim(40, 2, 100, {{4, 5}})}));
     CHECK_EQ(intel::board.queen, std::nullopt);
     claimed_is({{5 * W + 4, 101}});
     intel::claimed.clear();
-    update(1, sonar({comm::encode_queen_claim(1, 2, 3, 4, 5)}));   // age 2 would be round -1
+    update(1, sonar({comm::encode_queen_claim(1, 2, 3, {{4, 5}})}));   // age 2 would be round -1
     CHECK_EQ(intel::board.queen, std::nullopt);
     claimed_is({{5 * W + 4, 2}});
 }
@@ -568,7 +593,7 @@ PT_TEST(intel__test_queen_claim_queen_part_off_map_or_before_round_0_is_dropped)
 PT_TEST(intel__test_claims_switched_off_drop_type_5_and_6_whole)
 {
     hp::PEARL_CLAIMS = false;
-    update(100, sonar({comm::encode_claim(4, 5), comm::encode_queen_claim(20, 21, 100, 6, 7)}));
+    update(100, sonar({comm::encode_claim({{4, 5}}), comm::encode_queen_claim(20, 21, 100, {{6, 7}})}));
     claimed_is({});
     CHECK(intel::board.queen == std::nullopt && intel::board.merge_msgs.empty());
 }
@@ -578,21 +603,21 @@ PT_TEST(intel__test_claims_switched_off_drop_type_5_and_6_whole)
 PT_TEST(intel__test_a_claim_alone_sends_pearl_claim)
 {
     auto s = update(100);
-    intel::board.claim = s.m.idx(4, 5);
-    CHECK_EQ(send(s, 100), R(comm::PearlClaimMsg{4, 5}));
+    intel::board.claims = {s.m.idx(4, 5)};
+    CHECK_EQ(send(s, 100), R(comm::PearlClaimMsg{{{4, 5}}}));
 }
 
 PT_TEST(intel__test_a_known_queen_and_a_claim_send_queen_claim_with_her_stored_round)
 {
     auto s = update(101, sonar({comm::encode_queen(20, 21, 99)}));
-    intel::board.claim = s.m.idx(4, 5);
-    CHECK_EQ(send(s, 101), R(comm::QueenClaimMsg{20, 21, 99 % 4, 4, 5}));
+    intel::board.claims = {s.m.idx(4, 5)};
+    CHECK_EQ(send(s, 101), R(comm::QueenClaimMsg{20, 21, 99 % 4, {{4, 5}}}));
 }
 
 PT_TEST(intel__test_a_known_queen_without_a_claim_still_sends_queen_pos)
 {
     auto s = update(101, sonar({comm::encode_queen(20, 21, 99)}));
-    CHECK_EQ(intel::board.claim, -1);
+    CHECK(intel::board.claims.empty());
     CHECK_EQ(send(s, 101), R(comm::QueenPosMsg{20, 21, 99 % 4}));
 }
 
@@ -601,34 +626,56 @@ PT_TEST(intel__test_enemies_near_the_queen_beat_a_claim)
     Opt o = sonar({comm::encode_queen(10, 7, 100)});
     o.enemies = {{{{12, 7}, {12, 8}}, 11}};
     auto s = update(100, o);
-    intel::board.claim = s.m.idx(4, 5);
+    intel::board.claims = {s.m.idx(4, 5)};
     CHECK_EQ(send(s, 100), R(comm::EnemiesMsg{{{12, 7}}, 0, 10, 7, 0}));
 }
 
 PT_TEST(intel__test_the_endgame_sends_status_not_a_claim)
 {
     auto s = update(END, sonar({comm::encode_queen(20, 21, END)}));
-    intel::board.claim = s.m.idx(4, 5);
+    intel::board.claims = {s.m.idx(4, 5)};
     CHECK_EQ(send(s, END), R(comm::StatusMsg{10, 9, 3}));
     auto s2 = update(END);
-    intel::board.claim = s2.m.idx(4, 5);
+    intel::board.claims = {s2.m.idx(4, 5)};
     CHECK_EQ(send(s2, END), R(comm::StatusMsg{10, 9, 3}));
 }
 
 PT_TEST(intel__test_endgame_with_unknown_head_falls_through_to_the_claim)
 {
     auto s = update(END);
-    intel::board.claim = s.m.idx(4, 5);
+    intel::board.claims = {s.m.idx(4, 5)};
     s.body.predicted = std::nullopt;
     intel::board.send(s.ct, s.m, s.body, END, policy::NORMAL);
-    CHECK_EQ(sent_words(s.ct), R(comm::PearlClaimMsg{4, 5}));
+    CHECK_EQ(sent_words(s.ct), R(comm::PearlClaimMsg{{{4, 5}}}));
 }
 
 PT_TEST(intel__test_the_queens_word_ignores_a_claim)
 {
     auto s = update(100, policy::QUEEN);
-    intel::board.claim = s.m.idx(4, 5);                            // can't happen; her branch never reads it
+    intel::board.claims = {s.m.idx(4, 5)};                            // can't happen; her branch never reads it
     CHECK_EQ(send(s, 100, policy::QUEEN), R(comm::QueenPosMsg{10, 9, 100 % 4}));
+}
+
+// issue #43: the claimed tiles go out in route order, the queen claim keeps the first 3
+PT_TEST(intel__test_several_claims_alone_send_one_pearl_claim)
+{
+    auto s = update(100);
+    intel::board.claims = {s.m.idx(4, 5), s.m.idx(6, 7), s.m.idx(1, 2), s.m.idx(3, 3)};
+    CHECK_EQ(send(s, 100), R(comm::PearlClaimMsg{{{4, 5}, {6, 7}, {1, 2}, {3, 3}}}));
+}
+
+PT_TEST(intel__test_a_known_queen_and_several_claims_send_queen_claim_with_the_first_three)
+{
+    auto s = update(101, sonar({comm::encode_queen(20, 21, 99)}));
+    intel::board.claims = {s.m.idx(4, 5), s.m.idx(6, 7), s.m.idx(1, 2), s.m.idx(3, 3)};
+    CHECK_EQ(send(s, 101), R(comm::QueenClaimMsg{20, 21, 99 % 4, {{4, 5}, {6, 7}, {1, 2}}}));
+}
+
+PT_TEST(intel__test_no_claims_send_no_claim_word)
+{
+    auto s = update(100);
+    CHECK(intel::board.claims.empty());
+    CHECK_EQ(send(s, 100), std::nullopt);                          // no queen, no claims: nothing
 }
 
 // --- portal probes (spec docs/specs/2026-10-03-portal-probe.md 3-4) ---

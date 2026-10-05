@@ -5,6 +5,7 @@
 //   and leaves it as it is without DEBUG;
 // - _send_route's "ROUTE pocket" line with a negative score (%.3f), the tag from the kind, the claim with
 //   PEARL_CLAIMS on and off, and None;
+// - _send_route claims every target of a POCKET route, only targets[0] of others (issue #43; not in v22);
 // - _send_route sprints a FOG route with the room check (spec 2026-10-04-routes-absorb-nearest; not in v22).
 // Expected values were printed by the Python reference (normal_turn.py at v22) on the same boards
 // (trapboard see_all(blank(16, 16, now=300)), tests/conftest.py's FakeCt at (5, 5), length 3, id 5; FakeCt
@@ -74,20 +75,21 @@ selfbody::SelfBody self_of(const mapping::Map& m)
 }
 // Saves and restores the globals these tests change.
 struct Saved {
-    bool debug = config::DEBUG, claims = hp::PEARL_CLAIMS;
+    bool debug = config::DEBUG, claims = hp::PEARL_CLAIMS, claim_all = hp::POCKET_CLAIM_ALL;
     int pocket = normal_turn::pocket_left, checks = routes::checks, fails = routes::escape_fails;
     bool no_pearl = routes::no_pearl;
-    int claim = intel::board.claim;
+    std::vector<int> claims_v = intel::board.claims;
     bool doomed = intel::board.doomed;
     ~Saved()
     {
         config::DEBUG = debug;
         hp::PEARL_CLAIMS = claims;
+        hp::POCKET_CLAIM_ALL = claim_all;
         normal_turn::pocket_left = pocket;
         routes::checks = checks;
         routes::escape_fails = fails;
         routes::no_pearl = no_pearl;
-        intel::board.claim = claim;
+        intel::board.claims = claims_v;
         intel::board.doomed = doomed;
         portalprobe::probe.peers.clear();
         explorer::ally_log.clear();
@@ -144,7 +146,7 @@ TEST(normal_turn_send_route_tag_claim_and_pocket_line)
     config::DEBUG = true;
     for (bool claims : {true, false}) {
         hp::PEARL_CLAIMS = claims;
-        intel::board.claim = -1;
+        intel::board.claims.clear();
         routes::checks = 7;
         mapping::Map m = board();
         const int pearl = m.idx(5, 4);
@@ -159,7 +161,7 @@ TEST(normal_turn_send_route_tag_claim_and_pocket_line)
         CHECK(r);
         CHECK_EQ(out, std::string("MOVE N\nLOG ROUTE pocket 300 1 1 -0.500 7\n"));
         CHECK_EQ(normal_turn::pocket_left, 2);
-        CHECK_EQ(intel::board.claim, claims ? pearl : -1);
+        CHECK(intel::board.claims == (claims ? std::vector<int>{pearl} : std::vector<int>{}));
         m = board();
         out = captured([&] {
             r = normal_turn::_send_route(ct, m, body_of(m), m.idx(5, 5), NOW,
@@ -177,6 +179,33 @@ TEST(normal_turn_send_route_tag_claim_and_pocket_line)
     CHECK(!r);
     CHECK_EQ(out, std::string(""));
     CHECK_EQ(normal_turn::pocket_left, 3);   // None: the tag is left as it is
+}
+
+// Issue #43: a POCKET route claims all its targets in route order (POCKET_CLAIM_ALL); off, or for a ROOM / FOG
+// route, only targets[0]; PEARL_CLAIMS off: nothing.
+TEST(normal_turn_send_route_claims_every_target_of_a_pocket_route)
+{
+    Saved saved;
+    config::DEBUG = false;
+    const std::vector<std::tuple<int, bool, bool, int>> rows = {   // kind, PEARL_CLAIMS, POCKET_CLAIM_ALL, claims
+        {routes::POCKET, true, true, 3}, {routes::POCKET, true, false, 1}, {routes::ROOM, true, true, 1},
+        {routes::FOG, true, true, 1}, {routes::POCKET, false, true, 0}};
+    for (const auto& [kind, on, all, n] : rows) {
+        hp::PEARL_CLAIMS = on;
+        hp::POCKET_CLAIM_ALL = all;
+        intel::board.claims.clear();
+        mapping::Map m = board();
+        const std::vector<int> targets{m.idx(5, 4), m.idx(5, 3), m.idx(6, 3)};
+        const std::vector<int> final{m.idx(5, 6), m.idx(5, 5), m.idx(5, 4)};
+        unswbc::Controller ct = fake_ct();
+        bool r = false;
+        captured([&] {
+            r = normal_turn::_send_route(ct, m, body_of(m), m.idx(5, 5), NOW,
+                                         routes::Route({0}, targets, kind, 3, 1, final, 1.0));
+        });
+        CHECK(r);
+        CHECK(intel::board.claims == std::vector<int>(targets.begin(), targets.begin() + n));
+    }
 }
 
 // spec 2026-10-04-routes-absorb-nearest §2: a FOG route is sprinted with the room check, a ROOM one is not.
@@ -240,6 +269,6 @@ TEST(normal_turn_first_call_of_a_fresh_process_plans_to_a_pearl)
     const std::string out = captured([&] { r = normal_turn::execute_turn(ct, m, body, 1); });
     CHECK_EQ(r, std::string("route"));      // routes::plan found the pearl (v22's first turn: "first")
     CHECK_EQ(out, std::string("MOVE E\n"));  // toward it (v22's first turn: MOVE N)
-    CHECK_EQ(intel::board.claim, pearl);     // PEARL_CLAIMS: the target is claimed, as on any turn
+    CHECK(intel::board.claims == std::vector<int>{pearl});   // PEARL_CLAIMS: the target is claimed, as on any turn
     pt::reset();
 }

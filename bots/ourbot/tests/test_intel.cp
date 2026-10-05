@@ -28,8 +28,8 @@ TEST(intel_init_equals_reset) {
     used.reported = {7, 8};
     used.distress = {2};
     used.doomed = true;
-    used.claim = 9;
-    used.last_claim = 10;
+    used.claims = {9, 11};
+    used.last_claims = {10};
     used.reset();
     const intel::Intel fresh;
     CHECK(used.merge_msgs == fresh.merge_msgs);
@@ -38,8 +38,8 @@ TEST(intel_init_equals_reset) {
     CHECK(used.reported == fresh.reported);
     CHECK(used.distress == fresh.distress);
     CHECK_EQ(used.doomed, fresh.doomed);
-    CHECK_EQ(used.claim, fresh.claim);
-    CHECK_EQ(used.last_claim, fresh.last_claim);
+    CHECK(used.claims == fresh.claims);
+    CHECK(used.last_claims == fresh.last_claims);
 }
 
 // intel.py:176: `pol is policy.QUEEN`. The queen drops a heard QUEEN_POS and never rings; an equal copy of
