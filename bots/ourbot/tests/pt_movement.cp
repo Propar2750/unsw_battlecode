@@ -707,3 +707,66 @@ PT_TEST(movement__test_escape_split_968480_round_380)
     CHECK_EQ(movement::trapped(ct, m, h, 1, QUEEN), std::string("split"));
     CHECK_EQ(ct.sent, (Strs{"SPLIT 7"}));
 }
+
+// --- boxed_after: her body after this turn's move (spec docs/specs/2026-10-05-queen-early-distress.md) ---
+
+namespace {
+// A 20x20 board in round 1 (make: every tile seen in round 1): post body (5, 7), (5, 6), head (5, 5), tail first,
+// kelp on the given sides of the head.
+std::pair<mapping::Map, Ints> after_move(std::initializer_list<int> kelp_dirs)
+{
+    mapping::Map m = make(20, 20);
+    m.my_team = 0;
+    const int h = m.idx(5, 5);
+    for (int d : kelp_dirs) m.set_edge(h, d, 2, -1);
+    Ints post = {m.idx(5, 7), m.idx(5, 6), h};
+    return {std::move(m), post};
+}
+}  // namespace
+
+PT_TEST(movement__test_boxed_after_kelp_and_body_box_and_open_side)
+{
+    {
+        auto [m, post] = after_move({N, E, W});
+        CHECK(movement::boxed_after(m, post, 1));    // kelp N, E, W; her neck S
+    }
+    {
+        auto [m, post] = after_move({N, E});
+        CHECK(!movement::boxed_after(m, post, 1));   // W open
+    }
+    auto [m, post] = after_move({N, E, W});
+    CHECK(!movement::boxed_after(m, {}, 1));         // no body tiles
+    CHECK(!movement::boxed_after(m, {m.idx(5, 6), -1}, 1));   // head unknown
+}
+
+PT_TEST(movement__test_boxed_after_portal_edge_and_unknown_exit_block)
+{
+    auto [m, post] = after_move({E});
+    const int h = m.idx(5, 5);
+    m.set_edge(h, N, 3, 7);                          // one endpoint seen: an unknown exit
+    CHECK_EQ(m.nbr[static_cast<std::size_t>(h * 4 + N)], -2);
+    m.edge[static_cast<std::size_t>(h * 4 + W)] = 3;   // a portal edge with a known landing (nbr >= 0)
+    CHECK(m.nbr[static_cast<std::size_t>(h * 4 + W)] >= 0);
+    CHECK(movement::boxed_after(m, post, 1));        // she never crosses a portal
+}
+
+PT_TEST(movement__test_boxed_after_a_dragon_seen_this_round_blocks)
+{
+    for (int team : {0, 1}) {                        // ally or enemy, even one about to move
+        auto [m, post] = after_move({N, E});
+        const std::size_t w = static_cast<std::size_t>(m.idx(4, 5));
+        m.occ[w] = static_cast<int>(mapping::pack_occ(team, 0, 1, 9));
+        CHECK(movement::boxed_after(m, post, 1));
+        m.last_seen[w] = 0;                          // seen last round: an open side
+        CHECK(!movement::boxed_after(m, post, 1));
+    }
+}
+
+PT_TEST(movement__test_boxed_after_her_tail_blocks)
+{
+    // L4 coiled: tail (4, 5) W of the head, then (4, 6), (5, 6) S, head (5, 5); kelp N and E
+    auto [m, post] = after_move({N, E});
+    const Ints coil = {m.idx(4, 5), m.idx(4, 6), m.idx(5, 6), m.idx(5, 5)};
+    CHECK(movement::boxed_after(m, coil, 1));
+    CHECK(!movement::boxed_after(m, Ints(coil.begin() + 1, coil.end()), 1));   // tail moved off: W open
+}

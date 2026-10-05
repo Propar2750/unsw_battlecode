@@ -121,6 +121,30 @@ bool certain_death(const mapping::Map& m, int head, int now, const policy::Polic
     return true;
 }
 
+// Spec 2026-10-05-queen-early-distress.md. Q2 A: every dragon seen this round blocks (a later change may open a
+// side whose friendly body is likely to move).
+bool boxed_after(const mapping::Map& m, const std::vector<int>& post_body, int now)
+{
+    if (post_body.empty())
+        return false;
+    const int head = post_body.back();
+    if (head < 0)
+        return false;
+    for (int d = 0; d < 4; ++d) {
+        const int slot = head * 4 + d;
+        const int nxt = py_at(m.nbr, slot);
+        if (nxt < 0 || py_at(m.edge, slot) == 3)
+            continue;                                 // kelp/wall, unknown exit, a portal she won't cross
+        if (std::find(post_body.begin(), post_body.end(), nxt) != post_body.end())
+            continue;                                 // her body after the move, tail included
+        const std::size_t u = static_cast<std::size_t>(nxt);
+        if (m.occ[u] != 0 && m.last_seen[u] == now)
+            continue;                                 // a dragon seen this round
+        return false;                                 // an open side
+    }
+    return true;
+}
+
 // Spec 2026-10-05-queen-escape-split.md §B. A split child takes her last k segments reversed: its head is old
 // segment L-1, its tail old segment L-k, and its first step frees only that tail tile. So a side blocked by own
 // segment i opens next round if the child is k = L - i long and can step. One child for every candidate, so the

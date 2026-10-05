@@ -12,6 +12,11 @@ namespace queen_turn {
 
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body,
                          int now);                                                                       // :102
+// Spec docs/specs/2026-10-05-queen-early-distress.md, run by execute_turn after its chain. If the action sent this
+// turn (actions::_sent, not cleared) is a move: her body after it (each step through m.nbr from head, the tail kept
+// on a step whose tile has a pearl) and, if movement::boxed_after, intel::board.call_distress at the new head. No
+// call: a split or no action, head < 0, no tiles, or a step onto an unknown tile (nbr < 0, e.g. an unknown portal).
+void _early_distress(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now);
 bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head, int k, int now);       // :166
 bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
            int heading);                                                                                 // :217

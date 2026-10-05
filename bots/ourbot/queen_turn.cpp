@@ -10,6 +10,7 @@
 #include "movement.hpp"
 #include "pearls.hpp"
 #include "policy.hpp"
+#include "pyfmt.hpp"
 #include "pyutil.hpp"
 #include "routes.hpp"
 #include "safety.hpp"
@@ -35,7 +36,9 @@ int _code_rank(int code)
 }
 }  // namespace
 
-std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
+// The whole chain: defense, step 1b split, route, pearl, explore, idle, fallback. execute_turn adds the early
+// distress call after it.
+static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
 {
     const unswbc::Position pos = ct.get_position();
     const int head = m.idx(pos.x, pos.y);
@@ -82,6 +85,37 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
         if (_idle(ct, m, tiles, head, now, heading)) return "idle";
     }
     return _fallback(ct, m, tiles, head, now, heading);
+}
+
+std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
+{
+    const unswbc::Position pos = ct.get_position();
+    const int head = m.idx(pos.x, pos.y);
+    const std::string did = _chain(ct, m, body, now);
+    _early_distress(ct, m, body.tiles, head, now);   // spec 2026-10-05-queen-early-distress.md
+    return did;
+}
+
+// Spec 2026-10-05-queen-early-distress.md. Reads actions::_sent without clearing it (SelfBody.predict takes it).
+void _early_distress(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now)
+{
+    const std::optional<actions::Action>& sent = actions::_sent;
+    if (head < 0 || tiles.empty() || !sent.has_value() || sent->kind != "move" || sent->dirs.empty())
+        return;                                       // a split turn or no action: unchanged
+    std::vector<int> post = tiles;
+    int cur = head;
+    for (const unswbc::Direction& dir : sent->dirs) {
+        const int nxt = py_at(m.nbr, cur * 4 + movement::DIR_INT[dir]);
+        if (nxt < 0)
+            return;                                   // an unknown portal exit (or kelp): her new head is unknown
+        // each step eats if its tile has a pearl: the tail stays (final_body's eat keeps one more tile)
+        post = safety::final_body(post, {nxt}, py_at(m.pearl, nxt) != 0);
+        cur = nxt;
+    }
+    if (!movement::boxed_after(m, post, now))
+        return;
+    intel::board.call_distress(ct, m, cur, now);      // the allies next to her new head; none: nothing is sent
+    if (config::DEBUG) ct.output_log("QUEEN early distress", now, py_str(intel::board.distress));
 }
 
 bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head, int k, int now)
