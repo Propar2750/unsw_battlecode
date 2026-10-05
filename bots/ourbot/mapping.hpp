@@ -74,6 +74,14 @@ public:
     // this turn: an unlinked portal that our unseen neck lies behind (selfbody::update rewrites it every turn).
     // -1 none. movement::why_not / sprint_steps / portal_step treat it as our own body.
     int self_wall = -1;
+    // C++ only (body tracking, docs/specs/2026-10-05-body-tracking.md; bodytrack::update writes them, nothing reads
+    // them yet). Another dragon's segment k from its tail (tail k = 0) is free from our turn in round now + k + 1
+    // if it neither eats nor splits. Our own cells are never labelled (Map::update leaves their occ 0).
+    std::vector<int> vacate;            // n: the round from which our turn may enter the cell; 0 = no label
+    std::vector<int> vacate_id;         // n: the dragon the label belongs to (meaningful only where vacate != 0)
+    // C++ only. This turn's 7x7 view: the 49 tile idxs in Map::update's loop order (row-major from the top left,
+    // wrapped round the head; a map under 7 wide or high repeats idxs). Refilled by every Map::update; empty before.
+    std::vector<int> window;
     // internal
     PyDict<int, std::vector<int>> _portals;   // portal id -> canonical slots (which is [0] sets d_opp)
 };

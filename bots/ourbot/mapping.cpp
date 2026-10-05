@@ -35,6 +35,9 @@ Map::Map(int w_, int h_)
     occ.assign(static_cast<std::size_t>(n), 0);
     // identity, self layer (defaults in the header: my_id = my_team = -1, head_seq = my_length = 0)
     self_seq.assign(static_cast<std::size_t>(n), -1);
+    // body tracking (C++ only): no labels yet; window stays empty until the first update
+    vacate.assign(static_cast<std::size_t>(n), 0);
+    vacate_id.assign(static_cast<std::size_t>(n), 0);
 
     // Python builds these with slices (mapping.py:202-216); the values per slot are the same:
     // N/S the whole board shifted by one row (wrapping), E/W each row shifted by one tile (wrapping in the row).
@@ -226,11 +229,13 @@ void Map::update(unswbc::Controller& ct, int round_num)
     for (int c = 0; c < 7; ++c) cols[c] = py_mod(x0 + c, w);
     for (int r = 0; r < 7; ++r) rows[r] = py_mod(y0 + r, h);
     const std::vector<unswbc::Tile>& tiles = ct.get_tiles();
+    window.clear();                                      // refilled below, in this loop's order
 
     for (int i = 0; i < 49; ++i) {
         const int x = cols[i % 7], y = rows[i / 7];
         const int ix = y * w + x;
         const std::size_t u = static_cast<std::size_t>(ix);
+        window.push_back(ix);
         last_seen[u] = round_num;
         const unswbc::Tile& line = tiles.at(static_cast<std::size_t>(i));   // Python: hps[i] / pts[i]
         const bool has_pearl = line.has_pearl();
