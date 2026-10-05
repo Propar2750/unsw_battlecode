@@ -155,3 +155,92 @@ TEST(room_timed_search_opened_cells_count_toward_the_goal)
     CHECK_EQ(calls, 9);                                     // (1..10, 3) minus the start
     CHECK_EQ(s.found, -1);
 }
+
+// --- safety: _raw / safe_check on a corridor whose way out another dragon boxes ---
+// Corridor (1..10, 3) then the big area. Our final body (2, 3) -> (3, 3) heading E (tail first), the other dragon
+// tail (5, 3), (6, 3), head (7, 3), heading E. Need = max(40, 2 + 10) = 40 tiles; the corridor alone gives 7.
+namespace {
+// The big open area east of the corridor's end (x 11..14, y 1..14: 56 tiles), joined at (10, 3).
+std::vector<std::pair<int, int>> big_area()
+{
+    std::vector<std::pair<int, int>> a;
+    for (int x = 11; x <= 14; ++x)
+        for (int y = 1; y <= 14; ++y) a.push_back({x, y});
+    return a;
+}
+mapping::Map boxed(int v_tail)
+{
+    mapping::Map m = corridor(big_area());
+    part(m, 5, 3, v_tail == 0 ? 0 : v_tail);
+    part(m, 6, 3, v_tail == 0 ? 0 : v_tail + 1);
+    part(m, 7, 3, v_tail == 0 ? 0 : v_tail + 2, true);
+    return m;
+}
+}  // namespace
+
+// No labels: the body is a wall, NO_WAY_BACK. Labels (tail NOW + 1): the tail is depth 2 from (3, 3), every
+// segment opens in time, ROOM. Labels one round later (tail NOW + 2): the tail is still a wall when the search
+// passes it at depth 2, NO_WAY_BACK.
+TEST(room_timed_raw_no_labels_labels_in_time_labels_too_late)
+{
+    const std::vector<int> body = pt::tiles(boxed(0), {{2, 3}, {3, 3}});
+    {
+        mapping::Map m = boxed(0);
+        CHECK_EQ(std::get<0>(safety::_raw(m, body, NOW, policy::NORMAL)), safety::NO_WAY_BACK);
+        CHECK_EQ(std::get<0>(safety::_raw(m, body, NOW, policy::QUEEN)), safety::NO_WAY_BACK);
+    }
+    {
+        mapping::Map m = boxed(NOW + 1);
+        const auto [code, count] = safety::_raw(m, body, NOW, policy::NORMAL);
+        CHECK_EQ(code, safety::ROOM);
+        CHECK_EQ(count, 40);
+        CHECK_EQ(std::get<0>(safety::_raw(m, body, NOW, policy::QUEEN)), safety::ROOM);
+    }
+    {
+        mapping::Map m = boxed(NOW + 2);
+        CHECK_EQ(std::get<0>(safety::_raw(m, body, NOW, policy::NORMAL)), safety::NO_WAY_BACK);
+    }
+}
+
+// The same through safe_check (body + path): body (1, 3) -> (2, 3), path (3, 3), no eat: the final body is
+// (2, 3) -> (3, 3) as above. Slack 2 makes the in-time labels too late (tail opens at depth 3, passed at 2).
+TEST(room_timed_safe_check_follows_the_labels_and_the_slack)
+{
+    pt::HpGuard g;
+    const std::vector<int> body = pt::tiles(boxed(0), {{1, 3}, {2, 3}});
+    const std::vector<int> path = pt::tiles(boxed(0), {{3, 3}});
+    {
+        mapping::Map m = boxed(0);
+        CHECK_EQ(safety::safe_check(m, body, path, NOW, false, policy::NORMAL), safety::NO_WAY_BACK);
+    }
+    {
+        mapping::Map m = boxed(NOW + 1);
+        CHECK_EQ(safety::safe_check(m, body, path, NOW, false, policy::NORMAL), safety::ROOM);
+    }
+    hp::BODY_VACATE_SLACK = 2;
+    {
+        mapping::Map m = boxed(NOW + 1);
+        CHECK_EQ(safety::safe_check(m, body, path, NOW, false, policy::NORMAL), safety::NO_WAY_BACK);
+    }
+}
+
+// escape_check (max_age -1: other dragons never block) is unchanged by labels: the child's first step is the
+// other dragon's tail (5, 3) and the room beyond is reached either way.
+TEST(room_timed_escape_check_unchanged)
+{
+    const std::vector<int> fin = pt::tiles(boxed(0), {{4, 3}, {3, 3}, {2, 3}, {1, 3}});
+    mapping::Map a = boxed(0);
+    const bool without = safety::escape_check(a, fin, NOW, policy::NORMAL);
+    mapping::Map b = boxed(NOW + 1);
+    const bool with = safety::escape_check(b, fin, NOW, policy::NORMAL);
+    CHECK(without);
+    CHECK_EQ(with, without);
+    mapping::Map c = boxed(0);                              // _room_search at max_age -1 directly, labels or not
+    const pathfinding::VirtualBody vb(pt::tiles(c, {{2, 3}, {3, 3}}));
+    const auto r0 = safety::_room_search(c, vb, c.idx(3, 3), NOW, -1, 40, true);
+    mapping::Map d = boxed(NOW + 5);
+    safety::clear_cache();
+    const auto r1 = safety::_room_search(d, vb, d.idx(3, 3), NOW, -1, 40, true);
+    CHECK(r0 == r1);
+    CHECK_EQ(std::get<0>(r0), safety::ROOM);
+}
