@@ -40,8 +40,18 @@ int portal_step(const mapping::Map& m, int head, int now);                      
 // it is the neck (self_index 1) or the self_wall slot; any other own segment frees as she splits, so false
 // (spec docs/specs/2026-10-05-queen-escape-split.md §A). head < 0: false.
 bool certain_death(const mapping::Map& m, int head, int now, const policy::Policy& pol);
-// The k _trapped splits off: the queen L - MIN_SIZE (she keeps 2) on certain_death, else QUEEN_FALLBACK_SPLIT;
-// a normal dragon L - 2. Whether the split is allowed is may_split's call.
+// Spec docs/specs/2026-10-05-queen-escape-split.md §B, queen only, asked by trapped_split (she has no legal step).
+// The k (0 = none) that makes the own segment i on a side of her head the child's tail, so the child's first step
+// frees that tile and she can step there next round. Candidates: sides whose why_not is "self" with a tile (never
+// the self_wall slot) holding segment i, 2 <= i <= length-2 (so she keeps >= 2 and the child >= MIN_SIZE; her tail
+// i = length-1 is not one). The largest i wins (she keeps the most): k = length - i. Strict child check: the
+// child's head (the tile of her old segment length-1) needs >= 1 free step (nbr >= 0, not her body, no dragon seen
+// this round) and no free step with a pearl (eating would keep its tail in place); else 0. Also 0: head < 0,
+// length < 4, or her tail tile unknown. Another dragon on a side does not stop it. Not guaranteed: the child picks
+// its own step and dragons moving between her and the child can take the freed tile.
+int escape_split(const mapping::Map& m, int head, int now, int length);
+// The k _trapped splits off: the queen escape_split's k if > 0, else L - MIN_SIZE (she keeps 2) on certain_death,
+// else QUEEN_FALLBACK_SPLIT; a normal dragon L - 2. Whether the split is allowed is may_split's call.
 int trapped_split(const unswbc::Controller& ct, const mapping::Map& m, int head, int now, const policy::Policy& pol);
 // :155. "split", "portal", "trapped" or "none".
 std::string trapped(unswbc::Controller& ct, const mapping::Map& m, int head, int now, const policy::Policy& pol);

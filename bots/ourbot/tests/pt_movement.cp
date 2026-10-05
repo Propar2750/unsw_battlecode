@@ -589,3 +589,121 @@ PT_TEST(movement__test_certain_death_self_wall_slot_is_the_neck)
     CHECK_EQ(movement::why_not(m, h, W, 1, QUEEN), std::string("self"));
     CHECK(movement::certain_death(m, h, 1, QUEEN));
 }
+
+// --- B: the escape split (spec docs/specs/2026-10-05-queen-escape-split.md §B) ---
+
+namespace {
+// queen_coil with the tail's kelp gone: the child's head (3, 6) has free steps W (2, 6) and S (3, 7).
+mapping::Map queen_coil_open()
+{
+    mapping::Map m = queen_coil();
+    for (int d : {S, W}) m.set_edge(m.idx(3, 6), d, 1, -1);
+    return m;
+}
+}  // namespace
+
+PT_TEST(movement__test_escape_split_own_segment_3_child_free)
+{
+    mapping::Map m = queen_coil_open();
+    const int h = m.idx(5, 5);
+    CHECK_EQ(movement::escape_split(m, h, 1, 6), 3);   // k = L - 3: she keeps 3, the child's tail is segment 3
+    FakeCt ct(20, 20, {5, 5}, 6, 0);
+    CHECK_EQ(movement::trapped_split(ct, m, h, 1, QUEEN), 3);
+    CHECK_EQ(movement::trapped(ct, m, h, 1, QUEEN), std::string("split"));
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));
+}
+
+PT_TEST(movement__test_escape_split_two_own_segment_sides_keeps_the_largest)
+{
+    // L8: head (5, 5), neck S (5, 6), (4, 6), segment 3 W (4, 5), (4, 4), segment 5 N (5, 4), (6, 4), tail (6, 3);
+    // kelp E. Both 3 and 5 are candidates; 5 wins: k = L - 5.
+    mapping::Map m = make(20, 20);
+    m.my_team = 0;
+    set_body(m, {{5, 5}, {5, 6}, {4, 6}, {4, 5}, {4, 4}, {5, 4}, {6, 4}, {6, 3}});
+    const int h = m.idx(5, 5);
+    m.set_edge(h, E, 2, -1);
+    CHECK_EQ(movement::escape_split(m, h, 1, 8), 3);
+    FakeCt ct(20, 20, {5, 5}, 8, 0);
+    CHECK_EQ(movement::trapped_split(ct, m, h, 1, QUEEN), 3);
+}
+
+PT_TEST(movement__test_escape_split_child_pearl_step_is_no_escape)
+{
+    {
+        mapping::Map m = queen_coil();
+        m.set_edge(m.idx(3, 6), S, 1, -1);   // the child's only free step S (3, 7) holds a pearl
+        m.pearl[static_cast<std::size_t>(m.idx(3, 7))] = 1;
+        const int h = m.idx(5, 5);
+        CHECK_EQ(movement::escape_split(m, h, 1, 6), 0);
+        FakeCt ct(20, 20, {5, 5}, 6, 0);
+        CHECK_EQ(movement::trapped_split(ct, m, h, 1, QUEEN), hp::QUEEN_FALLBACK_SPLIT);   // falls to A: not certain
+    }
+    mapping::Map m = queen_coil_open();
+    m.pearl[static_cast<std::size_t>(m.idx(2, 6))] = 1;   // one of two free steps has a pearl: strict says no
+    CHECK_EQ(movement::escape_split(m, m.idx(5, 5), 1, 6), 0);
+}
+
+PT_TEST(movement__test_escape_split_child_boxed_is_no_escape)
+{
+    mapping::Map m = queen_coil();   // kelp W and S of the tail, her body N and E of it
+    CHECK_EQ(movement::escape_split(m, m.idx(5, 5), 1, 6), 0);
+    m = queen_coil();
+    m.set_edge(m.idx(3, 6), S, 1, -1);   // S (3, 7) open but an enemy body seen this round is on it
+    m.occ[static_cast<std::size_t>(m.idx(3, 7))] = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
+    CHECK_EQ(movement::escape_split(m, m.idx(5, 5), 1, 6), 0);
+    m.last_seen[static_cast<std::size_t>(m.idx(3, 7))] = 0;   // seen last round: a free step
+    CHECK_EQ(movement::escape_split(m, m.idx(5, 5), 1, 6), 3);
+}
+
+PT_TEST(movement__test_escape_split_her_tail_on_a_side_is_not_a_candidate)
+{
+    // L6: head (5, 5), neck S (5, 6), (4, 6), (3, 6), (3, 5), tail W (4, 5); kelp N and E. k would be 1 < 2.
+    mapping::Map m = make(20, 20);
+    m.my_team = 0;
+    set_body(m, {{5, 5}, {5, 6}, {4, 6}, {3, 6}, {3, 5}, {4, 5}});
+    const int h = m.idx(5, 5);
+    for (int d : {N, E}) m.set_edge(h, d, 2, -1);
+    CHECK_EQ(m.self_index(m.idx(4, 5)), 5);
+    CHECK_EQ(movement::escape_split(m, h, 1, 6), 0);
+    FakeCt ct(20, 20, {5, 5}, 6, 0);
+    CHECK_EQ(movement::trapped_split(ct, m, h, 1, QUEEN), hp::QUEEN_FALLBACK_SPLIT);   // the 2-split frees the tail
+}
+
+PT_TEST(movement__test_escape_split_none_for_length_3_or_head_unknown)
+{
+    mapping::Map m = queen_box(3);
+    CHECK_EQ(movement::escape_split(m, m.idx(5, 5), 1, 3), 0);
+    mapping::Map c = queen_coil_open();
+    CHECK_EQ(movement::escape_split(c, -1, 1, 6), 0);
+    CHECK_EQ(movement::escape_split(queen_box(6), queen_box(6).idx(5, 5), 1, 6), 0);   // neck only: no candidate
+}
+
+PT_TEST(movement__test_escape_split_applies_with_another_dragon_on_a_side)
+{
+    for (int team : {0, 1}) {   // ally or enemy north instead of kelp: waiting for it is not sure
+        mapping::Map m = queen_coil_open();
+        const int h = m.idx(5, 5);
+        m.set_edge(h, N, 1, -1);
+        m.occ[static_cast<std::size_t>(m.idx(5, 4))] = static_cast<int>(mapping::pack_occ(team, 1, 2, 9));
+        CHECK_EQ(movement::why_not(m, h, N, 1, QUEEN), std::string("dragon"));
+        CHECK_EQ(movement::escape_split(m, h, 1, 6), 3);
+        FakeCt ct(20, 20, {5, 5}, 6, 0);
+        CHECK_EQ(movement::trapped_split(ct, m, h, 1, QUEEN), 3);
+    }
+}
+
+PT_TEST(movement__test_escape_split_968480_round_380)
+{
+    // 968480 round 380 shape: the queen L10 in a kelp corner (N and E kelp), neck S, own segment 3 W.
+    // Body: head (10, 5), (10, 6), (9, 6), (9, 5), (9, 4), (8, 4), (7, 4), (7, 5), (7, 6), tail (7, 7).
+    // The child's head (7, 7) has free steps E, S and W, no pearl. v25 split 8 (certain death); now 7, she keeps 3.
+    mapping::Map m = make(20, 20);
+    m.my_team = 0;
+    set_body(m, {{10, 5}, {10, 6}, {9, 6}, {9, 5}, {9, 4}, {8, 4}, {7, 4}, {7, 5}, {7, 6}, {7, 7}});
+    const int h = m.idx(10, 5);
+    for (int d : {N, E}) m.set_edge(h, d, 2, -1);
+    CHECK(!movement::certain_death(m, h, 1, QUEEN));
+    FakeCt ct(20, 20, {10, 5}, 10, 0);
+    CHECK_EQ(movement::trapped(ct, m, h, 1, QUEEN), std::string("split"));
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 7"}));
+}

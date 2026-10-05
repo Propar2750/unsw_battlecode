@@ -121,12 +121,61 @@ bool certain_death(const mapping::Map& m, int head, int now, const policy::Polic
     return true;
 }
 
+// Spec 2026-10-05-queen-escape-split.md §B. A split child takes her last k segments reversed: its head is old
+// segment L-1, its tail old segment L-k, and its first step frees only that tail tile. So a side blocked by own
+// segment i opens next round if the child is k = L - i long and can step. One child for every candidate, so the
+// strict check is asked once.
+int escape_split(const mapping::Map& m, int head, int now, int length)
+{
+    if (head < 0 || length < 4)
+        return 0;
+    int best = -1;                                    // the largest candidate i: she keeps the most
+    for (int d = 0; d < 4; ++d) {
+        const int slot = head * 4 + d;
+        if (slot == m.self_wall || why_not(m, head, d, now, policy::QUEEN) != "self")
+            continue;                                 // the self_wall slot has no tile: never a candidate
+        const int nxt = py_at(m.nbr, slot);
+        if (nxt < 0 || !m.is_self(nxt))
+            continue;
+        const int i = m.self_index(nxt);
+        if (2 <= i && i <= length - 2 && i > best)    // she keeps i >= 2, the child L - i >= 2 (MIN_SIZE)
+            best = i;
+    }
+    if (best < 0)
+        return 0;
+    int child = -1;                                   // the child's head: the tile of her old segment L-1
+    for (int t = 0; t < m.n; ++t)
+        if (m.is_self(t) && m.self_index(t) == length - 1) {
+            child = t;
+            break;
+        }
+    if (child < 0)
+        return 0;                                     // tail tile unknown: not sure the child can step
+    bool free_step = false;
+    for (int d = 0; d < 4; ++d) {
+        const int n = py_at(m.nbr, child * 4 + d);
+        if (n < 0 || m.is_self(n))                    // kelp, unknown exit, or her body (the child's neck too)
+            continue;
+        const std::size_t u = static_cast<std::size_t>(n);
+        if (m.occ[u] && now - m.last_seen[u] <= 0)    // a dragon seen this round (why_not's rule)
+            continue;
+        if (m.pearl[u] != 0)
+            return 0;                                 // eating keeps the child's tail (segment i) in place
+        free_step = true;
+    }
+    return free_step ? length - best : 0;
+}
+
 // #34 §3: a queen boxed in for sure splits off all she can (the child L - 2 survives her); a box a dragon may
-// open buys turns with the 2-split. Normal dragons: all but 2, as before.
+// open buys turns with the 2-split. Spec 2026-10-05-queen-escape-split.md §B: before both, the escape split that
+// frees a side held by her own segment. Normal dragons: all but 2, as before.
 int trapped_split(const unswbc::Controller& ct, const mapping::Map& m, int head, int now, const policy::Policy& pol)
 {
     if (&pol != &policy::QUEEN)
         return ct.get_length() - 2;
+    const int k = escape_split(m, head, now, ct.get_length());
+    if (k > 0)
+        return k;
     return certain_death(m, head, now, pol) ? ct.get_length() - unswbc::Constants::MIN_SIZE
                                             : hp::QUEEN_FALLBACK_SPLIT;
 }
