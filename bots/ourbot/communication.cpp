@@ -64,14 +64,33 @@ std::uint64_t encode_distress(const std::vector<int>& ids_in)
     return _seal(TYPE_DISTRESS, fields);
 }
 
-std::uint64_t encode_claim(int x, int y)
+namespace {
+// Issue #43: count (n-1, 2 bits) then `slots` (x6, y6) slots, zero when unused; tiles past `slots` are dropped.
+void _claim_fields(std::vector<std::pair<std::int64_t, int>>& fields, const std::vector<std::pair<int, int>>& xys,
+                   int slots)
 {
-    return _seal(TYPE_PEARL_CLAIM, {{x, 6}, {y, 6}});
+    const int n = static_cast<int>(std::min<std::size_t>(xys.size(), static_cast<std::size_t>(slots)));
+    fields.push_back({n - 1, 2});                    // empty list: -1 -> masked to 3
+    for (int i = 0; i < slots; ++i) {
+        std::pair<int, int> xy = i < n ? xys[static_cast<std::size_t>(i)] : std::pair<int, int>{0, 0};
+        fields.push_back({xy.first, 6});
+        fields.push_back({xy.second, 6});
+    }
+}
+}  // namespace
+
+std::uint64_t encode_claim(const std::vector<std::pair<int, int>>& xys)
+{
+    std::vector<std::pair<std::int64_t, int>> fields;
+    _claim_fields(fields, xys, MAX_CLAIMS);
+    return _seal(TYPE_PEARL_CLAIM, fields);
 }
 
-std::uint64_t encode_queen_claim(int qx, int qy, int qrnd, int cx, int cy)
+std::uint64_t encode_queen_claim(int qx, int qy, int qrnd, const std::vector<std::pair<int, int>>& xys)
 {
-    return _seal(TYPE_QUEEN_CLAIM, {{qx, 6}, {qy, 6}, {qrnd, 2}, {cx, 6}, {cy, 6}});
+    std::vector<std::pair<std::int64_t, int>> fields = {{qx, 6}, {qy, 6}, {qrnd, 2}};
+    _claim_fields(fields, xys, MAX_QUEEN_CLAIMS);
+    return _seal(TYPE_QUEEN_CLAIM, fields);
 }
 
 std::uint64_t encode_probe(int x, int y, int length, int stuck, int intent)
@@ -106,10 +125,19 @@ std::optional<Decoded> decode(std::uint64_t word)
             for (int i = 0; i < n; ++i) m.ids.push_back(static_cast<int>((word >> (43 - 16 * i)) & 0xFFFF));
             return Decoded{m};
         }
-        case TYPE_PEARL_CLAIM:
-            return Decoded{PearlClaimMsg{f6(55), f6(49)}};
-        case TYPE_QUEEN_CLAIM:
-            return Decoded{QueenClaimMsg{f6(55), f6(49), f2(47), f6(41), f6(35)}};
+        case TYPE_PEARL_CLAIM: {
+            const int n = f2(59) + 1;                  // 1..4: every count fits MAX_CLAIMS
+            PearlClaimMsg m;
+            for (int i = 0; i < n; ++i) m.xys.push_back({f6(53 - 12 * i), f6(47 - 12 * i)});
+            return Decoded{m};
+        }
+        case TYPE_QUEEN_CLAIM: {
+            const int n = f2(45) + 1;
+            if (n > MAX_QUEEN_CLAIMS) return std::nullopt;
+            QueenClaimMsg m{f6(55), f6(49), f2(47), {}};
+            for (int i = 0; i < n; ++i) m.xys.push_back({f6(39 - 12 * i), f6(33 - 12 * i)});
+            return Decoded{m};
+        }
         case TYPE_PORTAL_PROBE:
             return Decoded{PortalProbeMsg{f6(55), f6(49), static_cast<int>((word >> 39) & 0x3FF),
                                           static_cast<int>((word >> 38) & 1), static_cast<int>((word >> 37) & 1)}};

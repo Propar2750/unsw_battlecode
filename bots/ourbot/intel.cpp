@@ -89,11 +89,13 @@ void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const polic
             if (!claims) continue;                       // switched off: dropped as before the types existed
             if (typ == communication::TYPE_PEARL_CLAIM) {
                 const auto& c = std::get<communication::PearlClaimMsg>(msg);
-                if (!is_queen) _hear_claim(c.x, c.y, w, h, now);         // msg[-2], msg[-1]
+                if (!is_queen)
+                    for (const auto& [x, y] : c.xys) _hear_claim(x, y, w, h, now);   // issue #43: every tile
                 continue;
             }
             const auto& c = std::get<communication::QueenClaimMsg>(msg);
-            if (!is_queen) _hear_claim(c.cx, c.cy, w, h, now);           // msg[-2], msg[-1]
+            if (!is_queen)
+                for (const auto& [x, y] : c.xys) _hear_claim(x, y, w, h, now);       // issue #43: every tile
             typ = communication::TYPE_QUEEN_POS;         // QUEEN_CLAIM's queen part: a QUEEN_POS word
             qp_x = c.qx; qp_y = c.qy; qp_r4 = c.qr4;
         } else if (typ == communication::TYPE_QUEEN_POS) {
@@ -266,7 +268,7 @@ void Intel::send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::
     if (!q.has_value()) {
         if (c >= 0) {
             const auto [cx, cy] = m.xy(c);
-            communication::send_all(ct, communication::encode_claim(cx, cy));
+            communication::send_all(ct, communication::encode_claim({{cx, cy}}));
         }
         return;
     }
@@ -278,7 +280,7 @@ void Intel::send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::
     }
     if (c >= 0) {
         const auto [cx, cy] = m.xy(c);
-        communication::send_all(ct, communication::encode_queen_claim(qx, qy, std::get<2>(*queen), cx, cy));
+        communication::send_all(ct, communication::encode_queen_claim(qx, qy, std::get<2>(*queen), {{cx, cy}}));
         return;
     }
     communication::send_all(ct, communication::encode_queen(qx, qy, std::get<2>(*queen)));

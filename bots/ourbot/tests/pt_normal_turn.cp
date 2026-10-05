@@ -197,8 +197,16 @@ std::string decoded_repr(const communication::Decoded& d)
     using namespace communication;
     if (auto* q = std::get_if<QueenPosMsg>(&d)) return py_tuple(TYPE_QUEEN_POS, q->x, q->y, q->r4);
     if (auto* s = std::get_if<StatusMsg>(&d)) return py_tuple(TYPE_STATUS, s->x, s->y, s->length);
-    if (auto* c = std::get_if<PearlClaimMsg>(&d)) return py_tuple(TYPE_PEARL_CLAIM, c->x, c->y);
-    if (auto* c = std::get_if<QueenClaimMsg>(&d)) return py_tuple(TYPE_QUEEN_CLAIM, c->qx, c->qy, c->qr4, c->cx, c->cy);
+    // issue #43: a claim word's tiles flattened into the tuple, e.g. "(5, 10, 9, 12, 10)"
+    auto tiles = [](std::string head, const std::vector<std::pair<int, int>>& xys) {
+        for (const auto& [x, y] : xys) head += ", " + std::to_string(x) + ", " + std::to_string(y);
+        return head + ")";
+    };
+    if (auto* c = std::get_if<PearlClaimMsg>(&d)) return tiles("(" + std::to_string(TYPE_PEARL_CLAIM), c->xys);
+    if (auto* c = std::get_if<QueenClaimMsg>(&d))
+        return tiles("(" + std::to_string(TYPE_QUEEN_CLAIM) + ", " + std::to_string(c->qx) + ", " + std::to_string(c->qy)
+                         + ", " + std::to_string(c->qr4),
+                     c->xys);
     return "<type " + std::to_string(d.index() + 1) + ">";
 }
 
@@ -903,7 +911,7 @@ PT_TEST(normal_turn__test_last_claim_rolls_over_and_our_own_claim_coming_back_is
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
     const int p = m.idx(10, 9);
     // next turn: an ally (or our own ray) claims the same pearl: first claim heard wins, ours
-    ct.sonar_in = {communication::encode_claim(10, 9), communication::encode_claim(3, 3)};
+    ct.sonar_in = {communication::encode_claim({{10, 9}}), communication::encode_claim({{3, 3}})};
     new_turn(ct, m, EARLY + 1);
     CHECK_EQ(XY(intel::board.last_claim, intel::board.claim), XY(p, -1));
     CHECK_EQ(items(intel::claimed), (std::vector<std::pair<int, int>>{{m.idx(3, 3), EARLY + 2}}));
@@ -924,7 +932,7 @@ PT_TEST(normal_turn__test_a_heard_claim_makes_us_take_the_next_pearl)
     pathfinding::clear_cache();
     intel::board.reset();
     auto [ct, m, body] = setup(BODY3, {{10, 8}, {12, 10}});
-    ct.sonar_in = {communication::encode_claim(10, 8)};   // an ally heads for the north one
+    ct.sonar_in = {communication::encode_claim({{10, 8}})};   // an ally heads for the north one
     new_turn(ct, m, NOW);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
     CHECK_EQ(intel::board.claim, m.idx(12, 10));
@@ -936,7 +944,7 @@ PT_TEST(normal_turn__test_claims_off_send_todays_words)
     hp::PEARL_CLAIMS = false;
     {
         auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
-        ct.sonar_in = {communication::encode_queen(3, 3, EARLY), communication::encode_claim(10, 9)};
+        ct.sonar_in = {communication::encode_queen(3, 3, EARLY), communication::encode_claim({{10, 9}})};
         new_turn(ct, m, EARLY);
         CHECK_EQ(intel::claimed.size(), 0u);
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
