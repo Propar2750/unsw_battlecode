@@ -343,7 +343,8 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, EXPLORE_STICKY_MARGIN) X(int, EXPLORE_PROBE_BLACKLIST_ROUNDS) X(int, MERGE_ROUNDS)                      \
     X(int, MERGE_TARGET_MAX_AGE)                                                                                   \
     X(int, MERGE_WALK_MAX_NODES) X(int, QUEEN_POS_MAX_AGE) X(int, ENEMY_REPORT_MAX_AGE)                            \
-    X(int, ENEMY_REPORT_RADIUS) X(bool, PEARL_CLAIMS) X(int, PEARL_CLAIM_ROUNDS) X(bool, PORTAL_PROBE)             \
+    X(int, ENEMY_REPORT_RADIUS) X(bool, PEARL_CLAIMS) X(int, PEARL_CLAIM_ROUNDS) X(bool, POCKET_CLAIM_ALL)         \
+    X(bool, PORTAL_PROBE)                                                                                          \
     X(int, PORTAL_SMALL_LENGTH) X(bool, ROUTES) X(int, ROUTE_MAX_PEARLS) X(int, ROUTE_CANDIDATES)                  \
     X(int, ROUTE_CHECKS) X(int, ROUTE_WALKS) X(int, ROUTE_LEG_SLACK) X(int, ROUTE_LEG_MAX_TILES)                   \
     X(bool, POCKET_ROUTES) X(int, POCKET_MIN_PEARLS) X(int, ESCAPE_FOG_TILES) X(bool, PROBABLE_PEARL)              \
