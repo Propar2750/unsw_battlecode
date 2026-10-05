@@ -65,7 +65,5 @@ inline int PROBABLE_SPAWN_HORIZON = 35;   // rule (i): a spawn at most this many
 inline int PROBABLE_STALE_ROUNDS = 50;   // rule (ii): not seen for this many rounds (2 x MEMORY_PEARL_BUDGET)
 inline int PROBABLE_BLACKLIST_ROUNDS = 20;   // how long a given-up target is skipped (as PEARL_VETO_ROUNDS)
 inline int PROBABLE_BLOCKED_TURNS = 5;   // dragon-blocked runs in a row before the target is blacklisted
-// C++ only, spec 2026-10-05-room-timed-bodies: the room check's timed bodies (pathfinding::Search timed_bodies)
-inline int BODY_VACATE_SLACK = 1;   // another dragon's cell opens at depth t when now + t >= vacate + this (1: survives one eaten pearl)
 
 }  // namespace hp

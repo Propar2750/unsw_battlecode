@@ -345,7 +345,7 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, ROUTE_CHECKS) X(int, ROUTE_WALKS) X(int, ROUTE_LEG_SLACK) X(int, ROUTE_LEG_MAX_TILES)                   \
     X(bool, POCKET_ROUTES) X(int, POCKET_MIN_PEARLS) X(int, ESCAPE_FOG_TILES) X(bool, PROBABLE_PEARL)              \
     X(int, PROBABLE_SPAWN_HORIZON) X(int, PROBABLE_STALE_ROUNDS) X(int, PROBABLE_BLACKLIST_ROUNDS)                 \
-    X(int, PROBABLE_BLOCKED_TURNS) X(int, BODY_VACATE_SLACK)
+    X(int, PROBABLE_BLOCKED_TURNS)
 
 // Every hp:: value and config::DEBUG, as they are when it is made.
 struct HpSnapshot {

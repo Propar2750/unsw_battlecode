@@ -48,24 +48,12 @@ using Cross = std::function<bool(int, int)>;
 
 // pathfinding.py:107-317, __slots__ order. A Search stores no callable: goal and cross are arguments of
 // run() only. m and body are references the caller keeps alive while it uses the Search.
-//
-// timed_bodies (C++ only, spec docs/specs/2026-10-05-room-timed-bodies.md; constructor parameter last, default
-// false): BFS depth t = our turn in round now + t. A cell that blocks as another dragon's (occ != 0 and
-// now - last_seen <= max_age) is enterable at depth t when m.vacate[cell] != 0 and
-// now + t >= vacate + hp::BODY_VACATE_SLACK (bodytrack's labels: a tail seen this round, vacate now + 1, opens at
-// depth 2 with slack 1; segment k from the tail at depth k + 2). Edge cases: an unlabelled dragon cell
-// (vacate 0) stays a wall at every depth; a cell is tried only when BFS first reaches a neighbour of it, so one
-// that opens later than that is not waited for (room is only ever under-counted); labels only open cells, never
-// close one (out-of-view cells are unchanged); an opened cell is an ordinary tile for goal / cross / dist; our own
-// body (self_seq or body->seg) and m.reserved are tested as before. Only run() reads the flag: _expand_start
-// (avoid_first) uses can_enter, which ignores it (no caller combines the two). bfs()'s cached Search never sets it.
 class Search {
 public:
     Search() = default;                            // the world codec's empty shell
     // pathfinding.py:135
     Search(const mapping::Map& m, int start, int now, int max_age = 0, const VirtualBody* body = nullptr,
-           bool known_only = false, const std::set<int>* avoid_first = nullptr, bool portals = true,
-           bool timed_bodies = false);
+           bool known_only = false, const std::set<int>* avoid_first = nullptr, bool portals = true);
 
     void _expand_start(const std::set<int>& avoid);                     // pathfinding.py:154
     bool reached(int idx) const;                                        // pathfinding.py:185
@@ -89,7 +77,6 @@ public:
     std::deque<int> queue;                   // collections.deque, the frontier (pyval: a list)
     int found = -1;
     bool unseen_skipped = false;
-    bool timed_bodies = false;               // C++ only, spec 2026-10-05-room-timed-bodies (see above)
 };
 
 // pathfinding.py:323-327: one turn's searches, keyed by (start, max_age, portals), reset whenever the Map
