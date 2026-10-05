@@ -1,12 +1,13 @@
 // Port of main.py (spec docs/specs/2026-10-03-cpp-port.md §5, plan Task 27): the per-turn driver.
-// Every turn: update the map (then its symmetry mirror-fill), our body, enemy lengths and sonar intel, then this
-// dragon's turn, then sonar.
+// Every turn: update the map (then its symmetry mirror-fill and other dragons' body tracking), our body, enemy
+// lengths and sonar intel, then this dragon's turn, then sonar.
 //
 // main.py's gc.disable/gc.freeze/gc.enable and the lazy planner imports (queen_turn / normal_turn, and safety
 // under DEBUG) have no C++ equivalent and are dropped: both planners are linked in, and the one played is
 // picked by the Policy's identity (pol is policy.QUEEN), as in Python.
 // Since issue #9 (docs/specs/2026-10-04-first-turn-normal.md) the map is linked whole from the start and a
 // process's first turn runs the same planner as every later turn.
+#include "bodytrack.hpp"
 #include "config.hpp"
 #include "enemy_length.hpp"
 #include "helper.hpp"
@@ -62,6 +63,7 @@ int main()
         int now = game.get_round_num();
         m.update(ct, now);                                // vision -> map (pearls, edges, other dragons)
         symmetry::sym.update(m, now);                     // narrow down the map's symmetry; once known, mirror-fill
+        bodytrack::update(m, now);                        // other dragons' cells -> the round each is free (vacate)
         body.update(ct, m);                               // last turn's prediction, checked -> self layer
         enemy_length::enemies.update(ct, m);              // enemy segments in view -> length estimates
         intel::board.update(ct, m, now, pol);             // sonar inbox -> queen position, enemy reports, merge, claims
