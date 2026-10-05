@@ -4,14 +4,19 @@
 #include "pt_trapboard.hh"
 #include "actions.hpp"
 #include "config.hpp"
+#include "enemy_length.hpp"
 #include "hyperparameters.hpp"
 #include "mapping.hpp"
+#include "normal_turn.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
 #include "portalprobe.hpp"
 #include "push.hpp"
+#include "queen_turn.hpp"
+#include "selfbody.hpp"
 #include "symmetry.hpp"
 #include <algorithm>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -504,4 +509,73 @@ PT_TEST(push__queens_astar_never_crosses_a_portal)
             CHECK(!has_log(b, "PUSH wall"));
         }
     }
+}
+
+// --- the turn chains ---
+
+namespace {
+struct Turn {
+    FakeCt ct;
+    mapping::Map m;
+    selfbody::SelfBody body;
+};
+
+// normal_turn / queen_turn's setup at round NOW on a 30 x 30 board: tiles beyond the 7x7 view unseen.
+Turn turn_setup(int id, const std::set<XY>& pearls = {})
+{
+    Turn s{FakeCt(30, 30, {10, 10}, 3, id, Team::A, D::NORTH, -1), mapping::Map(30, 30), selfbody::SelfBody()};
+    s.ct.set_body({{10, 10}, {10, 11}, {10, 12}});
+    s.ct.pearls.insert(pearls.begin(), pearls.end());
+    s.m.update(s.ct, NOW);
+    s.body.update(s.ct, s.m);
+    enemy_length::enemies.update(s.ct, s.m);
+    push::note_birth(s.m.idx(10, 10), NOW);
+    return s;
+}
+}  // namespace
+
+PT_TEST(push__normal_turn_push_comes_before_explore)
+{
+    normal_turn::unit_limit = 10;
+    auto [ct, m, body] = turn_setup(5);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "push");
+    CHECK_EQ(push::cand, symmetry::ROT180);
+    hp::PUSH = false;
+    fresh_board();
+    push::reset();
+    auto [ct2, m2, body2] = turn_setup(5);
+    CHECK_EQ(normal_turn::execute_turn(ct2, m2, body2, NOW), "explore");
+    CHECK_EQ(push::cand, -1);
+}
+
+PT_TEST(push__normal_turn_a_pearl_first_leaves_the_push_state_alone)
+{
+    normal_turn::unit_limit = 10;
+    auto [ct, m, body] = turn_setup(5, {{10, 8}});
+    push::cand = symmetry::FLIP_LR;
+    push::blocked = 2;
+    const std::string did = normal_turn::execute_turn(ct, m, body, NOW);
+    CHECK(did == "pearl" || did == "route");
+    CHECK_EQ(push::cand, symmetry::FLIP_LR);
+    CHECK_EQ(push::blocked, 2);
+    CHECK_EQ(push::birth, m.idx(10, 10));   // noted on the first turn all the same
+}
+
+PT_TEST(push__queen_turn_push_comes_before_explore)
+{
+    auto [ct, m, body] = turn_setup(0);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "push");
+    CHECK_EQ(push::cand, symmetry::ROT180);
+    CHECK_EQ(push::leg, push::MID);
+}
+
+PT_TEST(push__queen_turn_a_pearl_first_leaves_the_push_state_alone)
+{
+    auto [ct, m, body] = turn_setup(0, {{10, 8}});
+    push::cand = symmetry::FLIP_TB;
+    push::blocked = 1;
+    const std::string did = queen_turn::execute_turn(ct, m, body, NOW);
+    CHECK(did == "pearl" || did == "route");
+    CHECK_EQ(push::cand, symmetry::FLIP_TB);
+    CHECK_EQ(push::blocked, 1);
 }
