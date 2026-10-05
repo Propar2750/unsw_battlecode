@@ -188,7 +188,7 @@ Setup ally_north(const std::set<XY>& pearls = {}, const std::set<XYD>& kelp = {}
 
 // --- pearl claims
 
-// What main does before execute_turn: intel.board.update (claim -> last_claim, claim = -1).
+// What main does before execute_turn: intel.board.update (claims -> last_claims, claims cleared).
 void new_turn(FakeCt& ct, mapping::Map& m, int now) { intel::board.update(ct, m, now, normal_turn::POL); }
 
 // Python's decoded word as its tuple repr, e.g. "(5, 10, 9)".
@@ -801,7 +801,7 @@ PT_TEST(normal_turn__test_a_sent_route_claims_its_first_pearl)
     auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
     new_turn(ct, m, EARLY);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
-    CHECK_EQ(intel::board.claim, m.idx(10, 9));
+    CHECK_EQ(intel::board.claims, std::vector<int>{m.idx(10, 9)});
     CHECK_EQ(sonar_word(ct, m, body, EARLY), std::optional<std::string>(py_tuple(communication::TYPE_PEARL_CLAIM, 10, 9)));
 }
 
@@ -812,7 +812,7 @@ PT_TEST(normal_turn__test_a_tagged_pocket_route_claims_too)
     auto [ct, m, body] = pocket_setup(IN_4, {{10, 7}});
     new_turn(ct, m, EARLY);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
-    CHECK_EQ(intel::board.claim, m.idx(10, 7));
+    CHECK_EQ(intel::board.claims, std::vector<int>{m.idx(10, 7)});
 }
 
 PT_TEST(normal_turn__test_a_sent_pearl_move_claims_its_pearl)
@@ -822,7 +822,7 @@ PT_TEST(normal_turn__test_a_sent_pearl_move_claims_its_pearl)
     auto [ct, m, body] = setup(BODY3, {{10, 8}});
     new_turn(ct, m, NOW);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
-    CHECK_EQ(intel::board.claim, m.idx(10, 8));
+    CHECK_EQ(intel::board.claims, std::vector<int>{m.idx(10, 8)});
 }
 
 PT_TEST(normal_turn__test_a_remembered_pearl_move_claims_its_pearl)
@@ -834,7 +834,7 @@ PT_TEST(normal_turn__test_a_remembered_pearl_move_claims_its_pearl)
     hp::PEARL_RADIUS = 2;                            // beyond the near search: the remembered one
     new_turn(ct, m, NOW);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
-    CHECK_EQ(intel::board.claim, m.idx(10, 7));
+    CHECK_EQ(intel::board.claims, std::vector<int>{m.idx(10, 7)});
 }
 
 PT_TEST(normal_turn__test_explore_fallback_attack_and_split_claim_nothing)
@@ -844,7 +844,7 @@ PT_TEST(normal_turn__test_explore_fallback_attack_and_split_claim_nothing)
         auto [ct, m, body] = setup(BODY3);
         new_turn(ct, m, NOW);
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
-        CHECK_EQ(intel::board.claim, -1);
+        CHECK(intel::board.claims.empty());
     }
     hp::EXPLORE = false;
     fresh_board();
@@ -852,7 +852,7 @@ PT_TEST(normal_turn__test_explore_fallback_attack_and_split_claim_nothing)
         auto [ct, m, body] = setup(BODY3);
         new_turn(ct, m, NOW);
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "fallback");
-        CHECK_EQ(intel::board.claim, -1);
+        CHECK(intel::board.claims.empty());
     }
     // Python patched splitting.decide -> 2, then also attacking.find_attack -> [0], on BODY3 with a pearl
     // (10, 9) at NOW. No seam: decide can't give 2 at length 3, so both boards are a length-4 dragon at EARLY
@@ -871,7 +871,7 @@ PT_TEST(normal_turn__test_explore_fallback_attack_and_split_claim_nothing)
         new_turn(ct, m, EARLY);
         CHECK_EQ(splitting::decide(ct, m, body, EARLY, normal_turn::POL), 2);   // the patch
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
-        CHECK_EQ(intel::board.claim, -1);
+        CHECK(intel::board.claims.empty());
     }
     fresh_board();
     {
@@ -888,7 +888,7 @@ PT_TEST(normal_turn__test_explore_fallback_attack_and_split_claim_nothing)
         CHECK(attacking::find_attack(m, body.tiles, m.idx(10, 10), EARLY, 4) == std::vector<int>{1});
         CHECK_EQ(splitting::decide(ct, m, body, EARLY, normal_turn::POL), 2);                          // the other
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "attack");
-        CHECK_EQ(intel::board.claim, -1);
+        CHECK(intel::board.claims.empty());
     }
 }
 
@@ -900,7 +900,7 @@ PT_TEST(normal_turn__test_first_turn_claims_nothing)
     auto [ct, m, body] = setup(BODY3, {{9, 10}});
     new_turn(ct, m, NOW);
     CHECK(in(normal_turn::execute_turn(ct, m, body, NOW), {"route", "pearl"}));
-    CHECK_EQ(intel::board.claim, m.idx(9, 10));
+    CHECK_EQ(intel::board.claims, std::vector<int>{m.idx(9, 10)});
 }
 
 PT_TEST(normal_turn__test_last_claim_rolls_over_and_our_own_claim_coming_back_is_ignored)
@@ -913,7 +913,8 @@ PT_TEST(normal_turn__test_last_claim_rolls_over_and_our_own_claim_coming_back_is
     // next turn: an ally (or our own ray) claims the same pearl: first claim heard wins, ours
     ct.sonar_in = {communication::encode_claim({{10, 9}}), communication::encode_claim({{3, 3}})};
     new_turn(ct, m, EARLY + 1);
-    CHECK_EQ(XY(intel::board.last_claim, intel::board.claim), XY(p, -1));
+    CHECK_EQ(intel::board.last_claims, std::vector<int>{p});
+    CHECK(intel::board.claims.empty());
     CHECK_EQ(items(intel::claimed), (std::vector<std::pair<int, int>>{{m.idx(3, 3), EARLY + 2}}));
 }
 
@@ -925,7 +926,7 @@ PT_TEST(normal_turn__test_a_heard_claim_makes_us_take_the_next_pearl)
         auto [ct, m, body] = setup(BODY3, {{10, 8}, {12, 10}});   // 2 north, 2 east: north first (BFS order)
         new_turn(ct, m, NOW);
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
-        CHECK_EQ(intel::board.claim, m.idx(10, 8));
+        CHECK_EQ(intel::board.claims, std::vector<int>{m.idx(10, 8)});
     }
     actions::take();
     safety::clear_cache();
@@ -935,7 +936,7 @@ PT_TEST(normal_turn__test_a_heard_claim_makes_us_take_the_next_pearl)
     ct.sonar_in = {communication::encode_claim({{10, 8}})};   // an ally heads for the north one
     new_turn(ct, m, NOW);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
-    CHECK_EQ(intel::board.claim, m.idx(12, 10));
+    CHECK_EQ(intel::board.claims, std::vector<int>{m.idx(12, 10)});
 }
 
 PT_TEST(normal_turn__test_claims_off_send_todays_words)
@@ -949,7 +950,7 @@ PT_TEST(normal_turn__test_claims_off_send_todays_words)
         CHECK_EQ(intel::claimed.size(), 0u);
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
         CHECK(!ct.sent.empty() && ct.sent[0] == "MOVE N");   // the claim heard didn't change the route
-        CHECK_EQ(intel::board.claim, -1);
+        CHECK(intel::board.claims.empty());
         CHECK_EQ(sonar_word(ct, m, body, EARLY),
                  std::optional<std::string>(py_tuple(communication::TYPE_QUEEN_POS, 3, 3, EARLY % 4)));
     }

@@ -26,7 +26,7 @@ namespace normal_turn {
 
 void _claim(int idx)
 {
-    if (hp::PEARL_CLAIMS) intel::board.claim = idx;
+    if (hp::PEARL_CLAIMS) intel::board.claims = {idx};
 }
 
 bool _below_limit(unswbc::Controller& ct) { return ct.get_unit_count() < unit_limit - 1; }

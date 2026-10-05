@@ -31,8 +31,8 @@ public:
     std::vector<int> reported;                                    // tiles, first-heard order
     std::vector<int> distress;                                    // dragon ids
     bool doomed = false;
-    int claim = -1;
-    int last_claim = -1;
+    std::vector<int> claims;                                      // issue #43: tiles claimed this turn, route order
+    std::vector<int> last_claims;                                 // last turn's claims
 
     void reset();                                                                          // :112
     void update(unswbc::Controller& ct, mapping::Map& m, int now, const policy::Policy& pol);   // :123

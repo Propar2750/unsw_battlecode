@@ -35,7 +35,7 @@ bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const st
 // normal_turn.py:369. True if route r (nullopt = None) was sent; sets the pocket tag from r.kind.
 bool _send_route(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
                  const std::optional<routes::Route>& r, bool friendly = true);
-// normal_turn.py:401. intel::board.claim = idx if hp::PEARL_CLAIMS.
+// normal_turn.py:401. intel::board.claims = {idx} if hp::PEARL_CLAIMS.
 void _claim(int idx);
 // normal_turn.py:415. ct.get_unit_count() < unit_limit - 1: the last slot is the queen's
 // (docs/specs/2026-10-04-queen-slot.md).

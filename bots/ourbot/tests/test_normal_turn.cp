@@ -77,7 +77,7 @@ struct Saved {
     bool debug = config::DEBUG, claims = hp::PEARL_CLAIMS;
     int pocket = normal_turn::pocket_left, checks = routes::checks, fails = routes::escape_fails;
     bool no_pearl = routes::no_pearl;
-    int claim = intel::board.claim;
+    std::vector<int> claims_v = intel::board.claims;
     bool doomed = intel::board.doomed;
     ~Saved()
     {
@@ -87,7 +87,7 @@ struct Saved {
         routes::checks = checks;
         routes::escape_fails = fails;
         routes::no_pearl = no_pearl;
-        intel::board.claim = claim;
+        intel::board.claims = claims_v;
         intel::board.doomed = doomed;
         portalprobe::probe.peers.clear();
         explorer::ally_log.clear();
@@ -144,7 +144,7 @@ TEST(normal_turn_send_route_tag_claim_and_pocket_line)
     config::DEBUG = true;
     for (bool claims : {true, false}) {
         hp::PEARL_CLAIMS = claims;
-        intel::board.claim = -1;
+        intel::board.claims.clear();
         routes::checks = 7;
         mapping::Map m = board();
         const int pearl = m.idx(5, 4);
@@ -159,7 +159,7 @@ TEST(normal_turn_send_route_tag_claim_and_pocket_line)
         CHECK(r);
         CHECK_EQ(out, std::string("MOVE N\nLOG ROUTE pocket 300 1 1 -0.500 7\n"));
         CHECK_EQ(normal_turn::pocket_left, 2);
-        CHECK_EQ(intel::board.claim, claims ? pearl : -1);
+        CHECK(intel::board.claims == (claims ? std::vector<int>{pearl} : std::vector<int>{}));
         m = board();
         out = captured([&] {
             r = normal_turn::_send_route(ct, m, body_of(m), m.idx(5, 5), NOW,
@@ -240,6 +240,6 @@ TEST(normal_turn_first_call_of_a_fresh_process_plans_to_a_pearl)
     const std::string out = captured([&] { r = normal_turn::execute_turn(ct, m, body, 1); });
     CHECK_EQ(r, std::string("route"));      // routes::plan found the pearl (v22's first turn: "first")
     CHECK_EQ(out, std::string("MOVE E\n"));  // toward it (v22's first turn: MOVE N)
-    CHECK_EQ(intel::board.claim, pearl);     // PEARL_CLAIMS: the target is claimed, as on any turn
+    CHECK(intel::board.claims == std::vector<int>{pearl});   // PEARL_CLAIMS: the target is claimed, as on any turn
     pt::reset();
 }
