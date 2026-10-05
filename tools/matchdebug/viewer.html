@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match Debugger</title>
+<!-- tools/matchdebug viewer. Static: report.py copies it as index.html next to data/game.js (+ data/trace_d<id>.js,
+     loaded on demand). Opens from disk, no server. Keys: ←/→ turn of the focused dragon (round if none),
+     shift+←/→ 10 rounds, ↑/↓ next/previous of our dragons alive, n/p next/previous diff, a before/after the turn. -->
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --muted: #667085; --line: #e3e6eb; --grid: #eef0f3;
+  --a: #2f6fdf; --a-soft: #cfe0ff; --b: #d9483b; --b-soft: #ffd6d1; --kelp: #2e9e5b; --pearl: #e0a100;
+  --ok: #1f9d55; --diff: #d92d20; --tle: #b54708; --none: #98a2b3; --focus: #7a3ff2; --code: #f2f4f7;
+  --portal: #8e44ad;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1218; --panel: #171b23; --ink: #e6e9ef; --muted: #98a2b3; --line: #2a303b; --grid: #1c212a;
+    --a: #5b8ff0; --a-soft: #24375e; --b: #f06a5d; --b-soft: #5a2620; --kelp: #3cc277; --pearl: #f5b82e;
+    --ok: #32c26f; --diff: #ff5a4e; --tle: #f79009; --none: #667085; --focus: #a98bff; --code: #11151c;
+    --portal: #c084fc;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1218; --panel: #171b23; --ink: #e6e9ef; --muted: #98a2b3; --line: #2a303b; --grid: #1c212a;
+  --a: #5b8ff0; --a-soft: #24375e; --b: #f06a5d; --b-soft: #5a2620; --kelp: #3cc277; --pearl: #f5b82e;
+  --ok: #32c26f; --diff: #ff5a4e; --tle: #f79009; --none: #667085; --focus: #a98bff; --code: #11151c;
+  --portal: #c084fc;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 13px/1.45 ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font-size: 15px; margin: 0; font-weight: 650; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.chip b { color: var(--ink); font-weight: 600; }
+.chip.click { cursor: pointer; } .chip.click:hover { border-color: var(--focus); }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 0; height: calc(100% - 50px); }
+.left { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.boardwrap { flex: 1; min-height: 240px; position: relative; overflow: hidden; }
+canvas#board { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+.hover { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; display: none; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 16px; border-top: 1px solid var(--line); background: var(--panel); }
+.controls input[type=range] { flex: 1; min-width: 160px; accent-color: var(--focus); }
+button, .btn { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; cursor: pointer; font: inherit; }
+button:hover { border-color: var(--focus); }
+button.on { background: var(--focus); color: #fff; border-color: var(--focus); }
+label.tog { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); cursor: pointer; user-select: none; }
+.strip { padding: 6px 16px 10px; background: var(--panel); border-top: 1px solid var(--line); }
+.strip .cells { display: flex; gap: 1px; height: 18px; align-items: stretch; overflow: hidden; }
+.strip .cells div { flex: 1; min-width: 1px; cursor: pointer; border-radius: 1px; }
+.strip .cells div.cur { outline: 2px solid var(--focus); outline-offset: 1px; z-index: 1; }
+.strip .lbl { color: var(--muted); font-size: 12px; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 8px; }
+aside { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+.dragons { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px; max-height: 120px; overflow: auto; }
+.dchip { padding: 1px 7px; border-radius: 5px; border: 1px solid var(--line); cursor: pointer; font-variant-numeric: tabular-nums; }
+.dchip.cur { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus) inset; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1; border: 0; border-radius: 0; border-bottom: 2px solid transparent; padding: 8px 4px; color: var(--muted); }
+.tabs button.sel { color: var(--ink); border-bottom-color: var(--focus); }
+.pane { flex: 1; overflow: auto; padding: 12px 14px 24px; min-height: 0; }
+.sec { margin-bottom: 14px; }
+.sec h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+.kv { display: grid; grid-template-columns: 110px 1fr; gap: 3px 10px; }
+.kv div:nth-child(odd) { color: var(--muted); }
+.badge { display: inline-block; padding: 0 7px; border-radius: 4px; font-weight: 600; font-size: 12px; color: #fff; }
+.b-ok { background: var(--ok); } .b-diff { background: var(--diff); } .b-tle { background: var(--tle); } .b-none { background: var(--none); }
+.logs { background: var(--code); border-radius: 6px; padding: 6px 8px; white-space: pre-wrap; word-break: break-word; max-height: 280px; overflow: auto; }
+.empty { color: var(--muted); font-style: italic; }
+.cmd { position: relative; background: var(--code); border-radius: 6px; padding: 8px; white-space: pre-wrap; word-break: break-all; }
+.cmd button { position: absolute; top: 6px; right: 6px; font-size: 11px; }
+.tree { font-size: 12px; }
+.tree details { margin-left: 12px; }
+.tree > details { margin-left: 0; }
+.tree summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 4px; align-items: center; padding: 1px 0; border-radius: 3px; }
+.tree summary::-webkit-details-marker { display: none; }
+.tree summary .tw { color: var(--muted); font-size: 9px; }
+.tree details[open] > summary .tw { transform: rotate(90deg); display: inline-block; }
+.tree summary:hover { background: var(--grid); }
+.tree .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.tree .nm .ns { color: var(--muted); }
+.tree .meta { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 11px; }
+.tree .bar { height: 2px; background: var(--focus); opacity: .55; border-radius: 1px; grid-column: 2 / 4; }
+.tree .leaf summary .tw { visibility: hidden; }
+.tree .hit > summary .nm { background: color-mix(in srgb, var(--pearl) 35%, transparent); border-radius: 3px; }
+.difflist div { padding: 3px 6px; border-radius: 4px; cursor: pointer; display: grid; grid-template-columns: 70px 60px 1fr; gap: 6px; }
+.difflist div:hover { background: var(--grid); }
+.difflist div.cur { background: color-mix(in srgb, var(--focus) 18%, transparent); }
+input[type=search] { width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; margin-bottom: 8px; }
+.note { color: var(--muted); font-size: 12px; }
+.warn { color: var(--tle); }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; height: auto; }
+  .boardwrap { height: 70vw; flex: none; }
+  aside { border-left: 0; border-top: 1px solid var(--line); min-height: 60vh; }
+}
+</style>
+</head>
+<body>
+<header id="hdr"><h1>Match debugger</h1><span class="chip">loading…</span></header>
+<div class="layout">
+  <div class="left">
+    <div class="boardwrap" id="bw"><canvas id="board"></canvas><div class="hover" id="hover"></div></div>
+    <div class="controls">
+      <button id="prevR" title="previous round (shift+←)">◀◀</button>
+      <button id="prevT" title="previous turn of the focused dragon (←)">◀</button>
+      <input type="range" id="slider" min="0" value="0">
+      <button id="nextT" title="next turn of the focused dragon (→)">▶</button>
+      <button id="nextR" title="next round (shift+→)">▶▶</button>
+      <span class="mono" id="rlabel"></span>
+      <button id="when" title="board before or after the focused dragon's turn (a)">before turn</button>
+      <label class="tog"><input type="checkbox" id="tVision" checked> vision</label>
+      <label class="tog"><input type="checkbox" id="tSonar" checked> sonar</label>
+      <label class="tog"><input type="checkbox" id="tDraw" checked> bot drawings</label>
+      <label class="tog"><input type="checkbox" id="tIds"> all ids</label>
+    </div>
+    <div class="strip"><div class="lbl"><span id="stripLbl">no dragon focused: click one</span><span id="stripLegend"></span></div><div class="cells" id="cells"></div></div>
+  </div>
+  <aside>
+    <div class="dragons" id="dragons"></div>
+    <div class="tabs" id="tabs">
+      <button data-t="turn" class="sel">Turn</button><button data-t="calls">Calls</button><button data-t="diffs">Diffs</button><button data-t="about">About</button>
+    </div>
+    <div class="pane" id="pane"></div>
+  </aside>
+</div>
+<script src="data/game.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const store = { get(k, d) { try { const v = localStorage.getItem("md:" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem("md:" + k, JSON.stringify(v)); } catch (e) {} } };
+
+const M = window.MD;
+const W = M.meta.width, H = M.meta.height, OURS = M.meta.team;
+const DIRS = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
+const traces = {}; const loading = {};
+M.addTrace = (id, obj) => { traces[id] = obj; delete loading[id]; render(); };
+
+// ---- turns index -------------------------------------------------------------------------------------
+const turnsByDragon = {};   // id -> [turn index...] in order
+const turnAt = {};          // "round:dragon" -> turn index
+M.turns.forEach((t, i) => { (turnsByDragon[t.d] = turnsByDragon[t.d] || []).push(i); turnAt[t.r + ":" + t.d] = i; });
+const diffs = M.turns.map((t, i) => i).filter((i) => M.turns[i].st === "diff");
+const roundIndex = {}; M.rounds.forEach((r, i) => { roundIndex[r[0]] = i; });
+
+// ---- board state: snapshot at each round start, events replayed inside a round ----------------------
+function cloneState(s) { const d = new Map(); for (const [k, v] of s.d) d.set(k, { team: v.team, facing: v.facing, body: v.body.slice() }); return { d, p: new Set(s.p) }; }
+function applyEv(s, ev) {
+  switch (ev[0]) {
+    case "u": { const d = s.d.get(ev[1]); if (!d) break; d.facing = ev[2]; d.body.unshift([ev[3], ev[4]]);
+      while (d.body.length > 1) { const t = d.body[d.body.length - 1]; if (t[0] === ev[5] && t[1] === ev[6]) break; d.body.pop(); } break; }
+    case "s": { const p = s.d.get(ev[1]); if (p) p.body = ev[5].map((q) => q.slice());
+      s.d.set(ev[2], { team: ev[3], facing: ev[4], body: ev[6].map((q) => q.slice()) }); break; }
+    case "d": s.d.delete(ev[1]); break;
+    case "p": { const k = ev[1] + "," + ev[2]; if (ev[3]) s.p.add(k); else s.p.delete(k); break; }
+  }
+}
+const snaps = [];
+(function buildSnaps() {
+  let s = { d: new Map(), p: new Set() };
+  for (const [id, team, facing, body] of M.init) s.d.set(id, { team, facing, body: body.map((q) => q.slice()) });
+  for (const r of M.rounds) { snaps.push(cloneState(s)); for (const ev of r[1]) applyEv(s, ev); }
+  snaps.push(s);
+})();
+function stateAt(ri, k) { const s = cloneState(snaps[ri]); const evs = M.rounds[ri][1]; for (let i = 0; i < k && i < evs.length; i++) applyEv(s, evs[i]); return s; }
+
+// ---- view state ------------------------------------------------------------------------------------
+const view = { ri: 0, dragon: null, after: false, tab: store.get("tab", "turn"), filter: "" };
+function curTurn() { if (view.dragon === null) return null; const i = turnAt[M.rounds[view.ri][0] + ":" + view.dragon]; return i === undefined ? null : i; }
+function evRange() {   // [start, end) of the focused dragon's turn events in this round
+  const ti = curTurn(); const evs = M.rounds[view.ri][1];
+  if (ti === null) return null;
+  const a = M.turns[ti].ev; let b = a + 1; while (b < evs.length && evs[b][0] !== "t") b++;
+  return [a, b];
+}
+function boardState() {
+  const rg = evRange(); const evs = M.rounds[view.ri][1];
+  if (!rg) return stateAt(view.ri, evs.length);
+  return stateAt(view.ri, view.after ? rg[1] : rg[0]);
+}
+
+// ---- drawing -----------------------------------------------------------------------------------------
+const cv = $("board"), ctx = cv.getContext("2d");
+let cell = 10, ox = 0, oy = 0;
+function resize() { const r = $("bw").getBoundingClientRect(); const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.max(1, r.width * dpr); cv.height = Math.max(1, r.height * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cell = Math.max(3, Math.floor(Math.min((r.width - 16) / W, (r.height - 16) / H)));
+  ox = Math.floor((r.width - cell * W) / 2); oy = Math.floor((r.height - cell * H) / 2); }
+function teamCol(t, soft) { return css(t === "A" ? (soft ? "--a-soft" : "--a") : (soft ? "--b-soft" : "--b")); }
+function draw() {
+  resize();
+  const r = $("bw").getBoundingClientRect();
+  ctx.clearRect(0, 0, r.width, r.height);
+  ctx.fillStyle = css("--panel"); ctx.fillRect(ox, oy, cell * W, cell * H);
+  ctx.strokeStyle = css("--grid"); ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 0; x <= W; x++) { ctx.moveTo(ox + x * cell + .5, oy); ctx.lineTo(ox + x * cell + .5, oy + H * cell); }
+  for (let y = 0; y <= H; y++) { ctx.moveTo(ox, oy + y * cell + .5); ctx.lineTo(ox + W * cell, oy + y * cell + .5); }
+  ctx.stroke();
+  const s = boardState();
+  // vision of the focused dragon
+  const fd = view.dragon !== null ? s.d.get(view.dragon) : null;
+  if (fd && $("tVision").checked) {
+    ctx.fillStyle = css("--focus"); ctx.globalAlpha = .09;
+    const [hx, hy] = fd.body[0];
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const x = (hx + dx + W) % W, y = (hy + dy + H) % H; ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell); }
+    ctx.globalAlpha = 1;
+  }
+  // pearls
+  ctx.fillStyle = css("--pearl");
+  for (const k of s.p) { const [x, y] = k.split(",").map(Number); ctx.beginPath(); ctx.arc(ox + (x + .5) * cell, oy + (y + .5) * cell, Math.max(1.5, cell * .22), 0, 7); ctx.fill(); }
+  // kelp and portals
+  ctx.lineCap = "round";
+  ctx.strokeStyle = css("--kelp"); ctx.lineWidth = Math.max(2, cell * .18); ctx.beginPath();
+  for (const [x, y, side] of M.map.kelp) edgePath(x, y, side); ctx.stroke();
+  ctx.strokeStyle = css("--portal"); ctx.lineWidth = Math.max(2, cell * .22); ctx.setLineDash([cell * .25, cell * .15]); ctx.beginPath();
+  for (const p of M.map.portals) { edgePath(p[1], p[2], p[3]); edgePath(p[4], p[5], p[6]); } ctx.stroke(); ctx.setLineDash([]);
+  if (cell >= 12) { ctx.fillStyle = css("--portal"); ctx.font = `${Math.floor(cell * .45)}px ui-monospace,monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const p of M.map.portals) for (const [x, y, sd] of [[p[1], p[2], p[3]], [p[4], p[5], p[6]]]) { const [cx, cy] = edgeMid(x, y, sd); ctx.fillText(p[0], cx, cy); } }
+  // dragons
+  for (const [id, d] of s.d) drawDragon(id, d, id === view.dragon);
+  // sonar rays and drawings of the focused turn
+  const rg = evRange();
+  if (rg && $("tSonar").checked) {
+    const evs = M.rounds[view.ri][1];
+    for (let i = rg[0]; i < rg[1]; i++) { const e = evs[i]; if (e[0] !== "r") continue; drawRay(e); }
+  }
+  const ti = curTurn();
+  if (ti !== null && $("tDraw").checked) for (const dr of M.turns[ti].draw) drawBot(dr);
+}
+function edgePath(x, y, side) { const X = ox + (x % W) * cell, Y = oy + (y % H) * cell;
+  if (side === "N") { ctx.moveTo(X, Y); ctx.lineTo(X + cell, Y); if (y % H === 0) { ctx.moveTo(X, oy + H * cell); ctx.lineTo(X + cell, oy + H * cell); } }
+  else { ctx.moveTo(X, Y); ctx.lineTo(X, Y + cell); if (x % W === 0) { ctx.moveTo(ox + W * cell, Y); ctx.lineTo(ox + W * cell, Y + cell); } } }
+function edgeMid(x, y, side) { const X = ox + (x % W) * cell, Y = oy + (y % H) * cell; return side === "N" ? [X + cell / 2, Y] : [X, Y + cell / 2]; }
+function drawDragon(id, d, focused) {
+  const col = teamCol(d.team), soft = teamCol(d.team, true);
+  const pad = Math.max(1, Math.floor(cell * .12));
+  d.body.forEach(([x, y], i) => {
+    ctx.fillStyle = i === 0 ? col : soft;
+    ctx.fillRect(ox + x * cell + pad, oy + y * cell + pad, cell - 2 * pad, cell - 2 * pad);
+    if (i > 0) { const [px, py] = d.body[i - 1]; const dx = px - x, dy = py - y;           // joint towards the head
+      if (Math.abs(dx) + Math.abs(dy) === 1) { ctx.fillRect(ox + Math.min(x, px) * cell + pad + (dx ? cell / 2 : 0), oy + Math.min(y, py) * cell + pad + (dy ? cell / 2 : 0), dx ? cell : cell - 2 * pad, dy ? cell : cell - 2 * pad); } }
+  });
+  const [hx, hy] = d.body[0];
+  if (focused) { ctx.strokeStyle = css("--focus"); ctx.lineWidth = 2.5; ctx.strokeRect(ox + hx * cell + .5, oy + hy * cell + .5, cell - 1, cell - 1); }
+  // heading notch
+  const [fx, fy] = DIRS[d.facing] || [0, 0]; ctx.fillStyle = css("--panel");
+  ctx.beginPath(); ctx.arc(ox + (hx + .5 + fx * .25) * cell, oy + (hy + .5 + fy * .25) * cell, Math.max(1, cell * .12), 0, 7); ctx.fill();
+  if ((d.team === OURS || $("tIds").checked || focused) && cell >= 11) {
+    ctx.fillStyle = css("--ink"); ctx.font = `600 ${Math.floor(cell * .5)}px ui-sans-serif,sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+    ctx.fillText(id, ox + (hx + .8) * cell, oy + (hy + .2) * cell);
+  }
+}
+function drawRay(e) {
+  const [, , dir, x0, y0, x1, y1, hit, kind] = e; const [dx, dy] = DIRS[dir];
+  ctx.strokeStyle = css("--focus"); ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath();
+  let x = x0, y = y0, n = 0; ctx.moveTo(ox + (x + .5) * cell, oy + (y + .5) * cell);
+  while (!(x === x1 && y === y1) && n++ < W + H) {
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) { ctx.lineTo(ox + (x + .5 + dx * .5) * cell, oy + (y + .5 + dy * .5) * cell); x = (nx + W) % W; y = (ny + H) % H; ctx.moveTo(ox + (x + .5 - dx * .5) * cell, oy + (y + .5 - dy * .5) * cell); }
+    else { x = nx; y = ny; }
+    ctx.lineTo(ox + (x + .5) * cell, oy + (y + .5) * cell);
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = css("--focus"); ctx.beginPath(); ctx.arc(ox + (x1 + .5) * cell, oy + (y1 + .5) * cell, Math.max(2, cell * .18), 0, 7); ctx.fill();
+}
+function drawBot(dr) {
+  if (dr[0] === "DOT") { const [, x, y, r, g, b] = dr; ctx.fillStyle = `rgb(${r},${g},${b})`; ctx.beginPath(); ctx.arc(ox + (x + .5) * cell, oy + (y + .5) * cell, Math.max(2, cell * .2), 0, 7); ctx.fill(); }
+  else { const [, x0, y0, x1, y1, r, g, b] = dr; ctx.strokeStyle = `rgb(${r},${g},${b})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ox + (x0 + .5) * cell, oy + (y0 + .5) * cell); ctx.lineTo(ox + (x1 + .5) * cell, oy + (y1 + .5) * cell); ctx.stroke(); }
+}
+function cellAt(ev) { const r = cv.getBoundingClientRect(); const x = Math.floor((ev.clientX - r.left - ox) / cell), y = Math.floor((ev.clientY - r.top - oy) / cell); return x >= 0 && y >= 0 && x < W && y < H ? [x, y] : null; }
+function dragonAt(s, c) { for (const [id, d] of s.d) for (let i = 0; i < d.body.length; i++) if (d.body[i][0] === c[0] && d.body[i][1] === c[1]) return [id, d, i]; return null; }
+
+// ---- side panel --------------------------------------------------------------------------------------
+function badge(st) { return `<span class="badge b-${st}">${st === "ok" ? "match" : st === "diff" ? "DIFF" : st === "tle" ? "TLE on ladder" : st}</span>`; }
+function shortName(n) {
+  if (/'lambda\d*'/.test(n)) return shortName(n.split("::'lambda")[0]) + "::λ";
+  let s = "", depth = 0; const src = n.replace(/\(anonymous namespace\)/g, "{anon}").replace(/^decltype\(auto\) /, "");
+  for (const ch of src) { if (ch === "<") { depth++; continue; } if (ch === ">") { depth--; continue; } if (depth > 0) continue; if (ch === "(" && !s.endsWith("operator")) break; s += ch; }
+  s = s.trim(); const i = s.lastIndexOf(" "); if (i >= 0 && !s.endsWith("operator")) s = s.slice(i + 1);
+  return s.replace(/std::__1::/g, "std::").replace(/\{anon\}::/g, "");
+}
+function nameHtml(n) { const s = shortName(n); const i = s.lastIndexOf("::"); return i < 0 ? esc(s) : `<span class="ns">${esc(s.slice(0, i + 2))}</span>${esc(s.slice(i + 2))}`; }
+function renderDragons() {
+  const s = stateAt(view.ri, M.rounds[view.ri][1].length);
+  const rnum = M.rounds[view.ri][0];
+  const ids = [...new Set([...snaps[view.ri].d.keys(), ...s.d.keys()])].filter((id) => (snaps[view.ri].d.get(id) || s.d.get(id)).team === OURS).sort((a, b) => a - b);
+  $("dragons").innerHTML = (ids.length ? "" : '<span class="empty">none of our dragons alive</span>') + ids.map((id) => {
+    const ti = turnAt[rnum + ":" + id]; const st = ti === undefined ? "none" : M.turns[ti].st;
+    const col = css(st === "ok" ? "--ok" : st === "diff" ? "--diff" : st === "tle" ? "--tle" : "--none");
+    return `<span class="dchip ${id === view.dragon ? "cur" : ""}" data-id="${id}" title="${st}"><span class="dot" style="background:${col}"></span> ${id}</span>`;
+  }).join("");
+}
+function renderTurn() {
+  const ti = curTurn();
+  if (view.dragon === null) return `<p class="empty">Click one of our dragons (board or the list above) to see what it saw, what it logged, and which functions ran.</p>`;
+  if (ti === null) return `<p class="empty">Dragon ${view.dragon} has no turn in round ${M.rounds[view.ri][0]}${M.turns.some((t) => t.d === view.dragon) ? "" : " (not ours, or never played)"}.</p>`;
+  const t = M.turns[ti];
+  let h = `<div class="sec"><h3>Round ${t.r} · dragon ${t.d}</h3><div class="kv">
+    <div>check</div><div>${badge(t.st)}${t.st === "diff" && t.guess ? ` <span class="warn" title="tiles in view whose pearl timer is inferred, not known">· ${t.guess} guessed pearl timers in view</span>` : ""}</div>
+    <div>bot now says</div><div class="mono">${esc(t.sim)}</div>
+    <div>ladder did</div><div class="mono">${esc(t.rep)}${t.tle ? " (timed out)" : ""}</div>
+    <div>length · head</div><div class="mono">${t.len} · (${t.head.join(",")})${t.new ? " · new process" : ""}</div>
+    ${t.ins !== null ? `<div>instructions</div><div class="mono">${t.ins.toLocaleString()}${t.exc ? ' <span class="warn">exceeded</span>' : ""}</div>` : ""}
+    ${t.died ? `<div>died</div><div class="mono warn">${esc(t.died)}</div>` : ""}
+    ${t.ind ? `<div>indicator</div><div class="mono">${esc(t.ind)}</div>` : ""}
+  </div></div>`;
+  h += `<div class="sec"><h3>Bot log (DEBUG)</h3>${t.logs.length ? `<div class="logs mono">${t.logs.map(esc).join("\n")}</div>` : '<div class="empty">no LOG lines (run without --no-debug to get them)</div>'}</div>`;
+  const son = Object.entries(t.son).map(([d, v]) => `${d} ${v}${t.ping[d] === undefined ? "" : t.ping[d] === v ? "" : " ≠ ladder " + t.ping[d]}`);
+  h += `<div class="sec"><h3>Sonar</h3><div class="kv">
+    <div>sent</div><div class="mono">${son.length ? son.map(esc).join("<br>") : '<span class="empty">none</span>'}${t.son_ok === false ? ' <span class="warn">differs from ladder</span>' : ""}</div>
+    <div>heard</div><div class="mono">${t.msgs.length ? t.msgs.map(esc).join("<br>") : '<span class="empty">nothing</span>'}</div>
+    <div>echoes</div><div class="mono">${t.ech ? `kelp ${t.ech[0]} · ally ${t.ech[1]} · ally head ${t.ech[2]} · enemy ${t.ech[3]} · enemy head ${t.ech[4]}` : '<span class="empty">not sent (first turn)</span>'}</div>
+  </div></div>`;
+  const cmd = `python3.13 -m tools.matchdebug lldb ${M.meta.game} --dragon ${t.d} --round ${t.r}`;
+  h += `<div class="sec"><h3>Step through this turn in lldb</h3><div class="cmd mono" id="cmd">${esc(cmd)}<button data-copy="${esc(cmd)}">copy</button></div>
+    <p class="note">Prints the lldb command for process <code>${esc(t.proc)}</code>, stopping at the start of this turn with the exact stdin it got.</p></div>`;
+  return h;
+}
+function renderCalls() {
+  const ti = curTurn();
+  if (ti === null) return `<p class="empty">Focus one of our dragons on a round where it played.</p>`;
+  const t = M.turns[ti];
+  if (!t.tr) return `<p class="empty">No call trace for this turn (run without --no-trace).</p>`;
+  const tr = traces[t.d];
+  if (!tr) { loadTrace(t.d); return `<p class="empty">loading calls of dragon ${t.d}…</p>`; }
+  const steps = tr[ti] || [];
+  const total = steps.reduce((a, s) => a + (isWait(s) ? 0 : s[2]), 0) || 1;
+  const f = view.filter.toLowerCase();
+  const html = steps.map((s) => node(s, total, 0, f)).join("");
+  return `<input type="search" id="filter" placeholder="find a function (e.g. safe_check, route)" value="${esc(view.filter)}">
+    <p class="note">Every bot function that ran this turn, in first-call order, with call count and inclusive time (µs, traced build: slower than the ladder's). Inlined functions count as part of their caller; std:: internals are folded away.</p>
+    <div class="tree">${html}</div>`;
+}
+function isWait(s) { return /^unswbc::(update|init)/.test(shortName(M.fns[s[0]])); }
+function matches(s, f) { if (!f) return false; if (shortName(M.fns[s[0]]).toLowerCase().includes(f)) return true; return s[3].some((k) => matches(k, f)); }
+function node(s, total, depth, f) {
+  const [fn, calls, us, kids] = s; const full = M.fns[fn];
+  const hit = f && shortName(full).toLowerCase().includes(f); const sub = f && kids.some((k) => matches(k, f));
+  const open = depth < 1 || sub; const wait = isWait(s);
+  const pct = wait ? 0 : Math.min(100, 100 * us / total);
+  const inner = open ? kids.map((k) => node(k, total, depth + 1, f)).join("") : "";
+  return `<details class="${kids.length ? "" : "leaf"} ${hit ? "hit" : ""}" ${open ? "open" : ""} data-fn="${fn}" data-d="${depth}">
+    <summary title="${esc(full)}"><span class="tw">▶</span><span class="nm">${nameHtml(full)}</span><span class="meta">×${calls} · ${wait ? "reads input" : us + "µs"}</span>${pct > 0.5 ? `<span class="bar" style="width:${pct}%"></span>` : ""}</summary>${inner}</details>`;
+}
+function renderDiffs() {
+  const s = M.meta.summary;
+  if (!diffs.length) return `<p>Every move the bot makes now is the move it made on the ladder (${s.ok}/${s.turns}).</p>`;
+  return `<p class="note">${diffs.length} turns where the rebuilt bot moved differently from the ladder. The first one is the one to trust: after it the bot's own memory can differ from what it had on the ladder. A diff with guessed pearl timers in view is most likely the timers (ladder replays hide them).</p>
+    <div class="difflist mono">${diffs.map((i) => { const t = M.turns[i]; return `<div data-ti="${i}" class="${i === curTurn() ? "cur" : ""}"><span>r${t.r} d${t.d}</span><span>${t.guess ? "~" + t.guess + " pt" : ""}</span><span>${esc(t.sim)} vs ${esc(t.rep)}</span></div>`; }).join("")}</div>`;
+}
+function renderAbout() {
+  const m = M.meta, s = m.summary;
+  return `<div class="sec"><h3>What this is</h3><p>Our side of ladder game ${esc(m.game)} played again, turn by turn, by the bot built from <code>${esc(m.ref)}</code>, fed the exact input each dragon got (rebuilt from the replay). Each turn shows what the bot does now next to what the ladder recorded.</p></div>
+    <div class="sec"><h3>Run</h3><div class="kv"><div>moves identical</div><div>${s.ok}/${s.turns}</div><div>different</div><div>${s.diff}</div><div>ladder TLE</div><div>${s.tle}</div><div>sonar mismatches</div><div>${s.sonar_diff}</div><div>DEBUG logs</div><div>${s.debug ? "on" : "off"}</div><div>pearl timers</div><div>${esc(m.pearls)}</div><div>processes</div><div class="mono">${esc(m.run_dir)}/procs</div></div></div>
+    <div class="sec"><h3>Keys</h3><div class="kv"><div>← →</div><div>previous / next turn of the focused dragon</div><div>shift + ← →</div><div>10 rounds back / on</div><div>↑ ↓</div><div>next / previous of our dragons alive</div><div>n p</div><div>next / previous diff</div><div>a</div><div>board before / after the turn</div><div>Esc</div><div>unfocus</div></div></div>
+    <div class="sec"><h3>Theme</h3><button id="theme">switch light / dark</button></div>`;
+}
+function render() {
+  const r = M.rounds[view.ri][0];
+  $("slider").value = view.ri;
+  $("rlabel").textContent = `round ${r} / ${M.rounds[M.rounds.length - 1][0]}`;
+  $("when").textContent = view.after ? "after turn" : "before turn";
+  $("when").classList.toggle("on", view.after);
+  renderDragons(); renderStrip();
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("sel", b.dataset.t === view.tab));
+  const pane = $("pane"); const keep = pane.scrollTop; const hadFocus = document.activeElement && document.activeElement.id === "filter";
+  pane.innerHTML = view.tab === "turn" ? renderTurn() : view.tab === "calls" ? renderCalls() : view.tab === "diffs" ? renderDiffs() : renderAbout();
+  if (view.tab === "calls") pane.scrollTop = keep;
+  if (hadFocus && $("filter")) { const f = $("filter"); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+  draw();
+  try { history.replaceState(null, "", `#r=${r}${view.dragon !== null ? "&d=" + view.dragon : ""}`); } catch (e) {}
+}
+function renderStrip() {
+  const cells = $("cells");
+  if (view.dragon === null || !turnsByDragon[view.dragon]) { cells.innerHTML = ""; $("stripLbl").textContent = view.dragon === null ? "no dragon focused: click one" : `dragon ${view.dragon}: not ours`; $("stripLegend").textContent = ""; return; }
+  const list = turnsByDragon[view.dragon]; const cur = curTurn();
+  const n = list.length, d = list.filter((i) => M.turns[i].st === "diff").length;
+  $("stripLbl").textContent = `dragon ${view.dragon}: ${n} turns, rounds ${M.turns[list[0]].r}–${M.turns[list[n - 1]].r}, ${d} diff`;
+  $("stripLegend").innerHTML = `<span class="dot" style="background:var(--ok)"></span> match <span class="dot" style="background:var(--diff)"></span> diff <span class="dot" style="background:var(--tle)"></span> TLE`;
+  cells.innerHTML = list.map((i) => `<div data-ti="${i}" class="${i === cur ? "cur" : ""}" title="round ${M.turns[i].r}: ${esc(M.turns[i].sim)}" style="background:var(--${M.turns[i].st === "ok" ? "ok" : M.turns[i].st === "diff" ? "diff" : "tle"});opacity:${M.turns[i].st === "ok" ? .45 : 1}"></div>`).join("");
+}
+function loadTrace(id) { if (loading[id] || traces[id]) return; loading[id] = true; const s = document.createElement("script"); s.src = `data/trace_d${id}.js`; s.onerror = () => { traces[id] = {}; delete loading[id]; render(); }; document.body.appendChild(s); }
+function header() {
+  const m = M.meta, s = m.summary; const nm = m.names || {};
+  const opp = OURS === "A" ? "B" : "A";
+  const pct = s.turns ? (100 * s.ok / s.turns).toFixed(1) : "0";
+  $("hdr").innerHTML = `<h1>Game ${esc(m.game)} · ${esc(m.map)}</h1>
+    <span class="chip"><span class="dot" style="background:${teamCol(OURS)}"></span><b>${esc(nm[OURS] || OURS)}</b> (team ${OURS}, ${esc(m.ref)}) vs <span class="dot" style="background:${teamCol(opp)}"></span>${esc(nm[opp] || opp)}</span>
+    <span class="chip">winner <b>${m.winner ? esc(nm[m.winner] || m.winner) : "draw"}</b> · ${esc((m.end_reason || "").replace("_", " "))}</span>
+    <span class="chip" title="the rebuilt bot, fed the exact input each dragon got, makes the same move as on the ladder"><b>${s.ok}/${s.turns}</b> moves identical (${pct}%)</span>
+    ${s.first_divergence ? `<span class="chip click" id="firstDiv" title="jump to the first turn that differs">first diff <b>r${s.first_divergence.round} d${s.first_divergence.dragon}</b></span>` : ""}
+    ${s.tle ? `<span class="chip">${s.tle} ladder TLE</span>` : ""}
+    <span class="chip" title="${esc(m.pearls)}">${m.pearls.includes("exact") ? "pearl timers exact" : m.pearls.includes("ROUGH") ? '<span class="warn">pearl timers rough</span>' : "pearl timers inferred"}</span>`;
+}
+
+// ---- navigation --------------------------------------------------------------------------------------
+function goTurn(i) { const t = M.turns[i]; view.ri = roundIndex[t.r]; view.dragon = t.d; render(); }
+function stepTurn(dir) {
+  if (view.dragon !== null && turnsByDragon[view.dragon]) {
+    const list = turnsByDragon[view.dragon]; const r = M.rounds[view.ri][0];
+    const next = dir > 0 ? list.find((i) => M.turns[i].r > r) : [...list].reverse().find((i) => M.turns[i].r < r);
+    if (next !== undefined) return goTurn(next);
+  }
+  view.ri = Math.max(0, Math.min(M.rounds.length - 1, view.ri + dir)); render();
+}
+function stepDiff(dir) {
+  const cur = curTurn(); const r = M.rounds[view.ri][0];
+  const key = (i) => M.turns[i].r * 1e4 + M.turns[i].ev; const now = cur !== null ? key(cur) : r * 1e4 + (dir > 0 ? -1 : 1e4);
+  const next = dir > 0 ? diffs.find((i) => key(i) > now) : [...diffs].reverse().find((i) => key(i) < now);
+  if (next !== undefined) goTurn(next);
+}
+function cycleDragon(dir) {
+  const ids = [...$("dragons").querySelectorAll(".dchip")].map((e) => +e.dataset.id); if (!ids.length) return;
+  const k = ids.indexOf(view.dragon); view.dragon = ids[(k + dir + ids.length) % ids.length]; render();
+}
+$("slider").max = M.rounds.length - 1;
+$("slider").addEventListener("input", (e) => { view.ri = +e.target.value; render(); });
+$("prevT").onclick = () => stepTurn(-1); $("nextT").onclick = () => stepTurn(1);
+$("prevR").onclick = () => { view.ri = Math.max(0, view.ri - 10); render(); }; $("nextR").onclick = () => { view.ri = Math.min(M.rounds.length - 1, view.ri + 10); render(); };
+$("when").onclick = () => { view.after = !view.after; render(); };
+for (const id of ["tVision", "tSonar", "tDraw", "tIds"]) { $(id).checked = store.get(id, $(id).checked); $(id).onchange = () => { store.set(id, $(id).checked); draw(); }; }
+$("tabs").onclick = (e) => { const t = e.target.dataset.t; if (t) { view.tab = t; store.set("tab", t); render(); } };
+$("dragons").onclick = (e) => { const c = e.target.closest(".dchip"); if (c) { view.dragon = +c.dataset.id; render(); } };
+$("cells").onclick = (e) => { const c = e.target.closest("[data-ti]"); if (c) goTurn(+c.dataset.ti); };
+$("pane").addEventListener("click", (e) => {
+  const d = e.target.closest(".difflist [data-ti]"); if (d) return goTurn(+d.dataset.ti);
+  const c = e.target.closest("[data-copy]"); if (c) { navigator.clipboard && navigator.clipboard.writeText(c.dataset.copy); c.textContent = "copied"; setTimeout(() => (c.textContent = "copy"), 1200); }
+  if (e.target.id === "theme") { const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); document.documentElement.dataset.theme = cur === "dark" ? "light" : "dark"; store.set("theme", document.documentElement.dataset.theme); render(); header(); }
+});
+$("pane").addEventListener("toggle", (e) => {   // lazily render children of a call node opened by hand
+  const el = e.target; if (el.tagName !== "DETAILS" || !el.open || el.querySelector("details")) return;
+  const ti = curTurn(); if (ti === null) return; const tr = traces[M.turns[ti].d]; if (!tr) return;
+  const path = []; for (let x = el; x && x.tagName === "DETAILS"; x = x.parentElement.closest("details")) path.unshift(+x.dataset.fn);
+  let level = tr[ti]; let n = null; for (const fn of path) { n = level.find((k) => k[0] === fn); if (!n) return; level = n[3]; }
+  const total = tr[ti].reduce((a, s) => a + (isWait(s) ? 0 : s[2]), 0) || 1;
+  el.insertAdjacentHTML("beforeend", n[3].map((k) => node(k, total, +el.dataset.d + 1, view.filter.toLowerCase())).join(""));
+}, true);
+$("pane").addEventListener("input", (e) => { if (e.target.id === "filter") { view.filter = e.target.value; render(); } });
+document.addEventListener("click", (e) => { if (e.target.closest("#firstDiv")) { const fd = M.meta.summary.first_divergence; const i = turnAt[fd.round + ":" + fd.dragon]; if (i !== undefined) goTurn(i); } });
+cv.addEventListener("click", (e) => { const c = cellAt(e); if (!c) return; const hit = dragonAt(boardState(), c); view.dragon = hit ? hit[0] : null; render(); });
+cv.addEventListener("mousemove", (e) => {
+  const c = cellAt(e); const hv = $("hover"); if (!c) { hv.style.display = "none"; return; }
+  const s = boardState(); const hit = dragonAt(s, c);
+  const t = hit ? `dragon ${hit[0]} (team ${hit[1].team}) · len ${hit[1].body.length}${hit[2] ? " · segment " + hit[2] : " · head " + hit[1].facing}` : "";
+  hv.innerHTML = `<span class="mono">(${c[0]},${c[1]})</span>${s.p.has(c[0] + "," + c[1]) ? " · pearl" : ""}${t ? "<br>" + esc(t) : ""}`;
+  const r = $("bw").getBoundingClientRect(); hv.style.display = "block"; hv.style.left = Math.min(e.clientX - r.left + 14, r.width - 220) + "px"; hv.style.top = (e.clientY - r.top + 14) + "px";
+});
+cv.addEventListener("mouseleave", () => { $("hover").style.display = "none"; });
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "range" && e.target.type !== "checkbox") return;
+  if (e.key === "ArrowRight") { e.preventDefault(); e.shiftKey ? (view.ri = Math.min(M.rounds.length - 1, view.ri + 10), render()) : stepTurn(1); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); e.shiftKey ? (view.ri = Math.max(0, view.ri - 10), render()) : stepTurn(-1); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); cycleDragon(1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); cycleDragon(-1); }
+  else if (e.key === "n") stepDiff(1); else if (e.key === "p") stepDiff(-1);
+  else if (e.key === "a") { view.after = !view.after; render(); }
+  else if (e.key === "Escape") { view.dragon = null; render(); }
+});
+window.addEventListener("resize", draw);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { header(); draw(); });
+
+// ---- start -----------------------------------------------------------------------------------------
+(function start() {
+  const th = store.get("theme", null); if (th) document.documentElement.dataset.theme = th;
+  document.title = `Game ${M.meta.game} · Match Debugger`;
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.has("r") && roundIndex[+h.get("r")] !== undefined) view.ri = roundIndex[+h.get("r")];
+  if (h.has("tab")) view.tab = h.get("tab");
+  if (h.has("d")) view.dragon = +h.get("d");
+  else if (M.meta.summary.first_divergence) { const fd = M.meta.summary.first_divergence; const i = turnAt[fd.round + ":" + fd.dragon]; if (i !== undefined) { view.ri = roundIndex[fd.round]; view.dragon = fd.dragon; } }
+  header(); render();
+})();
+</script>
+</body>
+</html>
