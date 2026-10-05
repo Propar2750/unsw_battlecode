@@ -36,7 +36,16 @@ where 1-3 were:
    reached, go straight to the new E, otherwise head for the new M.
 3. On 180° maps every dragon's M is the map centre; accepted for v1.
 
-Out of scope (user, for later): (b) keeping dragons off each other's targets.
+> it looks right, tho before implementation im seeing one probable issue that what if the tiles can only be reached through portals we would waste so many turns just walking
+
+> i can make a simple addition that if an unseen portal*2 is closer to me than my target (estimated walking distance -if some part is unseen) than i will test out the portal first.
+
+> yeah queen just doesnt use this portal rule and go for the center. yeah go ahead.
+
+where "go ahead" took the portal rule, the in-time rule and the queen's portal-free A* into this spec.
+
+Out of scope (user, for later): (b) keeping dragons off each other's targets. Path planning through unlinked portals
+(A* portal heuristics are shelved, #13).
 
 ## Why
 
@@ -61,11 +70,27 @@ dragon (like `probable::target`).
 - The dragon walks to **M, then E**. Paths may cross the wrap border (the user dropped the no-wrap rule). M lies
   at most half the map from B on each axis, so with no walls the way to M is never shorter across the wrap: the
   M leg is what takes the dragon through the middle.
+- **The queen** goes for the centre only: her push ends when M is reached (no E leg), she never uses the portal
+  rule, and her A* never steps through any portal (her policy has `cross_portals = false`,
+  `cross_unknown_portals = false`). A goal she can only reach by portal is "can't get there".
+
+### Portal data (why the portal rule; throwaway script, ladder maps, every team-A start head)
+
+| map | on foot | with portals |
+|---|---|---|
+| Trauma | M and E unreachable from every start | M 49-62 steps, E 98-124 |
+| Default | M (centre) unreachable | M 22-26; E 2-16 on foot |
+| Schooltime | 1 of 3 E unreachable, others 52-60 | E 31-40 |
+| Portals | E unreachable even with portals (walled in) | - |
+| Devil, Autarky, Dilemma, Slithery, QoS, Trophy | all reachable | same |
+
+Legit on-foot walks are often far longer than the straight distance (Devil E 31-35 vs 7 across the wrap, Slithery up
+to 8x), so a "path / straight distance" cap would kill the push on Devil; the in-time rule below is used instead.
 
 ### Turn order
 
 - Normal dragons (`normal_turn::_chain`): routes → nearest → remembered → **push** → explore → probable → fallback.
-- Queen (`queen_turn`): routes → nearest → remembered → **push** → explore → idle → fallback.
+- Queen (`queen_turn`): routes → nearest → remembered → **push** (M only) → explore → idle → fallback.
 
 `push::act(ct, m, body_tiles, head, now, pol)` returns true iff it sent a move (the turn returns `"push"`).
 Any earlier step that acts takes the turn and leaves the push state as it is.
@@ -81,7 +106,11 @@ Any earlier step that acts takes the turn and leaves the push state as it is.
 - `int blocked = 0;` consecutive push runs where only dragons cut the current goal off.
 - `int failed = 0;` bit mask of candidates given up (E cut off).
 
-Hyperparameters (new): `PUSH = true` (on/off), `PUSH_UNTIL_ROUND = 60`, `PUSH_BLOCKED_TURNS = 5`.
+Hyperparameters (new): `PUSH = true` (on/off), `PUSH_UNTIL_ROUND = 60`, `PUSH_BLOCKED_TURNS = 5`,
+`PUSH_PORTAL_FACTOR = 2` (the portal rule's 2; 0 = portal rule off).
+
+`pathfinding::astar` gets a new last parameter `bool portals = true` (as `bfs` has): false = no step through any
+portal edge, linked or not. Only the queen's push passes false; every existing caller is unchanged.
 
 ### One run of push::act
 
@@ -93,18 +122,35 @@ Hyperparameters (new): `PUSH = true` (on/off), `PUSH_UNTIL_ROUND = 60`, `PUSH_BL
    above. On a switch, `leg = mid_done ? END : MID`, `blocked = 0` (rule 2). No possible candidate left →
    `done`, false (back to explore / probable / fallback).
 5. **Reached**: the goal tile G (M or E of `cand`) is in the 7×7 view (`probable::in_view`).
-   - M reached → `mid_done = true`, `leg = END`, and go on with E this same run.
+   - M reached → `mid_done = true`; the queen: `done`, false; a normal dragon: `leg = END`, go on with E this run.
    - E reached → `done`, false.
-6. **Walk**: `pathfinding::astar(m, head, G, now, 0, m.w * m.h)` (fog counts as open, same call as probable).
-   - FOUND → `blocked = 0`; sprint along the path with the room check (`movement::sprint(..., true, pol)`). Sent →
-     true. Refused (room / safety) → false, state unchanged (the turn falls through to explore).
-   - UNREACHABLE → re-run ignoring dragons (`ignore_dragons = true`):
-     - still UNREACHABLE (walls) → **can't get there** for this goal: M → `leg = END`, retry this run;
-       E → add `cand` to `failed`, back to step 3 this run.
-     - otherwise only dragons block it → `blocked += 1`, false. At `PUSH_BLOCKED_TURNS` (5) in a row it counts as
-       can't get there (as walls above) on that run.
+6. **Plan**: `pathfinding::astar(m, head, G, now, 0, m.w * m.h, false, pol.cross_portals)` (fog counts as open, as
+   probable; the queen's passes `portals = false`). It gives the **walk estimate W**:
+   - FOUND → W = the path length;
+   - UNREACHABLE → re-run with `ignore_dragons = true`: FOUND there → W = that path's length and the goal is
+     **dragon-blocked**; still UNREACHABLE → W = ∞ (**walled**);
    - TOO_COSTLY can't happen with the node cap `w * h`; if it does: false, state unchanged.
-7. There is no stall check (user).
+   Rounds left: `R = PUSH_UNTIL_ROUND - now`; steps per round `f = pathfinding::free_steps(length)`.
+7. **Portal rule** (normal dragons only; skipped when `PUSH_PORTAL_FACTOR == 0`): find the nearest **unlinked
+   portal crossing** P with the explorer's BFS (`pathfinding::bfs`, cached, fog open, `pol.cross_portals`): a tile
+   with a side whose `nbr == -2`, distance d = BFS distance + 1 (the crossing step; d = 1 when the head stands on it),
+   the lowest such direction on that tile. Crossings refused by the portal probe this turn
+   (`safety::portal_check(d)` on the head tile, or `portalprobe::probe.wall_dirs`) are skipped. If
+   `PUSH_PORTAL_FACTOR * d < W` (strict; a tie walks to G) **and** `ceil(d / f) <= R`, go for P: sprint the BFS path
+   plus the crossing direction exactly as an explore crossing candidate (`movement::sprint(..., true, pol)`). Sent →
+   true (`blocked` unchanged). Refused → false, state unchanged. Nothing about P is stored: once crossed the
+   portal is linked, so it is never an unlinked candidate again and A* can use it from then on.
+8. **Can't get there**, checked in this order:
+   - W = ∞ (walled; no portal took the turn in 7);
+   - **in-time rule**: `ceil(W / f) > R`, the goal can't be reached by `PUSH_UNTIL_ROUND`;
+   - dragon-blocked: `blocked += 1`; below `PUSH_BLOCKED_TURNS` (5) → false (wait; the turn falls through), at 5
+     in a row → can't get there.
+   Can't get there: M → `leg = END` and go back to step 5 this run (the queen: `done`, false); E → add `cand` to
+   `failed`, back to step 3 this run.
+9. **Walk**: FOUND and in time → `blocked = 0`; sprint along the path with the room check
+   (`movement::sprint(..., true, pol)`). Sent → true. Refused (room / safety) → false, state unchanged (the turn falls
+   through to explore).
+10. There is no stall check (user).
 
 ### Edge cases
 
@@ -121,14 +167,24 @@ Hyperparameters (new): `PUSH = true` (on/off), `PUSH_UNTIL_ROUND = 60`, `PUSH_BL
 - **Wrap maps**: distances, in_view and A* all wrap; M is computed without wrap (above).
 - **Portals**: A* uses linked portals as usual; fog (unlinked portals) counts as open only through `nbr`'s rules,
   same as probable.
-- **Queen**: same rules with her policy (`pol`) for the sprint's safety and room checks.
+- **Queen**: her policy (`pol`) for the sprint's safety and room checks; M only; no portal rule; A* without portals.
+- **Portal rule, early game**: fog counts as open, so W starts near the straight distance and the rule rarely fires;
+  it fires once seen walls make the walk long or impossible, which is when testing a portal pays.
+- **Portal rule, chains**: each crossing links a portal, so no portal is tested twice; a chain of tests is bounded by
+  the number of portals and by r60. The portal's exit is unknown: same risk as an explore crossing (genmap portal
+  maps: 123-155 explore deaths per 1k explore turns), same probe checks.
+- **Portal rule, walled goal**: W = ∞, so any reachable unlinked crossing that is in time qualifies; the goal only
+  fails once none is left.
+- **In-time rule**: stricter as the round grows (at r50 a goal more than 10 rounds' walk away fails). A Devil walk of
+  33 steps from r0 at 1 step per round still fits.
 - **Split while pushing**: the parent keeps its state; the child is a new process with its own B (its head on its
   first turn) and its own push.
 
 ### DEBUG logs
 
 `PUSH target <cand> <leg> <tile> <torus dist>` on a new goal, `PUSH reached <leg>`, `PUSH wall <leg> <tile>`,
-`PUSH blocked <tile> <n>`, `PUSH switch <old> <new>`, `PUSH end <reached|unreachable|time>`.
+`PUSH blocked <tile> <n>`, `PUSH late <leg> <W>` (in-time rule), `PUSH portal <tile> <dir> <d> <W>`,
+`PUSH switch <old> <new>`, `PUSH end <reached|unreachable|time>`.
 
 ## Tests (`tests/pt_push.cp`; `run_tests.sh` is the gate)
 
@@ -140,11 +196,16 @@ Hyperparameters (new): `PUSH = true` (on/off), `PUSH_UNTIL_ROUND = 60`, `PUSH_BL
 - now > 60 → done; born after 60 → never.
 - Birth tile set once, on the first turn, even when another step takes that turn.
 - Sprint refused → false and state unchanged.
+- Queen: M reached → done (no E); her A* never crosses a portal; she never takes the portal rule.
+- `astar(..., portals = false)` never steps through a portal edge; the default keeps today's paths.
+- Portal rule: 2d < W → crosses P; 2d == W → walks to G; walled G with a reachable crossing → crosses; walled G with
+  none → can't get there; a probe-refused crossing is skipped; ceil(d / f) > R → skipped.
+- In-time rule: ceil(W / f) == R → walks; ceil(W / f) > R → can't get there (M → E; E → next candidate).
 - normal_turn / queen_turn order: an earlier step acting leaves push state alone; push acting returns `"push"`.
 
 ## How it is measured
 
-- Behaviour: DEBUG runs on the test maps from issue #49.
+- Behaviour: DEBUG runs on the test maps from issue #49, plus Trauma and Default for the portal rule.
 - Effect: re-runs of Devil / Autarky ladder games (`lab/ladder_review/rerun`) — r0-40 turn reasons, distance to the
   centre, spawns eaten, deaths on push turns (the queen's too) — then the ladder after upload. A few sandboxed
   `lab/cpucheck` runs to confirm no timeouts.
