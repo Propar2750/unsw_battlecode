@@ -1,6 +1,7 @@
 // Hand tests for spec docs/specs/2026-10-05-explore-target.md: explore blacklists dead-end targets (A) and keeps
-// last round's target (B). Board as in pt_explore: 21x21, every tile and edge seen except the tiles a test marks
-// unseen; our head (8, 10), body straight south.
+// last round's target (B); and spec docs/specs/2026-10-05-explore-probe-blacklist.md (C): a step the portal probe
+// refuses blacklists for 10 rounds. Board as in pt_explore: 21x21, every tile and edge seen except the tiles a test
+// marks unseen; our head (8, 10), body straight south. A blacklist entry is the round the key is a candidate again.
 #include "check.hh"
 #include "config.hpp"
 #include "enemy_length.hpp"
@@ -9,6 +10,7 @@
 #include "mapping.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
+#include "portalprobe.hpp"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
 #include "safety.hpp"
@@ -102,15 +104,17 @@ PT_TEST(explore_target__dead_end_blacklists_the_candidate_and_its_first_step)
     CHECK_EQ(safety::safe_check(st.m, st.body, {st.m.idx(8, 9)}, 1, false, policy::NORMAL), safety::NO_WAY_BACK);
     config::DEBUG = true;
     CHECK_EQ(first(st, 1), E);
-    CHECK(explorer::blacklist == bl({{key(st.m, 8, 7), 1}, {key(st.m, 8, 6), 1}}));
+    CHECK(explorer::blacklist == bl({{key(st.m, 8, 7), 21}, {key(st.m, 8, 6), 21}}));   // until: round 1 + 20
     CHECK_EQ(explorer::ally_log.size(), 1u);
     if (!explorer::ally_log.empty()) {
         const PyLogLine& l = explorer::ally_log[0];
+        CHECK_EQ(l.size(), 6u);
         CHECK_EQ(std::get<std::string>(l.at(0)), std::string("EXPLORE black"));
         CHECK_EQ(std::get<int>(l.at(1)), 1);
         CHECK_EQ(std::get<std::string>(l.at(2)), std::string("8,7"));
         CHECK_EQ(std::get<int>(l.at(3)), -1);
         CHECK_EQ(std::get<int>(l.at(4)), 2);
+        CHECK_EQ(std::get<std::string>(l.at(5)), std::string("noway"));   // spec explore-probe-blacklist.5
     }
 }
 
@@ -119,12 +123,12 @@ PT_TEST(explore_target__blacklist_expires_after_20_rounds)
     Start st = start({{8, 7}, {8, 6}, {13, 10}});
     pocket_north(st.m);
     CHECK_EQ(first(st, 1), E);
-    CHECK_EQ(explorer::blacklist.at(key(st.m, 8, 7)), 1);
+    CHECK_EQ(explorer::blacklist.at(key(st.m, 8, 7)), 21);
     CHECK_EQ(first(st, 20), E);   // r + 19: still skipped, not tried again
-    CHECK(explorer::blacklist == bl({{key(st.m, 8, 7), 1}, {key(st.m, 8, 6), 1}}));
-    hp::EXPLORE_STICKY_MARGIN = 0;   // else round 20's target (13, 10) is kept and (8, 7) never tried
-    CHECK_EQ(first(st, 21), E);   // r + 20: a candidate again, refused again, blacklisted from round 21
     CHECK(explorer::blacklist == bl({{key(st.m, 8, 7), 21}, {key(st.m, 8, 6), 21}}));
+    hp::EXPLORE_STICKY_MARGIN = 0;   // else round 20's target (13, 10) is kept and (8, 7) never tried
+    CHECK_EQ(first(st, 21), E);   // r + 20: a candidate again, refused again, blacklisted from round 21 (until 41)
+    CHECK(explorer::blacklist == bl({{key(st.m, 8, 7), 41}, {key(st.m, 8, 6), 41}}));
 }
 
 PT_TEST(explore_target__enemy_refusal_does_not_blacklist)
@@ -143,8 +147,11 @@ PT_TEST(explore_target__blacklist_off_at_zero_rounds)
     pocket_north(st.m);
     CHECK_EQ(first(st, 1), E);
     CHECK(explorer::blacklist.empty());
-    explorer::blacklist[key(st.m, 13, 10)] = 2;   // even a stored key is not skipped when off
-    CHECK_EQ(first(st, 2), E);
+    // spec explore-probe-blacklist.4: the switch only stops adding keys. A stored key (e.g. a probe one, until 3) is
+    // still skipped at round 2; N is refused for no way back and not blacklisted, so nothing is left.
+    explorer::blacklist[key(st.m, 13, 10)] = 3;
+    CHECK_EQ(first(st, 2), -1);
+    CHECK(explorer::blacklist == bl({{key(st.m, 13, 10), 3}}));
 }
 
 PT_TEST(explore_target__blacklisted_keys_do_not_use_up_tries)
@@ -154,7 +161,7 @@ PT_TEST(explore_target__blacklisted_keys_do_not_use_up_tries)
     for (int x = 11; x <= 18; ++x) east.push_back({x, 10});
     Start st = start(east);
     CHECK_EQ(hp::EXPLORE_TRIES, 7);
-    for (int x = 11; x <= 17; ++x) explorer::blacklist[key(st.m, x, 10)] = 1;
+    for (int x = 11; x <= 17; ++x) explorer::blacklist[key(st.m, x, 10)] = 21;   // until 21
     const auto p = explorer::explore_dir(st.m, st.body, st.head, 1, N, policy::NORMAL);
     CHECK(p.has_value());
     if (p) CHECK_EQ(static_cast<int>(p->size()), 10);   // (18, 10): 10 steps
@@ -173,7 +180,7 @@ PT_TEST(explore_target__blacklisted_head_crossing_is_skipped)
     st.m.set_edge(st.head, E, 3, 7);
     CHECK_EQ(first(st, 1), E);
     explorer::reset();
-    explorer::blacklist[Key(st.head, E)] = 2;
+    explorer::blacklist[Key(st.head, E)] = 22;   // until 22
     CHECK_EQ(first(st, 2), N);
 }
 
@@ -235,7 +242,7 @@ PT_TEST(explore_target__dropped_when_seen)
 PT_TEST(explore_target__dropped_when_blacklisted)
 {
     Start st = sticky_start({{8, 8}});
-    explorer::blacklist[key(st.m, 12, 10)] = 1;
+    explorer::blacklist[key(st.m, 12, 10)] = 21;   // until 21
     CHECK_EQ(first(st, 2), N);
 }
 
@@ -301,6 +308,174 @@ PT_TEST(explore_target__dead_end_target_is_blacklisted_with_its_first_step)
     pocket_north(st.m);
     unseen(st.m, {{8, 7}, {12, 10}});
     CHECK_EQ(first(st, 2), E);
-    CHECK(explorer::blacklist == bl({{key(st.m, 8, 6), 2}, {key(st.m, 8, 7), 2}}));
+    CHECK(explorer::blacklist == bl({{key(st.m, 8, 6), 22}, {key(st.m, 8, 7), 22}}));
     CHECK(explorer::target == key(st.m, 12, 10));
+}
+
+// --- C. probe blacklist (spec docs/specs/2026-10-05-explore-probe-blacklist.md) ---
+
+namespace {
+// As start(), but the head on (x, 10), body straight south to (x, 16).
+Start start_x(int x, const XYs& unknown)
+{
+    mapping::Map m = make();
+    unseen(m, unknown);
+    XYs body;
+    for (int i = 0; i < 7; ++i) body.push_back({x, 16 - i});
+    std::vector<int> b = tiles(m, body);
+    stamp_self(m, b);
+    const int head = m.idx(x, 10);
+    return Start{std::move(m), std::move(b), head};
+}
+
+// The last ally_log line's kind token ("noway" / "probe"), "" when there is no EXPLORE black line.
+std::string black_kind()
+{
+    for (auto it = explorer::ally_log.rbegin(); it != explorer::ally_log.rend(); ++it)
+        if (std::get<std::string>(it->at(0)) == "EXPLORE black" && it->size() == 6)
+            return std::get<std::string>(it->at(5));
+    return "";
+}
+}  // namespace
+
+PT_TEST(explore_probe__refusal_kinds)
+{
+    // .1: wall_dirs -> STEP_PROBE (before can_move, which it makes false); avoid_dirs -> STEP_PROBE; else as before
+    Start st = start({{8, 7}});
+    st.m.set_edge(st.head, E, 3, 7);   // an unlinked portal E of the head
+    CHECK_EQ(explorer::_refusal(st.m, st.body, st.head, E, 1, policy::NORMAL), explorer::STEP_OK);
+    CHECK_EQ(explorer::_refusal(st.m, st.body, st.head, S, 1, policy::NORMAL), explorer::STEP_REFUSED);   // neck
+    portalprobe::probe.wall_dirs = {E};
+    CHECK_EQ(explorer::_refusal(st.m, st.body, st.head, E, 1, policy::NORMAL), explorer::STEP_PROBE);
+    portalprobe::probe.wall_dirs = {S};   // wall_dirs is checked first, even on a step can_move refuses for itself
+    CHECK_EQ(explorer::_refusal(st.m, st.body, st.head, S, 1, policy::NORMAL), explorer::STEP_PROBE);
+    portalprobe::probe.wall_dirs.clear();
+    portalprobe::probe.avoid_dirs = {N, S};   // avoid_dirs comes after can_move: S stays STEP_REFUSED
+    CHECK_EQ(explorer::_refusal(st.m, st.body, st.head, N, 1, policy::NORMAL), explorer::STEP_PROBE);
+    CHECK_EQ(explorer::_refusal(st.m, st.body, st.head, S, 1, policy::NORMAL), explorer::STEP_REFUSED);
+}
+
+PT_TEST(explore_probe__wall_dirs_crossing_blacklisted_for_10_rounds)
+{
+    // The edge (8, 10)|(9, 10) is an unlinked portal: (8, 10) cross E at 1, (9, 10) cross W at 4 (N, E, S, W);
+    // (8, 4) N at 6. The probe sees a dragon on the E exit: the crossing (the only candidate whose first step is E,
+    // since no path starts through an unlinked portal) is blacklisted until 11; the next candidate, first step N, is
+    // taken.
+    Start st = start({{8, 4}});
+    st.m.set_edge(st.head, E, 3, 7);
+    portalprobe::probe.wall_dirs = {E};
+    config::DEBUG = true;
+    CHECK_EQ(first(st, 1), N);
+    CHECK(explorer::blacklist == bl({{Key(st.head, E), 11}}));
+    CHECK_EQ(explorer::ally_log.size(), 1u);
+    if (!explorer::ally_log.empty()) {
+        const PyLogLine& l = explorer::ally_log[0];
+        CHECK_EQ(l.size(), 6u);
+        CHECK_EQ(std::get<std::string>(l.at(0)), std::string("EXPLORE black"));
+        CHECK_EQ(std::get<int>(l.at(1)), 1);
+        CHECK_EQ(std::get<std::string>(l.at(2)), std::string("8,10"));
+        CHECK_EQ(std::get<int>(l.at(3)), E);
+        CHECK_EQ(std::get<int>(l.at(4)), 1);
+        CHECK_EQ(std::get<std::string>(l.at(5)), std::string("probe"));
+    }
+    portalprobe::probe.wall_dirs.clear();   // the exchange is over: the E step is open again
+    CHECK_EQ(first(st, 10), N);   // r + 9: still skipped
+    CHECK_EQ(first(st, 11), E);   // r + 10: a candidate again (1 step: switches from the kept 4-step target)
+    CHECK(explorer::blacklist.empty());   // pruned at round 11
+}
+
+PT_TEST(explore_probe__avoid_dirs_blacklists_the_same_way)
+{
+    // A plain step: (8, 7) N at 3 and (8, 6) N at 4 share the first step N the probe's avoid_dirs refuses; both are
+    // blacklisted until 11; (13, 10) E at 5 is taken.
+    Start st = start({{8, 7}, {8, 6}, {13, 10}});
+    portalprobe::probe.avoid_dirs = {N};
+    config::DEBUG = true;
+    CHECK_EQ(first(st, 1), E);
+    CHECK(explorer::blacklist == bl({{key(st.m, 8, 7), 11}, {key(st.m, 8, 6), 11}}));
+    CHECK_EQ(black_kind(), std::string("probe"));
+    portalprobe::probe.avoid_dirs.clear();
+    CHECK_EQ(first(st, 10), E);   // r + 9: still skipped
+    hp::EXPLORE_STICKY_MARGIN = 0;   // else round 10's target (13, 10) is kept (3 > 5 - 3)
+    CHECK_EQ(first(st, 11), N);   // r + 10: a candidate again
+}
+
+PT_TEST(explore_probe__probe_entry_never_shortens_a_dead_end_entry)
+{
+    // .3: re-blacklisting keeps the later until. In explore_dir a blacklisted key is never a candidate, so only
+    // _blacklist itself can meet a key that is already there.
+    Start st = start();
+    const Key k = key(st.m, 8, 7);
+    explorer::_blacklist(k, 1 + hp::EXPLORE_BLACKLIST_ROUNDS);         // dead end at round 1: until 21
+    explorer::_blacklist(k, 1 + hp::EXPLORE_PROBE_BLACKLIST_ROUNDS);   // probe at round 1: until 11
+    CHECK_EQ(explorer::blacklist.at(k), 21);
+    CHECK(explorer::_blacklisted(k, 20));   // r + 19
+    CHECK(!explorer::_blacklisted(k, 21));
+    explorer::_blacklist(k, 30);   // a later until replaces it
+    CHECK_EQ(explorer::blacklist.at(k), 30);
+}
+
+PT_TEST(explore_probe__off_at_zero_rounds)
+{
+    // .4: EXPLORE_PROBE_BLACKLIST_ROUNDS 0 -> a probe refusal is STEP_REFUSED in effect: N refused, not blacklisted
+    hp::EXPLORE_PROBE_BLACKLIST_ROUNDS = 0;
+    Start st = start({{8, 7}, {8, 6}, {13, 10}});
+    portalprobe::probe.avoid_dirs = {N};
+    config::DEBUG = true;
+    CHECK_EQ(first(st, 1), E);
+    CHECK(explorer::blacklist.empty());
+    CHECK(explorer::ally_log.empty());
+}
+
+PT_TEST(explore_probe__switches_are_independent)
+{
+    // .4: dead-end blacklisting off, probe blacklisting on: the probe refusal still blacklists
+    hp::EXPLORE_BLACKLIST_ROUNDS = 0;
+    Start st = start({{8, 7}, {8, 6}, {13, 10}});
+    portalprobe::probe.avoid_dirs = {N};
+    CHECK_EQ(first(st, 1), E);
+    CHECK(explorer::blacklist == bl({{key(st.m, 8, 7), 11}, {key(st.m, 8, 6), 11}}));
+}
+
+PT_TEST(explore_probe__kept_target_refused_by_the_probe_is_blacklisted)
+{
+    // round 1: (12, 10) E at 4 is the target. Round 2: (8, 8) N at 2 (kept: 2 > 4 - 3); the probe refuses E, so T
+    // is blacklisted until 12 and N taken.
+    Start st = sticky_start({{8, 8}});
+    portalprobe::probe.avoid_dirs = {E};
+    config::DEBUG = true;
+    CHECK_EQ(first(st, 2), N);
+    CHECK(explorer::blacklist == bl({{key(st.m, 12, 10), 12}}));
+    CHECK(explorer::target == key(st.m, 8, 8));
+    CHECK_EQ(black_kind(), std::string("probe"));
+}
+
+PT_TEST(explore_probe__g07_two_adjacent_blocked_crossings_are_both_dropped)
+{
+    // Spec "Why" (g07_max_maze): the edge (8, 10)|(9, 10) is an unlinked portal from both sides and both exits are
+    // blocked. Rounds are compressed (the walk from (8, 10) round to (9, 10) is one round) so the target is kept.
+    // round 1, head (8, 10): E refused by the probe -> (8, 10) E blacklisted; (9, 10) W (first step N) taken
+    Start a = start({{8, 4}});
+    a.m.set_edge(a.head, E, 3, 7);
+    portalprobe::probe.wall_dirs = {E};
+    CHECK_EQ(first(a, 1), N);
+    CHECK(explorer::target == key(a.m, 9, 10, W));
+    // round 2, head (9, 10): the kept target's W crossing is refused too -> blacklisted; (8, 10) E is still
+    // blacklisted, so (8, 4) is the target
+    fresh_board();
+    Start b = start_x(9, {{8, 4}});
+    b.m.set_edge(b.head, W, 3, 7);
+    portalprobe::probe.wall_dirs = {W};
+    CHECK_EQ(first(b, 2), N);
+    CHECK(explorer::target == key(b.m, 8, 4));
+    CHECK(explorer::blacklist == bl({{key(a.m, 8, 10, E), 11}, {key(b.m, 9, 10, W), 12}}));
+    // round 3, back on (8, 10) with the probe quiet: neither crossing is picked
+    fresh_board();
+    portalprobe::probe.wall_dirs.clear();
+    CHECK_EQ(first(a, 3), N);
+    CHECK(explorer::target == key(a.m, 8, 4));
+    // round 12: both are candidates again (no kept target: round 3 was the last explore turn); the 1-step
+    // crossing is the nearest
+    CHECK_EQ(first(a, 12), E);
+    CHECK(explorer::target == key(a.m, 8, 10, E));
 }

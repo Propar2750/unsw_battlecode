@@ -23,27 +23,36 @@ using Cand = std::tuple<int, int, int, int>;
 // plain candidate on the same tile are different keys.
 using Key = std::pair<int, int>;
 // Per dragon (each dragon is its own process); reset() clears it, pt::reset() calls that.
-inline std::map<Key, int> blacklist;   // key -> round it was blacklisted (dead-end refusals only)
+// key -> `until`, the first round it is a candidate again (spec 2026-10-05-explore-probe-blacklist, Storage):
+// dead-end refusals (EXPLORE_BLACKLIST_ROUNDS) and portal probe refusals (EXPLORE_PROBE_BLACKLIST_ROUNDS).
+inline std::map<Key, int> blacklist;
 inline Key target{-1, -1};            // the candidate explore returned last (tile -1: none)
 inline int target_round = -1;         // the round it was returned
 
 // The first step d from the head: taken, or why it is refused.
 inline constexpr int STEP_OK = 0;
-inline constexpr int STEP_REFUSED = 1;    // can_move, the portal probe, an enemy or an ally head
+inline constexpr int STEP_REFUSED = 1;    // can_move (not the probe's wall_dirs), an enemy or an ally head
 inline constexpr int STEP_DEAD_END = 2;   // all those pass but safe_check says NO_WAY_BACK
+inline constexpr int STEP_PROBE = 3;      // the portal probe: wall_dirs (why_not's "portal") or avoid_dirs
 
 // Clears the per-dragon state above.
 void reset();
 // Prints ally_log as "LOG ..." lines (normal_turn's _print_log format) and empties it. The queen's turn calls it
 // under DEBUG (normal_turn prints the log itself).
 void flush_log();
-// True while key is blacklisted: now - since < EXPLORE_BLACKLIST_ROUNDS, so a key added at round r is skipped through
-// r + 19 and is a candidate again from r + 20. Never true with EXPLORE_BLACKLIST_ROUNDS <= 0 (off). A round before
-// the one it was added in (only a test goes back in time) is inside the window.
+// True while key is blacklisted: now < its until. A dead-end key added at round r is skipped through r + 19 and is a
+// candidate again from r + 20; a probe key added at r through r + 9, again from r + 10. Each switch only stops new
+// keys being added; a key already stored stays until its round. A round before the one it was added in (only a test
+// goes back in time) is inside the window.
 bool _blacklisted(const Key& key, int now);
-// explore_dir's first-step check on d, in today's order (can_move, portal_check, then for a step onto a tile:
-// enemy_check, friendly_check, safe_check). A step into an unlinked portal (nbr -2) gets no safety checks, so it is
-// never STEP_DEAD_END.
+// Spec 2026-10-05-explore-probe-blacklist.3: blacklists key until round `until`, keeping the later until when the
+// key is already there (a 10-round probe entry never shortens a 20-round dead-end one).
+void _blacklist(const Key& key, int until);
+// explore_dir's first-step check on d (spec 2026-10-05-explore-probe-blacklist.1): wall_dirs has d -> STEP_PROBE;
+// !can_move -> STEP_REFUSED; portal_check(d) -> STEP_PROBE; then for a step onto a tile enemy_check /
+// friendly_check -> STEP_REFUSED, safe_check NO_WAY_BACK -> STEP_DEAD_END. The step is taken or refused exactly as
+// before the probe kind (wall_dirs having d makes can_move false anyway). A step into an unlinked portal (nbr -2)
+// gets no safety checks, so it is never STEP_DEAD_END.
 int _refusal(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int d, int now,
              const policy::Policy& pol);
 
@@ -61,8 +70,9 @@ int _rank_dist(const mapping::Map& m, const Cand& c, int head, const policy::Pol
 
 // explorer.py:29. The whole path of directions, or nullopt (Python None). Spec 2026-10-05-explore-target: blacklisted
 // keys are never collected; last round's target (_kept_target) is tried before the sorted list unless the best
-// candidate is EXPLORE_STICKY_MARGIN steps closer; a dead-end refusal blacklists; the path returned is recorded as
-// the target of round now. head < 0 or an empty body: nullopt, state untouched.
+// candidate is EXPLORE_STICKY_MARGIN steps closer; a dead-end refusal blacklists for EXPLORE_BLACKLIST_ROUNDS and a
+// probe refusal for EXPLORE_PROBE_BLACKLIST_ROUNDS (spec 2026-10-05-explore-probe-blacklist); the path returned is
+// recorded as the target of round now. head < 0 or an empty body: nullopt, state untouched.
 std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int heading, const policy::Policy& pol);
 // explorer.py:136. Sorts cands in place.
