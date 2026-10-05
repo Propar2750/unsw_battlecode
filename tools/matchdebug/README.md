@@ -17,7 +17,7 @@ against the move in the replay, so you know when the run is exactly what happene
 
 ```bash
 /ladder-pull                                                   # get the games (skill)
-python3.13 -m tools.matchdebug run 1125951 --open              # replay our side + open the viewer
+python3.13 -m tools.matchdebug run 1125951 --open              # replay our side, open the enriched replay in VS Code
 python3.13 -m tools.matchdebug lldb 1125951 --dragon 3 --round 2   # lldb command stopping at that turn
 python3.13 -m tools.matchdebug selftest                        # re-prove the stdin rebuild (engine 1.2.9)
 python3.13 -m pytest -q tools/matchdebug/tests                 # unit tests
@@ -36,7 +36,32 @@ Python 3.11+ (the repo's system `python3` is 3.9; use `python3.13`), clang++ (Xc
 | our submissions | `ladder_replays/_api/submissions.json` (`GET /api/v1/submissions`: id -> name = tag) |
 | engine for selftest | `lab/matchdebug/venv` (unswbc 1.2.9, installed once; the global `unswbc` is left alone) |
 
-## The viewer
+## In the official viewer (default)
+
+Request (verbatim):
+
+> ok so why do we not just use the the built in visualiser that is given cause the current one is a bit messy and diffcult to read at the same time we would also need the output of all the function called to be shown along them
+
+> run on the game against horse that was created a report
+
+`run` writes `<game>.debug.replay`: the ladder replay plus, at every turn of ours, the events a local game
+would have (`augment.py`), so the official VS Code viewer shows them:
+- label on the dragon: the planner and what it did (`QUEEN split`, `NORMAL route`), `DIFF ...` when the bot
+  now moves differently from the ladder;
+- log lines ("dragon N: ..."; the viewer's *hide unselected logs* keeps the selected dragon's): `DIFF bot now
+  X, ladder did Y`, the bot's DEBUG LOG lines, and `calls: <planner> > f1, f2, ...` (what the planner called);
+- the whole call tree, one indented line per function with count and µs, for `--full-dragon ID` (repeatable)
+  and/or `--full-rounds A-B`. A tree is ~100 lines a turn, so give a dragon or a range on big games;
+- the bot's DOT/LINE drawings.
+
+Every original event is kept byte for byte (they are referenced from a new event list through far pointers,
+not re-encoded); checked by decoding the result: same events, map, result and board state each round.
+
+```bash
+python3.13 -m tools.matchdebug run 1100647 --full-dragon 1 --full-rounds 185-191 --open
+```
+
+## The HTML viewer (`--html`)
 
 Board on the left (pearls, kelp, portals with ids, dragons, the focused dragon's 7x7 vision, its sonar rays
 and its own DOT/LINE drawings), a round slider, and a strip of the focused dragon's turns coloured

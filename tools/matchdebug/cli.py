@@ -1,16 +1,21 @@
 """matchdebug command line. Run from the repo root with Python 3.11+ (e.g. python3.13):
 
-    python3.13 -m tools.matchdebug run <game id | replay path> [--ref TAG] [--team A|B] [--no-trace] [--no-debug] [--open]
+    python3.13 -m tools.matchdebug run <game id | replay path> [--full-dragon ID] [--full-rounds A-B] [--html] [--open]
+                                       [--ref TAG] [--team A|B] [--no-trace] [--no-debug]
     python3.13 -m tools.matchdebug lldb <game id | replay path> --dragon K --round N [--ref TAG]
     python3.13 -m tools.matchdebug selftest [--ref TAG] [--map maps/portals.map] [--seed 1]
 
-run       Replays our side of a game with the bot binary that played it and writes the viewer.
+run       Replays our side of a game with the bot binary that played it and writes <game>.debug.replay: the
+          ladder replay with the bot's LOG lines, a label per turn, one line of the functions the planner
+          called, the whole call tree where asked (--full-dragon / --full-rounds), and DIFF lines where the
+          bot now moves differently. Open it in VS Code (the official viewer). --html adds the HTML viewer.
           A game id is looked up in ladder_replays/*/games/<id>.raw.replay (or the gzipped .replay). The replay
           names each side by the submission id that played it: ours is the one in GET /api/v1/submissions
           (cached in ladder_replays/_api/submissions.json), and its name is the git tag (tools/submit.sh).
-          Without the API, the folder <subid>-<subname> is used. Viewer: ladder_replays/<folder>/analysis/matchdebug/<id>/index.html; the
+          Without the API, the folder <subid>-<subname> is used. The
           per-dragon processes (stdin.txt for lldb, stderr.txt) go to lab/matchdebug/runs/<id>/.
-          For a replay path give --ref and --team; the viewer goes to lab/matchdebug/out/<name>/.
+          Output folder: ladder_replays/<folder>/analysis/matchdebug/<id>/.
+          For a replay path give --ref and --team; output goes to lab/matchdebug/out/<name>/.
 lldb      Prints the lldb command that runs dragon K's process on the exact stdin it got and stops at the
           start of its round-N turn (needs a `run` of that game first, with any options).
 selftest  Plays a local game (tee bot vs the bot) with engine 1.2.9 and checks that every process's rebuilt
@@ -31,7 +36,8 @@ from pathlib import Path
 
 from tools.matchdebug import build as B
 from tools.matchdebug.pearls import clock_for
-from tools.matchdebug.report import write
+from tools.matchdebug.augment import augment, inserts_for
+from tools.matchdebug.report import act_text, write
 from tools.matchdebug.sim import run as sim_run
 from tools.matchdebug.world import turns
 from tools.replayview.decode import decode
@@ -39,6 +45,7 @@ from tools.replayview.decode import decode
 ROOT = Path(__file__).resolve().parents[2]
 LAB = ROOT / "lab" / "matchdebug"
 LADDER = ROOT / "ladder_replays"
+VSCODE = "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"   # when `code` is not on PATH
 
 
 def locate(game: str) -> dict:
@@ -146,16 +153,31 @@ def cmd_run(args) -> None:
     meta = {"game": loc["gid"], "ref": ref, "team": team, "names": names_ab, "pearls": note,
             "run_dir": str(run_dir.relative_to(ROOT)), "bot_debug": str((B.bot_dir(ref) / "bot-debug").relative_to(ROOT))}
     out = (loc["folder"] / "analysis" / "matchdebug" / loc["gid"]) if loc["folder"] else LAB / "out" / loc["gid"]
-    page = write(out, match, result, meta, guessed_counts(result, clock, match.map.width, match.map.height))
+    out.mkdir(parents=True, exist_ok=True)
+    full = None
+    if args.full_dragon or args.full_rounds:
+        lo, _, hi = (args.full_rounds or "0-999").partition("-")
+        full = (set(args.full_dragon or []), range(int(lo), int(hi or lo) + 1))
+    rep = out / f"{loc['gid']}.debug.replay"
+    rep.write_bytes(augment(loc["raw"], inserts_for(match, result, full, act_text)))
+    page = None
+    if args.html:
+        page = write(out, match, result, meta, guessed_counts(result, clock, match.map.width, match.map.height))
     (run_dir / "summary.json").write_text(json.dumps({**meta, "summary": s}, indent=1))
     print(f"moves identical to the ladder: {s['ok']}/{s['turns']}  different: {s['diff']}  ladder TLE: {s['tle']}  "
           f"sonar mismatches: {s['sonar_diff']}  ({s['seconds']}s)")
     if s["first_divergence"]:
         fd = s["first_divergence"]
         print(f"first divergence: round {fd['round']} dragon {fd['dragon']}")
-    print(f"viewer: {page.relative_to(ROOT)}")
+    print(f"replay with the bot's logs and calls: {rep.relative_to(ROOT)}  (open it in VS Code)")
+    if page:
+        print(f"html viewer: {page.relative_to(ROOT)}")
     if args.open:
-        webbrowser.open(page.as_uri())
+        code = shutil.which("code") or VSCODE
+        if Path(code).exists():
+            subprocess.run([code, str(rep)])
+        elif page:
+            webbrowser.open(page.as_uri())
 
 
 def cmd_lldb(args) -> None:
@@ -236,7 +258,12 @@ def main(argv=None) -> None:
     r.add_argument("--team", choices=["A", "B"])
     r.add_argument("--no-trace", action="store_true", help="plain -O2 build, no call trees (faster)")
     r.add_argument("--no-debug", action="store_true", help="no debug.flag: no DEBUG logs")
-    r.add_argument("--open", action="store_true", help="open the viewer in the browser")
+    r.add_argument("--open", action="store_true", help="open the replay in VS Code")
+    r.add_argument("--full-dragon", type=int, action="append", metavar="ID",
+                   help="whole call tree in the replay for this dragon (repeatable; default: summary line only)")
+    r.add_argument("--full-rounds", metavar="A-B", help="whole call tree for these rounds (with --full-dragon: "
+                   "only those dragons; alone: every dragon, can make the replay large)")
+    r.add_argument("--html", action="store_true", help="also write the HTML viewer")
     l = sub.add_parser("lldb", help="print an lldb command stopping at one dragon's turn")
     l.add_argument("game")
     l.add_argument("--dragon", type=int, required=True)

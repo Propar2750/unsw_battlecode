@@ -119,3 +119,10 @@ def test_library_names():
     assert is_library("decltype(auto) std::__1::__variant_detail::__visitation::__base::__dispatcher<0ul>::__dispatch(int)")
     assert not is_library("pearls::(anonymous namespace)::get_or_m1(PyDict<int, int, std::__1::hash<int>> const&, int)")
     assert not is_library("routes::plan(mapping::Map const&, int)")
+
+
+def test_pack_roundtrip():
+    from tools.matchdebug.augment import _pack
+    from tools.replayview.decode import _unpack
+    buf = bytes(8) * 3 + b"\x01\x00\x00\x00\x00\x00\x00\x02" + b"\xff" * 8 + bytes(8)
+    assert _unpack(_pack(buf)) == buf
