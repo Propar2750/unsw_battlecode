@@ -30,8 +30,9 @@ own first child blocked her only exit and she split down to 2 and died.
 At the end of `queen_turn::execute_turn`, when the action sent this turn is a **move** (`actions::_sent` kind "move":
 one step or a sprint, defense sprints included):
 
-1. Her body after the move: `safety::final_body(tiles, path_tiles, eat)` over the tiles the move enters (each step
-   eats if the tile has a pearl, as `final_body` already handles), new head = its last tile.
+1. Her body after the move: one `safety::final_body(post, {nxt}, pearl[nxt] != 0)` per step through `m.nbr` from her
+   head (`final_body`'s eat is one flag for the whole path, so it is called per step: a step onto a pearl keeps the
+   tail, any other step drops it). New head = the last tile. A step onto `nbr < 0` (unknown exit): no call.
 2. `movement::boxed_after(m, post_body, now)` (new): true iff every side of the new head is blocked:
    - `nbr < 0` (kelp/wall, an unknown portal exit),
    - a portal edge (`edge == 3`, she never crosses one),
