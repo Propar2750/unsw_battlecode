@@ -60,7 +60,8 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
     const int until = now + hp::PEARL_VETO_ROUNDS;
     for (int idx : cands) {
         const std::vector<int> path = s->path_tiles(idx).value();
-        const int code = safety::safe_check(m, body_tiles, path, now, true, pol);
+        // #45: every pearl on the path grows the body, not only the target
+        const int code = safety::safe_check(m, safety::body_after(m, body_tiles, path, now), {}, now, false, pol);
         if (code == safety::ROOM) return std::make_tuple(idx, s->dist.get(idx), s->path(idx).value());
         if (code == safety::NO_WAY_BACK)
             veto.set(idx, until);
@@ -71,7 +72,7 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
         const int idx = unknown->first;
         const std::vector<int>& path = unknown->second;
         const std::vector<int> first(path.begin(), path.begin() + std::min<std::size_t>(1, path.size()));   // path[:1]
-        if (safety::safe_check(m, body_tiles, first, now, path.size() == 1, pol) == safety::ROOM)
+        if (safety::safe_check(m, safety::body_after(m, body_tiles, first, now), {}, now, false, pol) == safety::ROOM)
             return std::make_tuple(idx, s->dist.get(idx), s->path(idx).value());
     }
     return std::nullopt;

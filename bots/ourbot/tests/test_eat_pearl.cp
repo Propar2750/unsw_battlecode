@@ -1,7 +1,7 @@
 // Hand tests for spec docs/specs/2026-10-05-eat-pearl-45.md (issue #45): every check that simulates our body after
 // a move keeps the tail for every pearl the move eats. safety::body_after grows the body once per probable pearl on
 // the path (arrival round now - 1 + step); explore's first-step check, fallback's _pick and probable's greedy step
-// eat a pearl on the step.
+// eat a pearl on the step; find_nearest_pearl counts every pearl on its path.
 //
 // Ring board (one-step checks): a 1-wide 12-tile loop carved out of kelp, our 10-long body on it clockwise, head
 // (2, 5) with its only free step N onto (2, 4); two free tiles. A plain step leaves the tail free to follow round
@@ -11,7 +11,9 @@
 #include "check.hh"
 #include "explorer.hpp"
 #include "fallback.hpp"
+#include "hyperparameters.hpp"
 #include "mapping.hpp"
+#include "pearls.hpp"
 #include "policy.hpp"
 #include "probable.hpp"
 #include "pt_fake.hh"
@@ -157,5 +159,37 @@ PT_TEST(eat_pearl__probable_greedy_skips_a_step_onto_a_pearl)
         const bool sent = probable::act(ct, b.m, b.body, b.head, now);
         CHECK_EQ(sent, !pearl);
         CHECK(actions::take() == (pearl ? std::nullopt : std::optional<actions::Action>(move_action({D::NORTH}))));
+    }
+}
+
+// --- find_nearest_pearl counts every pearl on the path ---
+
+PT_TEST(eat_pearl__nearest_pearl_path_through_a_claimed_pearl_is_vetoed)
+{
+    // ring(2, 2, 4) with a 9-long body r[0..8], head r[8] = (3, 5); free r[9] = (2, 5), r[10] = (2, 4), r[11]. The
+    // target (2, 4) is 2 steps W, N, through (2, 5). Eating one pearl leaves 2 free tiles (ROOM, the trail); eating
+    // both leaves 1 (NO_WAY_BACK).
+    const int now = 1;
+    for (bool skipped : {true, false}) {
+        pt::reset();
+        mapping::Map m = blank(12, 12, now);
+        const XYs r = ring(2, 2, 4);
+        carve(m, r);
+        const V body = tiles(m, XYs(r.begin(), r.begin() + 9));
+        stamp_self(m, body);
+        const int head = m.idx(3, 5);
+        const int target = put_pearl(m, 2, 4);
+        if (skipped) {
+            const int p = put_pearl(m, 2, 5);
+            pearls::claimed.set(p, now);   // an ally's: never a candidate, but walking over it eats it
+        }
+        const pearls::PearlResult res = pearls::find_nearest_pearl(m, head, now, body, policy::NORMAL);
+        if (skipped) {
+            CHECK(res == std::nullopt);
+            CHECK(pearls::veto.contains(target) && pearls::veto.get(target) == now + hp::PEARL_VETO_ROUNDS);
+        } else {
+            CHECK(res == std::make_optional(std::make_tuple(target, 2, std::vector<int>{W, N})));
+            CHECK(!pearls::veto.contains(target));
+        }
     }
 }
