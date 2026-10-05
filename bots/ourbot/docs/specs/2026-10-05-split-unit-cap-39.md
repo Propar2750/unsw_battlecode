@@ -3,6 +3,10 @@
 Date: 2026-10-05
 Issue: #39 (Dragon splitting based on number of dragons remaining)
 Branch: `feat/split-cap-39`
+Status: **REVERTED** on main (a194daf). The code lives only on the pushed branch `feat/split-cap-39`. Local tuning
+(`lab/splitcap/RESULTS.md`, the #39 issue comment): every cap lost to the uncapped bot. User: "the results clearly
+show that it is not good to push this bot ; so we wont push it". To bring it back, revert a194daf, don't re-merge
+the branch: git sees it as already merged.
 
 ## What the user said (verbatim)
 
