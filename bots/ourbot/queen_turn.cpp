@@ -11,6 +11,7 @@
 #include "pearls.hpp"
 #include "policy.hpp"
 #include "pyfmt.hpp"
+#include "push.hpp"
 #include "pyutil.hpp"
 #include "routes.hpp"
 #include "safety.hpp"
@@ -36,7 +37,7 @@ int _code_rank(int code)
 }
 }  // namespace
 
-// The whole chain: defense, step 1b split, route, pearl, explore, idle, fallback. execute_turn adds the early
+// The whole chain: defense, step 1b split, route, pearl, push, explore, idle, fallback. execute_turn adds the early
 // distress call after it.
 static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
 {
@@ -76,6 +77,8 @@ static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const s
             !movement::sprint(ct, m, tiles, head, std::get<2>(*t), now, std::set<int>{std::get<0>(*t)}, false, POL)
                  .empty())
             return "pearl";
+        // spec 2026-10-05-early-push: to the centre only (M), without portals, until round 60
+        if (hp::PUSH && push::act(ct, m, tiles, head, now, POL)) return "push";
         if (hp::EXPLORE) {
             const std::optional<std::vector<int>> p = explorer::explore_dir(m, tiles, head, now, heading, POL);
             if (config::DEBUG) explorer::flush_log();   // EXPLORE black ... (spec 2026-10-05-explore-target)

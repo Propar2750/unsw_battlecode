@@ -16,6 +16,7 @@
 #include "normal_turn.hpp"
 #include "policy.hpp"
 #include "portalprobe.hpp"
+#include "push.hpp"
 #include "pyutil.hpp"
 #include "queen_turn.hpp"
 #include "safety.hpp"
@@ -63,6 +64,10 @@ int main()
         int now = game.get_round_num();
         m.update(ct, now);                                // vision -> map (pearls, edges, other dragons)
         symmetry::sym.update(m, now);                     // narrow down the map's symmetry; once known, mirror-fill
+        {                                                 // the early push's birth tile: our head on the first turn
+            const unswbc::Position pos = ct.get_position();
+            push::note_birth(m.idx(pos.x, pos.y), now);
+        }
         bodytrack::update(m, now);                        // other dragons' cells -> the round each is free (vacate)
         body.update(ct, m);                               // last turn's prediction, checked -> self layer
         enemy_length::enemies.update(ct, m);              // enemy segments in view -> length estimates

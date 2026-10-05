@@ -24,6 +24,22 @@ env -u PYTHONPATH .venv/bin/python .claude/skills/ladder-pull/analyze.py       #
 3. For deeper questions, the summary rows in `analysis/ladder-pull/summary.json` are the starting point;
    older one-off tools live in `lab/ladder_review/` (git-ignored, expect the old `g<id>.json` naming).
 
+## Per-map ratings (from the API, not the replays)
+
+`GET /api/v1/submissions` returns, for every version, `rating` (overall) and `byMap`:
+`{"<map name>": {"wins", "draws", "losses", "rating"}}`. The official rule is in
+`documentation/official/elo.md` ("Maps"). Neither script reads it yet. Fetch it directly when the user asks
+how a version does per map.
+
+- **Map rating = overall rating + that map's offset.** It is adjusted for opponent strength, so it is a better
+  per-map signal than the raw W-L in `analyze.py`.
+- **Inherited:** a new submission starts from the previous ranked one's overall rating and map offsets, each
+  with an extra ±75 of uncertainty. A map with few or no games mostly shows earlier versions. For example,
+  v27b had weakhold at 2042 after 0 games. Comparing `byMap` across versions shows a trend, not a clean A/B.
+- **Same code, same numbers:** re-uploading code that already played ranked brings back that code's ratings exactly.
+- **Team rating** = the active submission's overall rating plus its offsets averaged over the ranked map pool.
+- The API gives no σ, only the means.
+
 ## pull.py
 
 `[--sub ID] [--workers 32] [--ranked-only] [--dry-run] [--out DIR]`
