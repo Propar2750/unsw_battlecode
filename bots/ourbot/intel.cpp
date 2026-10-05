@@ -86,7 +86,7 @@ void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const polic
             continue;
         }
         if (typ >= communication::TYPE_PEARL_CLAIM) {    // PEARL_CLAIM (5) or QUEEN_CLAIM (6)
-            if (!claims_on) continue;                       // switched off: dropped as before the types existed
+            if (!claims_on) continue;                    // switched off: dropped as before the types existed
             if (typ == communication::TYPE_PEARL_CLAIM) {
                 const auto& c = std::get<communication::PearlClaimMsg>(msg);
                 if (!is_queen)
