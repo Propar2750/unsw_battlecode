@@ -31,7 +31,11 @@ using Dist = PyDict<int, int>;
 inline int NO_REACH() { return hp::SPRINT_ATTACK_MAX_STEPS + 1; }
 
 // defense.py:53. True if an action was sent. head < 0, an empty body, no ends, or no end reached by an enemy head
-// (flag_ends' reached_by_head; sonar reports and portal sides alone never trigger): false.
+// (flag_ends' reached_by_head; sonar reports and portal sides alone never trigger): false. Then (spec defense-r05
+// §4) ends on a safety::certain_death tile are dropped, flagged or not; none left: false (the queen chain goes on to
+// split, route, pearl, explore, idle, fallback). choose picks among the rest and she walks its path. DEBUG:
+// DEFENSE <now> <e> safe=<0|1> trap=<ROOM|MAYBE|TRAPPED> reached=<n> dist=<1..NO_REACH> steps=<n>
+// checked=<ends left after the dead drop> dead=<ends dropped>.
 bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 // defense.py:99. Every tile the queen can end a sprint of free_steps(length) steps on (spec defense-r05 §1: no
 // other cap), by BFS from head: tiles seen this round only, never across a portal, an unknown edge only on the
@@ -53,7 +57,12 @@ struct Flags {
 // e is also flagged (dist NO_REACH() unless a head reaches it) if reported_danger(e, after) or portal_side(e).
 // Unflagged ends have dist NO_REACH(). No heads in view: flags from reports / portal sides only.
 Flags flag_ends(const mapping::Map& m, const Ends& ends, int now);
-// defense.py:199. (hiding tile, its trap class, tiles its room search reached, room searches run).
+// defense.py:199, reworked by spec defense-r05 §4.3: (hiding tile, its trap class, tiles its room search reached,
+// room searches run). Every end gets trap_class(after-body, R3) (raw code; no cap). Smallest key wins:
+// (flagged, code, code == ROOM ? 0 : -reached, -dist, len(path), BFS order): unflagged first, whatever its code;
+// then ROOM < fog (UNCERTAIN_DEAD_END) < DEAD_END; more tiles reached when not ROOM (a ROOM search stops early, so
+// its count says nothing); farther from the threat (only flagged ends have a dist below NO_REACH); fewer steps;
+// BFS order. No ends: (-1, DEAD_END, 0, 0).
 std::tuple<int, int, int, int> choose(const mapping::Map& m, const Ends& ends, const std::set<int>& flagged,
                                       const Dist& dist, int now);
 

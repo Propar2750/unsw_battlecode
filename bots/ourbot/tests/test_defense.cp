@@ -1,14 +1,13 @@
 // Hand tests for defense (Task 23) on what the golden cases don't reach:
-// - choose's ranking and its DEFENSE_ROOM_CHECKS cap with Python's slice rule (a negative cap counts from the
-//   end; 0 checks nothing and returns (-1, DEAD_END, 0, 0)). The queen-survival tests do this with a
-//   monkeypatched trap_class (not recorded); here the trap classes are seeded into safety's turn cache,
-//   which trap_class reads first, under the same (body, room_tiles, cross_portals) key;
+// - choose's ranking. The queen-survival tests do this with a monkeypatched trap_class (not recorded); here the
+//   trap classes are seeded into safety's turn cache, which trap_class reads first, under the same
+//   (body, room_tiles, cross_portals) key;
 // - TRAP_NAMES, including a code it lacks (KeyError).
 // Expected values were printed by the Python reference (defense.py at v22) with test_queen_survival's
-// fake_choose on the same candidates.
+// fake_choose on the same candidates; defense-r05 (spec docs/specs/2026-10-06-defense-r05.md §4.3) changed the
+// key to (flagged, code, ...) and dropped the DEFENSE_ROOM_CHECKS cap: the rows it changes say so.
 #include "check.hh"
 #include "defense.hpp"
-#include "hyperparameters.hpp"
 #include "pathfinding.hpp"
 #include "safety.hpp"
 #include <stdexcept>
@@ -44,10 +43,9 @@ TEST(defense_choose_ranking_like_fake_choose)
 {
     const mapping::Map m(16, 16);
     const int ROOM = safety::ROOM, MAYBE = safety::UNCERTAIN_DEAD_END, TRAPPED = safety::DEAD_END;
-    const int cap = hp::DEFENSE_ROOM_CHECKS;
-    hp::DEFENSE_ROOM_CHECKS = 8;
     // test_queen_survival.py §4 asserts
-    CHECK(fake_choose(m, {{1, 9, 1, TRAPPED, 3}, {2, 2, 1, ROOM, 40}}, {2}) == (C{2, ROOM, 40, 2}));
+    // defense-r05: unflagged first, whatever its class (was (2, ROOM, 40, 2))
+    CHECK(fake_choose(m, {{1, 9, 1, TRAPPED, 3}, {2, 2, 1, ROOM, 40}}, {2}) == (C{1, TRAPPED, 3, 2}));
     CHECK(std::get<0>(fake_choose(m, {{1, 9, 1, TRAPPED, 30}, {2, 1, 1, MAYBE, 2}}, {})) == 2);
     {
         const C r = fake_choose(m, {{1, 9, 1, TRAPPED, 3}, {2, 1, 1, TRAPPED, 7}, {3, 5, 1, TRAPPED, 5}}, {});
@@ -60,29 +58,22 @@ TEST(defense_choose_ranking_like_fake_choose)
         CHECK(std::get<0>(r) == 3 && std::get<1>(r) == MAYBE);
     }
     {
+        // defense-r05: every end is checked (was 1, stopping at the first unflagged ROOM)
         const C r = fake_choose(m, {{1, 2, 1, TRAPPED, 5}, {2, 8, 1, ROOM, 75}, {3, 9, 1, ROOM, 75}}, {3});
-        CHECK(std::get<0>(r) == 2 && std::get<3>(r) == 1);
+        CHECK(std::get<0>(r) == 2 && std::get<3>(r) == 3);
     }
     {
+        // defense-r05: the 11th end is checked and wins (was end 1, MAYBE, 8 checked under the cap)
         std::vector<std::tuple<int, int, int, int, int>> cands;
         for (int t = 1; t < 11; ++t) cands.emplace_back(t, 20 - t, 1, MAYBE, 1);
-        cands.emplace_back(11, 0, 1, ROOM, 75);   // nearest to the threats: never checked
+        cands.emplace_back(11, 0, 1, ROOM, 75);
         const C r = fake_choose(m, cands, {});
-        CHECK(std::get<0>(r) == 1 && std::get<1>(r) == MAYBE && std::get<3>(r) == 8);
+        CHECK(std::get<0>(r) == 11 && std::get<1>(r) == ROOM && std::get<3>(r) == 11);
     }
-    // the cap as a Python slice. Python: 8 (4,0,75,3); 2 (2,1,7,2); 0 (-1,2,0,0); -1 (4,0,75,3);
-    // -3 (1,2,3,1); -9 (-1,2,0,0)
-    // #34 (spec 2026-10-04-queen-death-34.md §1c): -3 is now (2,1,7,2): its one checked end (1) is TRAPPED, so
-    // checking goes on past the cap to the first non-TRAPPED end (2, MAYBE). 0 and -9 still check nothing.
+    // defense-r05: the cap rows (Python slice rule, #34 overflow) are gone with the cap; every end is checked
     const std::vector<std::tuple<int, int, int, int, int>> cands = {
         {1, 9, 1, TRAPPED, 3}, {2, 5, 2, MAYBE, 7}, {3, 5, 1, MAYBE, 4}, {4, 1, 1, ROOM, 75}};
-    const std::vector<std::tuple<int, C>> rows = {{8, {4, 0, 75, 3}}, {2, {2, 1, 7, 2}},   {0, {-1, 2, 0, 0}},
-                                                  {-1, {4, 0, 75, 3}}, {-3, {2, 1, 7, 2}}, {-9, {-1, 2, 0, 0}}};
-    for (const auto& [n, want] : rows) {
-        hp::DEFENSE_ROOM_CHECKS = n;
-        CHECK(fake_choose(m, cands, {3}) == want);
-    }
-    hp::DEFENSE_ROOM_CHECKS = cap;
+    CHECK(fake_choose(m, cands, {3}) == (C{4, ROOM, 75, 4}));
     safety::clear_cache();
 }
 

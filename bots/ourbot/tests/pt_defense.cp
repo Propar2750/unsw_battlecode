@@ -244,9 +244,9 @@ PT_TEST(defense__test_debug_line)
     CHECK(!ct.logs.empty());
     if (ct.logs.empty()) return;
     // defense-r05: N (see test_hides_on_a_safe_tile); an unflagged end's dist is NO_REACH (6). Her trail gives
-    // N room before 40 tiles.
+    // N room before 40 tiles. Every end is checked (3), none is dead.
     CHECK_EQ(ct.logs.back(), "DEFENSE " + std::to_string(NOW) + " " + std::to_string(m.idx(10, 9)) +
-                                 " safe=1 trap=ROOM reached=32 dist=6 steps=1 checked=1");
+                                 " safe=1 trap=ROOM reached=32 dist=6 steps=1 checked=3 dead=0");
 }
 
 // --- sonar reports (spec docs/specs/2026-10-02-sonar.md §6) ---
@@ -271,54 +271,106 @@ PT_TEST(defense__test_defense_avoids_a_tile_a_reported_enemy_could_see)
     CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
 }
 
-// --- #34: choose ranks a sure dead end below any flag and checks past the cap while the best end is one
-// (spec docs/specs/2026-10-04-queen-death-34.md §1b, §1c) ---
+// --- defense-r05 §4.3: choose checks every end and ranks by (flagged, code, code == ROOM ? 0 : -reached, -dist,
+// len(path), order). Replaces #34's "a sure dead end ranks below any flag" and its check cap overflow. ---
 
-PT_TEST(defense__test_choose_takes_a_clear_fog_end_over_a_flagged_room_one)
+PT_TEST(defense__test_choose_unflagged_first_whatever_its_class)
 {
-    hp::DEFENSE_ROOM_CHECKS = 8;
     const mapping::Map m(16, 16);
-    // before #34 the key led with the code, so the flagged ROOM end (1) won
+    // a clear fog end over a flagged ROOM one (as #34)
     CHECK(seeded_choose(m, {{1, 9, 1, ROOM, 75}, {2, 1, 1, MAYBE, 3}}, {1}) == (C{2, MAYBE, 3, 2}));
+    // and now a clear dead end too (#34 took the flagged ROOM end 2)
+    CHECK(seeded_choose(m, {{1, 9, 1, TRAPPED, 30}, {2, 1, 1, ROOM, 75}}, {2}) == (C{1, TRAPPED, 30, 2}));
 }
 
-PT_TEST(defense__test_choose_still_takes_a_flagged_room_end_over_a_clear_dead_end)
+PT_TEST(defense__test_choose_class_room_then_fog_then_dead_end)
 {
-    hp::DEFENSE_ROOM_CHECKS = 8;
     const mapping::Map m(16, 16);
-    CHECK(seeded_choose(m, {{1, 9, 1, TRAPPED, 30}, {2, 1, 1, ROOM, 75}}, {2}) == (C{2, ROOM, 75, 2}));
+    // same flag: ROOM beats a fog end nearer the front in every other key, fog beats a dead end
+    CHECK(seeded_choose(m, {{1, 1, 1, MAYBE, 99}, {2, 1, 1, ROOM, 5}}) == (C{2, ROOM, 5, 2}));
+    CHECK(seeded_choose(m, {{1, 6, 1, TRAPPED, 99}, {2, 1, 2, MAYBE, 5}}) == (C{2, MAYBE, 5, 2}));
+    CHECK(seeded_choose(m, {{1, 6, 1, TRAPPED, 99}, {2, 1, 2, MAYBE, 5}}, {1, 2}) == (C{2, MAYBE, 5, 2}));
 }
 
-PT_TEST(defense__test_choose_checks_past_the_cap_while_every_end_so_far_is_a_dead_end)
+PT_TEST(defense__test_choose_reached_ranks_non_room_ends_only)
 {
-    hp::DEFENSE_ROOM_CHECKS = 8;
     const mapping::Map m(16, 16);
-    Cands cands;
-    for (int t = 1; t < 11; ++t) cands.emplace_back(t, 20 - t, 1, TRAPPED, t);   // clear: checked first
-    cands.emplace_back(11, 5, 1, ROOM, 75);   // flagged: 11th in check order
-    cands.emplace_back(12, 1, 1, TRAPPED, 99);   // flagged, nearer the threats: after 11, never checked
-    const C r = seeded_choose(m, cands, {11, 12});
-    CHECK(r == (C{11, ROOM, 75, 11}));   // before #34: the cap stopped at 8, end 8 (most reached), TRAPPED
+    // fog / dead ends: the bigger pocket wins over distance
+    CHECK(seeded_choose(m, {{1, 6, 1, TRAPPED, 3}, {2, 1, 1, TRAPPED, 7}}, {1, 2}) == (C{2, TRAPPED, 7, 2}));
+    CHECK(seeded_choose(m, {{1, 6, 1, MAYBE, 3}, {2, 1, 1, MAYBE, 7}}, {1, 2}) == (C{2, MAYBE, 7, 2}));
+    // ROOM ends: reached says nothing, distance decides
+    CHECK(seeded_choose(m, {{1, 1, 1, ROOM, 75}, {2, 6, 1, ROOM, 10}}, {1, 2}) == (C{2, ROOM, 10, 2}));
 }
 
-PT_TEST(defense__test_choose_stops_at_the_cap_when_a_room_or_fog_end_is_in_the_first_eight)
+PT_TEST(defense__test_choose_farther_from_the_threat_then_fewer_steps_then_bfs_order)
 {
-    hp::DEFENSE_ROOM_CHECKS = 8;
+    const mapping::Map m(16, 16);
+    CHECK(seeded_choose(m, {{1, 2, 1, ROOM, 40}, {2, 4, 2, ROOM, 40}, {3, 3, 1, ROOM, 40}}, {1, 2, 3})
+          == (C{2, ROOM, 40, 3}));
+    CHECK(seeded_choose(m, {{1, 6, 2, ROOM, 40}, {2, 6, 1, ROOM, 40}}) == (C{2, ROOM, 40, 2}));
+    CHECK(seeded_choose(m, {{1, 6, 1, ROOM, 40}, {2, 6, 1, ROOM, 40}}) == (C{1, ROOM, 40, 2}));
+}
+
+PT_TEST(defense__test_choose_checks_every_end)
+{
+    // no cap: the 11th end (a clear ROOM) is checked and wins; was never checked under DEFENSE_ROOM_CHECKS = 8
     const mapping::Map m(16, 16);
     Cands cands;
     for (int t = 1; t < 11; ++t) cands.emplace_back(t, 20 - t, 1, t == 3 ? MAYBE : TRAPPED, 1);
-    cands.emplace_back(11, 0, 1, ROOM, 75);   // nearest to the threats: never checked, as before #34
-    CHECK(seeded_choose(m, cands) == (C{3, MAYBE, 1, 8}));
+    cands.emplace_back(11, 0, 1, ROOM, 75);
+    CHECK(seeded_choose(m, cands) == (C{11, ROOM, 75, 11}));
+    Cands dead_ends;
+    for (int t = 1; t < 13; ++t) dead_ends.emplace_back(t, 20 - t, 1, TRAPPED, t == 11 ? 40 : t);
+    CHECK(seeded_choose(m, dead_ends, {12}) == (C{11, TRAPPED, 40, 12}));   // the biggest pocket
+    CHECK(seeded_choose(m, {}) == (C{-1, TRAPPED, 0, 0}));
 }
 
-PT_TEST(defense__test_choose_checks_every_end_when_all_are_dead_ends)
+// --- defense-r05 §4.2: R0.5, no end on a certain-death tile ---
+
+PT_TEST(defense__test_a_flagged_dead_end_still_triggers_and_she_moves_off_it)
 {
-    hp::DEFENSE_ROOM_CHECKS = 8;
-    const mapping::Map m(16, 16);
-    Cands cands;
-    for (int t = 1; t < 13; ++t) cands.emplace_back(t, 20 - t, 1, TRAPPED, t == 11 ? 40 : t);
-    const C r = seeded_choose(m, cands, {12});
-    CHECK(r == (C{11, TRAPPED, 40, 12}));   // the biggest pocket, found past the cap
+    // a length-2 head at (10, 8) reaches only N (10, 9), whose other sides are kelp: N is flagged and dead (the
+    // enemy is a wall). E and W are clear; both ROOM, E first in BFS order.
+    config::DEBUG = true;
+    auto [ct, m, body] = setup(QUEEN3, {{{{10, 8}, {10, 7}}, 9}}, {{10, 9, E}, {10, 9, W}}, {{9, {true, 2}}});
+    see_rest(m);
+    CHECK(safety::certain_death(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))] == 1);
+    CHECK(defense::defend(ct, m, body, NOW) == true);
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+    CHECK(!ct.logs.empty());
+    if (!ct.logs.empty()) CHECK(ct.logs.back().find(" checked=2 dead=1") != std::string::npos);
+}
+
+PT_TEST(defense__test_dead_ends_are_dropped_before_the_unflagged_rule)
+{
+    // N (10, 9) is kelp-walled on 3 sides: clear but certain death. W is flagged (portal side), E by the head:
+    // without R0.5 N would win as the only unflagged end; W now (farther than E, dist NO_REACH against 1)
+    std::set<XYD> pocket = {{10, 9, N}, {10, 9, E}, {10, 9, W}};
+    auto [ct, m, body] = setup(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, pocket, {{9, {true, 2}}});
+    see_rest(m);
+    m.set_edge(m.idx(9, 10), W, 3, 4);
+    CHECK(defense::defend(ct, m, body, NOW) == true);
+    CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
+}
+
+PT_TEST(defense__test_every_end_dead_passes)
+{
+    // the queen in a sealed 1-wide corridor (10, 8)..(10, 12) with an enemy head on its open north end (10, 7):
+    // her only end N (10, 9) is reached and flagged, and dead with the whole corridor: defense passes
+    std::set<XYD> walls = {{10, 12, S}};
+    for (int y = 8; y < 13; ++y) {
+        walls.insert({10, y, E});
+        walls.insert({10, y, W});
+    }
+    auto [ct, m, body] = setup(QUEEN3, {{{{10, 7}, {10, 6}}, 9}}, walls);
+    see_rest(m);
+    enemy_length::enemies.table.clear();   // full reach
+    const auto ends = defense::end_tiles(m, body.tiles, m.idx(10, 10), NOW, 3);
+    CHECK_EQ(ends.size(), 1u);
+    CHECK(!defense::flag_ends(m, ends, NOW).reached_by_head.empty());
+    CHECK(safety::certain_death(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))] == 1);
+    CHECK(defense::defend(ct, m, body, NOW) == false);
+    CHECK(ct.sent.empty());
 }
 
 // --- #34: a sonar report flags an end only if its enemy could reach it past her body after that end's path
