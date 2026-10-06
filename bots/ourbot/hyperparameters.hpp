@@ -75,5 +75,7 @@ inline int TASK_K = 3;   // k-means clusters: k = min(this, number of points) (r
 inline int TASK_KMEANS_ITERS = 10;   // Lloyd passes at most per k-means run (revision 2: 20 -> 10)
 inline int TASK_BLOCKED_TURNS = 5;   // dragon-blocked runs in a row before the walk ends ("blocked")
 inline int TASK_PORTAL_FACTOR = 2;   // portal rule: take a crossing d steps away when factor * d < W; 0 = off
+inline int TASK_RETARGET_RADIUS = 5;   // revision 3: a walled target moves to the nearest reachable tile this close (no wrap)
+inline int TASK_RETARGETS = 1;   // revision 3: retargets per walk at most
 
 }  // namespace hp

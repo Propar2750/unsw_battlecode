@@ -18,7 +18,9 @@ inline bool listened = false;   // receive() has run once (the process's first t
 inline int target = -1;         // the tile heard from the parent; -1 none
 inline int birth_round = -1;    // the round the target was heard
 inline bool done = false;       // the walk has ended for good (never restarts)
-inline int blocked = 0;         // consecutive walk runs cut off by dragons or with an empty turn plan
+inline int blocked = 0;         // consecutive walk runs cut off by dragons, an empty turn plan or an unknown portal
+inline int heard = -1;          // revision 3: the target as heard (the retarget searches round it); -1 none
+inline int retargets = 0;       // revision 3: retargets made this walk
 
 // Puts the state above back to its start values.
 void reset();
@@ -52,7 +54,7 @@ std::uint64_t word(const mapping::Map& m, int candidates, int target);
 // (body.last_action, so every split path counts: rule 1, pocket, POCKET, HEAD, queen) was a split of k, send the TASK
 // word on every slot in ray_hits_child(m, body.tiles, k, now) (body.tiles is still this turn's pre-split body). It is
 // printed last, so on those slots it replaces the intel word or a probe; other slots are unchanged. The target is
-// fogclusters::target from the head (the parent keeps it) with the resolved symmetry, computed only when a slot hits.
+// fogclusters::target with the resolved symmetry (k-means seeded at the map centre), computed only when a slot hits.
 // No slot hits (only an ungated split): nothing is sent (DEBUG "TASK miss <now>"). DEBUG: "TASK sent <slots, e.g.
 // NS> <x,y|none> <mask>", then "TASK map <w> <h> <k> <sizes a,b,c|-> <hex rows>" (the unexplored bitmap the target was
 // computed from: one hex string per row joined by '/', x = 0 the high bit of the first digit). True iff sent.
@@ -86,6 +88,22 @@ Crossing nearest_crossing(const mapping::Map& m, int head, int now, const policy
 // (none) when factor <= 0, r <= 0 or f <= 0.
 int crossing_bound(int w_est, int factor, int r, int f);
 
+// Revision 3 (R3.1) kinds of wall, from wall_kind.
+inline constexpr int WALL_SELF = 1;     // the wide BFS reaches the target: only our body (or the queen's ring) cuts it off
+inline constexpr int WALL_PORTAL = 2;   // it doesn't, but an unknown portal exit (nbr -2) is on the reached region's edge
+inline constexpr int WALL_TRUE = 3;     // neither: a real wall on our map
+// R3.1's wide BFS from head over m.nbr: fog and unknown edges are open (nbr is the geometric neighbour until seen),
+// linked portals are crossed, no dragon blocks (our own body included) and the ring (m.reserved) doesn't either;
+// kelp, -1 and -2 links stop it. WALL_SELF if it reaches target, else WALL_PORTAL if some reached tile (the head
+// included) has a side with nbr == -2, else WALL_TRUE. head < 0 or target < 0: WALL_TRUE.
+int wall_kind(const mapping::Map& m, int head, int target);
+// R3.2's pick: the tile nearest `around` (plain squared distance, ties to the lower tile index) among the tiles within
+// plain Chebyshev distance hp::TASK_RETARGET_RADIUS of around (no wrap; < 0 counts as 0) that a BFS from head reaches
+// with A*'s normal blocking (pathfinding::can_enter at the step's depth: our body time-aware, other dragons seen
+// this round, the ring; fog open). The head tile itself is never picked (it would end the walk as "reached" on the
+// spot). -1 if none, or head / around < 0.
+int retarget_pick(const mapping::Map& m, int head, int now, int around);
+
 // One run of the walk (normal dragons; spec §5); true iff a move was sent (the turn returns "task"). False with no
 // change: hp::CHILD_TASK off, no target, done, head < 0 or an empty body. Then, in order:
 // - time: now > birth_round + max(w, h): done ("time"), false;
@@ -97,7 +115,12 @@ int crossing_bound(int w_est, int factor, int r, int f);
 //   checks::full(NORMAL) (the crossing itself is plan_turn's blind first step when it is next to the head; farther
 //   away the sprint stops before it); a non-empty plan is sent (blocked = 0, true); an empty one counts as blocked
 //   as the walk's does;
-// - can't get there: walled ("wall"), late (ceil(W / f) > R: "late"), or dragon-blocked: blocked += 1, false, and the
+// - walled (revision 3, R3.1/R3.2): wall_kind decides. WALL_SELF: while retargets < TASK_RETARGETS, retarget_pick round
+//   the heard target; a pick becomes the target (retargets += 1, blocked = 0, DEBUG "TASK retarget <old x,y> <new
+//   x,y>") and the run starts over with it (so it can end "reached" at once); no pick, or no retarget left: done
+//   ("wall"). WALL_PORTAL: counts as blocked (DEBUG "TASK wallblocked <x,y> <n>"), false, the TASK_BLOCKED_TURNS-th
+//   run in a row is done ("blocked"). WALL_TRUE: done ("wall");
+// - can't get there otherwise: late (ceil(W / f) > R: "late"), or dragon-blocked: blocked += 1, false, and the
 //   TASK_BLOCKED_TURNS-th run in a row is done ("blocked");
 // - walk: plan_turn(path, {target}, checks::full(NORMAL)); non-empty: sent, blocked = 0, true; empty: counts as
 //   blocked (DEBUG "RERANK task <now> <x,y> <failed checks>"), the TASK_BLOCKED_TURNS-th run in a row is done.

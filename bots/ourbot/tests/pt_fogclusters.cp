@@ -1,6 +1,6 @@
 // Tests for fogclusters.cpp (spec docs/specs/2026-10-06-child-task.md §2, revision 2: fixed k = TASK_K on stride-2
-// points). Boards are a Map whose last_seen is set directly: every tile seen (round 0) except the fog tiles a test
-// leaves at -1.
+// points; revision 3: the seed is the point nearest the map centre). Boards are a Map whose last_seen is set
+// directly: every tile seen (round 0) except the fog tiles a test leaves at -1.
 #include "check.hh"
 #include "fogclusters.hpp"
 #include "hyperparameters.hpp"
@@ -44,7 +44,7 @@ PT_TEST(fogclusters__no_points_no_target)
 {
     const mapping::Map m = board(10, 10, {});
     CHECK(fogclusters::points(m, -1).empty());
-    const fogclusters::Target t = fogclusters::target(m, m.idx(5, 5), -1);
+    const fogclusters::Target t = fogclusters::target(m, -1);
     CHECK_EQ(t.tile, -1);
     CHECK_EQ(t.k, 0);
 }
@@ -54,7 +54,7 @@ PT_TEST(fogclusters__odd_x_or_odd_y_tiles_are_never_points)
     // fog on (1, 1), (3, 2), (2, 5): every one has an odd coordinate -> no points, no target
     const mapping::Map m = board(10, 10, {{1, 1}, {3, 2}, {2, 5}});
     CHECK(fogclusters::points(m, -1).empty());
-    CHECK_EQ(fogclusters::target(m, 0, -1).tile, -1);
+    CHECK_EQ(fogclusters::target(m, -1).tile, -1);
     // a 3x3 fog block holds 4 stride-2 points only when it starts on even coordinates
     const mapping::Map b = board(10, 10, rect(2, 2, 4, 4));
     CHECK_EQ(fogclusters::points(b, -1), (std::vector<int>{b.idx(2, 2), b.idx(4, 2), b.idx(2, 4), b.idx(4, 4)}));
@@ -63,25 +63,26 @@ PT_TEST(fogclusters__odd_x_or_odd_y_tiles_are_never_points)
 PT_TEST(fogclusters__one_point_is_the_target_with_k_one)
 {
     const mapping::Map m = board(10, 10, {{6, 2}, {7, 2}});   // (7, 2) is odd: one point
-    const fogclusters::Target t = fogclusters::target(m, m.idx(0, 0), -1);
+    const fogclusters::Target t = fogclusters::target(m, -1);
     CHECK_EQ(t.tile, m.idx(6, 2));
     CHECK_EQ(t.k, 1);
 }
 
 PT_TEST(fogclusters__two_points_k_capped_at_two_and_the_tie_goes_to_cluster_zero)
 {
-    // k = min(3, 2) = 2: one point per cluster, sizes 1 and 1; cluster 0 is the point nearest start
+    // k = min(3, 2) = 2: one point per cluster, sizes 1 and 1; cluster 0 is the point nearest the map centre (4, 4):
+    // (2, 2) (8 away) beats (8, 2) (20 away)
     const mapping::Map m = board(10, 10, {{2, 2}, {8, 2}});
-    const fogclusters::Target t = fogclusters::target(m, m.idx(9, 9), -1);
+    const fogclusters::Target t = fogclusters::target(m, -1);
     CHECK_EQ(t.k, 2);
-    CHECK_EQ(t.tile, m.idx(8, 2));
+    CHECK_EQ(t.tile, m.idx(2, 2));
 }
 
 PT_TEST(fogclusters__three_blobs_target_in_the_biggest)
 {
     // stride-2 points: 4 in each small blob, 9 in the big one (6x6 from (12, 20): x, y in {12, 14, 16} x {20, 22, 24})
     const mapping::Map m = board(30, 30, rect(0, 0, 3, 3) + rect(24, 0, 27, 3) + rect(12, 20, 17, 25));
-    const fogclusters::Target t = fogclusters::target(m, m.idx(0, 0), -1);
+    const fogclusters::Target t = fogclusters::target(m, -1);
     CHECK_EQ(t.k, 3);
     CHECK_EQ(t.tile, m.idx(14, 22));   // the big blob's centroid (14, 22) is a member
 }
@@ -95,7 +96,7 @@ PT_TEST(fogclusters__snap_lands_on_a_member_when_the_centroid_is_not_one)
         if (x == 4 || x == 8 || y == 4 || y == 8) ring.push_back({x, y});
     const mapping::Map m = board(14, 14, ring);
     hp::TASK_K = 1;
-    const fogclusters::Target t = fogclusters::target(m, m.idx(0, 0), -1);
+    const fogclusters::Target t = fogclusters::target(m, -1);
     CHECK_EQ(t.k, 1);
     CHECK_EQ(t.tile, m.idx(6, 4));
     CHECK_EQ(m.last_seen[static_cast<std::size_t>(t.tile)], -1);
@@ -110,56 +111,73 @@ PT_TEST(fogclusters__mirror_seen_tiles_are_excluded_once_resolved)
     CHECK_EQ(fogclusters::points(m, symmetry::FLIP_LR), (std::vector<int>{m.idx(2, 2), m.idx(8, 2)}));
     // FLIP_TB maps y to 10 - y: (2, 2) -> (2, 8), (8, 2) -> (8, 8), (4, 6) -> (4, 4): all seen
     CHECK(fogclusters::points(m, symmetry::FLIP_TB).empty());
-    CHECK_EQ(fogclusters::target(m, 0, symmetry::FLIP_TB).tile, -1);
+    CHECK_EQ(fogclusters::target(m, symmetry::FLIP_TB).tile, -1);
 }
 
 PT_TEST(fogclusters__kmeans_init_farthest_point_and_ties)
 {
-    // a row of 5 fog tiles x = 0..4 on y = 0, called on all of them (kmeans takes any point list)
+    // a row of 5 fog tiles x = 0..4 on y = 0 of a 10 x 3 map, called on all of them (kmeans takes any point list)
     const mapping::Map m = board(10, 3, rect(0, 0, 4, 0));
     const std::vector<int> pts{0, 1, 2, 3, 4};
     hp::TASK_KMEANS_ITERS = 1;   // one pass: centres are the means of the first assignment
-    fogclusters::Run r = fogclusters::kmeans(m, pts, 2, m.idx(2, 2));
-    // init: (2, 0), then the farthest is x = 0 or 4 (both 4 away): the lower index (0, 0). Assign: x = 0 -> cluster
-    // 1; x = 1 is a tie (1 vs 1): the lower cluster index 0
-    CHECK_EQ(r.sizes, (std::vector<int>{4, 1}));
-    CHECK_EQ(r.assign, (std::vector<int>{1, 0, 0, 0, 0}));
-    CHECK(std::abs(r.cx[0] - 2.5) < 1e-9);
-    CHECK(std::abs(r.cx[1] - 0.0) < 1e-9);
-    // start < 0: centre 0 is the first point
-    r = fogclusters::kmeans(m, pts, 1, -1);
+    fogclusters::Run r = fogclusters::kmeans(m, pts, 2);
+    // init: the point nearest the map centre (4, 1) is (4, 0); then the farthest from it, (0, 0). Assign: x = 0, 1 ->
+    // cluster 1; x = 2 is a tie (4 vs 4): the lower cluster index 0
+    CHECK_EQ(r.sizes, (std::vector<int>{3, 2}));
+    CHECK_EQ(r.assign, (std::vector<int>{1, 1, 0, 0, 0}));
+    CHECK(std::abs(r.cx[0] - 3.0) < 1e-9);
+    CHECK(std::abs(r.cx[1] - 0.5) < 1e-9);
+    r = fogclusters::kmeans(m, pts, 1);
     CHECK_EQ(r.sizes, (std::vector<int>{5}));
     CHECK(std::abs(r.sse - 10.0) < 1e-9);   // 4 + 1 + 0 + 1 + 4 round the mean x = 2
     // k out of range: an empty run
-    CHECK(fogclusters::kmeans(m, pts, 0, 0).cx.empty());
-    CHECK(fogclusters::kmeans(m, pts, 6, 0).cx.empty());
+    CHECK(fogclusters::kmeans(m, pts, 0).cx.empty());
+    CHECK(fogclusters::kmeans(m, pts, 6).cx.empty());
 }
 
 PT_TEST(fogclusters__lloyd_converges_from_a_bad_init)
 {
-    // two blobs of 3 on a row; with enough passes the clusters are the blobs whatever the init
+    // two blobs of 3 on a row of a 20 x 3 map; the seed is the point nearest the centre (9, 1): (10, 0), so cluster 0
+    // is the right blob
     const mapping::Map m = board(20, 3, rect(0, 0, 2, 0) + rect(10, 0, 12, 0));
     const std::vector<int> pts{0, 1, 2, 10, 11, 12};
-    const fogclusters::Run r = fogclusters::kmeans(m, pts, 2, m.idx(1, 0));
-    CHECK_EQ(r.assign, (std::vector<int>{0, 0, 0, 1, 1, 1}));
-    CHECK(std::abs(r.cx[0] - 1.0) < 1e-9);
-    CHECK(std::abs(r.cx[1] - 11.0) < 1e-9);
+    const fogclusters::Run r = fogclusters::kmeans(m, pts, 2);
+    CHECK_EQ(r.assign, (std::vector<int>{1, 1, 1, 0, 0, 0}));
+    CHECK(std::abs(r.cx[0] - 11.0) < 1e-9);
+    CHECK(std::abs(r.cx[1] - 1.0) < 1e-9);
     CHECK(std::abs(r.sse - 4.0) < 1e-9);
+}
+
+PT_TEST(fogclusters__seed_is_the_point_nearest_the_map_centre_ties_to_the_lower_tile)
+{
+    // 22 x 22: centre (10, 10). Two equal blobs whose nearest points (8, 8) and (12, 12) are both 8 away: the seed is
+    // the lower tile (8, 8), so cluster 0 is the upper-left blob and wins the size tie; its centroid (7, 7) snaps to
+    // the lowest of its four equally near members, (6, 6)
+    const mapping::Map m = board(22, 22, rect(6, 6, 9, 9) + rect(12, 12, 15, 15));
+    hp::TASK_K = 2;
+    const fogclusters::Target t = fogclusters::target(m, -1);
+    CHECK_EQ(t.k, 2);
+    CHECK_EQ(t.sizes, (std::vector<int>{4, 4}));
+    CHECK_EQ(t.tile, m.idx(6, 6));
+    // move the lower-right blob one step in: (12, 12) is no longer a point, (10, 10)... is: the seed is (10, 10)
+    const mapping::Map n = board(22, 22, rect(6, 6, 9, 9) + rect(10, 10, 13, 13));
+    const fogclusters::Run r = fogclusters::kmeans(n, fogclusters::points(n, -1), 2);
+    CHECK(std::abs(r.cx[0] - 11.0) < 1e-9);   // cluster 0 grew round the centre seed
 }
 
 PT_TEST(fogclusters__biggest_cluster_tie_goes_to_the_lower_cluster_index)
 {
-    // two blobs of 4 stride-2 points; k = 2 (TASK_K 2); cluster 0 is the blob nearest start
+    // two blobs of 4 stride-2 points; k = 2 (TASK_K 2); cluster 0 is the blob nearest the map centre (9, 9)
     const mapping::Map m = board(20, 20, rect(0, 0, 3, 3) + rect(14, 14, 17, 17));
     hp::TASK_K = 2;
     const std::vector<int> pts = fogclusters::points(m, -1);
-    const fogclusters::Run r = fogclusters::kmeans(m, pts, 2, m.idx(19, 19));
+    const fogclusters::Run r = fogclusters::kmeans(m, pts, 2);
     CHECK_EQ(r.sizes, (std::vector<int>{4, 4}));
     // centroid (15, 15): (14, 14), (16, 14), (14, 16), (16, 16) all 2 away: the lowest index (14, 14)
     CHECK_EQ(fogclusters::snap(m, pts, r, 0), m.idx(14, 14));
     CHECK_EQ(fogclusters::snap(m, pts, r, 1), m.idx(0, 0));
     CHECK_EQ(fogclusters::snap(m, pts, r, 2), -1);
-    const fogclusters::Target t = fogclusters::target(m, m.idx(19, 19), -1);
+    const fogclusters::Target t = fogclusters::target(m, -1);
     CHECK_EQ(t.k, 2);
     CHECK_EQ(t.tile, m.idx(14, 14));
 }

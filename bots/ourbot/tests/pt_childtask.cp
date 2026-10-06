@@ -10,6 +10,7 @@
 #include "enemy_length.hpp"
 #include "hyperparameters.hpp"
 #include "mapping.hpp"
+#include "pathfinding.hpp"
 #include "selfbody.hpp"
 #include "symmetry.hpp"
 #include <string>
@@ -302,7 +303,8 @@ PT_TEST(childtask__send_with_resolved_symmetry_skips_mirror_seen_fog)
     const auto s = sonars(ct);
     CHECK(!s.empty());
     CHECK_EQ(s.at(0).msg.mask, 1 << symmetry::FLIP_LR);
-    // (2, 2) is not a point; k = 2 over (4, 8) and (8, 8): sizes 1, 1, cluster 0 = the point nearest the head
+    // (2, 2) is not a point; k = 2 over (4, 8) and (8, 8): sizes 1, 1; cluster 0 = the point nearest the map centre
+    // (6, 6): both are 8 away, the lower tile (4, 8)
     CHECK_EQ(s.at(0).msg.x, 4);
     CHECK_EQ(s.at(0).msg.y, 8);
 }
@@ -601,4 +603,154 @@ PT_TEST(childtask__act_portal_rule_empty_plan_counts_as_blocked)
     CHECK(!childtask::done);
     CHECK(actions::take() == std::nullopt);
     CHECK_EQ(b.ct.logs, (Strs{"TASK portal " + std::to_string(b.head) + " 3 1 10", "RERANK task 100 10,10 no_step"}));
+}
+
+// ---- revision 3: wall kinds, retarget, unknown-portal walls (R3.1 / R3.2) ----
+
+namespace {
+// Kelp all round (x, y).
+void box_tile(mapping::Map& m, int x, int y)
+{
+    for (int d = 0; d < 4; ++d) kelp(m, x, y, d);
+}
+// The rectangle x0..x1, y0..y1 walled off with kelp on its outer sides.
+void box(mapping::Map& m, int x0, int y0, int x1, int y1)
+{
+    for (int x = x0; x <= x1; ++x) {
+        kelp(m, x, y0, N);
+        kelp(m, x, y1, S);
+    }
+    for (int y = y0; y <= y1; ++y) {
+        kelp(m, x0, y, W);
+        kelp(m, x1, y, E);
+    }
+}
+// A 1-wide corridor y = 10, x = 10..15, kelp N and S, dead end E of (15, 10); our length-3 body (10, 10), (11, 10),
+// (12, 10) with the head on (12, 10) facing E. West of (10, 10) the board is open.
+Board corridor_board()
+{
+    Board b{FakeCt(30, 30, {12, 10}, 3, 5), see_all(blank(30, 30, NOW)), {}, 0};
+    b.m.my_id = 5;
+    b.m.my_team = 0;
+    for (int x = 10; x <= 15; ++x) {
+        kelp(b.m, x, 10, N);
+        kelp(b.m, x, 10, S);
+    }
+    kelp(b.m, 15, 10, E);
+    b.body = tiles(b.m, {{10, 10}, {11, 10}, {12, 10}});
+    stamp_self(b.m, b.body);
+    b.head = b.m.idx(12, 10);
+    return b;
+}
+}  // namespace
+
+PT_TEST(childtask__wall_kind_own_body_ring_portal_and_true_wall)
+{
+    // own body: the only way west is through our neck; the wide BFS ignores our body and reaches (5, 10)
+    auto c = corridor_board();
+    CHECK_EQ(childtask::wall_kind(c.m, c.head, c.m.idx(5, 10)), childtask::WALL_SELF);
+    CHECK(std::get<0>(pathfinding::astar(c.m, c.head, c.m.idx(5, 10), NOW, 0, -1, true)) == pathfinding::UNREACHABLE);
+    // ring: the only way into the pocket at (20, 10) is the reserved (19, 10)
+    auto b = walk_board();
+    pocket(b.m);
+    b.m.reserved = {b.m.idx(19, 10)};
+    CHECK(std::get<0>(pathfinding::astar(b.m, b.head, childtask::target, NOW, 0, -1, true)) == pathfinding::UNREACHABLE);
+    CHECK_EQ(childtask::wall_kind(b.m, b.head, childtask::target), childtask::WALL_SELF);
+    // a true wall: the target boxed by kelp
+    pt::reset();
+    auto t = walk_board();
+    box_tile(t.m, 20, 10);
+    CHECK_EQ(childtask::wall_kind(t.m, t.head, childtask::target), childtask::WALL_TRUE);
+    // our region boxed (x 9..11, y 9..13) with an unknown portal exit on its edge: the portal kind
+    pt::reset();
+    auto p = walk_board();
+    box(p.m, 9, 9, 11, 13);
+    CHECK_EQ(childtask::wall_kind(p.m, p.head, childtask::target), childtask::WALL_TRUE);
+    p.m.edge[static_cast<std::size_t>(p.m.idx(9, 9) * 4 + W)] = 3;
+    p.m.nbr[static_cast<std::size_t>(p.m.idx(9, 9) * 4 + W)] = -2;
+    CHECK_EQ(childtask::wall_kind(p.m, p.head, childtask::target), childtask::WALL_PORTAL);
+    CHECK_EQ(childtask::wall_kind(p.m, -1, childtask::target), childtask::WALL_TRUE);
+}
+
+PT_TEST(childtask__retarget_pick_nearest_reachable_ties_and_none)
+{
+    // a kelp-boxed tile (20, 10): its four neighbours are all 1 away; the lowest index (20, 9) wins
+    auto b = walk_board();
+    box_tile(b.m, 20, 10);
+    CHECK_EQ(childtask::retarget_pick(b.m, b.head, NOW, b.m.idx(20, 10)), b.m.idx(20, 9));
+    // a dragon on (20, 9): the next lowest of the ties, (19, 10)
+    dragon(b.m, 20, 9);
+    CHECK_EQ(childtask::retarget_pick(b.m, b.head, NOW, b.m.idx(20, 10)), b.m.idx(19, 10));
+    // the corridor: from the head only (13..15, 10) are reachable; round (5, 10) none is within 5: no candidate
+    auto c = corridor_board();
+    CHECK_EQ(childtask::retarget_pick(c.m, c.head, NOW, c.m.idx(5, 10)), -1);
+    // round the head itself: the head is never picked, the nearest other tile is (13, 10)
+    CHECK_EQ(childtask::retarget_pick(c.m, c.head, NOW, c.head), c.m.idx(13, 10));
+    // radius: (15, 10) is 5 from (20, 10) (plain, no wrap); with radius 4 nothing is in reach
+    CHECK_EQ(childtask::retarget_pick(c.m, c.head, NOW, c.m.idx(20, 10)), c.m.idx(15, 10));
+    hp::TASK_RETARGET_RADIUS = 4;
+    CHECK_EQ(childtask::retarget_pick(c.m, c.head, NOW, c.m.idx(20, 10)), -1);
+    CHECK_EQ(childtask::retarget_pick(c.m, -1, NOW, c.head), -1);
+}
+
+PT_TEST(childtask__act_ring_wall_retargets_once_then_walls)
+{
+    // the pocket at (20, 10) is closed by the queen's ring on (19, 10): retarget to (20, 9) and walk on this run
+    auto b = walk_board();
+    childtask::heard = childtask::target;
+    pocket(b.m);
+    b.m.reserved = {b.m.idx(19, 10)};
+    config::DEBUG = true;
+    CHECK(act(b));
+    CHECK_EQ(childtask::target, b.m.idx(20, 9));
+    CHECK_EQ(childtask::retargets, 1);
+    CHECK(!childtask::done);
+    CHECK(actions::take().has_value());   // a step on the A* path to (20, 9)
+    CHECK_EQ(b.ct.logs, (Strs{"TASK retarget 20,10 20,9"}));
+    // the new target walled the same way: no retarget left, the walk ends "wall"
+    b.ct.logs.clear();
+    pocket(b.m);
+    kelp(b.m, 20, 9, N);
+    kelp(b.m, 20, 9, E);
+    b.m.reserved = {b.m.idx(19, 10), b.m.idx(19, 9)};
+    CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK end wall"}));
+}
+
+PT_TEST(childtask__act_body_wall_with_no_candidate_ends_wall)
+{
+    // the corridor: (5, 10) is cut off only by our own body, but nothing within 5 of it is reachable: "wall"
+    auto c = corridor_board();
+    childtask::target = c.m.idx(5, 10);
+    childtask::heard = childtask::target;
+    childtask::birth_round = NOW;
+    hp::TASK_PORTAL_FACTOR = 0;
+    config::DEBUG = true;
+    CHECK(!childtask::act(c.ct, c.m, c.body, c.head, NOW));
+    CHECK(childtask::done);
+    CHECK_EQ(childtask::retargets, 0);
+    CHECK_EQ(c.ct.logs, (Strs{"TASK end wall"}));
+}
+
+PT_TEST(childtask__act_unknown_portal_wall_counts_as_blocked)
+{
+    // our region (x 9..11, y 9..13) is boxed except an unknown portal exit; the portal rule is off, so the walled
+    // target counts as blocked: "TASK wallblocked", and the TASK_BLOCKED_TURNS-th run ends the walk "blocked"
+    auto b = walk_board();
+    box(b.m, 9, 9, 11, 13);
+    b.m.edge[static_cast<std::size_t>(b.m.idx(9, 9) * 4 + W)] = 3;
+    b.m.nbr[static_cast<std::size_t>(b.m.idx(9, 9) * 4 + W)] = -2;
+    hp::TASK_PORTAL_FACTOR = 0;
+    config::DEBUG = true;
+    for (int run = 1; run < hp::TASK_BLOCKED_TURNS; ++run) {
+        CHECK(!act(b));
+        CHECK_EQ(childtask::blocked, run);
+        CHECK(!childtask::done);
+    }
+    CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs.front(), std::string("TASK wallblocked 20,10 1"));
+    CHECK_EQ(b.ct.logs.back(), std::string("TASK end blocked"));
+    CHECK(actions::take() == std::nullopt);
 }

@@ -36,8 +36,9 @@ std::vector<int> points(const mapping::Map& m, int resolved);
 
 // Deterministic k-means on pts (tile idxs, ascending; plain x = idx % w, y = idx / w). 1 <= k <= pts.size(), else
 // an empty Run (no centres, sse 0).
-// - Init by farthest point: centre 0 = the point nearest start (squared distance, ties to the lower tile index;
-//   start < 0: the first point); each next centre = the point with the largest squared distance to its nearest
+// - Init by farthest point: centre 0 = the point nearest the map centre ((w-1)/2, (h-1)/2) in integers, i.e. the
+//   centre tile rounded down on an even side (squared distance, ties to the lower tile index; revision 3, R3.4:
+//   it was the point nearest the parent's head); each next centre = the point with the largest squared distance to its nearest
 //   chosen centre (ties to the lower tile index). Points are distinct tiles, so k <= pts.size() gives k distinct
 //   centres.
 // - Lloyd: each pass assigns every point to its nearest centre (ties to the lower cluster index), stops if no
@@ -45,15 +46,15 @@ std::vector<int> points(const mapping::Map& m, int resolved);
 //   cluster keeps its old centre). At most hp::TASK_KMEANS_ITERS passes (< 1 counts as 1: one assignment, centres
 //   moved once).
 // - sse uses the final assignment and centres.
-Run kmeans(const mapping::Map& m, const std::vector<int>& pts, int k, int start);
+Run kmeans(const mapping::Map& m, const std::vector<int>& pts, int k);
 
 // The member of cluster c of run r nearest its centre (squared distance, ties to the lower tile index); -1 if c is
 // empty or out of range.
 int snap(const mapping::Map& m, const std::vector<int>& pts, const Run& r, int c);
 
 // The whole §2: points(m, resolved); none: {-1, 0}. k = min(hp::TASK_K, number of points) (TASK_K < 1 counts as 1);
-// one k-means run from start; the biggest cluster (most points, ties to the lower cluster index) snapped to its
+// one k-means run (seeded at the map centre); the biggest cluster (most points, ties to the lower cluster index) snapped to its
 // member nearest the centroid. The tile is always an unexplored tile with even x and y.
-Target target(const mapping::Map& m, int start, int resolved);
+Target target(const mapping::Map& m, int resolved);
 
 }  // namespace fogclusters

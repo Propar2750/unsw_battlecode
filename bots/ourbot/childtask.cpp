@@ -12,6 +12,7 @@
 #include "safety.hpp"
 #include "symmetry.hpp"
 #include <algorithm>
+#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <string>
@@ -77,6 +78,8 @@ void reset()
     birth_round = -1;
     done = false;
     blocked = 0;
+    heard = -1;
+    retargets = 0;
 }
 
 int facing(const mapping::Map& m, const std::vector<int>& body)
@@ -141,7 +144,7 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
         if (config::DEBUG) ct.output_log("TASK miss", now);
         return false;
     }
-    const fogclusters::Target t = fogclusters::target(m, body.tiles.back(), symmetry::sym.resolved());
+    const fogclusters::Target t = fogclusters::target(m, symmetry::sym.resolved());
     const std::uint64_t w = word(m, symmetry::sym.candidates, t.tile);
     std::string names;
     for (int d = 0; d < 4; ++d)
@@ -169,6 +172,7 @@ void receive(unswbc::Controller& ct, const mapping::Map& m, int now)
         if (both != 0) symmetry::sym.candidates = both;   // 0: a contradiction, keep our own
         if (msg.has && msg.x < m.w && msg.y < m.h) {
             target = m.idx(msg.x, msg.y);
+            heard = target;
             birth_round = now;
         }
         if (config::DEBUG) ct.output_log("TASK heard", msg.mask, xy_or_none(m, target));
@@ -222,6 +226,58 @@ Crossing nearest_crossing(const mapping::Map& m, int head, int now, const policy
     return c;
 }
 
+int wall_kind(const mapping::Map& m, int head, int tgt)
+{
+    if (head < 0 || tgt < 0) return WALL_TRUE;
+    std::vector<char> seen(static_cast<std::size_t>(m.n), 0);
+    std::vector<int> q{head};
+    seen[static_cast<std::size_t>(head)] = 1;
+    bool portal = false;
+    for (std::size_t i = 0; i < q.size(); ++i) {
+        const int t = q[i];
+        if (t == tgt) return WALL_SELF;
+        for (int d = 0; d < 4; ++d) {
+            const int nx = m.nbr[static_cast<std::size_t>(t * 4 + d)];
+            if (nx == -2) portal = true;
+            if (nx < 0 || seen[static_cast<std::size_t>(nx)]) continue;
+            seen[static_cast<std::size_t>(nx)] = 1;
+            q.push_back(nx);
+        }
+    }
+    return portal ? WALL_PORTAL : WALL_TRUE;
+}
+
+int retarget_pick(const mapping::Map& m, int head, int now, int around)
+{
+    if (head < 0 || around < 0) return -1;
+    const int R = std::max(0, hp::TASK_RETARGET_RADIUS);
+    const int ax = around % m.w, ay = around / m.w;
+    std::vector<int> depth(static_cast<std::size_t>(m.n), -1);
+    std::vector<int> q{head};
+    depth[static_cast<std::size_t>(head)] = 0;
+    int best = -1, best_d = 0;
+    for (std::size_t i = 0; i < q.size(); ++i) {
+        const int t = q[i];
+        const int dx = t % m.w - ax, dy = t / m.w - ay;
+        if (t != head && std::abs(dx) <= R && std::abs(dy) <= R) {
+            const int d = dx * dx + dy * dy;
+            if (best < 0 || d < best_d || (d == best_d && t < best)) {
+                best = t;
+                best_d = d;
+            }
+        }
+        const int step = depth[static_cast<std::size_t>(t)] + 1;
+        for (int dd = 0; dd < 4; ++dd) {
+            const int nx = m.nbr[static_cast<std::size_t>(t * 4 + dd)];
+            if (nx < 0 || depth[static_cast<std::size_t>(nx)] >= 0) continue;
+            if (!pathfinding::can_enter(m, nx, step, now, 0)) continue;   // A*'s first-run blocking at this depth
+            depth[static_cast<std::size_t>(nx)] = step;
+            q.push_back(nx);
+        }
+    }
+    return best;
+}
+
 bool act(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now)
 {
     if (!hp::CHILD_TASK || target < 0 || done || head < 0 || body_tiles.empty()) return false;
@@ -269,7 +325,23 @@ bool act(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& 
         }
     }
     // can't get there: walled, late, or dragon-blocked TASK_BLOCKED_TURNS runs in a row
-    if (w_est == INF) {
+    if (w_est == INF) {   // revision 3, R3.1 / R3.2
+        const int kind = wall_kind(m, head, target);
+        if (kind == WALL_SELF && retargets < hp::TASK_RETARGETS) {
+            const int nt = retarget_pick(m, head, now, heard >= 0 ? heard : target);
+            if (nt >= 0) {
+                if (config::DEBUG) ct.output_log("TASK retarget", m.xy_str(target), m.xy_str(nt));
+                target = nt;
+                retargets += 1;
+                blocked = 0;
+                return act(ct, m, body_tiles, head, now);   // the walk goes on this run (retargets bound the depth)
+            }
+        }
+        if (kind == WALL_PORTAL) {
+            if (config::DEBUG) ct.output_log("TASK wallblocked", m.xy_str(target), blocked + 1);
+            count_blocked(ct);
+            return false;
+        }
         finish(ct, "wall");
         return false;
     }
