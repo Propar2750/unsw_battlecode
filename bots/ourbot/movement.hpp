@@ -1,6 +1,7 @@
 // Port of movement.py (module spec docs/specs/cpp-port/movement.md): the last check before a step is sent,
 // the trapped ladder (split, portal, trade, nothing), and the free-step sprint. No state of its own.
 #pragma once
+#include "checks.hpp"
 #include "helper.hpp"
 #include "mapping.hpp"
 #include "policy.hpp"
@@ -87,5 +88,30 @@ bool _end_ok(const mapping::Map& m, const std::vector<int>& body_tiles, const st
 std::vector<int> sprint(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                         const std::vector<int>& dirs, int now, const std::set<int>& targets, bool room_check,
                         const policy::Policy& pol, const std::vector<int>& ignore_heads = {}, bool friendly = true);
+
+// #41 (spec docs/specs/2026-10-06-sprint-checks-41.md §5): this turn's verified sprint. The old API above stays until
+// every caller has moved to plan_turn + sprint(plan) (Task 12).
+struct TurnPlan {
+    std::vector<int> steps;   // this turn's directions; empty = nothing passes, send nothing
+    int next_dir = -1;        // dirs[steps.size()] if the path goes on, else -1 (portalprobe's next_dir)
+    unsigned failed = 0;      // steps empty: checks::FAIL_* bits of every end tried, or FAIL_NO_STEP; else 0
+};
+// The future state: what this turn may send along dirs, sending nothing and changing nothing but the per-turn caches.
+// Stage A walks dirs as sprint_steps does (free steps; in view; not kelp, our body, a dragon or a reserved tile; no
+// unseen edge after the first step; inside the bubble; no portal for the queen) with two first-step rules: an
+// unlinked portal (nbr -2) is the probe's one blind step, unchecked (cross_unknown_portals, not a wall_dirs slot, not
+// self_wall, else FAIL_NO_STEP); a known portal onto a tile not seen this round (edge 3, nbr >= 0, a remembered dragon
+// on the exit does not block) is a one-step end that stage B checks (not a wall_dirs slot, not our body, not
+// reserved). Stage B tries the ends of _shorter's order (top .. max(top - SPRINT_MAX_CHECKS, 0) + 1, then 1); an end
+// passes with pacing (no unspawned target on it, else FAIL_PACING) and checks::checks(spec) with first_dir = dirs[0].
+// The first end that passes gives steps = dirs[:k]. None passes: steps empty, failed = the bits of every end tried.
+// Stage A walks nothing (also head < 0, empty body, empty dirs): steps empty, failed = FAIL_NO_STEP. Throws (as
+// _shorter did, Python's IndexError on ks[-1]) when stage A walked a step and hp::SPRINT_MAX_CHECKS <= 0.
+TurnPlan plan_turn(const mapping::Map& m, const std::vector<int>& body_tiles, int head, const std::vector<int>& dirs,
+                   int now, const std::set<int>& targets, const checks::Spec& spec, const policy::Policy& pol);
+// Sends the plan and nothing else: 2+ steps one actions::moves (DEBUG "SPRINT" line), one step actions::move as it is
+// (never step(): no why_not redirect, no trapped ladder), an empty plan sends nothing. A plan that was sent sets
+// portalprobe::probe.next_dir = plan.next_dir. Returns the steps sent; `now` is only for the DEBUG line.
+std::vector<int> sprint(unswbc::Controller& ct, const TurnPlan& plan, int now);
 
 }  // namespace movement

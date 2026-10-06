@@ -382,4 +382,123 @@ std::vector<int> sprint(unswbc::Controller& ct, const mapping::Map& m, const std
     return {sent};
 }
 
+// Spec 2026-10-06-sprint-checks-41 §5. Stage A as sprint_steps, plus the known-portal blind first step (⚑1); stage B
+// tries the ends of _shorter's order with pacing + checks::checks; nothing is sent.
+TurnPlan plan_turn(const mapping::Map& m, const std::vector<int>& body_tiles, int head, const std::vector<int>& dirs,
+                   int now, const std::set<int>& targets, const checks::Spec& spec, const policy::Policy& pol)
+{
+    TurnPlan plan;
+    if (head < 0 || dirs.empty() || body_tiles.empty()) {
+        plan.failed = checks::FAIL_NO_STEP;
+        return plan;
+    }
+    const std::vector<int>& nbr = m.nbr;
+    const std::vector<int>& edge = m.edge;
+    const std::vector<int>& occ = m.occ;
+    const std::vector<int>& last_seen = m.last_seen;
+    const std::vector<int>& pearl = m.pearl;
+    const std::set<int>& reserved = m.reserved;
+    const int w = m.w, h = m.h, r = pol.sprint_radius;
+    const bool bubble = r < unswbc::Constants::VISION_RADIUS;
+    const bool no_portals = !pol.cross_portals;
+    if (w == 0)
+        throw std::domain_error("divmod(head, 0)");   // Python's ZeroDivisionError, as sprint_steps
+    const int hy = head / w, hx = head % w;
+    const int cap =
+        std::min(static_cast<int>(dirs.size()), pathfinding::free_steps(static_cast<int>(body_tiles.size())));
+    std::vector<int> body = body_tiles;
+    std::vector<std::vector<int>> bodies;             // bodies[i]: our body after step i + 1
+    int cur = head;
+    for (int i = 0; i < cap; ++i) {
+        const int d = dirs[static_cast<std::size_t>(i)];
+        const int slot = cur * 4 + d;
+        const int nxt = py_at(nbr, slot);
+        if (no_portals && py_at(edge, slot) == 3)
+            break;                                    // the queen never crosses a portal, linked or not
+        if (nxt == -2 && i == 0) {                    // unlinked portal: the probe's blind step, no checks
+            if (pol.cross_unknown_portals && !portalprobe::probe.wall_dirs.count(d) && slot != m.self_wall) {
+                plan.steps = {d};
+                plan.next_dir = dirs.size() >= 2 ? dirs[1] : -1;
+            } else {
+                plan.failed = checks::FAIL_NO_STEP;
+            }
+            return plan;
+        }
+        // ⚑1: the first step through a known portal onto an exit not seen this round is a one-step end
+        const bool blind = i == 0 && nxt >= 0 && py_at(edge, slot) == 3
+                           && last_seen[static_cast<std::size_t>(nxt)] != now;
+        if (blind) {
+            if (portalprobe::probe.wall_dirs.count(d) || std::find(body.begin(), body.end(), nxt) != body.end()
+                || reserved.count(nxt))
+                break;                                // a remembered dragon on the exit doesn't block (why_not)
+        } else if (nxt < 0 || (i != 0 && py_at(edge, slot) == 0) || last_seen[static_cast<std::size_t>(nxt)] != now
+                   || std::find(body.begin(), body.end(), nxt) != body.end() || occ[static_cast<std::size_t>(nxt)]
+                   || reserved.count(nxt)) {
+            break;                                    // in view, so occ is this round's; the queen's ring
+        }
+        if (bubble) {                                 // wrapped Chebyshev <= r from the start head
+            const int ny = nxt / w, nx = nxt % w;
+            const int dx = py_mod(nx - hx, w), dy = py_mod(ny - hy, h);
+            if ((dx > r && w - dx > r) || (dy > r && h - dy > r))
+                break;
+        }
+        std::vector<int> next = body;                 // body = body + [nxt]: a new list
+        next.push_back(nxt);
+        if (!pearl[static_cast<std::size_t>(nxt)])
+            next.erase(next.begin());
+        body = std::move(next);
+        bodies.push_back(body);
+        cur = nxt;
+        if (blind)
+            break;                                    // nothing past an unseen exit is walked
+    }
+    const int top = static_cast<int>(bodies.size());
+    if (top < 1) {
+        plan.failed = checks::FAIL_NO_STEP;
+        return plan;
+    }
+    // _shorter's order: top .. max(top - SPRINT_MAX_CHECKS, 0) + 1, then 1
+    std::vector<int> ks;
+    for (int k = top; k > std::max(top - hp::SPRINT_MAX_CHECKS, 0); --k)
+        ks.push_back(k);
+    if (py_at(ks, -1) != 1)                           // empty ks (SPRINT_MAX_CHECKS <= 0) throws, as _shorter did
+        ks.push_back(1);
+    unsigned failed = 0;
+    for (int k : ks) {
+        const std::vector<int>& after = bodies[static_cast<std::size_t>(k - 1)];
+        const std::vector<int>& before = k >= 2 ? bodies[static_cast<std::size_t>(k - 2)] : body_tiles;
+        const int end = after.back();
+        unsigned f = checks::checks(m, spec, end, before, after, dirs[0], now, pol).failed;
+        if (targets.count(end) && !py_at(pearl, end))
+            f |= checks::FAIL_PACING;                 // pace: don't stand on a pearl tile before it spawns
+        if (f == 0) {
+            plan.steps.assign(dirs.begin(), dirs.begin() + k);
+            plan.next_dir = k < static_cast<int>(dirs.size()) ? dirs[static_cast<std::size_t>(k)] : -1;
+            return plan;
+        }
+        failed |= f;
+    }
+    plan.failed = failed;
+    return plan;
+}
+
+// Spec §5: sends only the plan's steps; one step goes out as it is (never redirected, ⚑5); an empty plan sends nothing.
+std::vector<int> sprint(unswbc::Controller& ct, const TurnPlan& plan, int now)
+{
+    if (plan.steps.empty())
+        return {};
+    if (plan.steps.size() >= 2) {
+        if (config::DEBUG)
+            ct.output_log("SPRINT", now, py_str(plan.steps));
+        std::vector<unswbc::Direction> ds;
+        for (int d : plan.steps)
+            ds.push_back(py_at(DIRS, d));
+        actions::moves(ct, ds);
+    } else {
+        actions::move(ct, py_at(DIRS, plan.steps[0]));
+    }
+    portalprobe::probe.next_dir = plan.next_dir;
+    return plan.steps;
+}
+
 }  // namespace movement
