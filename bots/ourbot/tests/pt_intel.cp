@@ -91,7 +91,8 @@ std::string rs(const comm::Decoded& d)
                 return s + "])";
             } else if constexpr (std::is_same_v<T, comm::PearlClaimMsg>) return "(5, " + xs(v.xys) + ")";
             else if constexpr (std::is_same_v<T, comm::QueenClaimMsg>) return "(6" + n(v.qx, v.qy, v.qr4) + ", " + xs(v.xys) + ")";
-            else return "(7" + n(v.x, v.y, v.length, v.stuck, v.intent) + ")";
+            else if constexpr (std::is_same_v<T, comm::PortalProbeMsg>) return "(7" + n(v.x, v.y, v.length, v.stuck, v.intent) + ")";
+            else return "(8" + n(v.mask, v.has ? 1 : 0, v.x, v.y) + ")";   // TASK (spec 2026-10-06-child-task)
         },
         d);
 }
@@ -706,4 +707,23 @@ PT_TEST(intel__test_queen_and_switch_off_ignore_probes)
     update(100, sonar({comm::encode_probe(3, 4, 5, 1, 0)}));
     CHECK(intel::board.probes.empty());
     claimed_is({});
+}
+
+// --- TASK words (spec 2026-10-06-child-task §1, C++ only): intel skips them ---
+
+PT_TEST(intel__test_task_words_are_ignored_by_normal_dragons_and_the_queen)
+{
+    // a TASK word whose x, y would be a claim / queen position if read as one: nothing is stored, nothing throws
+    for (const policy::Policy* pol : {&policy::NORMAL, &policy::QUEEN}) {
+        pt::reset();
+        update(100, *pol, sonar({comm::encode_task(0b111, true, 4, 5), comm::encode_task(0b001, false, 0, 0)}));
+        CHECK_EQ(intel::board.queen, std::nullopt);
+        CHECK(intel::board.merge_msgs.empty());
+        CHECK(intel::board.probes.empty());
+        CHECK(!intel::board.doomed);
+        claimed_is({});
+    }
+    // the words after a TASK word are still read
+    update(100, sonar({comm::encode_task(0b111, true, 4, 5), comm::encode_queen(20, 21, 99)}));
+    CHECK_EQ(intel::board.queen, Q(20, 21, 99));
 }

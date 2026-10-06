@@ -1,6 +1,14 @@
 // Port of communication.py: sonar messages between our dragons, typed packets with a checksum.
-// One message is one u64 word: type in bits 63..61, payload from bit 60 down, check = popcount(word >> 6)
-// in bits 5..0. Spec docs/specs/cpp-port/communication.md.
+// One message is one u64 word: type in bits 63..60 (4 bits since spec docs/specs/2026-10-06-child-task.md §1; was
+// 63..61), payload from bit 59 down, check = popcount(word >> 6) in bits 5..0. Spec docs/specs/cpp-port/communication.md
+// (its bit offsets are the 3-bit layout: every offset there is one higher than today's).
+//
+//  63    60 59                                    6 5       0
+// +--------+---------------------------------------+---------+
+// | type 4 |              payload 54               | check 6 |
+// +--------+---------------------------------------+---------+
+// Payload bits per type: ENEMIES 54 (all of it), QUEEN_CLAIM 52, DISTRESS 50, PEARL_CLAIM 50, PORTAL_PROBE 24,
+// STATUS 22, TASK 16, QUEEN_POS 14. Types 0 and 9..15 are never sent and decode to nothing.
 #pragma once
 #include "helper.hpp"
 #include <cstdint>
@@ -19,6 +27,7 @@ constexpr int TYPE_DISTRESS = 4;
 constexpr int TYPE_PEARL_CLAIM = 5;
 constexpr int TYPE_QUEEN_CLAIM = 6;
 constexpr int TYPE_PORTAL_PROBE = 7;
+constexpr int TYPE_TASK = 8;          // spec 2026-10-06-child-task §1: parent -> its split child, the split turn only
 constexpr int MAX_LENGTH = (1 << 10) - 1;   // communication.py:76
 constexpr int MAX_REPORTED = 3;
 constexpr int MAX_DISTRESS = 3;
@@ -27,7 +36,7 @@ constexpr int MAX_QUEEN_CLAIMS = 3;   // issue #43: QUEEN_CLAIM tile slots
 
 // communication.py:87. The number of 1-bits in bits 63..6 of word.
 int checksum(std::uint64_t word);
-// communication.py:92. fields = (value, bits), packed from bit 60 down; value is masked to `bits` bits as a
+// communication.py:92. fields = (value, bits), packed from bit 59 down (type << 60); value is masked to `bits` bits as a
 // two's complement number (negative values wrap). Throws std::invalid_argument when the fields run past
 // bit 0 (Python: ValueError, negative shift count).
 std::uint64_t _seal(int typ, const std::vector<std::pair<std::int64_t, int>>& fields);
@@ -43,6 +52,9 @@ std::uint64_t encode_distress(const std::vector<int>& ids);                     
 std::uint64_t encode_claim(const std::vector<std::pair<int, int>>& xys);                          // :144
 std::uint64_t encode_queen_claim(int qx, int qy, int qrnd, const std::vector<std::pair<int, int>>& xys);   // :150
 std::uint64_t encode_probe(int x, int y, int length, int stuck, int intent);                    // :160
+// Spec 2026-10-06-child-task §1: mask (3 bits: symmetry candidates, bit c = symmetry id c), has (1), x (6), y (6).
+// mask is masked to 3 bits, x and y to 6. has = false sends x = y = 0 whatever x and y are (no target).
+std::uint64_t encode_task(int mask, bool has, int x, int y);
 
 // decode's result: Python's tuple per type, one struct each (the type is the variant's index + 1).
 struct QueenPosMsg { int x, y, r4; };                                                // (1, x, y, r4)
@@ -52,11 +64,12 @@ struct DistressMsg { std::vector<int> ids; };                                   
 struct PearlClaimMsg { std::vector<std::pair<int, int>> xys; };                       // (5, [(x,y)..])
 struct QueenClaimMsg { int qx, qy, qr4; std::vector<std::pair<int, int>> xys; };     // (6, qx, qy, qr4, [(x,y)..])
 struct PortalProbeMsg { int x, y, length, stuck, intent; };                          // (7, x, y, length, stuck, intent)
+struct TaskMsg { int mask; bool has; int x, y; };                                    // (8, mask, has, x, y), C++ only
 using Decoded = std::variant<QueenPosMsg, EnemiesMsg, StatusMsg, DistressMsg, PearlClaimMsg, QueenClaimMsg,
-                             PortalProbeMsg>;
+                             PortalProbeMsg, TaskMsg>;
 
 // communication.py:169. Empty if the word isn't ours: check mismatch, n-1 == 3 for ENEMIES / DISTRESS /
-// QUEEN_CLAIM, or type 0.
+// QUEEN_CLAIM, or type 0 or 9..15. A TASK word decodes whatever its has bit says (x, y as sent).
 // Python's `word < 0` and `word >> 64` rejections cannot happen for a uint64 (the case adapter returns None for
 // a negative recorded word).
 std::optional<Decoded> decode(std::uint64_t word);

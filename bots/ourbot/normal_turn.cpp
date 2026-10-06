@@ -3,6 +3,7 @@
 #include "actions.hpp"
 #include "attacking.hpp"
 #include "checks.hpp"
+#include "childtask.hpp"
 #include "config.hpp"
 #include "defendqueen.hpp"
 #include "explorer.hpp"
@@ -194,6 +195,8 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             _claim(std::get<0>(*t));
             return "pearl";
         }
+        // spec 2026-10-06-child-task §5: a split child walks to its parent's unexplored target first
+        if (childtask::act(ct, m, tiles, head, now)) return "task";
         if (hp::EXPLORE) {
             const auto p = explorer::explore_dir(m, tiles, head, now, heading, POL, &plan);
             if (config::DEBUG) {

@@ -1,0 +1,604 @@
+// Tests for childtask.cpp (spec docs/specs/2026-10-06-child-task.md §3-5): the facing / send direction, the TASK
+// word, the child's first-turn receive and the walker.
+#include "check.hh"
+#include "pt_fake.hh"
+#include "pt_trapboard.hh"
+#include "actions.hpp"
+#include "childtask.hpp"
+#include "communication.hpp"
+#include "config.hpp"
+#include "enemy_length.hpp"
+#include "hyperparameters.hpp"
+#include "mapping.hpp"
+#include "selfbody.hpp"
+#include "symmetry.hpp"
+#include <string>
+#include <vector>
+
+using namespace pt;
+namespace comm = communication;
+
+namespace {
+
+const int NOW = 100;
+
+// The SONAR lines FakeCt saw: (direction letter, decoded TASK word).
+struct Sonar {
+    std::string dir;
+    comm::TaskMsg msg;
+};
+std::vector<Sonar> sonars(const FakeCt& ct)
+{
+    std::vector<Sonar> out;
+    for (const auto& s : ct.sent)
+        if (startswith(s, "SONAR")) {
+            const auto d = comm::decode(std::stoull(split(s)[2]));
+            CHECK(d.has_value() && std::holds_alternative<comm::TaskMsg>(*d));
+            if (d && std::holds_alternative<comm::TaskMsg>(*d)) out.push_back({split(s)[1], std::get<comm::TaskMsg>(*d)});
+        }
+    return out;
+}
+
+// A SelfBody whose body this turn is `before` (tail first) and whose last action was a split of k.
+selfbody::SelfBody split_body(const std::vector<int>& before, int k)
+{
+    selfbody::SelfBody b;
+    b.tiles = before;
+    b.last_action = split_action(k);
+    b.predicted = std::vector<int>(before.begin() + std::min<std::size_t>(before.size(), static_cast<std::size_t>(k)),
+                                   before.end());
+    return b;
+}
+std::vector<std::string> dirs_of(const std::vector<Sonar>& s)
+{
+    std::vector<std::string> out;
+    for (const auto& x : s) out.push_back(x.dir);
+    return out;
+}
+
+// A w x h board, every edge seen and open, all tiles seen in round now except those in fog.
+mapping::Map seen_board(int w, int h, const std::vector<std::pair<int, int>>& fog = {}, int now = NOW)
+{
+    mapping::Map m = see_all(blank(w, h, now));
+    for (auto [x, y] : fog) m.last_seen[static_cast<std::size_t>(m.idx(x, y))] = -1;
+    return m;
+}
+
+}  // namespace
+
+// ---- facing ----
+
+PT_TEST(childtask__facing_straight_bent_length_two_and_unknown)
+{
+    const mapping::Map m = seen_board(12, 12);
+    CHECK_EQ(childtask::facing(m, tiles(m, {{5, 7}, {5, 6}, {5, 5}})), N);   // straight north
+    CHECK_EQ(childtask::facing(m, tiles(m, {{4, 6}, {5, 6}, {5, 5}})), N);   // bent: only neck -> head counts
+    CHECK_EQ(childtask::facing(m, tiles(m, {{5, 6}, {6, 6}, {6, 7}})), S);
+    CHECK_EQ(childtask::facing(m, tiles(m, {{6, 5}, {5, 5}})), W);           // length 2
+    CHECK_EQ(childtask::facing(m, tiles(m, {{11, 3}, {0, 3}})), E);          // across the wrap
+    CHECK_EQ(childtask::facing(m, tiles(m, {{5, 5}})), -1);                  // one tile
+    CHECK_EQ(childtask::facing(m, {}), -1);
+    CHECK_EQ(childtask::facing(m, {-1, m.idx(5, 5)}), -1);                   // unknown neck
+    CHECK_EQ(childtask::facing(m, {m.idx(5, 6), -1}), -1);                   // unknown head
+    CHECK_EQ(childtask::facing(m, tiles(m, {{1, 1}, {5, 5}})), -1);          // not linked
+}
+
+PT_TEST(childtask__facing_through_a_portal_neck)
+{
+    // the neck (2, 2) links east through a portal to (8, 9): the head faces E (the side it was crossed through)
+    mapping::Map m = seen_board(12, 12);
+    m.nbr[static_cast<std::size_t>(m.idx(2, 2) * 4 + E)] = m.idx(8, 9);
+    CHECK_EQ(childtask::facing(m, tiles(m, {{1, 2}, {2, 2}, {8, 9}})), E);
+}
+
+// ---- ray_hits_child (spec §3a) ----
+
+namespace {
+constexpr int BN = 1 << N, BE = 1 << E, BS = 1 << S, BW = 1 << W;
+// The straight body: tail (5, 9) .. head (5, 5) facing N, split 2: child (5, 9), (5, 8); parent (5, 7) .. (5, 5).
+const std::vector<std::pair<int, int>> STRAIGHT{{5, 9}, {5, 8}, {5, 7}, {5, 6}, {5, 5}};
+void kelp_at(mapping::Map& m, int x, int y, int d) { m.set_edge(m.idx(x, y), d, 2, -1); }
+}  // namespace
+
+PT_TEST(childtask__ray_straight_cut_tail_slot_hits)
+{
+    mapping::Map m = seen_board(12, 12);
+    // the tail slot (S, opposite the facing) hits the child at once; the N head ray wraps down column 5 to (5, 9)
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, STRAIGHT), 2, NOW), BN | BS);
+    kelp_at(m, 5, 2, N);   // stops the N ray: the tail slot alone
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, STRAIGHT), 2, NOW), BS);
+}
+
+PT_TEST(childtask__ray_bent_cut_misses_and_a_head_ray_can_hit)
+{
+    mapping::Map m = seen_board(12, 12);
+    // child (4, 7) beside the parent's tail (5, 7): the S tail ray runs down column 5 into the parent; every head ray
+    // comes back to the parent
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, {{4, 7}, {5, 7}, {5, 6}, {5, 5}}), 1, NOW), 0);
+    // child (6, 5), (6, 6), (6, 7) beside the parent's column: the E head ray's first tile is the child, and the W
+    // head ray wraps round row 5 to it
+    const std::vector<int> body = tiles(m, {{6, 5}, {6, 6}, {6, 7}, {5, 7}, {5, 6}, {5, 5}});
+    CHECK_EQ(childtask::ray_hits_child(m, body, 3, NOW), BE | BW);
+    kelp_at(m, 5, 5, E);
+    kelp_at(m, 2, 5, W);
+    CHECK_EQ(childtask::ray_hits_child(m, body, 3, NOW), 0);   // kelp on both ways
+}
+
+PT_TEST(childtask__ray_length_two_parent_and_too_short_parents)
+{
+    mapping::Map m = seen_board(12, 12);
+    kelp_at(m, 5, 2, N);
+    const std::vector<int> body = tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}});
+    CHECK_EQ(childtask::ray_hits_child(m, body, 2, NOW), BS);   // the parent keeps (5, 6), (5, 5)
+    CHECK_EQ(childtask::ray_hits_child(m, body, 3, NOW), 0);    // the parent would keep 1 tile: no facing
+    CHECK_EQ(childtask::ray_hits_child(m, body, 0, NOW), 0);
+    CHECK_EQ(childtask::ray_hits_child(m, {-1, m.idx(5, 7), -1, m.idx(5, 5)}, 1, NOW), 0);   // unknown neck
+    // an unknown parent tail: the tail slot has no origin
+    CHECK_EQ(childtask::ray_hits_child(m, {m.idx(5, 8), -1, m.idx(5, 6), m.idx(5, 5)}, 1, NOW), 0);
+}
+
+PT_TEST(childtask__ray_tail_slot_goes_the_way_the_tail_points)
+{
+    // a bent 3-tile parent: head (5, 5) facing N, neck (5, 6), tail (6, 6) east of the neck, so the tail points E.
+    // The S slot (opposite the facing) leaves the tail going E, not S.
+    mapping::Map m = seen_board(12, 12);
+    // child (8, 6), (7, 6): on the tail's E line: the S slot hits
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, {{8, 6}, {7, 6}, {6, 6}, {5, 6}, {5, 5}}), 2, NOW), BS);
+    // child (6, 8), (6, 7): below the tail, where a ray going S would hit; the E ray runs along row 6 into the parent
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, {{6, 8}, {6, 7}, {6, 6}, {5, 6}, {5, 5}}), 2, NOW), 0);
+}
+
+PT_TEST(childtask__ray_portal_neck)
+{
+    // the neck (2, 2) links E through a portal to the head (8, 9): facing E, so the tail slot is W from the parent's
+    // tail (1, 2), whose W neighbour (0, 2) is the child
+    mapping::Map m = seen_board(12, 12);
+    m.nbr[static_cast<std::size_t>(m.idx(2, 2) * 4 + E)] = m.idx(8, 9);
+    kelp_at(m, 0, 2, W);   // keep the W head ray of row 9 and the wrap out of it
+    const std::vector<int> body = tiles(m, {{0, 2}, {1, 2}, {2, 2}, {8, 9}});
+    CHECK_EQ(childtask::facing(m, body), E);
+    CHECK_EQ(childtask::ray_hits_child(m, body, 1, NOW) & BW, BW);
+}
+
+PT_TEST(childtask__ray_another_dragon_or_unknown_portal_exit_is_a_miss)
+{
+    mapping::Map m = seen_board(12, 12);
+    m.occ[static_cast<std::size_t>(m.idx(5, 1))] = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, STRAIGHT), 2, NOW), BS);   // the N ray meets the enemy first
+    mapping::Map p = seen_board(12, 12);
+    p.nbr[static_cast<std::size_t>(p.idx(5, 3) * 4 + N)] = -2;               // an unknown portal exit on the N ray
+    CHECK_EQ(childtask::ray_hits_child(p, tiles(p, STRAIGHT), 2, NOW), BS);
+}
+
+PT_TEST(childtask__ray_only_sure_rays_count)
+{
+    // a fog tile, a tile seen last round, or an unknown edge on the N ray: miss, though the child lies beyond
+    for (int variant = 0; variant < 3; ++variant) {
+        pt::reset();
+        mapping::Map m = seen_board(12, 12);
+        if (variant == 0) m.last_seen[static_cast<std::size_t>(m.idx(5, 2))] = -1;
+        if (variant == 1) m.last_seen[static_cast<std::size_t>(m.idx(5, 2))] = NOW - 1;
+        if (variant == 2) m.edge[static_cast<std::size_t>(m.idx(5, 3) * 4 + N)] = 0;
+        CHECK_EQ(childtask::ray_hits_child(m, tiles(m, STRAIGHT), 2, NOW), BS);
+    }
+    // the edge between the parent's tail and the child never seen: the tail slot misses too
+    mapping::Map m = seen_board(12, 12);
+    kelp_at(m, 5, 2, N);
+    m.edge[static_cast<std::size_t>(m.idx(5, 7) * 4 + S)] = 0;
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, STRAIGHT), 2, NOW), 0);
+    // the child tile itself out of view: still a hit (only the tiles before it must be in view)
+    mapping::Map c = seen_board(12, 12);
+    kelp_at(c, 5, 2, N);
+    c.last_seen[static_cast<std::size_t>(c.idx(5, 8))] = -1;
+    CHECK_EQ(childtask::ray_hits_child(c, tiles(c, STRAIGHT), 2, NOW), BS);
+}
+
+// ---- word / send ----
+
+PT_TEST(childtask__word_packs_mask_and_target_and_symmetry_off_as_all_three)
+{
+    const mapping::Map m = seen_board(12, 12);
+    auto t = std::get<comm::TaskMsg>(*comm::decode(childtask::word(m, 0b010, m.idx(7, 3))));
+    CHECK_EQ(t.mask, 0b010);
+    CHECK(t.has);
+    CHECK_EQ(t.x, 7);
+    CHECK_EQ(t.y, 3);
+    t = std::get<comm::TaskMsg>(*comm::decode(childtask::word(m, 0, -1)));
+    CHECK_EQ(t.mask, 0b111);   // symmetry off: no information
+    CHECK(!t.has);
+}
+
+PT_TEST(childtask__send_on_every_slot_whose_ray_hits)
+{
+    // pre-split (5, 8) .. (5, 5) facing N, split 2: the S tail slot hits at once, the N head ray wraps down column 5
+    // to (5, 8): the word goes N and S, the same word on both
+    FakeCt ct(12, 12, {5, 5}, 4);
+    const mapping::Map m = seen_board(12, 12, {{10, 10}});
+    symmetry::sym.candidates = 0b101;
+    config::DEBUG = true;
+    CHECK(childtask::send(ct, m, split_body(tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}}), 2), NOW));
+    const auto s = sonars(ct);
+    CHECK_EQ(dirs_of(s), (std::vector<std::string>{"N", "S"}));
+    CHECK_EQ(s.at(1).msg.mask, 0b101);
+    CHECK(s.at(1).msg.has);
+    CHECK_EQ((std::pair<int, int>{s.at(1).msg.x, s.at(1).msg.y}), (std::pair<int, int>{10, 10}));
+    CHECK_EQ(s.at(0).msg.x, s.at(1).msg.x);
+    // the DEBUG map: 12 rows of 3 hex digits; the one unexplored tile (10, 10) is bit 2 of row 10's last digit
+    std::string rows;
+    for (int y = 0; y < 12; ++y) rows += std::string(y ? "/" : "") + (y == 10 ? "002" : "000");
+    CHECK_EQ(ct.logs, (Strs{"TASK sent NS 10,10 5", "TASK map 12 12 1 1 " + rows}));
+}
+
+PT_TEST(childtask__send_only_on_hitting_slots_and_no_fog_sends_no_target)
+{
+    for (auto [body, want] : std::vector<std::pair<std::vector<std::pair<int, int>>, std::vector<std::string>>>{
+             {{{5, 3}, {5, 4}, {5, 5}}, {"N", "S"}},    // facing S: tail slot N, the S head ray wraps to (5, 3)
+             {{{3, 5}, {4, 5}, {5, 5}}, {"E", "W"}}}) {  // facing E: tail slot W, the E head ray wraps to (3, 5)
+        pt::reset();
+        FakeCt ct(12, 12, {5, 5});
+        mapping::Map m = seen_board(12, 12);
+        CHECK(childtask::send(ct, m, split_body(tiles(m, body), 1), NOW));
+        const auto s = sonars(ct);
+        CHECK_EQ(dirs_of(s), want);
+        CHECK(!s.at(0).msg.has);              // nothing unexplored: the symmetry only
+        CHECK_EQ(s.at(0).msg.mask, 0b111);    // a fresh symmetry
+    }
+    // kelp E of the head: only the tail slot W is left
+    FakeCt ct(12, 12, {5, 5});
+    mapping::Map m = seen_board(12, 12);
+    m.set_edge(m.idx(5, 5), E, 2, -1);
+    CHECK(childtask::send(ct, m, split_body(tiles(m, {{3, 5}, {4, 5}, {5, 5}}), 1), NOW));
+    CHECK_EQ(dirs_of(sonars(ct)), (std::vector<std::string>{"W"}));
+}
+
+PT_TEST(childtask__send_nothing_without_a_split_with_task_off_or_when_no_ray_hits)
+{
+    FakeCt ct(12, 12, {5, 5});
+    mapping::Map m = seen_board(12, 12, {{2, 2}});
+    const std::vector<int> straight = tiles(m, {{5, 7}, {5, 6}, {5, 5}});
+    selfbody::SelfBody moved;
+    moved.tiles = straight;
+    moved.last_action = move_action({D::NORTH});
+    CHECK(!childtask::send(ct, m, moved, NOW));
+    CHECK(!childtask::send(ct, m, selfbody::SelfBody(), NOW));   // no action at all
+    hp::CHILD_TASK = false;
+    CHECK(!childtask::send(ct, m, split_body(straight, 1), NOW));
+    hp::CHILD_TASK = true;
+    config::DEBUG = true;
+    // a bent cut (child (4, 7) beside the parent's tail (5, 7)): every ray misses, the split is not ours to stop
+    CHECK(!childtask::send(ct, m, split_body(tiles(m, {{4, 7}, {5, 7}, {5, 6}, {5, 5}}), 1), NOW));
+    CHECK(!childtask::send(ct, m, split_body({-1, m.idx(5, 6), m.idx(5, 5)}, 1), NOW));   // unknown child tile
+    CHECK(sonars(ct).empty());
+    CHECK_EQ(ct.logs, (Strs{"TASK miss 100", "TASK miss 100"}));
+}
+
+PT_TEST(childtask__send_through_predict_after_a_real_split)
+{
+    // length 4 north-facing body (5, 8) .. (5, 5); split 2: the parent keeps (5, 6), (5, 5)
+    FakeCt ct(12, 12, {5, 5}, 4);
+    mapping::Map m = seen_board(12, 12, {{0, 10}});
+    m.set_edge(m.idx(5, 5), N, 2, -1);   // the N head ray can't wrap round: the tail slot alone
+    selfbody::SelfBody body;
+    body.tiles = tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}});
+    body.length = 4;
+    actions::split(ct, 2);
+    body.predict(ct, m);
+    CHECK_EQ(*body.predicted, tiles(m, {{5, 6}, {5, 5}}));
+    ct.sent.clear();
+    CHECK(childtask::send(ct, m, body, NOW));
+    const auto s = sonars(ct);
+    CHECK_EQ(dirs_of(s), (std::vector<std::string>{"S"}));
+    CHECK_EQ((std::pair<int, int>{s.at(0).msg.x, s.at(0).msg.y}), (std::pair<int, int>{0, 10}));
+}
+
+PT_TEST(childtask__send_with_resolved_symmetry_skips_mirror_seen_fog)
+{
+    // 13 x 13, FLIP_LR maps x to 12 - x (even stays even). Fog at (2, 2) (its mirror (10, 2) was seen) and at
+    // (4, 8) + (8, 8) (mirrors of each other)
+    FakeCt ct(13, 13, {5, 5});
+    const mapping::Map m = seen_board(13, 13, {{2, 2}, {4, 8}, {8, 8}});
+    symmetry::sym.candidates = 1 << symmetry::FLIP_LR;
+    CHECK(childtask::send(ct, m, split_body(tiles(m, {{5, 7}, {5, 6}, {5, 5}}), 1), NOW));
+    const auto s = sonars(ct);
+    CHECK(!s.empty());
+    CHECK_EQ(s.at(0).msg.mask, 1 << symmetry::FLIP_LR);
+    // (2, 2) is not a point; k = 2 over (4, 8) and (8, 8): sizes 1, 1, cluster 0 = the point nearest the head
+    CHECK_EQ(s.at(0).msg.x, 4);
+    CHECK_EQ(s.at(0).msg.y, 8);
+}
+
+// ---- receive ----
+
+PT_TEST(childtask__receive_ands_the_mask_and_keeps_the_target)
+{
+    FakeCt ct(12, 12, {5, 5});
+    mapping::Map m = seen_board(12, 12);
+    ct.sonar_in = {comm::encode_status(1, 2, 3), childtask::word(m, 0b110, m.idx(9, 4)),
+                   childtask::word(m, 0b001, m.idx(1, 1))};   // only the first TASK word counts
+    symmetry::sym.candidates = 0b011;
+    config::DEBUG = true;
+    childtask::receive(ct, m, NOW);
+    CHECK_EQ(symmetry::sym.candidates, 0b010);
+    CHECK_EQ(childtask::target, m.idx(9, 4));
+    CHECK_EQ(childtask::birth_round, NOW);
+    CHECK_EQ(ct.logs, (Strs{"TASK heard 6 9,4"}));
+    // a one-bit mask resolves in this turn's sym.update
+    symmetry::sym.update(m, NOW);
+    CHECK_EQ(symmetry::sym.resolved(), symmetry::FLIP_TB);
+    CHECK_EQ(symmetry::sym.resolved_round, NOW);
+}
+
+PT_TEST(childtask__receive_a_contradicting_mask_keeps_our_own)
+{
+    FakeCt ct(12, 12, {5, 5});
+    const mapping::Map m = seen_board(12, 12);
+    ct.sonar_in = {childtask::word(m, 0b100, -1)};
+    symmetry::sym.candidates = 0b011;
+    config::DEBUG = true;
+    childtask::receive(ct, m, NOW);
+    CHECK_EQ(symmetry::sym.candidates, 0b011);
+    CHECK_EQ(childtask::target, -1);   // has = 0
+    CHECK_EQ(childtask::birth_round, -1);
+    CHECK_EQ(ct.logs, (Strs{"TASK heard 4 none"}));
+}
+
+PT_TEST(childtask__receive_first_turn_only)
+{
+    FakeCt ct(12, 12, {5, 5});
+    const mapping::Map m = seen_board(12, 12);
+    config::DEBUG = true;
+    childtask::receive(ct, m, NOW);   // first turn: no TASK word
+    CHECK_EQ(ct.logs, (Strs{"TASK none"}));
+    ct.sonar_in = {childtask::word(m, 0b001, m.idx(9, 4))};
+    childtask::receive(ct, m, NOW + 1);   // a later turn: ignored
+    CHECK_EQ(symmetry::sym.candidates, 0b111);
+    CHECK_EQ(childtask::target, -1);
+    CHECK_EQ(ct.logs, (Strs{"TASK none"}));
+}
+
+PT_TEST(childtask__receive_a_target_off_the_map_is_dropped)
+{
+    // a 12 x 12 map: x = 40 can't be ours; the mask still counts
+    FakeCt ct(12, 12, {5, 5});
+    const mapping::Map m = seen_board(12, 12);
+    ct.sonar_in = {comm::encode_task(0b001, true, 40, 3)};
+    childtask::receive(ct, m, NOW);
+    CHECK_EQ(childtask::target, -1);
+    CHECK_EQ(symmetry::sym.candidates, 0b001);
+}
+
+// ---- the walk (act) ----
+
+namespace {
+
+struct Board {
+    FakeCt ct;            // only collects what act() sends
+    mapping::Map m;
+    std::vector<int> body;   // tail first
+    int head;
+};
+
+// 30 x 30, every edge seen and open, all seen in round now, nothing spawning; our length-3 dragon with its head on
+// (10, 10) facing north (neck (10, 11), tail (10, 12)). We are team 0, id 5. The walk's target is (20, 10), heard in
+// round `born`.
+Board walk_board(int born = NOW, int now = NOW)
+{
+    Board b{FakeCt(30, 30, {10, 10}, 3, 5), see_all(blank(30, 30, now)), {}, 0};
+    b.m.my_id = 5;
+    b.m.my_team = 0;
+    b.body = tiles(b.m, {{10, 12}, {10, 11}, {10, 10}});
+    stamp_self(b.m, b.body);
+    b.head = b.m.idx(10, 10);
+    childtask::target = b.m.idx(20, 10);
+    childtask::birth_round = born;
+    return b;
+}
+
+void kelp(mapping::Map& m, int x, int y, int d) { m.set_edge(m.idx(x, y), d, 2, -1); }
+
+// A dragon body segment (id 9, team B) on (x, y), seen this round.
+void dragon(mapping::Map& m, int x, int y)
+{
+    const int i = m.idx(x, y);
+    m.occ.at(static_cast<std::size_t>(i)) = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
+    m.last_seen.at(static_cast<std::size_t>(i)) = NOW;
+}
+
+// Kelp round (20, 10) on N, E, S: the only way in is from (19, 10).
+void pocket(mapping::Map& m)
+{
+    kelp(m, 20, 10, N);
+    kelp(m, 20, 10, E);
+    kelp(m, 20, 10, S);
+}
+
+bool act(Board& b, int now = NOW) { return childtask::act(b.ct, b.m, b.body, b.head, now); }
+
+}  // namespace
+
+PT_TEST(childtask__act_off_cases_touch_nothing)
+{
+    auto b = walk_board();
+    childtask::blocked = 2;
+    CHECK(!childtask::act(b.ct, b.m, b.body, -1, NOW));
+    CHECK(!childtask::act(b.ct, b.m, {}, b.head, NOW));
+    hp::CHILD_TASK = false;
+    CHECK(!act(b));
+    hp::CHILD_TASK = true;
+    childtask::done = true;
+    CHECK(!act(b));
+    childtask::done = false;
+    const int t = childtask::target;
+    childtask::target = -1;
+    CHECK(!act(b));
+    childtask::target = t;
+    CHECK_EQ(childtask::blocked, 2);
+    CHECK(!childtask::done);
+    CHECK(actions::take() == std::nullopt);
+}
+
+PT_TEST(childtask__act_walks_towards_the_target)
+{
+    auto b = walk_board();
+    childtask::blocked = 3;
+    CHECK(act(b));
+    CHECK_EQ(actions::take(), move_action({D::EAST}));
+    CHECK_EQ(childtask::blocked, 0);
+    CHECK(!childtask::done);
+}
+
+PT_TEST(childtask__act_reached_once_in_view)
+{
+    auto b = walk_board();
+    childtask::target = b.m.idx(13, 13);   // 3 away on both axes: in the 7x7 view
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK end reached"}));
+    CHECK(!act(b));                        // a done walk never restarts
+    CHECK_EQ(b.ct.logs, (Strs{"TASK end reached"}));
+    CHECK(actions::take() == std::nullopt);
+}
+
+PT_TEST(childtask__act_time_runs_out_after_max_w_h_rounds)
+{
+    auto b = walk_board(NOW - 20);         // deadline = NOW + 10: 10 rounds left, W = 10: walks this round
+    CHECK(act(b));
+    actions::take();
+    config::DEBUG = true;
+    CHECK(!act(b, NOW + 11));              // now > birth_round + max(w, h)
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK end time"}));
+}
+
+PT_TEST(childtask__act_walled_target_ends_at_once)
+{
+    auto b = walk_board();
+    pocket(b.m);
+    kelp(b.m, 20, 10, W);
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK end wall"}));
+    CHECK(actions::take() == std::nullopt);
+}
+
+PT_TEST(childtask__act_late_when_the_path_needs_more_rounds_than_are_left)
+{
+    // W = 10 at 1 free step a round, 5 rounds left
+    auto b = walk_board(NOW - 25);
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK end late"}));
+    // 10 rounds left: on time
+    pt::reset();
+    auto c = walk_board(NOW - 20);
+    CHECK(act(c));
+}
+
+PT_TEST(childtask__act_dragon_blocked_waits_then_ends_on_the_fifth_run)
+{
+    auto b = walk_board();
+    pocket(b.m);
+    dragon(b.m, 19, 10);   // the only way in
+    for (int run = 1; run < hp::TASK_BLOCKED_TURNS; ++run) {
+        CHECK(!act(b));
+        CHECK_EQ(childtask::blocked, run);
+        CHECK(!childtask::done);
+    }
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK blocked 20,10 5", "TASK end blocked"}));
+    CHECK(actions::take() == std::nullopt);
+}
+
+PT_TEST(childtask__act_found_path_resets_blocked)
+{
+    auto b = walk_board();
+    pocket(b.m);
+    dragon(b.m, 19, 10);
+    for (int run = 1; run <= 3; ++run) CHECK(!act(b));
+    CHECK_EQ(childtask::blocked, 3);
+    b.m.occ.at(static_cast<std::size_t>(b.m.idx(19, 10))) = 0;   // it moved away
+    CHECK(act(b));
+    CHECK_EQ(childtask::blocked, 0);
+}
+
+PT_TEST(childtask__act_empty_plan_counts_as_blocked)
+{
+    // the one free step east ends on (11, 10), next to a length-1 enemy head on (11, 9) we outsize (E1): the plan is
+    // empty, nothing is sent, the run counts as blocked; the TASK_BLOCKED_TURNS-th run in a row ends the walk
+    auto b = walk_board();
+    const int e = b.m.idx(11, 9);
+    b.m.occ.at(static_cast<std::size_t>(e)) = static_cast<int>(mapping::pack_occ(1, 1, 3, 9));
+    b.m.enemy_view.push_back(e);
+    enemy_length::enemies.table.set(9, std::make_tuple(NOW, true, 1));
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK_EQ(childtask::blocked, 1);
+    CHECK_EQ(b.ct.logs, (Strs{"RERANK task 100 20,10 enemy"}));
+    for (int run = 2; run <= hp::TASK_BLOCKED_TURNS; ++run) CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK(actions::take() == std::nullopt);
+}
+
+PT_TEST(childtask__act_portal_rule_takes_a_near_unlinked_portal)
+{
+    // an unlinked portal on our west side: d = 1, 2 * 1 < W = 10, in time: the blind step west
+    auto b = walk_board();
+    const std::size_t slot = static_cast<std::size_t>(b.head * 4 + W);
+    b.m.edge[slot] = 3;
+    b.m.nbr[slot] = -2;
+    CHECK(act(b));
+    CHECK_EQ(actions::take(), move_action({D::WEST}));
+    // off: the walk goes east
+    pt::reset();
+    auto c = walk_board();
+    c.m.edge[static_cast<std::size_t>(c.head * 4 + W)] = 3;
+    c.m.nbr[static_cast<std::size_t>(c.head * 4 + W)] = -2;
+    hp::TASK_PORTAL_FACTOR = 0;
+    CHECK(act(c));
+    CHECK_EQ(actions::take(), move_action({D::EAST}));
+}
+
+PT_TEST(childtask__act_portal_rule_skips_a_crossing_not_worth_it)
+{
+    // the target 4 east (just out of view), W = 4; an unlinked portal on the west side, d = 1: with factor 4,
+    // 4 * 1 < 4 fails, so the walk goes east
+    auto b = walk_board();
+    childtask::target = b.m.idx(14, 10);
+    b.m.edge[static_cast<std::size_t>(b.head * 4 + W)] = 3;
+    b.m.nbr[static_cast<std::size_t>(b.head * 4 + W)] = -2;
+    hp::TASK_PORTAL_FACTOR = 4;
+    CHECK(act(b));
+    CHECK_EQ(actions::take(), move_action({D::EAST}));
+}
+
+PT_TEST(childtask__crossing_bound_rules)
+{
+    CHECK_EQ(childtask::crossing_bound(10, 2, 100, 1), 4);    // 2 * d < 10
+    CHECK_EQ(childtask::crossing_bound(-1, 2, 7, 2), 14);     // walled: the time bound only
+    CHECK_EQ(childtask::crossing_bound(10, 2, 3, 1), 3);      // the time bound is tighter
+    CHECK_EQ(childtask::crossing_bound(10, 0, 3, 1), 0);
+    CHECK_EQ(childtask::crossing_bound(10, 2, 0, 1), 0);
+    CHECK_EQ(childtask::crossing_bound(1, 2, 5, 1), 0);
+}
+
+PT_TEST(childtask__act_portal_rule_empty_plan_counts_as_blocked)
+{
+    // the crossing is our self_wall slot (our unseen neck lies behind it): nearest_crossing still offers it, plan_turn
+    // refuses it (FAIL_NO_STEP): nothing is sent, the run counts as blocked like an empty walk plan
+    auto b = walk_board();
+    const std::size_t slot = static_cast<std::size_t>(b.head * 4 + W);
+    b.m.edge[slot] = 3;
+    b.m.nbr[slot] = -2;
+    b.m.self_wall = static_cast<int>(slot);
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK_EQ(childtask::blocked, 1);
+    CHECK(!childtask::done);
+    CHECK(actions::take() == std::nullopt);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK portal " + std::to_string(b.head) + " 3 1 10", "RERANK task 100 10,10 no_step"}));
+}

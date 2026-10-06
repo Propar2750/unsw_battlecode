@@ -15,8 +15,8 @@ int checksum(std::uint64_t word)
 
 std::uint64_t _seal(int typ, const std::vector<std::pair<std::int64_t, int>>& fields)
 {
-    std::uint64_t word = static_cast<std::uint64_t>(typ) << 61;
-    int pos = 61;
+    std::uint64_t word = static_cast<std::uint64_t>(typ) << 60;   // spec 2026-10-06-child-task §1: a 4-bit type
+    int pos = 60;
     for (const auto& f : fields) {
         pos -= f.second;
         if (pos < 0) throw std::invalid_argument("negative shift count");
@@ -98,49 +98,56 @@ std::uint64_t encode_probe(int x, int y, int length, int stuck, int intent)
     return _seal(TYPE_PORTAL_PROBE, {{x, 6}, {y, 6}, {std::min(length, MAX_LENGTH), 10}, {stuck & 1, 1}, {intent & 1, 1}});
 }
 
+std::uint64_t encode_task(int mask, bool has, int x, int y)
+{
+    return _seal(TYPE_TASK, {{mask, 3}, {has ? 1 : 0, 1}, {has ? x : 0, 6}, {has ? y : 0, 6}});
+}
+
 std::optional<Decoded> decode(std::uint64_t word)
 {
     // word < 0 and word >> 64 cannot happen for a uint64
     if (static_cast<int>(word & 0x3F) != checksum(word)) return std::nullopt;
-    const int typ = static_cast<int>(word >> 61);
+    const int typ = static_cast<int>(word >> 60);   // 4 bits: 9..15 fall through to nothing
     auto f6 = [&](int shift) { return static_cast<int>((word >> shift) & 0x3F); };
     auto f2 = [&](int shift) { return static_cast<int>((word >> shift) & 3); };
     switch (typ) {
         case TYPE_QUEEN_POS:
-            return Decoded{QueenPosMsg{f6(55), f6(49), f2(47)}};
+            return Decoded{QueenPosMsg{f6(54), f6(48), f2(46)}};
         case TYPE_ENEMIES: {
-            const int n = f2(59) + 1;
+            const int n = f2(58) + 1;
             if (n > MAX_REPORTED) return std::nullopt;
             EnemiesMsg m;
-            for (int i = 0; i < n; ++i) m.xys.push_back({f6(53 - 12 * i), f6(47 - 12 * i)});
-            m.r4 = f2(21); m.qx = f6(15); m.qy = f6(9); m.qr4 = f2(7);
+            for (int i = 0; i < n; ++i) m.xys.push_back({f6(52 - 12 * i), f6(46 - 12 * i)});
+            m.r4 = f2(20); m.qx = f6(14); m.qy = f6(8); m.qr4 = f2(6);
             return Decoded{m};
         }
         case TYPE_STATUS:
-            return Decoded{StatusMsg{f6(55), f6(49), static_cast<int>((word >> 39) & 0x3FF)}};
+            return Decoded{StatusMsg{f6(54), f6(48), static_cast<int>((word >> 38) & 0x3FF)}};
         case TYPE_DISTRESS: {
-            const int n = f2(59) + 1;
+            const int n = f2(58) + 1;
             if (n > MAX_DISTRESS) return std::nullopt;
             DistressMsg m;
-            for (int i = 0; i < n; ++i) m.ids.push_back(static_cast<int>((word >> (43 - 16 * i)) & 0xFFFF));
+            for (int i = 0; i < n; ++i) m.ids.push_back(static_cast<int>((word >> (42 - 16 * i)) & 0xFFFF));
             return Decoded{m};
         }
         case TYPE_PEARL_CLAIM: {
-            const int n = f2(59) + 1;                  // 1..4: every count fits MAX_CLAIMS
+            const int n = f2(58) + 1;                  // 1..4: every count fits MAX_CLAIMS
             PearlClaimMsg m;
-            for (int i = 0; i < n; ++i) m.xys.push_back({f6(53 - 12 * i), f6(47 - 12 * i)});
+            for (int i = 0; i < n; ++i) m.xys.push_back({f6(52 - 12 * i), f6(46 - 12 * i)});
             return Decoded{m};
         }
         case TYPE_QUEEN_CLAIM: {
-            const int n = f2(45) + 1;
+            const int n = f2(44) + 1;
             if (n > MAX_QUEEN_CLAIMS) return std::nullopt;
-            QueenClaimMsg m{f6(55), f6(49), f2(47), {}};
-            for (int i = 0; i < n; ++i) m.xys.push_back({f6(39 - 12 * i), f6(33 - 12 * i)});
+            QueenClaimMsg m{f6(54), f6(48), f2(46), {}};
+            for (int i = 0; i < n; ++i) m.xys.push_back({f6(38 - 12 * i), f6(32 - 12 * i)});
             return Decoded{m};
         }
         case TYPE_PORTAL_PROBE:
-            return Decoded{PortalProbeMsg{f6(55), f6(49), static_cast<int>((word >> 39) & 0x3FF),
-                                          static_cast<int>((word >> 38) & 1), static_cast<int>((word >> 37) & 1)}};
+            return Decoded{PortalProbeMsg{f6(54), f6(48), static_cast<int>((word >> 38) & 0x3FF),
+                                          static_cast<int>((word >> 37) & 1), static_cast<int>((word >> 36) & 1)}};
+        case TYPE_TASK:
+            return Decoded{TaskMsg{static_cast<int>((word >> 57) & 7), ((word >> 56) & 1) != 0, f6(50), f6(44)}};
     }
     return std::nullopt;
 }
