@@ -141,7 +141,7 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
         if (config::DEBUG) ct.output_log("TASK miss", now);
         return false;
     }
-    const fogclusters::Target t = fogclusters::target(m, body.tiles.back(), symmetry::sym.resolved());
+    const fogclusters::Target t = fogclusters::target(m, symmetry::sym.resolved());
     const std::uint64_t w = word(m, symmetry::sym.candidates, t.tile);
     std::string names;
     for (int d = 0; d < 4; ++d)

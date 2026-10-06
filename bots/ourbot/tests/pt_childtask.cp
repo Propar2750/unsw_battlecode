@@ -302,7 +302,8 @@ PT_TEST(childtask__send_with_resolved_symmetry_skips_mirror_seen_fog)
     const auto s = sonars(ct);
     CHECK(!s.empty());
     CHECK_EQ(s.at(0).msg.mask, 1 << symmetry::FLIP_LR);
-    // (2, 2) is not a point; k = 2 over (4, 8) and (8, 8): sizes 1, 1, cluster 0 = the point nearest the head
+    // (2, 2) is not a point; k = 2 over (4, 8) and (8, 8): sizes 1, 1; cluster 0 = the point nearest the map centre
+    // (6, 6): both are 8 away, the lower tile (4, 8)
     CHECK_EQ(s.at(0).msg.x, 4);
     CHECK_EQ(s.at(0).msg.y, 8);
 }

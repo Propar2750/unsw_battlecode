@@ -31,7 +31,7 @@ struct Coords {
 };
 
 // kmeans on precomputed coordinates (see the header).
-Run kmeans_xy(const mapping::Map& m, const Coords& xy, int k, int start)
+Run kmeans_xy(const mapping::Map& m, const Coords& xy, int k)
 {
     Run r;
     const int n = static_cast<int>(xy.x.size());
@@ -42,18 +42,16 @@ Run kmeans_xy(const mapping::Map& m, const Coords& xy, int k, int start)
         const double dx = px[p] - x, dy = py[p] - y;
         return dx * dx + dy * dy;
     };
-    // farthest-point init
+    // farthest-point init, seeded at the map centre (revision 3, R3.4)
     std::vector<int> centres;
     int first = 0;
-    if (start >= 0) {
-        const double sx = start % m.w, sy = start / m.w;
-        double best = d2(0, sx, sy);
-        for (int p = 1; p < n; ++p) {   // ascending tiles: a strict < keeps the lower index
-            const double d = d2(p, sx, sy);
-            if (d < best) {
-                best = d;
-                first = p;
-            }
+    const double mx = (m.w - 1) / 2, my = (m.h - 1) / 2;   // integer halves: the centre tile, rounded down
+    double best = d2(0, mx, my);
+    for (int p = 1; p < n; ++p) {   // ascending tiles: a strict < keeps the lower index
+        const double d = d2(p, mx, my);
+        if (d < best) {
+            best = d;
+            first = p;
         }
     }
     centres.push_back(first);
@@ -137,9 +135,9 @@ std::vector<int> points(const mapping::Map& m, int resolved)
     return pts;
 }
 
-Run kmeans(const mapping::Map& m, const std::vector<int>& pts, int k, int start)
+Run kmeans(const mapping::Map& m, const std::vector<int>& pts, int k)
 {
-    return kmeans_xy(m, Coords(m, pts), k, start);
+    return kmeans_xy(m, Coords(m, pts), k);
 }
 
 int snap(const mapping::Map& m, const std::vector<int>& pts, const Run& r, int c)
@@ -158,12 +156,12 @@ int snap(const mapping::Map& m, const std::vector<int>& pts, const Run& r, int c
     return best;
 }
 
-Target target(const mapping::Map& m, int start, int resolved)
+Target target(const mapping::Map& m, int resolved)
 {
     const std::vector<int> pts = points(m, resolved);
     if (pts.empty()) return {};
     const int k = std::min(std::max(1, hp::TASK_K), static_cast<int>(pts.size()));
-    const Run r = kmeans_xy(m, Coords(m, pts), k, start);
+    const Run r = kmeans_xy(m, Coords(m, pts), k);
     int big = 0;
     for (int c = 1; c < k; ++c)   // strict >: the lower cluster index on a tie
         if (r.sizes[static_cast<std::size_t>(c)] > r.sizes[static_cast<std::size_t>(big)]) big = c;

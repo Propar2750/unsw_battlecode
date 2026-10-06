@@ -52,7 +52,7 @@ std::uint64_t word(const mapping::Map& m, int candidates, int target);
 // (body.last_action, so every split path counts: rule 1, pocket, POCKET, HEAD, queen) was a split of k, send the TASK
 // word on every slot in ray_hits_child(m, body.tiles, k, now) (body.tiles is still this turn's pre-split body). It is
 // printed last, so on those slots it replaces the intel word or a probe; other slots are unchanged. The target is
-// fogclusters::target from the head (the parent keeps it) with the resolved symmetry, computed only when a slot hits.
+// fogclusters::target with the resolved symmetry (k-means seeded at the map centre), computed only when a slot hits.
 // No slot hits (only an ungated split): nothing is sent (DEBUG "TASK miss <now>"). DEBUG: "TASK sent <slots, e.g.
 // NS> <x,y|none> <mask>", then "TASK map <w> <h> <k> <sizes a,b,c|-> <hex rows>" (the unexplored bitmap the target was
 // computed from: one hex string per row joined by '/', x = 0 the high bit of the first digit). True iff sent.
