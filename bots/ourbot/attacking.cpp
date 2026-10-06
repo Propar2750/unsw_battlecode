@@ -1,12 +1,15 @@
 // Port of attacking.py. Spec docs/specs/cpp-port/attacking.md.
 #include "attacking.hpp"
 #include "actions.hpp"
+#include "childtask.hpp"
 #include "enemy_length.hpp"
 #include "hyperparameters.hpp"
 #include "pathfinding.hpp"
 #include "pyutil.hpp"
 #include "safety.hpp"
 #include <algorithm>
+#include <functional>
+#include <set>
 #include <tuple>
 #include <vector>
 
@@ -163,6 +166,67 @@ std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vec
     // lead change if our side eats every drop (a dead dragon of length L drops ceil(L/2))
     if (b + (b + 1) / 2 + (*a + 1) / 2 - my_length <= 0) return std::nullopt;
     return dirs;
+}
+
+bool child_sure(const mapping::Map& m, int child_head, int enemy_id, int k, int now)
+{
+    if (child_head < 0) return false;
+    const auto [cx, cy] = m.xy(child_head);
+    const int r = unswbc::Constants::VISION_RADIUS;
+    std::set<int> window;
+    for (int dy = -r; dy <= r; ++dy)
+        for (int dx = -r; dx <= r; ++dx) window.insert(m.idx(py_mod(cx + dx, m.w), py_mod(cy + dy, m.h)));
+    bool head_in = false;
+    int segs = 0;
+    for (int t : window) {
+        const std::size_t i = static_cast<std::size_t>(t);
+        if (m.last_seen[i] != now) return false;
+        const int v = m.occ[i];
+        if (v == 0 || (v >> 5) != enemy_id || !m.is_enemy(t, now, 0)) continue;
+        ++segs;
+        if (v & 4) head_in = true;
+    }
+    return head_in && segs > k;
+}
+
+std::optional<TailAttack> find_tail(const unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles,
+                                    int now)
+{
+    if (!hp::TAIL_ATTACK || tiles.empty() || tiles.back() < 0) return std::nullopt;
+    const auto& table = enemy_length::enemies.table;
+    std::vector<std::tuple<int, int, int>> cands;   // (est_length_min, head tile, id)
+    for (int t : m.enemy_view) {
+        const int v = m.occ.at(static_cast<std::size_t>(t));
+        if (!(v & 4)) continue;
+        const int id = v >> 5;
+        if (table.contains(id)) cands.emplace_back(std::get<2>(table.get(id)), t, id);
+    }
+    std::sort(cands.begin(), cands.end(), std::greater<>());
+    const int L = static_cast<int>(tiles.size());
+    for (int k = 2; k <= L - 2; ++k) {
+        if (!actions::may_split(ct, k, false)) continue;
+        int ray = -1;   // ray_hits_child for this k, once
+        for (const auto& [b, target, id] : cands) {
+            const auto dirs = child_sprint(m, tiles, k, target, now);
+            if (!dirs || dirs->empty()) continue;
+            std::vector<int> path;
+            int t = tiles[0];
+            for (int d : *dirs) {
+                t = m.nbr[static_cast<std::size_t>(t * 4 + d)];
+                if (t < 0) break;
+                path.push_back(t);
+            }
+            if (t < 0) continue;
+            const std::optional<int> a = hit_length(m, child_body(tiles, k), path);
+            if (!a) continue;
+            if (b + (b + 1) / 2 + (*a + 1) / 2 - k <= 0) continue;   // the drops don't pay for the child
+            if (ray < 0) ray = childtask::ray_hits_child(m, tiles, k, now);
+            const bool sure = child_sure(m, tiles[0], id, k, now);
+            if (ray == 0 && !sure) continue;   // the child would neither hear the order nor attack on its own
+            return TailAttack{k, target, id, ray, sure};
+        }
+    }
+    return std::nullopt;
 }
 
 void attack(unswbc::Controller& ct, const std::vector<int>& dirs)

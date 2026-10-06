@@ -36,6 +36,28 @@ std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::ve
 // b + ceil(b/2) + ceil(a'/2) - my_length > 0. TRADE_ATTACK false, head < 0, empty body, no length record: None.
 std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                            int now, int my_length);
+// spec 2026-10-07-tail-attack §2: the split find_tail chose. route_mask: the sonar slots whose ray reaches the child
+// (childtask::ray_hits_child; 0 = none); sure: the child's own find_attack will fire (child_sure).
+struct TailAttack {
+    int k;
+    int target;      // E's head tile
+    int enemy_id;
+    int route_mask;
+    bool sure;
+};
+// spec 2026-10-07-tail-attack §2.4: a new child's first turn sees E as longer than itself, so its find_attack fires:
+// every tile of the 7x7 window round child_head (wrapped; each tile once, also on maps under 7 wide or high) is in
+// this turn's view, E's head is among them, and E's tiles there (enemy, occ id == enemy_id) number more than k.
+// child_head < 0: false.
+bool child_sure(const mapping::Map& m, int child_head, int enemy_id, int k, int now);
+// spec 2026-10-07-tail-attack §2: the smallest split k (2 .. L-2) whose child can ram an enemy head in view. Within a
+// k the enemies go longest first (est_length_min, then tile, descending: find_attack's order); no length record:
+// skipped. Accepted when may_split(ct, k, false), child_sprint finds a sprint, the drops pay (b + ceil(b/2) +
+// ceil(a/2) - k > 0, a = hit_length of the child's sprint) and the child will act: ray_hits_child != 0 or child_sure.
+// No length gate against E: the child may be longer. None: TAIL_ATTACK off, an empty body, an unknown head, L < 4,
+// or nothing accepted.
+std::optional<TailAttack> find_tail(const unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles,
+                                    int now);
 // attacking.py:134. One move, or a sprint.
 void attack(unswbc::Controller& ct, const std::vector<int>& dirs);
 // attacking.py:143. The enemy queen's head tile in view this round, else -1.

@@ -475,3 +475,145 @@ PT_TEST(attacking__test_child_sprint_bad_k_and_unknown_child_tile)
     body[1] = -1;
     CHECK(attacking::child_sprint(b.m, body, 2, t, NOW) == std::nullopt);
 }
+
+// --- tail attack (spec 2026-10-07-tail-attack §2): find_tail and the sure test ---
+
+namespace {
+// A FakeCt for may_split: our length n, one dragon, limit 10.
+FakeCt tail_ct(int n) { return FakeCt(12, 20, {5, 7}, n); }
+
+// tail first (4,13) (4,12) (5,12) (5,11) (5,10) (5,9) (5,8) (5,7), head (5,7) facing north. A split of 2 cuts at
+// the bend: the parent's tail (5,12) points S down an empty column, so no ray reaches the child (4,13) (4,12).
+// E (id 11): head (3,13) right of the child's head, body (3,14) (3,15).
+Board bend_with_enemy(int body_segments)
+{
+    auto b = board({{4, 13}, {4, 12}, {5, 12}, {5, 11}, {5, 10}, {5, 9}, {5, 8}, {5, 7}}, 12, 20);
+    enemy_in_view(b.m, 3, 13, 11, 3);
+    if (body_segments >= 1) enemy_body_in_view(b.m, 3, 14, 11);
+    if (body_segments >= 2) enemy_body_in_view(b.m, 3, 15, 11);
+    return b;
+}
+}  // namespace
+
+PT_TEST(attacking__test_find_tail_smallest_k_by_the_ray)
+{
+    auto b = tall(6);   // tail (5, 12)
+    FakeCt ct = tail_ct(6);
+    const int t = enemy_in_view(b.m, 5, 13, 11, 3);
+    const auto r = attacking::find_tail(ct, b.m, b.body, NOW);
+    CHECK(r.has_value());
+    CHECK_EQ(r->k, 2);
+    CHECK_EQ(r->target, t);
+    CHECK_EQ(r->enemy_id, 11);
+    CHECK_EQ(r->route_mask, 1 << S);   // the parent's tail (5,10) points S at the child
+    CHECK(!r->sure);                   // one segment in the window, not > 2
+}
+
+PT_TEST(attacking__test_find_tail_takes_the_next_k_when_the_smaller_cannot_reach)
+{
+    auto b = tall(6);
+    FakeCt ct = tail_ct(6);
+    enemy_in_view(b.m, 5, 14, 11, 3);   // two steps: length 2 can't pay
+    const auto r = attacking::find_tail(ct, b.m, b.body, NOW);
+    CHECK(r.has_value());
+    CHECK_EQ(r->k, 3);
+}
+
+PT_TEST(attacking__test_find_tail_payoff)
+{
+    // tall(8): tail (5,14); E three steps away at (5,17). k = 2, 3 can't reach; k = 4 hits at a' = 3, k = 5 at 5,
+    // k = 6 at 6. b = 1: 1 + 1 + 2 - 4 = 0, 1 + 1 + 3 - 5 = 0, 1 + 1 + 3 - 6 < 0: none. b = 2: k = 4 (2 + 1 + 2 - 4 = 1).
+    auto b = tall(8);
+    FakeCt ct = tail_ct(8);
+    enemy_in_view(b.m, 5, 17, 11, 1);
+    CHECK(attacking::find_tail(ct, b.m, b.body, NOW) == std::nullopt);
+    enemy_length::enemies.table.set(11, {NOW, false, 2});
+    const auto r = attacking::find_tail(ct, b.m, b.body, NOW);
+    CHECK(r.has_value());
+    CHECK_EQ(r->k, 4);
+}
+
+PT_TEST(attacking__test_find_tail_longer_enemy_first_within_a_k)
+{
+    auto b = tall(6);
+    FakeCt ct = tail_ct(6);
+    enemy_in_view(b.m, 5, 13, 11, 3);
+    const int w = enemy_in_view(b.m, 4, 12, 12, 6);
+    const auto r = attacking::find_tail(ct, b.m, b.body, NOW);
+    CHECK(r.has_value());
+    CHECK_EQ(r->k, 2);
+    CHECK_EQ(r->target, w);
+    CHECK_EQ(r->enemy_id, 12);
+}
+
+PT_TEST(attacking__test_find_tail_sure_route_when_no_ray)
+{
+    auto b = bend_with_enemy(2);   // E: 3 segments in the child's window > k = 2
+    FakeCt ct = tail_ct(8);
+    const auto r = attacking::find_tail(ct, b.m, b.body, NOW);
+    CHECK(r.has_value());
+    CHECK_EQ(r->k, 2);
+    CHECK_EQ(r->route_mask, 0);
+    CHECK(r->sure);
+}
+
+PT_TEST(attacking__test_find_tail_not_sure_then_the_next_k_by_the_ray)
+{
+    // E with 2 segments (== k = 2): k = 2 is not sure and no ray reaches; k = 3 (child (4,13) (4,12) (5,12)) is
+    // reached by the parent's tail ray from (5,11), pointing S
+    {
+        auto b = bend_with_enemy(1);
+        FakeCt ct = tail_ct(8);
+        const auto r = attacking::find_tail(ct, b.m, b.body, NOW);
+        CHECK(r.has_value());
+        CHECK_EQ(r->k, 3);
+        // S: the parent's tail ray; N: the head's ray wraps round the 20-high board to the child's tile (5,12)
+        CHECK_EQ(r->route_mask, (1 << S) | (1 << N));
+        CHECK(!r->sure);
+    }
+    pt::reset();
+    // fog in the child's window: not sure either
+    auto b = bend_with_enemy(2);
+    b.m.last_seen[static_cast<std::size_t>(b.m.idx(7, 16))] = -1;
+    FakeCt ct = tail_ct(8);
+    const auto r = attacking::find_tail(ct, b.m, b.body, NOW);
+    CHECK(r.has_value());
+    CHECK_EQ(r->k, 3);
+    CHECK(!r->sure);
+}
+
+PT_TEST(attacking__test_find_tail_off_cases)
+{
+    {
+        auto b = tall(6);
+        FakeCt ct = tail_ct(6);
+        enemy_in_view(b.m, 5, 13, 11, 3);
+        ct.unit_count = 9;   // may_split keeps the last slot: 9 < 10 - 1 is false
+        CHECK(attacking::find_tail(ct, b.m, b.body, NOW) == std::nullopt);
+        ct.unit_count = 1;
+        hp::TAIL_ATTACK = false;
+        CHECK(attacking::find_tail(ct, b.m, b.body, NOW) == std::nullopt);
+        hp::TAIL_ATTACK = true;
+        enemy_length::enemies.table.erase(11);   // no length record
+        CHECK(attacking::find_tail(ct, b.m, b.body, NOW) == std::nullopt);
+    }
+    pt::reset();
+    auto b = tall(3);   // L < 4: no k
+    FakeCt ct = tail_ct(3);
+    enemy_in_view(b.m, 5, 10, 11, 3);
+    CHECK(attacking::find_tail(ct, b.m, b.body, NOW) == std::nullopt);
+}
+
+PT_TEST(attacking__test_child_sure_counts_each_tile_once_on_a_small_map)
+{
+    // 5 x 5: the 7 x 7 window wraps onto the whole board; E's 3 tiles count 3 times in the raw 49, once each here
+    Board b{see_all(blank(5, 5, NOW)), {}};
+    b.m.my_team = 0;
+    enemy_in_view(b.m, 1, 1, 11, 3);
+    enemy_body_in_view(b.m, 1, 2, 11);
+    enemy_body_in_view(b.m, 1, 3, 11);
+    const int c = b.m.idx(3, 3);
+    CHECK(attacking::child_sure(b.m, c, 11, 2, NOW));    // 3 > 2
+    CHECK(!attacking::child_sure(b.m, c, 11, 3, NOW));   // 3 > 3 is false
+    CHECK(!attacking::child_sure(b.m, c, 12, 1, NOW));   // another id: no head in the window
+}
