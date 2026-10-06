@@ -754,15 +754,14 @@ Add to the `send` comment: `spec 2026-10-07-tail-attack §4: when outgoing.round
 std::uint64_t word(const mapping::Map& m, int candidates, int t, const Order* order)
 {
     const int mask = candidates == 0 ? 0b111 : candidates;
-    // keep the existing has / x / y lines here unchanged; then:
-    const bool atk = order != nullptr && order->target >= 0;
-    const auto [ax, ay] = atk ? m.xy(order->target) : std::tuple<int, int>{0, 0};
-    return communication::encode_task(mask, /* existing has */, /* existing x */, /* existing y */, atk, ax, ay,
-                                      atk ? order->id : 0);
+    const bool atk = order != nullptr && order->target >= 0;   // spec 2026-10-07-tail-attack §4
+    const int ax = atk ? order->target % m.w : 0;
+    const int ay = atk ? order->target / m.w : 0;
+    const int aid = atk ? order->id : 0;
+    if (t < 0) return communication::encode_task(mask, false, 0, 0, atk, ax, ay, aid);
+    return communication::encode_task(mask, true, t % m.w, t / m.w, atk, ax, ay, aid);
 }
 ```
-
-Read the current body of `word` first and keep its has / x / y computation exactly; only add the `atk` lines and the four new arguments.
 
 `send`:
 
