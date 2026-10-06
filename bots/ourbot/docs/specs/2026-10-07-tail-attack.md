@@ -13,6 +13,9 @@ Answers during the design:
 - How "definitely attack" is judged: "find_attack in child's view (Recommended)".
 - Attack order: "After kill_queen (Recommended)".
 - Design approval: "yeah".
+- Final review, sure route: "what why ? " then, after the explanation, "Relax it (Recommended)".
+- CPU filters: "Add them now (Recommended)".
+- Pre-empt log: "Yes (Recommended)".
 
 ## Why
 
@@ -71,14 +74,24 @@ of:
    `b + ceil(b/2) + ceil(a'/2) - k > 0` (the #37 formula with the child's k as the cost).
 4. **The child will act**, either:
    - **ray:** `mask = childtask::ray_hits_child(m, tiles, k, now)`, mask != 0; or
-   - **sure:** the child's own `find_attack` fires on its first turn. Judged on the parent's map:
-     every tile of the 7x7 window round `tiles[0]` (wrapped, the same shape `mapping` builds round a head) has
-     `last_seen == now`; E's head is in that window; and the number of E's segments (`occ >> 5 == id`) in that window is
-     **> k**. A new child's table holds only what it sees, so its `est_length_min` for E is that count, and
-     `find_attack` takes enemies with `len_min > my_length`.
+   - **sure:** the child's own `find_attack` fires on its first turn. Judged on the parent's map, counting only the
+     tiles of the 7x7 window round `tiles[0]` (wrapped, each tile once) that have `last_seen == now`: E's head is
+     among them, and the number of E's segments (`occ >> 5 == id`) seen there is **> k**. Tiles not seen this turn
+     are not counted and do not make it false. Why: the parent only sees the 7x7 box round its own head, so a
+     "whole window seen" rule never held on a map >= 8 wide (measured 0/48); the child sees at least the counted
+     tiles, so its `est_length_min` for E is > k and `find_attack` (enemies with `len_min > my_length`) fires; unseen
+     tiles can only add E segments or show a longer enemy / the queen, which it attacks first.
    Both may hold; `route_mask` = the ray mask (0 if only sure), `sure` = the sure test.
 
 Returns the first accepted (k, E), or nothing.
+
+CPU (two filters, neither changes a result):
+- Reach prefilter, once per call: one BFS from `tiles[0]` with an empty virtual body, `SPRINT_ATTACK_MAX_STEPS - 1`
+  steps, known edges only. A candidate E none of whose head neighbours is reached is dropped (the child's own search
+  can only be blocked more, and a sprint needs a reached neighbour of the head); no candidates left: nothing.
+- Payoff cap on k: with bmax the largest `est_length_min` among the remaining candidates, a' <= k +
+  `SPRINT_ATTACK_MAX_STEPS` - 1, so the payoff is at most `bmax + ceil(bmax/2) + (k + MAX)/2 - k`, which only shrinks
+  as k grows; once it is <= 0 the k loop stops.
 
 Edge cases:
 - L < 4: no k exists (child >= 2, parent >= 2): nothing.
@@ -87,12 +100,14 @@ Edge cases:
   (across a known, open edge) is reachable.
 - E seen this turn but its head out of the child's window: only the ray route can accept it.
 - `tiles[i] < 0` (unknown own tile) anywhere in the child: skip that k (child body unknown).
-- Fog in the child's window: no sure route. Fog, an unknown edge or any dragon on a ray: that slot misses.
+- Fog in the child's window is simply not counted by the sure route. Fog, an unknown edge or any dragon on a ray: that slot misses.
 
 ## 3. Parent: the turn
 
 If `find_tail` returns T: `actions::split(ct, T.k)`, result string `"attack-tail"`, DEBUG
-`ATTACK tail <now> <k> <E id> <x>,<y> <ray mask> <sure 0/1>`. The parent's own safety on the split turn is not checked
+`ATTACK tail <now> <k> <E id> <x>,<y> <ray mask> <sure 0/1>`, and just before it (DEBUG only, nothing computed
+otherwise) `TAIL preempt <now> <fa> <ft> <hi>`: fa = 1 if `find_attack` would have fired this turn, ft = same for
+`find_trade`, hi = 1 if E's id > our id (E moves before the child). The parent's own safety on the split turn is not checked
 (it stands still, as on every split today).
 
 ## 4. The order word (extends TASK, `communication`)
@@ -134,7 +149,7 @@ target).
 - `find_tail`: smallest k wins over a larger one; within a k the longer E first; the parent-tile block (a sprint
   through the parent is rejected); payoff rejects a k about 3x b; `may_split` false skips; L < 4 nothing.
 - Routes: straight cut with clear line = ray; bent cut with the child window in view and E's visible segments > k =
-  sure; bent cut with fog in the window = nothing; segments == k = not sure.
+  sure; bent cut with unseen window tiles = still sure when E's seen tiles > k (only the parent's head box seen); segments == k = not sure.
 - Length-2 child: adjacent E accepted, E two steps away rejected.
 - Word: TASK round trip with atk 0 / 1, aid up to 16 bits, unchanged child-task fields.
 - Child: E moved one tile and reachable = attacks; E not in view = normal turn; order on turn 2 ignored.
@@ -142,7 +157,8 @@ target).
 ## 8. Game check and measurement
 
 - DEBUG arena games on arena/ladder maps: count `ATTACK tail` (ray / sure), `TAIL order` outcomes, and whether E died
-  that round. Sandboxed cpucheck: no timeouts or hidden restarts on tail-attack turns.
+  that round, and the `TAIL preempt` lines split by hi (what the split took the place of, and how often E moves
+  before the child). Sandboxed cpucheck: no timeouts or hidden restarts on tail-attack turns.
 - Judge on ladder replays (not local): tail attacks per game, E killed rate, k spent vs b killed, drops eaten by us.
 
 ## Behaviour and edge cases (summary)
