@@ -106,6 +106,16 @@ PT_TEST(queen_policy__test_queen_escape_check_never_counts_fog)
     CHECK(safety::escape_check(m, F, 1, checks::Room::R2, QUEEN) == false);
 }
 
+// spec 2026-10-06-sprint-checks-41 §9: R0 never reaches escape_check live; passed, it counts as R1 (a fog end with
+// ESCAPE_FOG_TILES+ tiles is a way out), and R3 is as R2 (ROOM only)
+PT_TEST(queen_policy__41_escape_check_counts_r0_as_r1_and_r3_as_r2)
+{
+    fresh();
+    auto [m, F] = fog_strip(hp::ESCAPE_FOG_TILES + 1);
+    CHECK(safety::escape_check(m, F, 1, checks::Room::R0, NORMAL) == true);
+    CHECK(safety::escape_check(m, F, 1, checks::Room::R3, QUEEN) == false);
+}
+
 PT_TEST(queen_policy__test_queen_fears_a_head_longer_than_us)
 {
     auto [m, body, idx] = enemy_board();

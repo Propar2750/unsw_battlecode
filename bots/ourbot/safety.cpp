@@ -99,8 +99,9 @@ std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::Virt
     return {code, count};
 }
 
-// safety.py:139-155. Raw codes: the fog rewrite the queen's policy used to force is the level R2's pass rule now, and
-// every site that reads codes applies it through checks::level_code.
+// safety.py:139-155. Raw codes: nothing rewrites fog any more. The fog rewrite the queen's policy used to force is the
+// level R2's pass rule now; a site that reads codes applies its level's pass rule itself, through checks::level_code
+// (R2: fog is ROOM from QUEEN_FOG_TILES tiles, else DEAD_END) or checks::room_ok.
 std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body_tiles,
                              const std::vector<int>& path_tiles, int now, bool eat, checks::Room level,
                              const policy::Policy& pol)
@@ -145,14 +146,14 @@ int safe_check(const mapping::Map& m, const std::vector<int>& body_tiles, const 
 }
 
 // safety.py:234-304. Direction order heading, +1, +3, +2. A fog end with ESCAPE_FOG_TILES+ tiles is a way out at R1
-// only (a normal dragon's rule); R2 and R3 need ROOM (the queen's).
+// (a normal dragon's rule; R0 counts as R1, as for the tile goal) only; R2 and R3 need ROOM (the queen's).
 bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, int now, checks::Room level,
                   const policy::Policy& pol)
 {
     const int L = static_cast<int>(final_tiles.size());
     if (L < 4 || final_tiles[0] < 0) return false;
     const int room = checks::room_tiles(level);
-    const bool fog_counts = level == checks::Room::R1;
+    const bool fog_counts = level <= checks::Room::R1;
     auto& cache = _turn_cache(m, now);
     SafetyKey key;
     key.escape = true;

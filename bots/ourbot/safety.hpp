@@ -121,7 +121,8 @@ std::tuple<int, int> trap_class(const mapping::Map& m, const std::vector<int>& b
                                 checks::Room level, const policy::Policy& pol);                  // safety.py:179
 int safe_check(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles,
                int now, bool eat, checks::Room level, const policy::Policy& pol);                // safety.py:197
-// escape_check: a fog end with ESCAPE_FOG_TILES+ tiles counts as a way out at R1 only; R2 and R3 need ROOM.
+// escape_check: a fog end with ESCAPE_FOG_TILES+ tiles counts as a way out at R1 (and R0, which counts as R1) only;
+// R2 and R3 need ROOM.
 bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, int now, checks::Room level,
                   const policy::Policy& pol);                                                    // safety.py:234
 // issue #28: true only when the child split off our tail (k segments; head tiles[0], body tail first

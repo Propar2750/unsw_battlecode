@@ -4,7 +4,6 @@
 #include "checks.hpp"
 #include "config.hpp"
 #include "intel.hpp"
-#include "policy.hpp"
 #include "safety.hpp"
 #include <algorithm>
 #include <cstdlib>
