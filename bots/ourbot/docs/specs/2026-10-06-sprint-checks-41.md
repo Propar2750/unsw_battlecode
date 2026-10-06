@@ -5,7 +5,7 @@ Branch: `feat/sprint-checks-41` (worktree `../unsw_battlecode-sprint-checks`)
 Issue: #41. Related but out of scope: #42 (move pacing into the callers), #50 (`escape_check` tests one direction).
 Working notes: `2026-10-05-sprint-checks-41-inventory.md` (every call site with line numbers, today's levels, how
 each decision was reached).
-Status: implemented on feat/sprint-checks-41 (commits a22cff7..4e34ab2); measurement pending.
+Status: implemented on feat/sprint-checks-41 (commits: `git log e453691..feat/sprint-checks-41`); measurement pending.
 
 ## What the user said (verbatim)
 
@@ -401,11 +401,16 @@ What it returns:
 
 Edge cases:
 
-- **Pacing (#42) is unchanged. It can only fire at ⚑1's blind end.** An ordinary sprint ends on a tile seen this round,
-  and a target seen this round is only chosen when a pearl is on it (`Map::probable_pearl`), so pacing passes there. A
-  blind portal end is a tile not seen this round: when it is a target with no pearl remembered on it, the end fails
-  `FAIL_PACING`. The plan is then empty and the candidate is skipped this turn like any other. We don't end a turn on
-  a target tile whose pearl we can't see.
+- **Pacing (#42) is unchanged. It shortens a sprint, and it can empty a plan only at ⚑1's blind end.** An end whose
+  tile is a target with no pearl on it fails `FAIL_PACING`.
+  - Pacing can fire on any end k >= 2. A target chosen by `probable_pearl` for an estimated arrival may have no pearl
+    yet (as before #41), so that end fails and the sprint shortens to the next end.
+  - It can empty a plan only at ⚑1's blind end, a single-step plan. The exit is a tile not seen this round: when it is
+    a target with no pearl remembered on it, the one end fails `FAIL_PACING`. The plan is then empty and the candidate
+    is skipped this turn like any other. We don't end a turn on a target tile whose pearl we can't see.
+  - An ordinary end k = 1 always passes: its tile is next to the head, so it is seen this round, and `probable_pearl`
+    only picks it as a target when a pearl is on it.
+  - `movement__41_plan_turn_ends_are_top_down_then_one` asserts `FAIL_PACING` on a k = 2 end that fails pacing.
 - **Chase's `none()` spec:** every end passes, so the plan is the full stage-A walk.
 - **A spec with `portal` on** fails every end when `dirs[0]` is in `avoid_dirs`. No producer turn check sets it; the
   first-step filters handle portals.
@@ -787,6 +792,8 @@ Updated, because they encode the old API or behaviour:
 
 ## 14. Commits (each builds and passes `run_tests.sh`)
 
+The commits as made are on the branch (`git log e453691..feat/sprint-checks-41`); this list is the plan's order.
+
 1. `checks` module + levels R0-R3 in `safety` + `Policy` fields removed. Every call site passes the level that gives
    today's moves: the queen's sites use R2, with `level_code` where a site reads codes. No change in moves.
 2. movement: `plan_turn` and `sprint(TurnPlan)`, added next to the old API.
@@ -806,7 +813,8 @@ Updated, because they encode the old API or behaviour:
 
 ## 15. Out of scope
 
-- #42: pacing moves into the planners. Here it stays in `plan_turn`, unchanged; it can only fire at ⚑1's blind end (§5).
+- #42: pacing moves into the planners. Here it stays in `plan_turn`, unchanged: it can fire on any end k >= 2 and
+  shortens the sprint, and it can empty a plan only at ⚑1's blind end (§5).
 - #50: `escape_check` tests only one direction.
 - Checks on the unlinked-portal blind step (the portal probe's design).
 - New levels for N1-N3, N5-N8, N10 and N11 beyond keeping today's moves.

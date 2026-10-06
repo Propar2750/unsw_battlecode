@@ -1,8 +1,8 @@
 # Working notes: sprint end checks, re-ranking and check levels (#41)
 
 Date: 2026-10-05
-Status: design in progress. No code. Every case below is still to be discussed with the user one by one; the
-"Proposed" lines are Claude's suggestions, not decisions.
+Status: superseded by 2026-10-06-sprint-checks-41.md (implemented). The "Proposed" lines below were Claude's
+suggestions during the design discussion, not decisions; the spec holds what was decided.
 
 ## What the user said (verbatim)
 
