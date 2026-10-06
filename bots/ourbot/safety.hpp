@@ -152,6 +152,9 @@ std::optional<int> reach_length(const mapping::Map& m, int h, checks::Enemy leve
 // reach it (#34): idx == r, or _can_reach(m, r, idx, 4 * SPRINT_ATTACK_MAX_STEPS, post_set, now), post_set being
 // our body after the move. Report age is ignored. idx < 0 or no reports: false.
 bool reported_danger(const mapping::Map& m, int idx, const std::set<int>& post_set, int now);
+// True if b is inside the wrapped 7x7 box around a (wrapped Chebyshev distance <= VISION_RADIUS on both axes): a
+// dragon on one could see the other. Symmetric; a == b is true. Both must be tiles (>= 0).
+bool in_view_box(const mapping::Map& m, int a, int b);
 // True if some sonar-reported enemy tile (intel::board.reported) is inside the wrapped 7x7 box (Chebyshev
 // VISION_RADIUS) around idx. Report age is ignored. idx < 0 or no reports: false. Public since #37 (find_trade).
 bool _report_near(const mapping::Map& m, int idx);

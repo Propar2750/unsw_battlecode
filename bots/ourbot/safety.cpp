@@ -338,10 +338,9 @@ std::optional<int> reach_length(const mapping::Map& m, int h, checks::Enemy leve
     return length;
 }
 
-namespace {
 // reported_danger's "could see" test (safety.py:458-486): t within wrapped Chebyshev VISION_RADIUS of idx. dx is
-// a plain abs difference (no modulo), wrapped by the w - dx test.
-bool _in_view_box(const mapping::Map& m, int idx, int t)
+// a plain abs difference (no modulo), wrapped by the w - dx test. Public since defense-r05 (defense's flags).
+bool in_view_box(const mapping::Map& m, int idx, int t)
 {
     const int w = m.w, h = m.h;
     const int r = unswbc::Constants::VISION_RADIUS;
@@ -350,7 +349,6 @@ bool _in_view_box(const mapping::Map& m, int idx, int t)
     const int dy = std::abs(py_floordiv(t, w) - py_floordiv(idx, w));
     return !(dy > r && h - dy > r);
 }
-}  // namespace
 
 // some sonar-reported enemy tile is within the 7x7 box of idx: the cheap first test, so a caller builds
 // reported_danger's post_set only when a report is near
@@ -358,7 +356,7 @@ bool _report_near(const mapping::Map& m, int idx)
 {
     if (idx < 0) return false;
     for (int t : intel::board.reported)
-        if (_in_view_box(m, idx, t)) return true;
+        if (in_view_box(m, idx, t)) return true;
     return false;
 }
 
@@ -370,7 +368,7 @@ bool reported_danger(const mapping::Map& m, int idx, const std::set<int>& post_s
     const std::vector<int>& rep = intel::board.reported;
     if (idx < 0 || rep.empty()) return false;
     for (int t : rep) {
-        if (!_in_view_box(m, idx, t)) continue;
+        if (!in_view_box(m, idx, t)) continue;
         if (t == idx || _can_reach(m, t, idx, 4 * hp::SPRINT_ATTACK_MAX_STEPS, post_set, now)) return true;
     }
     return false;

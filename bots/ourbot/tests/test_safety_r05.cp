@@ -1,6 +1,7 @@
 // Hand tests for the safety pieces of the queen defense rework (spec docs/specs/2026-10-06-defense-r05.md):
 // - reach_steps (§3): the step an enemy sprint first enters a tile, 0 when it can't; _can_reach is reach_steps > 0,
-//   checked against reach_set (an independent search) and a plain BFS on every tile of a few boards.
+//   checked against reach_set (an independent search) and a plain BFS on every tile of a few boards;
+// - in_view_box (§3): the wrapped 7x7 box, now public.
 #include "check.hh"
 #include "hyperparameters.hpp"
 #include "mapping.hpp"
@@ -104,4 +105,20 @@ PT_TEST(safety_r05__reach_steps_agrees_with_can_reach_and_reach_set)
         }
     }
     CHECK(reached > 0 && missed > 0);
+}
+
+// --- in_view_box ------------------------------------------------------------------
+
+PT_TEST(safety_r05__in_view_box_is_the_wrapped_7x7_box)
+{
+    const mapping::Map m(20, 20);
+    const int c = m.idx(10, 10);
+    CHECK(safety::in_view_box(m, c, c));
+    CHECK(safety::in_view_box(m, c, m.idx(13, 13)));      // corner of the box
+    CHECK(safety::in_view_box(m, c, m.idx(7, 13)));
+    CHECK(!safety::in_view_box(m, c, m.idx(14, 10)));     // one past
+    CHECK(!safety::in_view_box(m, c, m.idx(10, 6)));
+    CHECK(safety::in_view_box(m, m.idx(1, 1), m.idx(18, 19)));   // across both board edges
+    CHECK(!safety::in_view_box(m, m.idx(1, 1), m.idx(16, 1)));
+    CHECK(safety::in_view_box(m, m.idx(18, 19), m.idx(1, 1)));   // symmetric
 }
