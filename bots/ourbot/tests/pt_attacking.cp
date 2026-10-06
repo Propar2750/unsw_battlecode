@@ -617,3 +617,13 @@ PT_TEST(attacking__test_child_sure_counts_each_tile_once_on_a_small_map)
     CHECK(!attacking::child_sure(b.m, c, 11, 3, NOW));   // 3 > 3 is false
     CHECK(!attacking::child_sure(b.m, c, 12, 1, NOW));   // another id: no head in the window
 }
+
+PT_TEST(attacking__test_enemy_head_by_id)
+{
+    auto b = tall(6);
+    const int t = enemy_in_view(b.m, 5, 13, 11, 3);
+    enemy_body_in_view(b.m, 5, 14, 11);
+    CHECK_EQ(attacking::enemy_head(b.m, 11, NOW), t);
+    CHECK_EQ(attacking::enemy_head(b.m, 12, NOW), -1);
+    CHECK_EQ(attacking::enemy_head(b.m, 11, NOW + 1), -1);   // seen last round only
+}

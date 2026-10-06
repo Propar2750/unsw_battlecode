@@ -276,4 +276,13 @@ std::optional<std::vector<int>> chase_path(const mapping::Map& m, int head, int 
     return s->path(best);
 }
 
+int enemy_head(const mapping::Map& m, int id, int now)
+{
+    for (int t : m.enemy_view) {
+        const int v = m.occ.at(static_cast<std::size_t>(t));
+        if ((v & 4) && (v >> 5) == id && m.last_seen.at(static_cast<std::size_t>(t)) == now) return t;
+    }
+    return -1;
+}
+
 }  // namespace attacking

@@ -62,6 +62,8 @@ std::optional<TailAttack> find_tail(const unswbc::Controller& ct, const mapping:
 void attack(unswbc::Controller& ct, const std::vector<int>& dirs);
 // attacking.py:143. The enemy queen's head tile in view this round, else -1.
 int enemy_queen_head(const mapping::Map& m, int now);
+// spec 2026-10-07-tail-attack §5: enemy `id`'s head tile in view this round, else -1.
+int enemy_head(const mapping::Map& m, int id, int now);
 // attacking.py:162. A sprint into the enemy queen's head, or None.
 std::optional<std::vector<int>> kill_queen(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now);
 // attacking.py:170. Directions to the nearest tile next to the queen's head q, or None.
