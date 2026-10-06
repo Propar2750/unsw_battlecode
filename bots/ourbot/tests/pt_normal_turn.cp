@@ -458,6 +458,49 @@ PT_TEST(normal_turn__test_no_chase_with_only_her_body_in_view)
     CHECK(!in(normal_turn::execute_turn(ct, m, body, NOW), {"chase", "attack-queen"}));
 }
 
+// #41 S4 (spec 2026-10-06-sprint-checks-41 §6.5): the chase's turn plan is none() = E0 F0 R0, so only stage A
+// (legality, free steps) limits it. The old chase ignored the queen's head but still refused a sprint end an enemy
+// could reach or a dead end.
+
+PT_TEST(normal_turn__41_chase_has_no_end_checks)
+{
+    // the queen's head (13, 10) is 3 east: out of reach for length 3, so the chase's path is E, E and its one free step
+    // ends on (11, 10). A length-1 enemy head on (11, 9) is next to that end (E1 flags it: we outsize it and it
+    // reaches the tile); the old chase dropped the sprint there, the new one goes on
+    fresh();
+    Setup s{make_ct(20, 20, BODY3[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+    auto& [ct, m, body] = s;
+    ct.set_body(BODY3);
+    ct.place({{13, 10}, {14, 10}, {15, 10}}, 1, Team::B);   // the enemy queen
+    ct.place({{11, 9}}, 7, Team::B, D::NORTH);              // another enemy: a lone head
+    m.update(ct, NOW);
+    body.update(ct, m);
+    enemy_length::enemies.update(ct, m);
+    CHECK(safety::enemy_check(m, m.idx(11, 10), NOW, body.tiles, checks::Enemy::E1));   // the end an E1 check refuses
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "chase");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
+PT_TEST(normal_turn__41_chase_may_end_in_a_dead_end)
+{
+    // the same chase inside a sealed 5 x 4 chamber (x 9..13, y 9..12) that holds us and the queen's head: the end
+    // (11, 10) leaves under 20 free tiles, a dead end under R1; the old chase's room check refused it, R0 doesn't look
+    fresh();
+    Setup s{make_ct(20, 20, BODY3[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+    auto& [ct, m, body] = s;
+    ct.set_body(BODY3);
+    ct.place({{13, 10}, {14, 10}, {15, 10}}, 1, Team::B);   // the enemy queen
+    for (int x = 9; x <= 13; ++x) ct.kelp.insert({{x, 9, 0}, {x, 12, 2}});    // the chamber's north and south walls
+    for (int y = 9; y <= 12; ++y) ct.kelp.insert({{9, y, 3}, {13, y, 1}});    // its west and east walls
+    m.update(ct, NOW);
+    body.update(ct, m);
+    enemy_length::enemies.update(ct, m);
+    CHECK_EQ(safety::safe_check(m, body.tiles, {m.idx(11, 10)}, NOW, false, checks::Room::R1, normal_turn::POL),
+             safety::DEAD_END);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "chase");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
 // --- pocket routes (spec docs/specs/2026-10-02-pocket-routes.md §5)
 
 PT_TEST(normal_turn__test_pocket_of_three_from_the_mouth_is_a_route_and_tags)

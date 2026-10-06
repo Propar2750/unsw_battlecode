@@ -152,11 +152,15 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
     const int q = attacking::enemy_queen_head(m, now);
     if (q >= 0 && !tiles.empty()) {
         const auto path = attacking::chase_path(m, head, now, q);
-        if (path.has_value() && !path->empty()
-            && !movement::sprint_steps(m, tiles, head, *path, now, {}, true, POL, {q}, false).empty()) {
-            if (config::DEBUG) ct.output_log("CHASE queen", now, q, path->size());
-            movement::sprint(ct, m, tiles, head, *path, now, {}, true, POL, {q}, false);
-            return "chase";
+        if (path.has_value() && !path->empty()) {
+            // S4 (spec 2026-10-06-sprint-checks-41 §6.5): no end checks, so only stage A (legality, free steps) limits
+            // the chase: it may end next to another enemy head or in a dead end
+            const movement::TurnPlan plan = movement::plan_turn(m, tiles, head, *path, now, {}, checks::none(), POL);
+            if (!plan.steps.empty()) {
+                if (config::DEBUG) ct.output_log("CHASE queen", now, q, path->size());
+                movement::sprint(ct, plan, now);
+                return "chase";
+            }
         }
     }
     if (defendqueen::defend(ct, m, body, now)) return "defendqueen";
