@@ -45,12 +45,13 @@ int ray_hits_child(const mapping::Map& m, const std::vector<int>& tiles, int k, 
 // target >= 0, else has = 0.
 std::uint64_t word(const mapping::Map& m, int candidates, int target);
 
-// main.cpp, after body.predict and the intel / probe send: if hp::CHILD_TASK and this turn's action (body.last_action,
-// so every split path counts: normal, pocket, queen) was a split, send the TASK word once, in the direction opposite
-// facing(body.predicted). It is printed last, so it overwrites the intel word or a probe in that one direction only.
-// The target is fogclusters::target from the predicted head (the head after the split) with the resolved symmetry.
-// No prediction, or facing -1: nothing is sent (DEBUG "TASK nofacing <now>"). DEBUG: "TASK sent <k> <x,y|none>
-// <mask>". True iff a word was sent.
+// main.cpp, after body.predict and the intel / probe send (spec §3c): if hp::CHILD_TASK and this turn's action
+// (body.last_action, so every split path counts: rule 1, pocket, POCKET, HEAD, queen) was a split of k, send the TASK
+// word on every slot in ray_hits_child(m, body.tiles, k, now) (body.tiles is still this turn's pre-split body). It is
+// printed last, so on those slots it replaces the intel word or a probe; other slots are unchanged. The target is
+// fogclusters::target from the head (the parent keeps it) with the resolved symmetry, computed only when a slot hits.
+// No slot hits (only an ungated split): nothing is sent (DEBUG "TASK miss <now>"). DEBUG: "TASK sent <slots, e.g.
+// NS> <x,y|none> <mask>". True iff a word was sent.
 bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 
 // main.cpp, between m.update and symmetry::sym.update, every turn; only the process's first call does anything (later

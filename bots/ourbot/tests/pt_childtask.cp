@@ -22,7 +22,7 @@ namespace {
 
 const int NOW = 100;
 
-// The one SONAR line FakeCt saw: (direction letter, decoded TASK word).
+// The SONAR lines FakeCt saw: (direction letter, decoded TASK word).
 struct Sonar {
     std::string dir;
     comm::TaskMsg msg;
@@ -39,13 +39,21 @@ std::vector<Sonar> sonars(const FakeCt& ct)
     return out;
 }
 
-// A SelfBody whose last action was a split of k and whose prediction is `after` (tail first).
-selfbody::SelfBody split_body(const std::vector<int>& after, int k = 2)
+// A SelfBody whose body this turn is `before` (tail first) and whose last action was a split of k.
+selfbody::SelfBody split_body(const std::vector<int>& before, int k)
 {
     selfbody::SelfBody b;
+    b.tiles = before;
     b.last_action = split_action(k);
-    b.predicted = after;
+    b.predicted = std::vector<int>(before.begin() + std::min<std::size_t>(before.size(), static_cast<std::size_t>(k)),
+                                   before.end());
     return b;
+}
+std::vector<std::string> dirs_of(const std::vector<Sonar>& s)
+{
+    std::vector<std::string> out;
+    for (const auto& x : s) out.push_back(x.dir);
+    return out;
 }
 
 // A w x h board, every edge seen and open, all tiles seen in round now except those in fog.
@@ -189,58 +197,65 @@ PT_TEST(childtask__word_packs_mask_and_target_and_symmetry_off_as_all_three)
     CHECK(!t.has);
 }
 
-PT_TEST(childtask__send_on_a_split_goes_once_opposite_the_facing)
+PT_TEST(childtask__send_on_every_slot_whose_ray_hits)
 {
-    // after the split the parent is (5, 6) -> (5, 5) facing north: the word goes south, out of its tail
-    FakeCt ct(12, 12, {5, 5});
+    // pre-split (5, 8) .. (5, 5) facing N, split 2: the S tail slot hits at once, the N head ray wraps down column 5
+    // to (5, 8): the word goes N and S, the same word on both
+    FakeCt ct(12, 12, {5, 5}, 4);
     const mapping::Map m = seen_board(12, 12, {{10, 10}});
     symmetry::sym.candidates = 0b101;
     config::DEBUG = true;
-    CHECK(childtask::send(ct, m, split_body(tiles(m, {{5, 6}, {5, 5}})), NOW));
+    CHECK(childtask::send(ct, m, split_body(tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}}), 2), NOW));
     const auto s = sonars(ct);
-    CHECK_EQ(s.size(), 1u);
-    CHECK_EQ(s.at(0).dir, std::string("S"));
-    CHECK_EQ(s.at(0).msg.mask, 0b101);
-    CHECK(s.at(0).msg.has);
-    CHECK_EQ((std::pair<int, int>{s.at(0).msg.x, s.at(0).msg.y}), (std::pair<int, int>{10, 10}));
-    CHECK_EQ(ct.logs, (Strs{"TASK sent 1 10,10 5"}));
+    CHECK_EQ(dirs_of(s), (std::vector<std::string>{"N", "S"}));
+    CHECK_EQ(s.at(1).msg.mask, 0b101);
+    CHECK(s.at(1).msg.has);
+    CHECK_EQ((std::pair<int, int>{s.at(1).msg.x, s.at(1).msg.y}), (std::pair<int, int>{10, 10}));
+    CHECK_EQ(s.at(0).msg.x, s.at(1).msg.x);
+    CHECK_EQ(ct.logs, (Strs{"TASK sent NS 10,10 5"}));
 }
 
-PT_TEST(childtask__send_each_facing_and_no_fog_sends_no_target)
+PT_TEST(childtask__send_only_on_hitting_slots_and_no_fog_sends_no_target)
 {
-    for (auto [body, dir] : std::vector<std::pair<std::vector<std::pair<int, int>>, std::string>>{
-             {{{5, 5}, {5, 6}}, "N"}, {{{5, 5}, {4, 5}}, "E"}, {{{5, 5}, {6, 5}}, "W"}, {{{4, 4}, {4, 5}, {5, 5}}, "W"}}) {
+    for (auto [body, want] : std::vector<std::pair<std::vector<std::pair<int, int>>, std::vector<std::string>>>{
+             {{{5, 3}, {5, 4}, {5, 5}}, {"N", "S"}},    // facing S: tail slot N, the S head ray wraps to (5, 3)
+             {{{3, 5}, {4, 5}, {5, 5}}, {"E", "W"}}}) {  // facing E: tail slot W, the E head ray wraps to (3, 5)
         pt::reset();
         FakeCt ct(12, 12, {5, 5});
-        const mapping::Map m = seen_board(12, 12);
-        CHECK(childtask::send(ct, m, split_body(tiles(m, body)), NOW));
+        mapping::Map m = seen_board(12, 12);
+        CHECK(childtask::send(ct, m, split_body(tiles(m, body), 1), NOW));
         const auto s = sonars(ct);
-        CHECK_EQ(s.size(), 1u);
-        CHECK_EQ(s.at(0).dir, dir);
+        CHECK_EQ(dirs_of(s), want);
         CHECK(!s.at(0).msg.has);              // nothing unexplored: the symmetry only
         CHECK_EQ(s.at(0).msg.mask, 0b111);    // a fresh symmetry
     }
+    // kelp E of the head: only the tail slot W is left
+    FakeCt ct(12, 12, {5, 5});
+    mapping::Map m = seen_board(12, 12);
+    m.set_edge(m.idx(5, 5), E, 2, -1);
+    CHECK(childtask::send(ct, m, split_body(tiles(m, {{3, 5}, {4, 5}, {5, 5}}), 1), NOW));
+    CHECK_EQ(dirs_of(sonars(ct)), (std::vector<std::string>{"W"}));
 }
 
-PT_TEST(childtask__send_nothing_without_a_split_with_task_off_or_without_a_facing)
+PT_TEST(childtask__send_nothing_without_a_split_with_task_off_or_when_no_ray_hits)
 {
     FakeCt ct(12, 12, {5, 5});
-    const mapping::Map m = seen_board(12, 12, {{1, 1}});
+    mapping::Map m = seen_board(12, 12, {{2, 2}});
+    const std::vector<int> straight = tiles(m, {{5, 7}, {5, 6}, {5, 5}});
     selfbody::SelfBody moved;
+    moved.tiles = straight;
     moved.last_action = move_action({D::NORTH});
-    moved.predicted = tiles(m, {{5, 6}, {5, 5}});
     CHECK(!childtask::send(ct, m, moved, NOW));
     CHECK(!childtask::send(ct, m, selfbody::SelfBody(), NOW));   // no action at all
     hp::CHILD_TASK = false;
-    CHECK(!childtask::send(ct, m, split_body(tiles(m, {{5, 6}, {5, 5}})), NOW));
+    CHECK(!childtask::send(ct, m, split_body(straight, 1), NOW));
     hp::CHILD_TASK = true;
     config::DEBUG = true;
-    CHECK(!childtask::send(ct, m, split_body({-1, m.idx(5, 5)}), NOW));   // neck unknown (a first-turn body)
-    selfbody::SelfBody none;
-    none.last_action = split_action(2);                                  // split, but no prediction
-    CHECK(!childtask::send(ct, m, none, NOW));
+    // a bent cut (child (4, 7) beside the parent's tail (5, 7)): every ray misses, the split is not ours to stop
+    CHECK(!childtask::send(ct, m, split_body(tiles(m, {{4, 7}, {5, 7}, {5, 6}, {5, 5}}), 1), NOW));
+    CHECK(!childtask::send(ct, m, split_body({-1, m.idx(5, 6), m.idx(5, 5)}, 1), NOW));   // unknown child tile
     CHECK(sonars(ct).empty());
-    CHECK_EQ(ct.logs, (Strs{"TASK nofacing 100", "TASK nofacing 100"}));
+    CHECK_EQ(ct.logs, (Strs{"TASK miss 100", "TASK miss 100"}));
 }
 
 PT_TEST(childtask__send_through_predict_after_a_real_split)
@@ -248,6 +263,7 @@ PT_TEST(childtask__send_through_predict_after_a_real_split)
     // length 4 north-facing body (5, 8) .. (5, 5); split 2: the parent keeps (5, 6), (5, 5)
     FakeCt ct(12, 12, {5, 5}, 4);
     mapping::Map m = seen_board(12, 12, {{0, 10}});
+    m.set_edge(m.idx(5, 5), N, 2, -1);   // the N head ray can't wrap round: the tail slot alone
     selfbody::SelfBody body;
     body.tiles = tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}});
     body.length = 4;
@@ -257,8 +273,7 @@ PT_TEST(childtask__send_through_predict_after_a_real_split)
     ct.sent.clear();
     CHECK(childtask::send(ct, m, body, NOW));
     const auto s = sonars(ct);
-    CHECK_EQ(s.size(), 1u);
-    CHECK_EQ(s.at(0).dir, std::string("S"));
+    CHECK_EQ(dirs_of(s), (std::vector<std::string>{"S"}));
     CHECK_EQ((std::pair<int, int>{s.at(0).msg.x, s.at(0).msg.y}), (std::pair<int, int>{0, 10}));
 }
 
@@ -269,8 +284,9 @@ PT_TEST(childtask__send_with_resolved_symmetry_skips_mirror_seen_fog)
     FakeCt ct(13, 13, {5, 5});
     const mapping::Map m = seen_board(13, 13, {{2, 2}, {4, 8}, {8, 8}});
     symmetry::sym.candidates = 1 << symmetry::FLIP_LR;
-    CHECK(childtask::send(ct, m, split_body(tiles(m, {{5, 6}, {5, 5}})), NOW));
+    CHECK(childtask::send(ct, m, split_body(tiles(m, {{5, 7}, {5, 6}, {5, 5}}), 1), NOW));
     const auto s = sonars(ct);
+    CHECK(!s.empty());
     CHECK_EQ(s.at(0).msg.mask, 1 << symmetry::FLIP_LR);
     // (2, 2) is not a point; k = 2 over (4, 8) and (8, 8): sizes 1, 1, cluster 0 = the point nearest the head
     CHECK_EQ(s.at(0).msg.x, 4);

@@ -101,16 +101,22 @@ std::uint64_t word(const mapping::Map& m, int candidates, int t)
 
 bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
 {
-    if (!hp::CHILD_TASK || !body.last_action || body.last_action->kind != "split") return false;
-    const int d = body.predicted ? facing(m, *body.predicted) : -1;
-    if (d < 0) {
-        if (config::DEBUG) ct.output_log("TASK nofacing", now);
+    if (!hp::CHILD_TASK || !body.last_action || body.last_action->kind != "split" || body.tiles.empty()) return false;
+    const int slots = ray_hits_child(m, body.tiles, body.last_action->k, now);
+    if (slots == 0) {   // only an ungated split (pocket, POCKET, HEAD, queen fallback) gets here
+        if (config::DEBUG) ct.output_log("TASK miss", now);
         return false;
     }
-    const fogclusters::Target t = fogclusters::target(m, body.predicted->back(), symmetry::sym.resolved());
+    const fogclusters::Target t = fogclusters::target(m, body.tiles.back(), symmetry::sym.resolved());
+    const std::uint64_t w = word(m, symmetry::sym.candidates, t.tile);
+    std::string names;
+    for (int d = 0; d < 4; ++d)
+        if (slots & (1 << d)) {
+            ct.send_sonar(movement::DIRS[static_cast<std::size_t>(d)], w);
+            names += "NESW"[d];
+        }
     const int mask = symmetry::sym.candidates == 0 ? 0b111 : symmetry::sym.candidates;
-    ct.send_sonar(movement::DIRS[static_cast<std::size_t>((d + 2) & 3)], word(m, symmetry::sym.candidates, t.tile));
-    if (config::DEBUG) ct.output_log("TASK sent", t.k, xy_or_none(m, t.tile), mask);
+    if (config::DEBUG) ct.output_log("TASK sent", names, xy_or_none(m, t.tile), mask);
     return true;
 }
 
