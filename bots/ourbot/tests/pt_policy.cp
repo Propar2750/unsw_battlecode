@@ -1,6 +1,7 @@
 // Port of v22 tests/test_policy.py (5 tests; 5 ported, 0 not ported: see NOT_PORTED).
 // The echoes test reads the C++ protocol (UNIT_COUNT / NUM_MSGS / DRAGON_BODIES), not v22's PROTOCOL 3 text.
 #include "check.hh"
+#include "checks.hpp"
 #include "helper.hpp"
 #include "hyperparameters.hpp"
 #include "policy.hpp"
@@ -31,10 +32,13 @@ PT_TEST(policy__test_values)
 {
     CHECK(policy::QUEEN.room_tiles == hp::QUEEN_ROOM_TILES && hp::QUEEN_ROOM_TILES == 40);
     CHECK(policy::NORMAL.room_tiles == hp::ROOM_TILES && hp::ROOM_TILES == 40);
-    CHECK(policy::QUEEN.unsure_enemy_extra == 4 && policy::NORMAL.unsure_enemy_extra == 0);
     CHECK(!policy::QUEEN.may_trade && policy::QUEEN.may_split && policy::NORMAL.may_split);
-    CHECK(policy::QUEEN.avoid_reported_enemies && !policy::NORMAL.avoid_reported_enemies);
-    CHECK(policy::QUEEN.avoid_portal_tiles && !policy::NORMAL.avoid_portal_tiles);
+    // #41: levels replace the policy fields: the queen's E4 fears every head (+ the unsure extra), sonar reports and
+    // portal sides; a normal dragon's E1 has none of them
+    CHECK(hp::QUEEN_UNSURE_EXTRA == 4);
+    const checks::Enemy queen = checks::full(policy::QUEEN).enemy, normal = checks::full(policy::NORMAL).enemy;
+    for (const checks::Enemy rule : {checks::Enemy::E2, checks::Enemy::E3, checks::Enemy::E4})
+        CHECK(queen >= rule && normal < rule);
     CHECK(policy::NORMAL.explore_ally_penalty == hp::EXPLORE_ALLY_PENALTY && hp::EXPLORE_ALLY_PENALTY == 3);
     CHECK_EQ(policy::QUEEN.explore_ally_penalty, 0);
 }
@@ -52,7 +56,7 @@ PT_TEST(policy__test_plain_class_keeps_the_namedtuple_api)
     CHECK(p.room_tiles == 9 && policy::NORMAL.room_tiles == 40 && p.name == "NORMAL");
     CHECK(!(p == policy::NORMAL) && p._replace({{"room_tiles", 40}}) == policy::NORMAL);
     CHECK_EQ(p._replace({{"room_tiles", 40}}).hash(), policy::NORMAL.hash());
-    CHECK_EQ(policy::NORMAL._values().size(), 16u);
+    CHECK_EQ(policy::NORMAL._values().size(), 12u);   // #41: the four enemy fields are levels now
     bool type_error = false;
     try { policy::init({std::string("X"), true}); } catch (const std::invalid_argument&) { type_error = true; }
     CHECK(type_error);

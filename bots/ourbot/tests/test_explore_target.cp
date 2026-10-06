@@ -292,8 +292,8 @@ PT_TEST(explore_target__refused_target_falls_back_with_its_step_refused)
     // and sorts first (heading E), so it is skipped; (8, 7) N is taken.
     Start st = sticky_start({{11, 10}, {8, 7}});
     enemy_head(st.m, 9, 11, 2);
-    CHECK(safety::enemy_check(st.m, st.m.idx(9, 10), 2, st.body, policy::NORMAL));
-    CHECK(!safety::enemy_check(st.m, st.m.idx(8, 9), 2, st.body, policy::NORMAL));
+    CHECK(safety::enemy_check(st.m, st.m.idx(9, 10), 2, st.body, checks::Enemy::E1));
+    CHECK(!safety::enemy_check(st.m, st.m.idx(8, 9), 2, st.body, checks::Enemy::E1));
     CHECK_EQ(first(st, 2, E), N);
     CHECK(explorer::target == key(st.m, 8, 7));
     CHECK(explorer::blacklist.empty());

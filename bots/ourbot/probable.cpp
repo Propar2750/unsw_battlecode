@@ -1,5 +1,6 @@
 // find_nearest_probable_pearl. Spec docs/specs/2026-10-04-probable-pearl.md Part B.
 #include "probable.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "hyperparameters.hpp"
 #include "movement.hpp"
@@ -48,7 +49,8 @@ bool greedy(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int
         const int nd = pathfinding::torus_dist(m, n, t);
         if (nd >= here || nd >= best_dist) continue;
         if (!movement::can_move(m, head, d, now, POL) || safety::portal_check(d)
-            || safety::enemy_check(m, n, now, body_tiles, POL) || safety::friendly_check(m, n, now, body_tiles, POL)
+            || safety::enemy_check(m, n, now, body_tiles, checks::Enemy::E1)
+            || safety::friendly_check(m, n, now, body_tiles, POL)
             || safety::safe_check(m, body_tiles, {n}, now, py_at(m.pearl, n) != 0, POL) == safety::DEAD_END)
             continue;
         best = d;

@@ -202,9 +202,9 @@ PT_TEST(queen_survival__test_queen_enemy_check_flags_a_portal_side_tile_with_no_
     m.set_edge(idx, W, 3, 4);
     const std::vector<int> body{m.idx(5, 7), m.idx(5, 6)};
     CHECK(m.enemy_view.empty());
-    CHECK(safety::enemy_check(m, idx, NOW, body, QUEEN) == true);
-    CHECK(safety::enemy_check(m, idx, NOW, body, NORMAL) == false);
-    CHECK(safety::enemy_check(m, m.idx(6, 6), NOW, body, QUEEN) == false);
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4) == true);
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E1) == false);
+    CHECK(safety::enemy_check(m, m.idx(6, 6), NOW, body, checks::Enemy::E4) == false);
 }
 
 PT_TEST(queen_survival__test_enemy_check_pre_matches_enemy_check_on_portal_sides)
@@ -213,9 +213,9 @@ PT_TEST(queen_survival__test_enemy_check_pre_matches_enemy_check_on_portal_sides
     const int idx = m.idx(5, 5);
     m.set_edge(idx, W, 3, 4);
     const std::vector<int> body{m.idx(5, 7), m.idx(5, 6)};
-    for (const policy::Policy* pol : {&QUEEN, &NORMAL})
-        CHECK(safety::enemy_check_pre(m, idx, NOW, body, {}, *pol) == safety::enemy_check(m, idx, NOW, body, *pol));
-    CHECK(safety::enemy_check_pre(m, idx, NOW, body, {}, QUEEN, false) == false);
+    for (const checks::Enemy level : {checks::Enemy::E4, checks::Enemy::E1})
+        CHECK(safety::enemy_check_pre(m, idx, NOW, body, {}, level) == safety::enemy_check(m, idx, NOW, body, level));
+    CHECK(safety::enemy_check_pre(m, idx, NOW, body, {}, checks::Enemy::E4, false) == false);
 }
 
 PT_TEST(queen_survival__test_portal_side_flag_leaves_the_enemy_cache_alone)
@@ -224,7 +224,7 @@ PT_TEST(queen_survival__test_portal_side_flag_leaves_the_enemy_cache_alone)
     m.enemy_view = {m.idx(0, 0)};   // something in view, so the cache is used
     const int idx = m.idx(5, 5);
     m.set_edge(idx, W, 3, 4);
-    CHECK(safety::enemy_check(m, idx, NOW, {}, QUEEN) == true);
+    CHECK(safety::enemy_check(m, idx, NOW, {}, checks::Enemy::E4) == true);
     CHECK_EQ(safety::_enemy_cache.size(), 0u);
 }
 

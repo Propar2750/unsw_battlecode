@@ -1,5 +1,6 @@
 // Port of fallback.py. Spec docs/specs/cpp-port/fallback.md.
 #include "fallback.hpp"
+#include "checks.hpp"
 #include "movement.hpp"
 #include "safety.hpp"
 
@@ -57,7 +58,8 @@ std::tuple<int, int> _decide(const mapping::Map& m, const std::vector<int>& body
         const int base = head * 4;
         std::vector<int> clear;
         for (int d : dirs)
-            if (!safety::enemy_check(m, m.nbr[static_cast<std::size_t>(base + d)], now, body_tiles, pol))
+            if (!safety::enemy_check(m, m.nbr[static_cast<std::size_t>(base + d)], now, body_tiles,
+                                     checks::fog_ok(pol).enemy))
                 clear.push_back(d);
         if (clear.size() < dirs.size()) {
             if (clear.empty()) return {SPLIT, -1};

@@ -134,17 +134,17 @@ void set_enemy_length(int length)
     enemy_length::enemies.table = {};
     enemy_length::enemies.table.set(9, std::tuple<int, bool, int>(NOW, true, length));
 }
-bool flags(const EnemyBoard& b, const policy::Policy& pol)
+bool flags(const EnemyBoard& b, checks::Enemy level)
 {
     safety::clear_cache();
-    return safety::enemy_check(b.m, b.idx, NOW, b.body, pol);
+    return safety::enemy_check(b.m, b.idx, NOW, b.body, level);
 }
-bool flags_pre(const EnemyBoard& b, const policy::Policy& pol)
+bool flags_pre(const EnemyBoard& b, checks::Enemy level)
 {
     safety::clear_cache();
     const std::set<int> blocked(b.body.begin(), b.body.end());
-    const std::vector<safety::Reach> reaches = safety::enemy_reaches(b.m, NOW, blocked, pol);
-    return safety::enemy_check_pre(b.m, b.idx, NOW, b.body, reaches, pol);
+    const std::vector<safety::Reach> reaches = safety::enemy_reaches(b.m, NOW, blocked, level);
+    return safety::enemy_check_pre(b.m, b.idx, NOW, b.body, reaches, level);
 }
 }  // namespace
 
@@ -153,7 +153,7 @@ TEST(safety_enemy_check_equal_length_eats_the_pearl)
 {
     set_enemy_length(3);
     const EnemyBoard b = enemy_board(3, true);
-    CHECK(!flags(b, policy::NORMAL));
+    CHECK(!flags(b, checks::Enemy::E1));
     enemy_length::enemies.table = {};
     safety::clear_cache();
 }
@@ -163,7 +163,7 @@ TEST(safety_enemy_check_longer_than_enemy_is_flagged)
 {
     set_enemy_length(3);
     const EnemyBoard b = enemy_board(4, true);
-    CHECK(flags(b, policy::NORMAL));
+    CHECK(flags(b, checks::Enemy::E1));
     enemy_length::enemies.table = {};
     safety::clear_cache();
 }
@@ -173,7 +173,7 @@ TEST(safety_enemy_check_equal_length_no_pearl_not_flagged)
 {
     set_enemy_length(3);
     const EnemyBoard b = enemy_board(3, false);
-    CHECK(!flags(b, policy::NORMAL));
+    CHECK(!flags(b, checks::Enemy::E1));
     enemy_length::enemies.table = {};
     safety::clear_cache();
 }
@@ -193,19 +193,19 @@ TEST(safety_enemy_check_long_dragon_out_of_view_is_flagged)
     const int e = m.idx(9, 5);
     m.occ[static_cast<std::size_t>(e)] = occ_of(1, 1, 3, 9);
     m.enemy_view = {e};
-    CHECK(flags(b, policy::NORMAL));
+    CHECK(flags(b, checks::Enemy::E1));
     m.my_length = 3;                             // a tie: not flagged
-    CHECK(!flags(b, policy::NORMAL));
+    CHECK(!flags(b, checks::Enemy::E1));
     enemy_length::enemies.table = {};
     safety::clear_cache();
 }
 
-// (e) the queen fears every head (fear_all_enemy_heads): (a)'s board is flagged for her, at any length.
+// (e) the queen fears every head (E2+; she is E4): (a)'s board is flagged for her, at any length.
 TEST(safety_enemy_check_queen_fears_all_heads)
 {
     set_enemy_length(3);
-    CHECK(flags(enemy_board(3, true), policy::QUEEN));
-    CHECK(flags(enemy_board(2, false), policy::QUEEN));
+    CHECK(flags(enemy_board(3, true), checks::Enemy::E4));
+    CHECK(flags(enemy_board(2, false), checks::Enemy::E4));
     enemy_length::enemies.table = {};
     safety::clear_cache();
 }
@@ -215,10 +215,10 @@ TEST(safety_enemy_check_pre_agrees_with_enemy_check)
 {
     set_enemy_length(3);
     const EnemyBoard a = enemy_board(3, true), b = enemy_board(4, true);
-    CHECK(!flags_pre(a, policy::NORMAL));
-    CHECK(flags_pre(b, policy::NORMAL));
-    CHECK(flags_pre(a, policy::NORMAL) == flags(a, policy::NORMAL));
-    CHECK(flags_pre(b, policy::NORMAL) == flags(b, policy::NORMAL));
+    CHECK(!flags_pre(a, checks::Enemy::E1));
+    CHECK(flags_pre(b, checks::Enemy::E1));
+    CHECK(flags_pre(a, checks::Enemy::E1) == flags(a, checks::Enemy::E1));
+    CHECK(flags_pre(b, checks::Enemy::E1) == flags(b, checks::Enemy::E1));
     enemy_length::enemies.table = {};
     safety::clear_cache();
 }

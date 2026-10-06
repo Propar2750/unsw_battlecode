@@ -1,5 +1,6 @@
 // Port of pearls.py. Spec docs/specs/cpp-port/pearls.md.
 #include "pearls.hpp"
+#include "checks.hpp"
 #include "hyperparameters.hpp"
 #include "pathfinding.hpp"
 #include "safety.hpp"
@@ -30,7 +31,7 @@ std::set<int> first_step_avoid(const mapping::Map& m, int head, int now, const s
     for (int k = lo; k < hi; ++k) {
         const int d = k - lo;
         const int n = m.nbr[static_cast<std::size_t>(k)];
-        if (safety::portal_check(d) || safety::enemy_check(m, n, now, body_tiles, pol)
+        if (safety::portal_check(d) || safety::enemy_check(m, n, now, body_tiles, checks::fog_ok(pol).enemy)
             || safety::friendly_check(m, n, now, body_tiles, pol))
             avoid.insert(n);
     }

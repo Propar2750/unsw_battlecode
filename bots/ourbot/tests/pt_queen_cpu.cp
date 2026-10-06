@@ -98,7 +98,7 @@ std::vector<int> _threats_old(const mapping::Map& m, const defense::Ends& ends)
 {
     std::vector<int> out;
     for (int h : heads(m)) {
-        const std::optional<int> length = safety::reach_length(m, h, policy::QUEEN);
+        const std::optional<int> length = safety::reach_length(m, h, checks::Enemy::E4);
         if (!length) continue;
         for (const auto& [e, end] : ends) {
             if (e != h && safety::_can_reach(m, h, e, *length, known(std::get<2>(end)), NOW)) {
@@ -148,7 +148,7 @@ int defense_depth(const std::vector<int>& tiles)
     return std::min(pathfinding::free_steps(static_cast<int>(tiles.size())), hp::DEFENSE_MAX_STEPS);
 }
 
-const std::vector<const policy::Policy*> POLS = {&policy::QUEEN, &policy::NORMAL};
+const std::vector<checks::Enemy> LEVELS = {checks::Enemy::E4, checks::Enemy::E1};   // QUEEN, NORMAL
 }  // namespace
 
 PT_TEST(queen_cpu__test_reach_set_is_can_reach_for_every_tile)
@@ -174,21 +174,21 @@ PT_TEST(queen_cpu__test_reach_set_is_can_reach_for_every_tile)
 PT_TEST(queen_cpu__test_enemy_check_pre_equals_enemy_check_on_every_end_tile)
 {
     for (const Board& board : BOARDS) {
-        for (const policy::Policy* pol : POLS) {
+        for (const checks::Enemy level : LEVELS) {
             pt::reset();
             auto [ct, m, body] = setup(QUEEN10, board);
             const std::vector<int>& tiles = body.tiles;
             const defense::Ends ends = defense::end_tiles(m, tiles, m.idx(10, 10), NOW, static_cast<int>(tiles.size()));
             const int depth = defense_depth(tiles);
-            const auto reaches = safety::enemy_reaches(m, NOW, known(tiles, static_cast<std::size_t>(depth)), *pol);
+            const auto reaches = safety::enemy_reaches(m, NOW, known(tiles, static_cast<std::size_t>(depth)), level);
             CHECK(ends.size() > 0);
             for (const auto& [e, end] : ends) {
                 const std::vector<int>& before = std::get<1>(end);
                 safety::clear_cache();
-                const bool want = safety::enemy_check(m, e, NOW, before, *pol);
+                const bool want = safety::enemy_check(m, e, NOW, before, level);
                 safety::clear_cache();
-                const bool got = safety::enemy_check_pre(m, e, NOW, before, reaches, *pol);
-                if (got != want) std::fprintf(stderr, "  e=%d pol=%s\n", e, pol->name.c_str());
+                const bool got = safety::enemy_check_pre(m, e, NOW, before, reaches, level);
+                if (got != want) std::fprintf(stderr, "  e=%d level=%d\n", e, static_cast<int>(level));
                 CHECK_EQ(got, want);
             }
         }
@@ -199,7 +199,7 @@ PT_TEST(queen_cpu__test_enemy_check_pre_equals_enemy_check_with_sonar_reports)
 {
     // a reported enemy head (sonar spec §6) whose 7x7 window covers some of her end tiles
     for (const Board& board : BOARDS) {
-        for (const policy::Policy* pol : POLS) {
+        for (const checks::Enemy level : LEVELS) {
             pt::reset();
             auto [ct, m, body] = setup(QUEEN10, board);
             // #34: was (14, 7); a report now flags only tiles it can reach, and on boards 2 and 3 the enemy
@@ -208,7 +208,7 @@ PT_TEST(queen_cpu__test_enemy_check_pre_equals_enemy_check_with_sonar_reports)
             const std::vector<int>& tiles = body.tiles;
             const defense::Ends ends = defense::end_tiles(m, tiles, m.idx(10, 10), NOW, static_cast<int>(tiles.size()));
             const int depth = defense_depth(tiles);
-            const auto reaches = safety::enemy_reaches(m, NOW, known(tiles, static_cast<std::size_t>(depth)), *pol);
+            const auto reaches = safety::enemy_reaches(m, NOW, known(tiles, static_cast<std::size_t>(depth)), level);
             bool any = false;
             for (const auto& [e, end] : ends) {   // #34: each end's after-body, -1 dropped, as defend passes
                 std::set<int> after;
@@ -220,10 +220,10 @@ PT_TEST(queen_cpu__test_enemy_check_pre_equals_enemy_check_with_sonar_reports)
             for (const auto& [e, end] : ends) {
                 const std::vector<int>& before = std::get<1>(end);
                 safety::clear_cache();
-                const bool want = safety::enemy_check(m, e, NOW, before, *pol);
+                const bool want = safety::enemy_check(m, e, NOW, before, level);
                 safety::clear_cache();
-                const bool got = safety::enemy_check_pre(m, e, NOW, before, reaches, *pol);
-                if (got != want) std::fprintf(stderr, "  e=%d pol=%s\n", e, pol->name.c_str());
+                const bool got = safety::enemy_check_pre(m, e, NOW, before, reaches, level);
+                if (got != want) std::fprintf(stderr, "  e=%d level=%d\n", e, static_cast<int>(level));
                 CHECK_EQ(got, want);
             }
         }
@@ -237,7 +237,7 @@ PT_TEST(queen_cpu__test_some_board_flags_some_end_tiles_and_not_others)
     const std::vector<int>& tiles = body.tiles;
     const defense::Ends ends = defense::end_tiles(m, tiles, m.idx(10, 10), NOW, static_cast<int>(tiles.size()));
     std::set<bool> got;
-    for (const auto& [e, end] : ends) got.insert(safety::enemy_check(m, e, NOW, std::get<1>(end), policy::QUEEN));
+    for (const auto& [e, end] : ends) got.insert(safety::enemy_check(m, e, NOW, std::get<1>(end), checks::Enemy::E4));
     CHECK_EQ(got, (std::set<bool>{true, false}));
 }
 
@@ -250,7 +250,7 @@ PT_TEST(queen_cpu__test_threats_and_distances_match_the_full_searches)
         const defense::Ends ends = defense::end_tiles(m, tiles, m.idx(10, 10), NOW, static_cast<int>(tiles.size()));
         const int depth = defense_depth(tiles);
         const auto reaches =
-            safety::enemy_reaches(m, NOW, known(tiles, static_cast<std::size_t>(depth)), policy::QUEEN);
+            safety::enemy_reaches(m, NOW, known(tiles, static_cast<std::size_t>(depth)), checks::Enemy::E4);
         const std::vector<int> threats = defense::threat_heads(m, ends, NOW, reaches);
         CHECK_EQ(threats, _threats_old(m, ends));
         std::map<int, int> got;
@@ -264,9 +264,9 @@ PT_TEST(queen_cpu__test_enemy_check_pre_fills_the_enemy_check_cache)
     auto [ct, m, body] = setup(QUEEN10, BOARDS[0]);
     const std::vector<int>& tiles = body.tiles;
     const int e = m.idx(11, 10);
-    const auto reaches = safety::enemy_reaches(m, NOW, {}, policy::QUEEN);
-    const bool got = safety::enemy_check_pre(m, e, NOW, tiles, reaches, policy::QUEEN);
-    const safety::EnemyKey key{e, tiles, "QUEEN", {}};
+    const auto reaches = safety::enemy_reaches(m, NOW, {}, checks::Enemy::E4);
+    const bool got = safety::enemy_check_pre(m, e, NOW, tiles, reaches, checks::Enemy::E4);
+    const safety::EnemyKey key{e, tiles, static_cast<int>(checks::Enemy::E4), {}};
     CHECK(safety::_enemy_cache.contains(key));
     if (safety::_enemy_cache.contains(key)) CHECK_EQ(safety::_enemy_cache.get(key), got);
 }
@@ -274,7 +274,7 @@ PT_TEST(queen_cpu__test_enemy_check_pre_fills_the_enemy_check_cache)
 PT_TEST(queen_cpu__test_no_enemy_in_view_is_never_flagged)
 {
     auto [ct, m, body] = setup(QUEEN10);
-    const auto reaches = safety::enemy_reaches(m, NOW, {}, policy::QUEEN);
+    const auto reaches = safety::enemy_reaches(m, NOW, {}, checks::Enemy::E4);
     CHECK(reaches.empty());
-    CHECK(safety::enemy_check_pre(m, m.idx(11, 10), NOW, body.tiles, reaches, policy::QUEEN) == false);
+    CHECK(safety::enemy_check_pre(m, m.idx(11, 10), NOW, body.tiles, reaches, checks::Enemy::E4) == false);
 }

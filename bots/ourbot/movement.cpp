@@ -1,6 +1,7 @@
 // Port of movement.py. Spec docs/specs/cpp-port/movement.md.
 #include "movement.hpp"
 #include "actions.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "hyperparameters.hpp"
 #include "intel.hpp"
@@ -344,7 +345,7 @@ bool _end_ok(const mapping::Map& m, const std::vector<int>& body_tiles, const st
     if (targets.count(end) && !py_at(m.pearl, end))
         return false;                                 // pace: don't stand on a pearl tile before it spawns
     const std::vector<int>& before = k >= 2 ? py_at(bodies, k - 2) : body_tiles;
-    if (safety::enemy_check(m, end, now, before, pol, ignore_heads))
+    if (safety::enemy_check(m, end, now, before, checks::fog_ok(pol).enemy, ignore_heads))
         return false;
     if (friendly && safety::friendly_check(m, end, now, before, pol))
         return false;                                 // the end boxes in an ally

@@ -1,8 +1,12 @@
 // checks module (spec docs/specs/2026-10-06-sprint-checks-41.md §3-4): levels, presets, the room rules.
 #include "check.hh"
 #include "checks.hpp"
+#include "enemy_length.hpp"
 #include "hyperparameters.hpp"
+#include "intel.hpp"
+#include "mapping.hpp"
 #include "pt_fake.hh"
+#include "pt_trapboard.hh"
 #include "safety.hpp"
 using namespace pt;
 using checks::Enemy;
@@ -80,4 +84,81 @@ PT_TEST(checks__flush_log_prints_and_empties)
     const std::string out = capture([] { checks::flush_log(); });
     CHECK_EQ(out, std::string("LOG RERANK route 7 3,4\n"));
     CHECK(checks::log.empty());
+}
+
+// --- enemy levels (spec §3, §9): safety's enemy functions take a checks::Enemy ---
+namespace {
+constexpr int NOW = 7;
+// 16x16, every edge open and seen at NOW, nothing spawning; we are team 0
+mapping::Map open16()
+{
+    mapping::Map m = see_all(blank(16, 16, NOW));
+    m.my_team = 0;
+    safety::clear_cache();
+    enemy_length::enemies.table.clear();
+    return m;
+}
+// an enemy head (team 1, id) on tile h, seen this round, its length known and sure
+void enemy_head(mapping::Map& m, int h, int id, int length)
+{
+    m.occ[static_cast<std::size_t>(h)] = static_cast<int>(mapping::pack_occ(1, 1, 0, id));
+    m.enemy_view.push_back(h);
+    enemy_length::enemies.table.set(id, {NOW, true, length});
+}
+}  // namespace
+
+PT_TEST(checks__enemy_levels_e0_e1_e2)
+{
+    mapping::Map m = open16();
+    const int idx = m.idx(5, 5);
+    enemy_head(m, m.idx(6, 5), 9, 3);                 // next to idx (east), length 3
+    const std::vector<int> body = {m.idx(5, 8), m.idx(5, 7), m.idx(5, 6)};
+    m.my_length = 4;                                  // #26: we are longer: E1 flags
+    CHECK(!safety::enemy_check(m, idx, NOW, body, Enemy::E0));
+    CHECK(safety::enemy_check(m, idx, NOW, body, Enemy::E1));
+    safety::clear_cache();
+    m.my_length = 3;                                  // a tie: E1 doesn't flag, E2 (all heads) does
+    CHECK(!safety::enemy_check(m, idx, NOW, body, Enemy::E1));
+    CHECK(safety::enemy_check(m, idx, NOW, body, Enemy::E2));
+}
+
+PT_TEST(checks__enemy_cache_does_not_mix_levels)
+{
+    mapping::Map m = open16();
+    const int idx = m.idx(5, 5);
+    enemy_head(m, m.idx(6, 5), 9, 3);
+    const std::vector<int> body = {m.idx(5, 8), m.idx(5, 7), m.idx(5, 6)};
+    m.my_length = 3;                                  // same idx, body and turn: E1 false, E4 true
+    CHECK(!safety::enemy_check(m, idx, NOW, body, Enemy::E1));
+    CHECK(safety::enemy_check(m, idx, NOW, body, Enemy::E4));
+    CHECK(!safety::enemy_check(m, idx, NOW, body, Enemy::E1));
+}
+
+PT_TEST(checks__enemy_e3_adds_sonar_reports_e4_adds_portal_sides)
+{
+    mapping::Map m = open16();
+    const int idx = m.idx(5, 5);
+    const std::vector<int> body = {m.idx(5, 8), m.idx(5, 7), m.idx(5, 6)};
+    m.my_length = 3;
+    intel::board.reported = {m.idx(7, 5)};            // a reported enemy two tiles east: it can see and reach idx
+    CHECK(!safety::enemy_check(m, idx, NOW, body, Enemy::E2));
+    CHECK(safety::enemy_check(m, idx, NOW, body, Enemy::E3));
+    intel::board.reported.clear();
+    safety::clear_cache();
+    const int side = m.idx(10, 10);
+    m.set_edge(side, N, 3, 4);                        // a portal edge on side's north: a portal-side tile
+    CHECK(!safety::enemy_check(m, side, NOW, body, Enemy::E3));
+    CHECK(safety::enemy_check(m, side, NOW, body, Enemy::E4));
+}
+
+PT_TEST(checks__reach_length_by_level)
+{
+    mapping::Map m = open16();
+    const int h = m.idx(3, 3);
+    m.occ[static_cast<std::size_t>(h)] = static_cast<int>(mapping::pack_occ(1, 1, 0, 12));   // not in the table
+    CHECK(!safety::reach_length(m, h, Enemy::E1).has_value());
+    CHECK_EQ(safety::reach_length(m, h, Enemy::E2).value(), 4 * hp::SPRINT_ATTACK_MAX_STEPS);
+    enemy_length::enemies.table.set(12, {NOW, false, 5});                                     // unsure, 5
+    CHECK_EQ(safety::reach_length(m, h, Enemy::E1).value(), 5);
+    CHECK_EQ(safety::reach_length(m, h, Enemy::E2).value(), 5 + hp::QUEEN_UNSURE_EXTRA);
 }

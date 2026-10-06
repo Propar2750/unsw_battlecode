@@ -2,6 +2,7 @@
 #include "normal_turn.hpp"
 #include "actions.hpp"
 #include "attacking.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "defendqueen.hpp"
 #include "explorer.hpp"
@@ -96,7 +97,7 @@ std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const s
     int pick = legal[0];
     for (int d : legal) {
         const int n = m.nbr.at(static_cast<std::size_t>(base + d));
-        if (!safety::portal_check(d) && !safety::enemy_check(m, n, now, tiles, POL)
+        if (!safety::portal_check(d) && !safety::enemy_check(m, n, now, tiles, checks::Enemy::E1)
             && !safety::friendly_check(m, n, now, tiles, POL)) {
             pick = d;
             break;

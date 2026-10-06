@@ -109,8 +109,8 @@ PT_TEST(queen_policy__test_queen_fears_a_head_longer_than_us)
     auto [m, body, idx] = enemy_board();
     enemy_head(m, 6, 5);                                           // next to the step
     enemy_length::enemies.table.set(9, {NOW, true, 10});           // longer than us
-    CHECK(!safety::enemy_check(m, idx, NOW, body, NORMAL));        // #26: our turn-start length 3 <= 10
-    CHECK(safety::enemy_check(m, idx, NOW, body, QUEEN));
+    CHECK(!safety::enemy_check(m, idx, NOW, body, checks::Enemy::E1));   // #26: our turn-start length 3 <= 10
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4));
 }
 
 PT_TEST(queen_policy__test_queen_adds_4_to_an_unsure_length)
@@ -118,16 +118,16 @@ PT_TEST(queen_policy__test_queen_adds_4_to_an_unsure_length)
     auto [m, body, idx] = enemy_board();
     enemy_head(m, 7, 5);                                           // 2 steps from the step
     enemy_length::enemies.table.set(9, {NOW, false, 2});           // "at least 2": 1 free step, can't pay a 2nd
-    CHECK(!safety::enemy_check(m, idx, NOW, body, NORMAL));
-    CHECK(safety::enemy_check(m, idx, NOW, body, QUEEN));          // 2 + 4 = 6: 2 free steps
+    CHECK(!safety::enemy_check(m, idx, NOW, body, checks::Enemy::E1));
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4));   // 2 + 4 = 6: 2 free steps
 }
 
 PT_TEST(queen_policy__test_queen_assumes_full_reach_for_an_unmeasured_enemy)
 {
     auto [m, body, idx] = enemy_board();
     enemy_head(m, 8, 5);                                           // 3 steps away, no length record
-    CHECK(!safety::enemy_check(m, idx, NOW, body, NORMAL));
-    CHECK(safety::enemy_check(m, idx, NOW, body, QUEEN));
+    CHECK(!safety::enemy_check(m, idx, NOW, body, checks::Enemy::E1));
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4));
 }
 
 PT_TEST(queen_policy__test_queen_treats_an_unknown_portal_as_unsafe)
@@ -198,7 +198,7 @@ PT_TEST(queen_policy__test_enemy_check_can_ignore_a_head)
     enemy_head(m, 6, 5);                                           // next to the step
     enemy_length::enemies.table.set(9, {NOW, true, 2});
     const int h = m.idx(6, 5);
-    CHECK(safety::enemy_check(m, idx, NOW, body, QUEEN));
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4));
     safety::clear_cache();
-    CHECK(!safety::enemy_check(m, idx, NOW, body, QUEEN, {h}));
+    CHECK(!safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4, {h}));
 }

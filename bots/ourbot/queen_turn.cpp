@@ -1,6 +1,7 @@
 // Port of queen_turn.py. Spec docs/specs/cpp-port/queen_turn.md.
 #include "queen_turn.hpp"
 #include "actions.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "defense.hpp"
 #include "explorer.hpp"
@@ -128,7 +129,7 @@ bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head,
     const int hi = n - 1;
     std::vector<int> body{-1};
     for (int i = lo; i < hi; ++i) body.push_back(tiles[static_cast<std::size_t>(i)]);
-    return !safety::enemy_check(m, head, now, body, POL);
+    return !safety::enemy_check(m, head, now, body, checks::Enemy::E4);
 }
 
 bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
@@ -141,7 +142,7 @@ bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>
     for (int d : {heading, (heading + 1) & 3, (heading + 3) & 3}) {
         if (!movement::can_move(m, head, d, now, POL)) continue;
         const int n = py_at(nbr, head * 4 + d);
-        if (safety::enemy_check(m, n, now, tiles, POL)) continue;
+        if (safety::enemy_check(m, n, now, tiles, checks::Enemy::E4)) continue;
         if (safety::safe_check(m, tiles, {n}, now, py_at(pearl, n) != 0, POL) != safety::ROOM) continue;
         if (pearl_tiles.count(n) != 0 && py_at(pearl, n) == 0) {
             if (spare < 0) spare = d;
@@ -196,7 +197,8 @@ int _least_risky(const mapping::Map& m, const std::vector<int>& tiles, int head,
         const int nxt = py_at(nbr, head * 4 + d);
         const auto [code, count] = safety::_safety(m, tiles, {nxt}, now, py_at(pearl, nxt) != 0, policy::NORMAL);
         const std::tuple<bool, bool, int, int> key{code == safety::DEAD_END,
-                                                   safety::enemy_check(m, nxt, now, tiles, POL), _code_rank(code),
+                                                   safety::enemy_check(m, nxt, now, tiles, checks::Enemy::E4),
+                                                   _code_rank(code),
                                                    -count};
         if (!best_key.has_value() || key < *best_key) {
             best = d;

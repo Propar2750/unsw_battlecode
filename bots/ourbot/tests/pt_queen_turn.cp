@@ -528,7 +528,7 @@ int raw_code(const mapping::Map& m, const std::vector<int>& body, int x, int y)
 
 bool flagged(const mapping::Map& m, const std::vector<int>& body, int x, int y)
 {
-    return safety::enemy_check(m, m.idx(x, y), NOW, body, policy::QUEEN);
+    return safety::enemy_check(m, m.idx(x, y), NOW, body, checks::Enemy::E4);
 }
 }  // namespace
 

@@ -22,12 +22,8 @@ struct Policy {
     bool allow_unknown_no_path;
     int fog_room_tiles;
     bool cross_unknown_portals;
-    bool fear_all_enemy_heads;
-    int unsure_enemy_extra;
-    bool avoid_reported_enemies;
     int sprint_radius;
     bool cross_portals;
-    bool avoid_portal_tiles;
     bool avoid_boxing_allies;
     int explore_ally_penalty;
 
@@ -39,7 +35,7 @@ struct Policy {
     std::string repr() const;                                                              // __repr__ policy.py:76
 };
 
-// Policy.__init__(*values) (policy.py:53): exactly 16 values in _fields order, else TypeError (std::invalid_argument).
+// Policy.__init__(*values) (policy.py:53): exactly 12 values in _fields order, else TypeError (std::invalid_argument).
 Policy init(const std::vector<PolicyValue>& values);
 // policy.for_id (policy.py:84): QUEEN for ids 0 and 1 (and below), else NORMAL. Returns the globals themselves.
 const Policy& for_id(int dragon_id);

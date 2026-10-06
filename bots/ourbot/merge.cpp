@@ -1,5 +1,6 @@
 // Port of merge.py. Spec docs/specs/cpp-port/merge.md.
 #include "merge.hpp"
+#include "checks.hpp"
 #include "communication.hpp"
 #include "config.hpp"
 #include "hyperparameters.hpp"
@@ -65,7 +66,7 @@ int walk_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head
     std::set<int> avoid;   // every neighbour slot, a negative one too, checked N, E, S, W
     for (int i = hb; i < hb + 4; ++i) {
         const int n = py_at(m.nbr, i);
-        if (safety::enemy_check(m, n, now, body_tiles, pol)) avoid.insert(n);
+        if (safety::enemy_check(m, n, now, body_tiles, checks::Enemy::E1)) avoid.insert(n);
     }
     const int d = pathfinding::astar_toward(m, head, m.idx(tx, ty), now,
                                             [&](int idx) { return cheb(idx) <= reach; }, hp::MERGE_WALK_MAX_NODES,

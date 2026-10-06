@@ -208,7 +208,7 @@ void known_length(int est_min, bool sure = false, int did = 9, int now = 5)
 bool chk(const mapping::Map& m, int idx, const V& body, int now = 5)
 {
     safety::clear_cache();
-    return safety::enemy_check(m, idx, now, body, NORMAL);
+    return safety::enemy_check(m, idx, now, body, checks::Enemy::E1);
 }
 
 // --- escape_check ---
@@ -1176,17 +1176,17 @@ PT_TEST(safety__test_enemy_check_caches_per_turn)
     EnemyMisses made;
     safety::clear_cache();
     bool r = false;
-    made([&] { r = safety::enemy_check(m, idx, 5, body, NORMAL); });
+    made([&] { r = safety::enemy_check(m, idx, 5, body, checks::Enemy::E1); });
     CHECK(r);
-    made([&] { r = safety::enemy_check(m, idx, 5, body, NORMAL); });
+    made([&] { r = safety::enemy_check(m, idx, 5, body, checks::Enemy::E1); });
     CHECK(r);
     CHECK_EQ(made.count, 1);
-    made([&] { r = safety::enemy_check(m, idx, 5, south(m, 6), NORMAL); });   // another body
+    made([&] { r = safety::enemy_check(m, idx, 5, south(m, 6), checks::Enemy::E1); });   // another body
     CHECK(r);
     CHECK_EQ(made.count, 2);
-    safety::enemy_check(m, idx, 6, body, NORMAL);   // another round (no head seen then)
+    safety::enemy_check(m, idx, 6, body, checks::Enemy::E1);   // another round (no head seen then)
     safety::clear_cache();
-    made([&] { r = safety::enemy_check(m, idx, 5, body, NORMAL); });
+    made([&] { r = safety::enemy_check(m, idx, 5, body, checks::Enemy::E1); });
     CHECK(r);
     CHECK_EQ(made.count, 3);
 }
@@ -1218,7 +1218,7 @@ PT_TEST(safety__test_enemy_check_cached_matches_uncached_on_random_states)
         rng.shuffle(queries);
         safety::clear_cache();
         std::vector<bool> cached, fresh;
-        for (int q : queries) cached.push_back(safety::enemy_check(m, q, 5, body, NORMAL));
+        for (int q : queries) cached.push_back(safety::enemy_check(m, q, 5, body, checks::Enemy::E1));
         for (int q : queries) fresh.push_back(chk(m, q, body));
         CHECK_EQ(cached, fresh);
     }
@@ -1435,10 +1435,10 @@ PT_TEST(safety__test_queen_enemy_check_skips_a_report_that_cannot_reach)
     mapping::Map m(20, 20);
     for (int y = 4; y < 17; ++y) m.set_edge(m.idx(11, y), E, 2, -1);
     _reported(m, {{10, 10}});
-    CHECK_EQ(safety::enemy_check(m, m.idx(12, 10), 1, {m.idx(12, 12), m.idx(12, 11)}, QUEEN), false);
-    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 10), 1, {}, {}, QUEEN), false);
-    CHECK_EQ(safety::enemy_check(m, m.idx(11, 10), 1, {m.idx(11, 12), m.idx(11, 11)}, QUEEN), true);
-    CHECK_EQ(safety::enemy_check_pre(m, m.idx(11, 10), 1, {}, {}, QUEEN), true);
+    CHECK_EQ(safety::enemy_check(m, m.idx(12, 10), 1, {m.idx(12, 12), m.idx(12, 11)}, checks::Enemy::E4), false);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 10), 1, {}, {}, checks::Enemy::E4), false);
+    CHECK_EQ(safety::enemy_check(m, m.idx(11, 10), 1, {m.idx(11, 12), m.idx(11, 11)}, checks::Enemy::E4), true);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(11, 10), 1, {}, {}, checks::Enemy::E4), true);
 }
 
 PT_TEST(safety__test_queen_enemy_check_tests_a_report_past_her_body_after_the_step)
@@ -1450,10 +1450,11 @@ PT_TEST(safety__test_queen_enemy_check_tests_a_report_past_her_body_after_the_st
     m.set_edge(idx, W, 2, -1);
     m.set_edge(idx, E, 2, -1);
     _reported(m, {{10, 10}});
-    CHECK_EQ(safety::enemy_check(m, idx, 1, {m.idx(12, 11), m.idx(11, 11), m.idx(10, 11)}, QUEEN), false);
-    CHECK_EQ(safety::enemy_check_pre(m, idx, 1, {m.idx(12, 11), m.idx(11, 11), m.idx(10, 11)}, {}, QUEEN), false);
-    CHECK_EQ(safety::enemy_check(m, idx, 1, {m.idx(10, 15), m.idx(10, 14), m.idx(10, 13)}, QUEEN), true);
-    CHECK_EQ(safety::enemy_check_pre(m, idx, 1, {m.idx(10, 15), m.idx(10, 14), m.idx(10, 13)}, {}, QUEEN), true);
+    const checks::Enemy queen = checks::Enemy::E4;
+    CHECK_EQ(safety::enemy_check(m, idx, 1, {m.idx(12, 11), m.idx(11, 11), m.idx(10, 11)}, queen), false);
+    CHECK_EQ(safety::enemy_check_pre(m, idx, 1, {m.idx(12, 11), m.idx(11, 11), m.idx(10, 11)}, {}, queen), false);
+    CHECK_EQ(safety::enemy_check(m, idx, 1, {m.idx(10, 15), m.idx(10, 14), m.idx(10, 13)}, queen), true);
+    CHECK_EQ(safety::enemy_check_pre(m, idx, 1, {m.idx(10, 15), m.idx(10, 14), m.idx(10, 13)}, {}, queen), true);
 }
 
 PT_TEST(safety__test_queen_enemy_check_flags_reported_danger_with_no_enemy_in_view)
@@ -1461,18 +1462,18 @@ PT_TEST(safety__test_queen_enemy_check_flags_reported_danger_with_no_enemy_in_vi
     mapping::Map m(20, 20);
     _reported(m, {{10, 10}});
     CHECK(m.enemy_view.empty());
-    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {m.idx(12, 14), m.idx(12, 13)}, QUEEN), true);
-    CHECK_EQ(safety::enemy_check(m, m.idx(14, 12), 1, {m.idx(14, 14), m.idx(14, 13)}, QUEEN), false);
-    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, QUEEN), true);
-    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, QUEEN, false), false);
+    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {m.idx(12, 14), m.idx(12, 13)}, checks::Enemy::E4), true);
+    CHECK_EQ(safety::enemy_check(m, m.idx(14, 12), 1, {m.idx(14, 14), m.idx(14, 13)}, checks::Enemy::E4), false);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, checks::Enemy::E4), true);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, checks::Enemy::E4, false), false);
 }
 
 PT_TEST(safety__test_normal_enemy_check_ignores_reports)
 {
     mapping::Map m(20, 20);
     _reported(m, {{10, 10}});
-    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {m.idx(12, 14), m.idx(12, 13)}, NORMAL), false);
-    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, NORMAL), false);
+    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {m.idx(12, 14), m.idx(12, 13)}, checks::Enemy::E1), false);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, checks::Enemy::E1), false);
 }
 
 PT_TEST(safety__test_reported_danger_leaves_the_enemy_cache_alone)
@@ -1481,6 +1482,6 @@ PT_TEST(safety__test_reported_danger_leaves_the_enemy_cache_alone)
     mapping::Map m(20, 20);
     m.enemy_view = {m.idx(0, 0)};   // something in view, so the cache is used
     _reported(m, {{10, 10}});
-    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {}, QUEEN), true);
+    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {}, checks::Enemy::E4), true);
     CHECK_EQ(safety::_enemy_cache.size(), 0u);
 }

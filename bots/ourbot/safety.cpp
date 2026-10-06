@@ -306,18 +306,20 @@ std::set<int> reach_set(const mapping::Map& m, int h, int length, const std::set
     return out;
 }
 
-// safety.py:441-455. occ >> 5: dragon id. None: std::nullopt.
-std::optional<int> reach_length(const mapping::Map& m, int h, const policy::Policy& pol)
+// safety.py:441-455. occ >> 5: dragon id. None: std::nullopt. E2+ fears every head: a head with no record gets the full
+// reach and an unsure length gets QUEEN_UNSURE_EXTRA (spec 2026-10-06-sprint-checks-41 §9).
+std::optional<int> reach_length(const mapping::Map& m, int h, checks::Enemy level)
 {
     const auto& table = enemy_length::enemies.table;
     const int id = m.occ[static_cast<std::size_t>(h)] >> 5;
+    const bool fear_all = level >= checks::Enemy::E2;
     if (!table.contains(id)) {
-        if (pol.fear_all_enemy_heads) return 4 * hp::SPRINT_ATTACK_MAX_STEPS;
+        if (fear_all) return 4 * hp::SPRINT_ATTACK_MAX_STEPS;
         return std::nullopt;
     }
     const auto& rec = table.get(id);                             // (last_seen, sure, est_length_min)
     int length = std::get<2>(rec);
-    if (!std::get<1>(rec)) length += pol.unsure_enemy_extra;
+    if (!std::get<1>(rec) && fear_all) length += hp::QUEEN_UNSURE_EXTRA;
     return length;
 }
 
@@ -395,28 +397,29 @@ bool contains(const std::vector<int>& xs, int x) { return std::find(xs.begin(), 
 }  // namespace
 
 // safety.py:508-604. A head this round flags idx if our turn-start length m.my_length (no pearl eaten on this
-// step counted) is greater than its length and it can reach idx past our body after the step (#26); fear_all
-// skips the length test. The extra dangers come before the no-enemy exit and the cache; the key holds
-// tuple(sorted(ignore_heads)) (a sorted copy, duplicates kept). Early break on the first reaching head.
+// step counted) is greater than its length and it can reach idx past our body after the step (#26); E2+ (fear_all)
+// skips the length test. The extra dangers (E3 sonar reports, E4 portal sides) come before the no-enemy exit and the
+// cache; the key holds the level and tuple(sorted(ignore_heads)) (a sorted copy, duplicates kept). E0 flags nothing.
+// Early break on the first reaching head.
 bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                 const policy::Policy& pol, const std::vector<int>& ignore_heads)
+                 checks::Enemy level, const std::vector<int>& ignore_heads)
 {
-    if (idx < 0) return false;
-    if (pol.avoid_reported_enemies && _report_near(m, idx)
+    if (idx < 0 || level == checks::Enemy::E0) return false;
+    if (level >= checks::Enemy::E3 && _report_near(m, idx)
         && reported_danger(m, idx, post_set_of(m, idx, body_tiles), now))
         return true;
-    if (pol.avoid_portal_tiles && portal_side(m, idx)) return true;
+    if (level >= checks::Enemy::E4 && portal_side(m, idx)) return true;
     const std::vector<int>& enemy_view = m.enemy_view;
     if (enemy_view.empty()) return false;
     enemy_turn(m, now);
     std::vector<int> ignore_sorted(ignore_heads);
     std::sort(ignore_sorted.begin(), ignore_sorted.end());
-    const EnemyKey key{idx, body_tiles, pol.name, ignore_sorted};
+    const EnemyKey key{idx, body_tiles, static_cast<int>(level), ignore_sorted};
     if (_enemy_cache.contains(key)) return _enemy_cache.get(key);
     const std::set<int> post_set = post_set_of(m, idx, body_tiles);
     const std::vector<int>& occ = m.occ;
     const std::vector<int>& last_seen = m.last_seen;
-    const bool fear_all = pol.fear_all_enemy_heads;
+    const bool fear_all = level >= checks::Enemy::E2;
     std::set<int> done;
     bool res = false;
     for (int h : enemy_view) {
@@ -425,7 +428,7 @@ bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>
             || contains(ignore_heads, h))                        // bit 2: is_head
             continue;
         done.insert(h);
-        const std::optional<int> length = reach_length(m, h, pol);
+        const std::optional<int> length = reach_length(m, h, level);
         if (!length) continue;
         if (!fear_all && m.my_length <= *length) continue;  // a tie or a longer enemy is no threat
         if (_can_reach(m, h, idx, *length, post_set, now)) {
@@ -439,7 +442,7 @@ bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>
 
 // safety.py:607-626
 std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<int>& blocked,
-                                 const policy::Policy& pol, const std::vector<int>& ignore_heads)
+                                 checks::Enemy level, const std::vector<int>& ignore_heads)
 {
     const std::vector<int>& occ = m.occ;
     const std::vector<int>& last_seen = m.last_seen;
@@ -450,7 +453,7 @@ std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<
             || last_seen[static_cast<std::size_t>(h)] != now || contains(ignore_heads, h))   // bit 2: is_head
             continue;
         done.insert(h);
-        const std::optional<int> length = reach_length(m, h, pol);
+        const std::optional<int> length = reach_length(m, h, level);
         if (!length) continue;
         out.emplace_back(h, *length, reach_set(m, h, *length, blocked, now));
     }
@@ -460,16 +463,16 @@ std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<
 // safety.py:629-682. enemy_check's rule (turn-start length, #26) on the heads whose reach holds idx. Same cache
 // as enemy_check, key with ignore ().
 bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                     const std::vector<Reach>& reaches, const policy::Policy& pol, bool reported)
+                     const std::vector<Reach>& reaches, checks::Enemy level, bool reported)
 {
-    if (idx < 0) return false;
-    if (reported && ((pol.avoid_reported_enemies && _report_near(m, idx)
+    if (idx < 0 || level == checks::Enemy::E0) return false;
+    if (reported && ((level >= checks::Enemy::E3 && _report_near(m, idx)
                       && reported_danger(m, idx, post_set_of(m, idx, body_tiles), now))
-                     || (pol.avoid_portal_tiles && portal_side(m, idx))))
+                     || (level >= checks::Enemy::E4 && portal_side(m, idx))))
         return true;
     if (m.enemy_view.empty()) return false;
     enemy_turn(m, now);
-    const EnemyKey key{idx, body_tiles, pol.name, {}};
+    const EnemyKey key{idx, body_tiles, static_cast<int>(level), {}};
     if (_enemy_cache.contains(key)) return _enemy_cache.get(key);
     std::vector<std::tuple<int, int>> cands;
     for (const auto& [h, length, reach] : reaches)
@@ -477,7 +480,7 @@ bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<
     bool res = false;
     if (!cands.empty()) {
         const std::set<int> post_set = post_set_of(m, idx, body_tiles);
-        const bool fear_all = pol.fear_all_enemy_heads;
+        const bool fear_all = level >= checks::Enemy::E2;
         for (const auto& [h, length] : cands) {
             if (!fear_all && m.my_length <= length) continue;
             if (_can_reach(m, h, idx, length, post_set, now)) {

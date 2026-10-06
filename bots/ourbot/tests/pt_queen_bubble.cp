@@ -142,8 +142,12 @@ PT_TEST(queen_bubble__test_queen_sprint_stops_before_a_portal)
     const std::vector<int> body = column(m, 9);    // head (5, 7)
     CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, E}, NOW, {}, false, policy::NORMAL),
              (std::vector<int>{N, E}));
-    const policy::Policy no_side = policy::QUEEN._replace({{"avoid_portal_tiles", false}});
+    // #41: levels replace the policy field: a copy of QUEEN gets normal levels (E1, no portal-side rule), and still
+    // can't cross; E3 (the queen without portal sides) and E4 differ on the end tile itself
+    const policy::Policy no_side = policy::QUEEN;
     CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, E}, NOW, {}, false, no_side), std::vector<int>{N});
+    CHECK(!safety::enemy_check(m, m.idx(5, 6), NOW, body, checks::Enemy::E3));
+    CHECK(safety::enemy_check(m, m.idx(5, 6), NOW, body, checks::Enemy::E4));
     // (5, 6) has the portal edge: the queen won't end there either (queen-survival spec §1)
     CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, E}, NOW, {}, false, policy::QUEEN), std::vector<int>{});
     m = open_board();

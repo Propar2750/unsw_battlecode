@@ -2,6 +2,7 @@
 // escape_check), enemy_check / friendly_check on one move, and their per-turn caches. Every cache resets on
 // (Map identity, round), each with its own Map/round (safety.py:42-69).
 #pragma once
+#include "checks.hpp"
 #include "mapping.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
@@ -48,17 +49,18 @@ struct SafetyKey {
 using SafetyVal = std::variant<std::tuple<int, int>, bool>;
 
 // _enemy_cache key (safety.py:577, and enemy_check_pre's at :662 with ignore ()):
-// (idx, tuple(body_tiles), pol.name, tuple(sorted(ignore_heads)))
+// (idx, tuple(body_tiles), level, tuple(sorted(ignore_heads))). The level replaces pol.name (spec
+// 2026-10-06-sprint-checks-41 §9): E1 and E4 answer differently for the same idx and body.
 struct EnemyKey {
     int idx = 0;
     std::vector<int> body;               // tuple(body_tiles)
-    std::string name;                    // pol.name
+    int level = 0;                       // checks::Enemy
     std::vector<int> ignore;             // tuple(sorted(ignore_heads))
     bool operator==(const EnemyKey&) const = default;
     struct Hash {
         std::size_t operator()(const EnemyKey& k) const
         {
-            return PyHash{}(std::make_tuple(k.idx, PyHash{}(k.body), k.name, PyHash{}(k.ignore)));
+            return PyHash{}(std::make_tuple(k.idx, PyHash{}(k.body), k.level, PyHash{}(k.ignore)));
         }
     };
 };
@@ -129,7 +131,9 @@ bool _can_reach(const mapping::Map& m, int h, int idx, int length, const std::se
                 int now);                                                                        // safety.py:335
 std::set<int> reach_set(const mapping::Map& m, int h, int length, const std::set<int>& blocked,
                         int now);                                                                // safety.py:396
-std::optional<int> reach_length(const mapping::Map& m, int h, const policy::Policy& pol);       // safety.py:441
+// An enemy head's length for a reach test: its table length (an unsure one gets + QUEEN_UNSURE_EXTRA from E2 up).
+// No record: nullopt at E0/E1, 4 * SPRINT_ATTACK_MAX_STEPS from E2 up (every head is feared).
+std::optional<int> reach_length(const mapping::Map& m, int h, checks::Enemy level);              // safety.py:441
 // safety.py:458. True if a sonar-reported enemy tile r could see idx (wrapped Chebyshev VISION_RADIUS) and could
 // reach it (#34): idx == r, or _can_reach(m, r, idx, 4 * SPRINT_ATTACK_MAX_STEPS, post_set, now), post_set being
 // our body after the move. Report age is ignored. idx < 0 or no reports: false.
@@ -138,16 +142,19 @@ bool reported_danger(const mapping::Map& m, int idx, const std::set<int>& post_s
 // VISION_RADIUS) around idx. Report age is ignored. idx < 0 or no reports: false. Public since #37 (find_trade).
 bool _report_near(const mapping::Map& m, int idx);
 bool portal_side(const mapping::Map& m, int idx);                                                // safety.py:489
-// True if an enemy head seen this round can sprint onto idx and m.my_length (our length at turn start, before
-// any pearl on idx) is greater than its length (#26). The queen's fear_all skips the length test.
+// The enemy levels (spec 2026-10-06-sprint-checks-41 §3, §9): E0 never flags; E1 a head seen this round that can
+// sprint onto idx while m.my_length (our length at turn start, before any pearl on idx) is greater than its length
+// (#26); E2 every head, the length test skipped; E3 also a tile a sonar-reported enemy could see and reach; E4 also
+// a portal-side tile.
 bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                 const policy::Policy& pol, const std::vector<int>& ignore_heads = {});          // safety.py:508
+                 checks::Enemy level, const std::vector<int>& ignore_heads = {});                // safety.py:508
 std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<int>& blocked,
-                                 const policy::Policy& pol,
+                                 checks::Enemy level,
                                  const std::vector<int>& ignore_heads = {});                     // safety.py:607
-// enemy_check's rule, with each head's reach precomputed by enemy_reaches.
+// enemy_check's rule, with each head's reach precomputed by enemy_reaches. reported false leaves out the E3 and E4
+// extra dangers (the caller adds them).
 bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                     const std::vector<Reach>& reaches, const policy::Policy& pol,
+                     const std::vector<Reach>& reaches, checks::Enemy level,
                      bool reported = true);                                                      // safety.py:629
 std::vector<std::tuple<int, std::vector<int>>> _ally_heads(const mapping::Map& m, int now);     // safety.py:685
 bool portal_check(int d);                                                                        // safety.py:723

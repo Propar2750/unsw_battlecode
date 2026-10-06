@@ -1,5 +1,6 @@
 // Port of explorer.py. Spec docs/specs/cpp-port/explorer.md.
 #include "explorer.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "hyperparameters.hpp"
 #include "intel.hpp"
@@ -167,7 +168,7 @@ int _refusal(const mapping::Map& m, const std::vector<int>& body_tiles, int head
     if (safety::portal_check(d)) return STEP_PROBE;                  // the probe's avoid_dirs
     const int nxt = m.nbr[static_cast<std::size_t>(head * 4 + d)];
     if (nxt == -2) return STEP_OK;                                   // a crossing: no safety checks
-    if (safety::enemy_check(m, nxt, now, body_tiles, pol)            // cheaper than safe_check, so first
+    if (safety::enemy_check(m, nxt, now, body_tiles, checks::fog_ok(pol).enemy)   // cheaper than safe_check, so first
         || safety::friendly_check(m, nxt, now, body_tiles, pol))
         return STEP_REFUSED;
     if (safety::safe_check(m, body_tiles, {nxt}, now, py_at(m.pearl, nxt) != 0, pol) == safety::DEAD_END)

@@ -1,5 +1,6 @@
 // Port of routes.py. Spec docs/specs/cpp-port/routes.md.
 #include "routes.hpp"
+#include "checks.hpp"
 #include "hyperparameters.hpp"
 #include "movement.hpp"
 #include "pearls.hpp"
@@ -40,7 +41,8 @@ std::tuple<std::shared_ptr<pathfinding::Search>, std::vector<int>> candidates(
     for (int k = lo; k < hi; ++k) {
         const int d = k - lo;   // enumerate's index within the slice
         const int n = m.nbr[static_cast<std::size_t>(k)];
-        if ((friendly && safety::portal_check(d)) || safety::enemy_check(m, n, now, body_tiles, pol) ||
+        if ((friendly && safety::portal_check(d)) ||
+            safety::enemy_check(m, n, now, body_tiles, ::checks::fog_ok(pol).enemy) ||
             (friendly && safety::friendly_check(m, n, now, body_tiles, pol)))
             avoid.insert(n);
     }

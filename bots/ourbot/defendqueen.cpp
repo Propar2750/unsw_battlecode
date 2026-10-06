@@ -1,6 +1,7 @@
 // Port of defendqueen.py. Spec docs/specs/cpp-port/defendqueen.md.
 #include "defendqueen.hpp"
 #include "attacking.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "intel.hpp"
 #include "policy.hpp"
@@ -33,7 +34,7 @@ std::vector<int> threats(const mapping::Map& m, int qt, int now)
         int dy = std::abs(hy - qy);
         dy = std::min(dy, bh - dy);
         if (dx > r || dy > r) continue;   // it can't see her
-        const std::optional<int> length = safety::reach_length(m, h, policy::QUEEN);
+        const std::optional<int> length = safety::reach_length(m, h, checks::Enemy::E2);
         if (safety::_can_reach(m, h, qt, length.value(), {}, now)) out.emplace_back(std::max(dx, dy), dx + dy, h);
     }
     std::sort(out.begin(), out.end());

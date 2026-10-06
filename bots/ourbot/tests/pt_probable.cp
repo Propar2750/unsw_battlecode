@@ -396,7 +396,7 @@ PT_TEST(probable__act_too_costly_without_a_closer_safe_step_returns_false)
     c.m.occ.at(static_cast<std::size_t>(eh)) = static_cast<int>(mapping::pack_occ(1, 1, 3, 9));
     c.m.enemy_view.push_back(eh);
     enemy_length::enemies.table.set(9, std::make_tuple(NOW, true, 2));
-    CHECK(safety::enemy_check(c.m, c.m.idx(11, 10), NOW, c.body, policy::NORMAL));
+    CHECK(safety::enemy_check(c.m, c.m.idx(11, 10), NOW, c.body, checks::Enemy::E1));
     CHECK(!probable::act(c.ct, c.m, c.body, c.head, NOW));
     CHECK(actions::take() == std::nullopt);
 }
