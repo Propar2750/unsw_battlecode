@@ -7,8 +7,9 @@
 //   PEARL_CLAIMS on and off, and None;
 // - _send_route claims every target of a POCKET route, only targets[0] of others (issue #43; not in v22);
 // - _send_route sends the route's turn plan, not its path (#41; spec 2026-10-06-sprint-checks-41 §7). routes::plan
-//   room-checks that plan (S5 and the FOG gate, §6.1; tested in pt_routes), so the hand-built routes here carry the
-//   plan plan() would give them.
+//   checks that plan (§6.1's table: the FOG gate and the queen's ROOM routes get a room check, a normal dragon's ROOM
+//   route none; tested in pt_routes), so the hand-built routes here carry the plan plan() would give them.
+//   2026-10-07: S5's room check reverted (user: "Change the Room routes check to the pre change era.")
 // Expected values were printed by the Python reference (normal_turn.py at v22) on the same boards
 // (trapboard see_all(blank(16, 16, now=300)), tests/conftest.py's FakeCt at (5, 5), length 3, id 5; FakeCt
 // keeps logs and sends in two lists, the C++ helper prints them in call order as "LOG ..." / "MOVE ...").

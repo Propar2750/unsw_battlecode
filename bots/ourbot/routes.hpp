@@ -16,8 +16,9 @@ namespace routes {
 
 inline constexpr int ROOM = 0;     // routes.py:31, Route.kind: the end state has room to keep moving
 inline constexpr int POCKET = 1;   // routes.py:32, Route.kind: the end state is (or may be) a trap
-// Route.kind: the end state is fogged (UNCERTAIN_DEAD_END, not taken as a pocket); its turn plan has the room check,
-// as a ROOM route's does. Never for the queen: her route end needs ROOM (R3, spec 2026-10-06-sprint-checks-41 §6.1).
+// Route.kind: the end state is fogged (UNCERTAIN_DEAD_END, not taken as a pocket); its turn plan has the room check
+// (R1), which a normal dragon's ROOM route has not (S5, reverted 2026-10-07). Never for the queen: her route end needs
+// ROOM (R3, spec 2026-10-06-sprint-checks-41 §6.1).
 inline constexpr int FOG = 2;
 
 // routes.py:41-52, __slots__ order. Built by plan() (routes.py:303); Route.__init__ is a port function.
@@ -74,10 +75,11 @@ std::optional<Walk> walk(const mapping::Map& m, const pathfinding::Search& s, co
 // (kind != FOG, score, pearls); a FOG best never stops the search early.
 // #41 (spec 2026-10-06-sprint-checks-41 §6.1). The end state's raw room code at full(pol).room: ROOM is a ROOM route;
 // the queen (R3) drops anything else (no POCKET or FOG route); a normal dragon takes POCKET / FOG as before. A route
-// that would become the best gets this turn's plan_turn (ROOM and FOG: full(pol), but a ROOM route in a pocket
-// no_room(pol); POCKET: no_room(pol)); an empty plan skips it (DEBUG: "RERANK route <now> <x,y> <kind> <fails>" in
-// checks::log) and a poorer route can win. checks and escape_fails count as before (turn plans add nothing). The
-// returned route's turn is never empty.
+// that would become the best gets this turn's plan_turn: full(pol), with the room check, for FOG routes and the
+// queen's ROOM routes (S1); no_room(pol), enemy + friendly + pacing, for POCKET routes, ROOM routes inside a pocket
+// and, as before #41, a normal dragon's ROOM route (S5's room check was reverted on 2026-10-07 at the user's request).
+// An empty plan skips the route (DEBUG: "RERANK route <now> <x,y> <kind> <fails>" in checks::log) and a poorer route
+// can win. checks and escape_fails count as before (turn plans add nothing). The returned route's turn is never empty.
 std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, bool in_pocket,
                           bool can_split_later, const policy::Policy& pol);
 
