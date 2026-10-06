@@ -175,7 +175,8 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
         if (hp::ROUTES) {
             const std::optional<routes::Route> r =
                 routes::plan(m, head, now, tiles, false, hp::POCKET_ROUTES && _below_limit(ct), POL);
-            if (_send_route(ct, m, tiles, head, now, r)) return "route";
+            if (config::DEBUG) checks::flush_log();   // RERANK route ... (spec 2026-10-06-sprint-checks-41 §11)
+            if (_send_route(ct, now, r)) return "route";
         }
         // routes::no_pearl: the plan just run found no candidate, so find_nearest_pearl would return None
         pearls::PearlResult t;
@@ -209,8 +210,9 @@ std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std:
         return "";
     }
     const std::optional<routes::Route> r = routes::plan(m, head, now, tiles, true, _below_limit(ct), POL);
+    if (config::DEBUG) checks::flush_log();   // RERANK route ...
     if (r.has_value() && _pocket_early_split(ct, m, tiles, now, *r)) return "split";
-    if (_send_route(ct, m, tiles, head, now, r, false)) return "route";
+    if (_send_route(ct, now, r)) return "route";
     pocket_left = 0;
     if (safety::safe_check(m, tiles, {}, now, false, checks::Room::R1, POL) == safety::ROOM)
         return "";   // not trapped: still on the way in, or the pearls went
@@ -245,14 +247,11 @@ bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const st
     return true;
 }
 
-bool _send_route(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
-                 const std::optional<routes::Route>& r, bool friendly)
+bool _send_route(unswbc::Controller& ct, int now, const std::optional<routes::Route>& r)
 {
     if (!r.has_value()) return false;
-    const std::set<int> targets(r->targets.begin(), r->targets.end());
-    // a FOG route sprints with the room check, so it takes the steps plan() verified (pocket_left stays 0)
-    if (movement::sprint(ct, m, tiles, head, r->path, now, targets, r->kind == routes::FOG, POL, {}, friendly).empty())
-        return false;
+    // spec 2026-10-06-sprint-checks-41 §6.1: plan() only returns a route whose turn plan passed; send it as it is
+    movement::sprint(ct, r->turn, now);
     _claim_route(*r);
     if (r->kind == routes::POCKET) {
         pocket_left = r->steps + 1;

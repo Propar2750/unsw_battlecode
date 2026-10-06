@@ -61,12 +61,12 @@ static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const s
         }
         if (hp::ROUTES) {
             const std::optional<routes::Route> r = routes::plan(m, head, now, tiles, false, false, POL);
-            // FOG routes sprint with the room check; her policy never gives her one (fog is ROOM or DEAD_END)
-            if (r.has_value() &&
-                !movement::sprint(ct, m, tiles, head, r->path, now,
-                                  std::set<int>(r->targets.begin(), r->targets.end()), r->kind == routes::FOG, POL)
-                     .empty())
+            if (config::DEBUG) checks::flush_log();   // RERANK route ... (spec 2026-10-06-sprint-checks-41 §11)
+            if (r.has_value()) {
+                // a ROOM route only: R3 end, turn plan E4 F0 R3 (spec 2026-10-06-sprint-checks-41 §6.1), never empty
+                movement::sprint(ct, r->turn, now);
                 return "route";
+            }
         }
         // routes.no_pearl: no candidate in the plan just run, so find_nearest_pearl would find
         // none either: skip it (spec docs/specs/2026-10-03-cpu-cuts.md §D2)

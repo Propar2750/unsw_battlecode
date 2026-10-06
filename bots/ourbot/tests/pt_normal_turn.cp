@@ -720,6 +720,8 @@ PT_TEST(normal_turn__test_tagged_pocket_route_sprint_ignores_the_friendly_flag)
 {
     // issue #36: with both pearls ahead the dragon (length 5) splits early instead (child 3); with only (10, 7)
     // left the 1-pearl route is sent, and its sprint still ends on (10, 7)
+    // #41 S6: the in-pocket route's turn plan checks friendly now (spec 2026-10-06-sprint-checks-41 §6.1), so that
+    // sprint is cut to (10, 8); the early split is unchanged
     fresh();
     {
         normal_turn::pocket_left = 2;
@@ -733,7 +735,7 @@ PT_TEST(normal_turn__test_tagged_pocket_route_sprint_ignores_the_friendly_flag)
     normal_turn::pocket_left = 2;
     auto [ct, m, body] = ally_pocket({{10, 7}});
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "route");
-    CHECK_EQ(ct.sent, (Strs{"MOVE NN"}));   // the end on (10, 7) isn't cut shorter
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // #41 S6: the end on (10, 7) boxes the ally in (was MOVE NN, not cut)
 }
 
 PT_TEST(normal_turn__test_send_route_cuts_the_sprint_unless_told_not_to)
@@ -744,11 +746,45 @@ PT_TEST(normal_turn__test_send_route_cuts_the_sprint_unless_told_not_to)
     const std::optional<routes::Route> r = routes::plan(m, head, NOW, body.tiles, true, true, normal_turn::POL);
     CHECK(r.has_value() && r->path.size() >= 2u && r->path[0] == 0 && r->path[1] == 0);
     if (!r) return;
-    CHECK(normal_turn::_send_route(ct, m, body.tiles, head, NOW, r));
+    CHECK(normal_turn::_send_route(ct, NOW, r));
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // untagged default: the end boxing the ally in is cut
+    // #41: _send_route has no friendly flag (spec 2026-10-06-sprint-checks-41 §7); it sends r->turn, which plan()
+    // already cut (S6: friendly on in a pocket), so the uncut MOVE NN the flag used to give is gone
+    CHECK_EQ(r->turn.steps, std::vector<int>{0});
+}
+
+PT_TEST(normal_turn__41_send_route_sends_the_plan)
+{
+    // #41 (not in v22; spec 2026-10-06-sprint-checks-41 §7): _send_route sends r->turn, the plan routes::plan
+    // verified, as it is: not r->path, and no sprint of its own (length 5 on open ground would sprint E, E); the
+    // claim, the pocket tag and the ROUTE pocket line are as before
+    fresh();
+    auto [ct, m, body] = setup({{10, 10}, {10, 11}, {10, 12}, {10, 13}, {10, 14}});
+    config::DEBUG = true;   // after setup: its SelfBody update logs BODY start under DEBUG
+    const int east = 1;
+    const int pearl = m.idx(13, 10);
+    routes::Route r({east, east, east}, {pearl}, routes::ROOM, 1, 3,
+                    {m.idx(10, 12), m.idx(10, 11), m.idx(10, 10), m.idx(11, 10), m.idx(12, 10), pearl}, 1.0 / 3);
+    r.turn.steps = {east};
+    r.turn.next_dir = east;
+    normal_turn::pocket_left = 3;
+    CHECK(normal_turn::_send_route(ct, NOW, r));
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+    CHECK(ct.logs.empty());
+    CHECK_EQ(intel::board.claims, std::vector<int>{pearl});
+    CHECK_EQ(normal_turn::pocket_left, 0);   // not a POCKET route: the tag goes
+    CHECK_EQ(portalprobe::probe.next_dir, east);
     ct.sent.clear();
-    CHECK(normal_turn::_send_route(ct, m, body.tiles, head, NOW, r, false));
-    CHECK_EQ(ct.sent, (Strs{"MOVE NN"}));
+    routes::checks = 2;
+    r.kind = routes::POCKET;
+    CHECK(normal_turn::_send_route(ct, NOW, r));
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+    CHECK_EQ(normal_turn::pocket_left, 4);   // steps + 1
+    CHECK_EQ(ct.logs, (Strs{"ROUTE pocket " + std::to_string(NOW) + " 1 3 0.333 2"}));
+    ct.sent.clear();
+    CHECK(!normal_turn::_send_route(ct, NOW, std::nullopt));
+    CHECK(ct.sent.empty());
+    CHECK_EQ(normal_turn::pocket_left, 4);   // None: the tag is left as it is
 }
 
 PT_TEST(normal_turn__test_first_turn_prefers_a_step_that_does_not_box_in_an_ally)

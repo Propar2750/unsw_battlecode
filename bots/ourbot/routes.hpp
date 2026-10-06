@@ -2,6 +2,7 @@
 // route planner (candidates, ranked, _leg, _advance, walk, plan).
 #pragma once
 #include "mapping.hpp"
+#include "movement.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
 #include "pyutil.hpp"
@@ -15,8 +16,8 @@ namespace routes {
 
 inline constexpr int ROOM = 0;     // routes.py:31, Route.kind: the end state has room to keep moving
 inline constexpr int POCKET = 1;   // routes.py:32, Route.kind: the end state is (or may be) a trap
-// Route.kind: the end state is fogged (UNCERTAIN_DEAD_END, not taken as a pocket) and the room-checked sprint
-// takes at least one step. Never for the queen (her policy turns fog into ROOM or DEAD_END).
+// Route.kind: the end state is fogged (UNCERTAIN_DEAD_END, not taken as a pocket); its turn plan has the room check,
+// as a ROOM route's does. Never for the queen: her route end needs ROOM (R3, spec 2026-10-06-sprint-checks-41 §6.1).
 inline constexpr int FOG = 2;
 
 // routes.py:41-52, __slots__ order. Built by plan() (routes.py:303); Route.__init__ is a port function.
@@ -35,6 +36,9 @@ public:
     int steps = 0;
     std::vector<int> final;      // our body (tail first) after the last step (a list)
     double score = 0.0;          // k / steps (ROOM, FOG) or (k - 2) / (steps + 1) (POCKET): always a Python float
+    // #41: this turn's verified sprint along path (spec 2026-10-06-sprint-checks-41 §6.1). plan() sets it and never
+    // returns a route whose plan is empty; the constructor leaves it empty.
+    movement::TurnPlan turn;
 };
 
 // routes.py:34-36, set by every plan()
@@ -49,10 +53,12 @@ using Ranked = std::tuple<double, int, int, std::vector<int>>;
 // walk()'s result: (pearls eaten, steps, final body, tiles walked)
 using Walk = std::tuple<int, int, std::vector<int>, std::vector<int>>;
 
-// routes.py:56. (head search, pearl candidates). pol is keyword-only in Python.
+// routes.py:56. (head search, pearl candidates). pol is keyword-only in Python. #41 P1 (spec
+// 2026-10-06-sprint-checks-41 §6.1): a first step is avoided when checks::checks(no_room(pol)) fails it, so enemy and
+// friendly always (also in a pocket); portal adds the portalprobe avoid_dirs check (on outside a pocket).
 std::tuple<std::shared_ptr<pathfinding::Search>, std::vector<int>> candidates(
     const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, const policy::Policy& pol,
-    bool friendly = true, bool claims = true);
+    bool portal = true, bool claims = true);
 // routes.py:98
 std::vector<Ranked> ranked(const mapping::Map& m, const pathfinding::Search& s, const std::vector<int>& cands);
 // routes.py:120. body_tiles nullptr = None (an empty list is not None).
@@ -66,6 +72,12 @@ std::optional<Walk> walk(const mapping::Map& m, const pathfinding::Search& s, co
                          const std::vector<int>& body_tiles, int now, Legs& legs, bool portals = true);
 // routes.py:224. Sets checks, escape_fails and no_pearl. pol is keyword-only in Python. Best route by
 // (kind != FOG, score, pearls); a FOG best never stops the search early.
+// #41 (spec 2026-10-06-sprint-checks-41 §6.1). The end state's raw room code at full(pol).room: ROOM is a ROOM route;
+// the queen (R3) drops anything else (no POCKET or FOG route); a normal dragon takes POCKET / FOG as before. A route
+// that would become the best gets this turn's plan_turn (ROOM and FOG: full(pol), but a ROOM route in a pocket
+// no_room(pol); POCKET: no_room(pol)); an empty plan skips it (DEBUG: "RERANK route <now> <x,y> <kind> <fails>" in
+// checks::log) and a poorer route can win. checks and escape_fails count as before (turn plans add nothing). The
+// returned route's turn is never empty.
 std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, bool in_pocket,
                           bool can_split_later, const policy::Policy& pol);
 

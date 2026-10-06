@@ -429,8 +429,10 @@ PT_TEST(friendly_check__test_route_candidates_leave_the_flagged_first_step_out_u
         CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) != N);   // round by (6, 7) or (4, 7)
     }
     {
+        // #41 P1: the flag is now `portal` (portal_check, off in a pocket); friendly is checked either way, so the
+        // flagged first step stays out (was dist 1, first N) (spec 2026-10-06-sprint-checks-41 §6.1)
         auto [s, cands] = routes::candidates(m, head, NOW, body, NORMAL, false);
-        CHECK(cands == Dirs{p} && s->dist.get(p) == 1 && s->first.get(p) == N);
+        CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) != N);
     }
 }
 
@@ -445,8 +447,10 @@ PT_TEST(friendly_check__test_route_plan_ignores_the_flag_in_a_pocket_only)
     auto r = routes::plan(m, head, NOW, body, false, false, NORMAL);
     CHECK(r.has_value() && r->first_dir != N && r->steps == 3);
     fresh_caches();
-    r = routes::plan(m, head, NOW, body, true, false, NORMAL);   // tagged: the check does not matter
-    CHECK(r.has_value() && r->first_dir == N && r->steps == 1);
+    r = routes::plan(m, head, NOW, body, true, false, NORMAL);   // tagged (in a pocket)
+    // #41 P1: friendly is checked in a pocket too, so the tagged plan goes round as well (was N in 1 step;
+    // the old comment here: "tagged: the check does not matter")
+    CHECK(r.has_value() && r->first_dir != N && r->steps == 3);
 }
 
 // --- callers: the explorer rejects a flagged first step ---
