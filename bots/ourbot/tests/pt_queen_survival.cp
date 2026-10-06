@@ -439,17 +439,20 @@ PT_TEST(queen_survival__test_can_enter_and_why_not_treat_the_ring_as_a_wall)
     CHECK_EQ(movement::why_not(m, head, N, NOW, NORMAL), std::string("dragon"));
 }
 
-PT_TEST(queen_survival__test_sprint_steps_stop_before_a_ring_tile)
+PT_TEST(queen_survival__test_sprint_stops_before_a_ring_tile)
 {
     mapping::Map m = ring_board({{5, 5}});
     std::vector<int> body;   
     for (int i = 0; i < 9; ++i) body.push_back(m.idx(5, 7 + 8 - i));   // 9 long, head (5, 7) facing north: 3 free steps
     const std::vector<int> n3{N, N, N};
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), n3, NOW, {}, false, NORMAL), (std::vector<int>{N}));
+    auto steps = [&] {   // the levels the sprint tests ran with before #41: no_room(NORMAL), E1 F1 and no room check
+        return movement::plan_turn(m, body, body.back(), n3, NOW, {}, checks::no_room(NORMAL), NORMAL).steps;
+    };
+    CHECK_EQ(steps(), (std::vector<int>{N}));
     m.reserved = {m.idx(5, 6)};
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), n3, NOW, {}, false, NORMAL), (std::vector<int>{}));
+    CHECK_EQ(steps(), (std::vector<int>{}));
     m.reserved = {};
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), n3, NOW, {}, false, NORMAL), n3);
+    CHECK_EQ(steps(), n3);
 }
 
 PT_TEST(queen_survival__test_searches_go_round_the_ring)

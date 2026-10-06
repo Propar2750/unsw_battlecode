@@ -484,7 +484,7 @@ PT_TEST(friendly_check__test_explore_gives_up_when_every_candidate_is_flagged)
     CHECK(explorer::explore_dir(m, body, m.idx(5, 7), NOW, N, NORMAL) == std::nullopt);   // the turn goes to the fallback
 }
 
-// --- callers: a sprint whose end boxes in an ally is cut shorter (movement._end_ok) ---
+// --- callers: a sprint whose end boxes in an ally is cut shorter (movement::plan_turn, stage B) ---
 
 PT_TEST(friendly_check__test_sprint_end_that_boxes_in_an_ally_is_cut_shorter)
 {
@@ -493,9 +493,15 @@ PT_TEST(friendly_check__test_sprint_end_that_boxes_in_an_ally_is_cut_shorter)
     east_ally(m);
     auto body = ours(m, SOUTH5);
     const int head = m.idx(5, 7);
-    CHECK(movement::sprint_steps(m, body, head, {N, E}, NOW, {}, false, NORMAL) == Dirs{N});   // (6, 6) is its last way out
-    CHECK(movement::sprint_steps(m, body, head, {N, E}, NOW, {}, false, NORMAL, {}, false) == (Dirs{N, E}));
-    CHECK(movement::sprint_steps(m, body, head, {N, E}, NOW, {}, false, QUEEN) == (Dirs{N, E}));   // the queen never checks
+    // the levels the pre-#41 sprint call used: fog_ok(pol)'s enemy and friendly, no room check
+    const checks::Spec friendly_on = checks::no_room(NORMAL);   // E1 F1
+    checks::Spec friendly_off = friendly_on;                    // the old friendly = false
+    friendly_off.friendly = checks::Friendly::F0;
+    // (6, 6) is its last way out
+    CHECK(movement::plan_turn(m, body, head, {N, E}, NOW, {}, friendly_on, NORMAL).steps == Dirs{N});
+    CHECK(movement::plan_turn(m, body, head, {N, E}, NOW, {}, friendly_off, NORMAL).steps == (Dirs{N, E}));
+    CHECK(movement::plan_turn(m, body, head, {N, E}, NOW, {}, checks::no_room(QUEEN), QUEEN).steps
+          == (Dirs{N, E}));   // the queen never checks
 }
 
 PT_TEST(friendly_check__test_sprint_with_every_end_flagged_sends_nothing_here)
@@ -504,24 +510,35 @@ PT_TEST(friendly_check__test_sprint_with_every_end_flagged_sends_nothing_here)
     auto m = board();
     cornered(m);
     auto body = ours(m, SOUTH5);
-    CHECK(movement::sprint_steps(m, body, m.idx(5, 7), {N}, NOW, {}, false, NORMAL).empty());   // sprint's one-step net decides
+    const auto p = movement::plan_turn(m, body, m.idx(5, 7), {N}, NOW, {}, checks::no_room(NORMAL), NORMAL);
+    CHECK(p.steps.empty());   // #41: the one end boxes the ally in: an empty plan, and the step(dirs[0]) net is gone
+    CHECK_EQ(p.failed, checks::FAIL_FRIENDLY);
+    FakeCt ct(16, 16, {5, 7}, 5);
+    CHECK(movement::sprint(ct, p, NOW).empty());
+    CHECK_EQ(ct.sent, Strs{});
 }
 
-PT_TEST(friendly_check__test_end_ok_checks_the_body_from_before_the_last_step)
+// An end's friendly check closes the ally in with our body after the move, built on the body BEFORE the last step (the
+// body after step k - 1; the start body for k = 1). The ally head (6, 5) has two open sides, (5, 5) and (6, 6): the
+// sprint E, S, E crosses both, so only the 3rd end closes the ally in, and only a check that sees the 1st step's tile
+// (5, 5) in our body says so.
+PT_TEST(friendly_check__test_sprint_end_checks_the_body_from_before_the_last_step)
 {
     fresh_caches();
     auto m = board();
-    east_ally(m);
-    auto body = ours(m, SOUTH5);
-    XYs a(SOUTH5.begin() + 1, SOUTH5.end());
-    a.push_back({5, 6});
-    XYs b(SOUTH5.begin() + 2, SOUTH5.end());
-    b.push_back({5, 6});
-    b.push_back({6, 6});
-    const std::vector<Dirs> bodies = {tiles(m, a), tiles(m, b)};
-    CHECK(movement::_end_ok(m, body, bodies, 1, NOW, {}, false, NORMAL));
-    CHECK(!movement::_end_ok(m, body, bodies, 2, NOW, {}, false, NORMAL));
-    CHECK(movement::_end_ok(m, body, bodies, 2, NOW, {}, false, NORMAL, {}, false));
+    put(m, 6, 5);                                    // ally head; its body on (6, 4) and kelp east leave (5, 5), (6, 6)
+    put(m, 6, 4, 0, 0);
+    kelp(m, 6, 5, E);
+    // our body, 9 long, straight south of its head (4, 5)
+    auto body = ours(m, XYs{{4, 13}, {4, 12}, {4, 11}, {4, 10}, {4, 9}, {4, 8}, {4, 7}, {4, 6}, {4, 5}});
+    const int head = m.idx(4, 5);
+    const checks::Spec on = checks::no_room(NORMAL);
+    checks::Spec off = on;
+    off.friendly = checks::Friendly::F0;
+    CHECK(movement::plan_turn(m, body, head, {E, S, E}, NOW, {}, off, NORMAL).steps == (Dirs{E, S, E}));
+    const auto p = movement::plan_turn(m, body, head, {E, S, E}, NOW, {}, on, NORMAL);
+    CHECK(p.steps == (Dirs{E, S}));                  // the 3rd end (6, 6) closes the ally in; the 2nd (5, 6) does not
+    CHECK_EQ(p.next_dir, E);
 }
 
 // --- callers: the fallback prefers an unflagged ROOM / UNCERTAIN_DEAD_END step, survival first ---

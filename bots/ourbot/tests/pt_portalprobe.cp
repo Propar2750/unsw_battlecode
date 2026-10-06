@@ -353,7 +353,8 @@ PT_TEST(portalprobe__test_sprint_sets_next_dir_to_first_unsent_step)
     FakeCt ct(16, 16, {5, 5}, 3, 5);
     const std::vector<int> tiles{m.idx(5, 7), m.idx(5, 6), h};
     const std::vector<int> path{N, N, N, E};
-    const auto sent = movement::sprint(ct, m, tiles, h, path, NOW, {}, false, policy::NORMAL);
+    const auto sent = movement::sprint(
+        ct, movement::plan_turn(m, tiles, h, path, NOW, {}, checks::no_room(policy::NORMAL), policy::NORMAL), NOW);
     CHECK_EQ(portalprobe::probe.next_dir, sent.size() < 4 ? path[sent.size()] : -1);
     CHECK(sent.size() < 4u && portalprobe::probe.next_dir != -1);
 }
@@ -366,7 +367,10 @@ PT_TEST(portalprobe__test_sprint_whole_path_sent_next_dir_none)
     stamp_self(m, {m.idx(5, 7), m.idx(5, 6), h});
     FakeCt ct(16, 16, {5, 5}, 3, 5);
     portalprobe::probe.next_dir = 2;
-    movement::sprint(ct, m, {m.idx(5, 7), m.idx(5, 6), h}, h, {N}, NOW, {}, false, policy::NORMAL);
+    movement::sprint(ct,
+                     movement::plan_turn(m, {m.idx(5, 7), m.idx(5, 6), h}, h, {N}, NOW, {},
+                                         checks::no_room(policy::NORMAL), policy::NORMAL),
+                     NOW);
     CHECK_EQ(portalprobe::probe.next_dir, -1);
 }
 
@@ -552,7 +556,7 @@ PT_TEST(portalprobe__test_step_p_debug_logs_run)
     }
 }
 
-PT_TEST(portalprobe__test_sprint_steps_unknown_exit_first_step_respects_wall)
+PT_TEST(portalprobe__test_sprint_unknown_exit_first_step_respects_wall)
 {
     mapping::Map m = see_all(blank(16, 16, NOW));
     m.my_team = 0;
@@ -560,7 +564,8 @@ PT_TEST(portalprobe__test_sprint_steps_unknown_exit_first_step_respects_wall)
     const std::vector<int> tiles{m.idx(5, 7), m.idx(5, 6), h};
     stamp_self(m, tiles);
     m.set_edge(h, N, 3, 9);   // unknown exit
-    CHECK_EQ(movement::sprint_steps(m, tiles, h, {N}, NOW, {}, false, policy::NORMAL), (std::vector<int>{N}));
+    const checks::Spec spec = checks::no_room(policy::NORMAL);   // the levels the sprint tests ran with before #41
+    CHECK_EQ(movement::plan_turn(m, tiles, h, {N}, NOW, {}, spec, policy::NORMAL).steps, (std::vector<int>{N}));
     portalprobe::probe.wall_dirs = {N};
-    CHECK_EQ(movement::sprint_steps(m, tiles, h, {N}, NOW, {}, false, policy::NORMAL), std::vector<int>{});
+    CHECK_EQ(movement::plan_turn(m, tiles, h, {N}, NOW, {}, spec, policy::NORMAL).steps, std::vector<int>{});
 }

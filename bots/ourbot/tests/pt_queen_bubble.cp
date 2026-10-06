@@ -1,5 +1,6 @@
 // Port of v22 tests/test_queen_bubble.py (17 tests; 17 ported, 0 not ported).
 #include "check.hh"
+#include "checks.hpp"
 #include "defense.hpp"
 #include "explorer.hpp"
 #include "hyperparameters.hpp"
@@ -40,6 +41,14 @@ std::vector<int> column(const mapping::Map& m, int n, XY head = {5, 7})
 
 std::vector<int> rep(int d, int n) { return std::vector<int>(static_cast<std::size_t>(n), d); }
 
+// This turn's plan along dirs with the dragon's own enemy and friendly levels and no room check, no_room(pol): the
+// levels the sprint tests ran with before #41.
+movement::TurnPlan turn(const mapping::Map& m, const std::vector<int>& body, const std::vector<int>& dirs,
+                        const policy::Policy& pol)
+{
+    return movement::plan_turn(m, body, body.back(), dirs, NOW, {}, checks::no_room(pol), pol);
+}
+
 // A linked portal on the east edges of a and b: east from a lands east of b ((15, 15)), 20 walking steps away.
 int portal_pair(mapping::Map& m, XY a = {5, 5}, XY b = {14, 15}, int pid = 7)
 {
@@ -77,9 +86,8 @@ PT_TEST(queen_bubble__test_queen_straight_sprint_is_cut_to_one_step)
 {
     const mapping::Map m = open_board();
     const std::vector<int> body = column(m, 9);   // 3 free steps
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), rep(N, 3), NOW, {}, false, policy::NORMAL), rep(N, 3));
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), rep(N, 3), NOW, {}, false, policy::QUEEN),
-             std::vector<int>{N});
+    CHECK_EQ(turn(m, body, rep(N, 3), policy::NORMAL).steps, rep(N, 3));
+    CHECK_EQ(turn(m, body, rep(N, 3), policy::QUEEN).steps, std::vector<int>{N});
 }
 
 PT_TEST(queen_bubble__test_queen_l_shaped_sprint_keeps_two_steps_inside_the_3x3)
@@ -87,10 +95,8 @@ PT_TEST(queen_bubble__test_queen_l_shaped_sprint_keeps_two_steps_inside_the_3x3)
     const mapping::Map m = open_board();
     const std::vector<int> body = column(m, 9);
     // (5, 7) -> N (5, 6) -> E (6, 6), a corner of the 3x3 -> E (7, 6) is 2 away: cut
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, E, E}, NOW, {}, false, policy::NORMAL),
-             (std::vector<int>{N, E, E}));
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, E, E}, NOW, {}, false, policy::QUEEN),
-             (std::vector<int>{N, E}));
+    CHECK_EQ(turn(m, body, {N, E, E}, policy::NORMAL).steps, (std::vector<int>{N, E, E}));
+    CHECK_EQ(turn(m, body, {N, E, E}, policy::QUEEN).steps, (std::vector<int>{N, E}));
 }
 
 PT_TEST(queen_bubble__test_queen_bubble_wraps_round_the_board)
@@ -98,8 +104,7 @@ PT_TEST(queen_bubble__test_queen_bubble_wraps_round_the_board)
     const mapping::Map m = open_board();
     const std::vector<int> body = column(m, 9, {0, 7});   // head on the west edge
     // W wraps to (19, 7), 1 away; N to (19, 6), still a corner; W to (18, 6) is 2 away
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {W, N, W}, NOW, {}, false, policy::QUEEN),
-             (std::vector<int>{W, N}));
+    CHECK_EQ(turn(m, body, {W, N, W}, policy::QUEEN).steps, (std::vector<int>{W, N}));
 }
 
 PT_TEST(queen_bubble__test_queen_sprint_sends_one_step_on_a_straight_path)
@@ -107,8 +112,7 @@ PT_TEST(queen_bubble__test_queen_sprint_sends_one_step_on_a_straight_path)
     const mapping::Map m = open_board();
     const std::vector<int> body = column(m, 9);
     FakeCt ct(20, 20, {5, 7});
-    CHECK_EQ(movement::sprint(ct, m, body, body.back(), rep(N, 3), NOW, {}, false, policy::QUEEN),
-             std::vector<int>{N});
+    CHECK_EQ(movement::sprint(ct, turn(m, body, rep(N, 3), policy::QUEEN), NOW), std::vector<int>{N});
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
 }
 
@@ -140,21 +144,21 @@ PT_TEST(queen_bubble__test_queen_sprint_stops_before_a_portal)
     mapping::Map m = open_board();
     portal_pair(m, {5, 6});                        // east of (5, 6), the 1st step's tile
     const std::vector<int> body = column(m, 9);    // head (5, 7)
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, E}, NOW, {}, false, policy::NORMAL),
-             (std::vector<int>{N, E}));
-    // #41: levels replace the policy field: a copy of QUEEN gets normal levels (E1, no portal-side rule), and still
-    // can't cross; E3 (the queen without portal sides) and E4 differ on the end tile itself
-    const policy::Policy no_side = policy::QUEEN;
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, E}, NOW, {}, false, no_side), std::vector<int>{N});
+    CHECK_EQ(turn(m, body, {N, E}, policy::NORMAL).steps, (std::vector<int>{N, E}));
+    // #41: the portal-side rule is the enemy level E4 (spec 2026-10-06-sprint-checks-41 §3). The queen without it is
+    // E3 (every head, sonar reports), no friendly or room check: she still can't cross, so the sprint is cut to the
+    // first step. E3 and E4 differ on the end tile itself
+    const checks::Spec no_side{checks::Enemy::E3, checks::Friendly::F0, checks::Room::R0, false};
+    CHECK_EQ(movement::plan_turn(m, body, body.back(), {N, E}, NOW, {}, no_side, policy::QUEEN).steps,
+             std::vector<int>{N});
     CHECK(!safety::enemy_check(m, m.idx(5, 6), NOW, body, checks::Enemy::E3));
     CHECK(safety::enemy_check(m, m.idx(5, 6), NOW, body, checks::Enemy::E4));
     // (5, 6) has the portal edge: the queen won't end there either (queen-survival spec §1)
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, E}, NOW, {}, false, policy::QUEEN), std::vector<int>{});
+    CHECK_EQ(turn(m, body, {N, E}, policy::QUEEN).steps, std::vector<int>{});
     m = open_board();
     portal_pair(m, {5, 7});                        // the first step is the crossing
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {E, N}, NOW, {}, false, policy::NORMAL),
-             (std::vector<int>{E, N}));
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {E, N}, NOW, {}, false, policy::QUEEN), std::vector<int>{});
+    CHECK_EQ(turn(m, body, {E, N}, policy::NORMAL).steps, (std::vector<int>{E, N}));
+    CHECK_EQ(turn(m, body, {E, N}, policy::QUEEN).steps, std::vector<int>{});
 }
 
 PT_TEST(queen_bubble__test_bfs_without_portals_does_not_cross_and_is_cached_apart)

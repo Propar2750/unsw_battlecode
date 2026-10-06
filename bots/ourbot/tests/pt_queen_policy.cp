@@ -141,8 +141,10 @@ PT_TEST(queen_policy__test_queen_treats_an_unknown_portal_as_unsafe)
     CHECK_EQ(movement::why_not(m, head, N, NOW, NORMAL), std::string(""));
     CHECK_EQ(movement::why_not(m, head, N, NOW, QUEEN), std::string("portal"));
     const auto body = tiles(m, Tiles{{5, 7}, {5, 6}, {5, 5}});
-    CHECK_EQ(movement::sprint_steps(m, body, head, {N}, NOW, {}, false, NORMAL), (std::vector<int>{N}));
-    CHECK_EQ(movement::sprint_steps(m, body, head, {N}, NOW, {}, false, QUEEN), (std::vector<int>{}));
+    CHECK_EQ(movement::plan_turn(m, body, head, {N}, NOW, {}, checks::no_room(NORMAL), NORMAL).steps,
+             (std::vector<int>{N}));
+    CHECK_EQ(movement::plan_turn(m, body, head, {N}, NOW, {}, checks::no_room(QUEEN), QUEEN).steps,
+             (std::vector<int>{}));
 }
 
 PT_TEST(queen_policy__test_queen_never_trades_as_a_last_resort)

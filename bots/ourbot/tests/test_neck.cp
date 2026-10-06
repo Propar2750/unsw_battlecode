@@ -5,6 +5,7 @@
 // (pt::reset()), id 5 facing N at (5, 5) so the back step is S.
 #include "actions.hpp"
 #include "check.hh"
+#include "checks.hpp"
 #include "config.hpp"
 #include "mapping.hpp"
 #include "movement.hpp"
@@ -96,7 +97,7 @@ TEST(neck_across_a_linked_portal_is_named_and_not_stepped_into)
 }
 
 // (b) Neck across an UNLINKED portal: no tile to name, so the back step is a wall this turn. It is refused by
-// why_not / can_move, sprint_steps and the explorer (an unknown portal one step away is its nearest candidate:
+// why_not / can_move, plan_turn and the explorer (an unknown portal one step away is its nearest candidate:
 // without step 4b this turn sends MOVE S), and also when it is the only open step (without 4b: MOVE S).
 // A pearl can't be known to lie through an unlinked portal; a pearl geometrically south (5, 7) is reached
 // around the edge (MOVE E) with or without step 4b, so it isn't used here.
@@ -119,7 +120,9 @@ TEST(neck_across_an_unlinked_portal_walls_the_back_step)
     CHECK_EQ(m.self_wall, back);
     CHECK_EQ(movement::why_not(m, head, mapping::S, NOW, policy::NORMAL), std::string("self"));
     CHECK(movement::can_move(m, head, mapping::N, NOW, policy::NORMAL));     // only the back step is walled
-    CHECK(movement::sprint_steps(m, body.tiles, head, {mapping::S}, NOW, {}, false, policy::NORMAL).empty());
+    CHECK(movement::plan_turn(m, body.tiles, head, {mapping::S}, NOW, {}, checks::no_room(policy::NORMAL),
+                              policy::NORMAL)
+              .steps.empty());
     std::string out = captured([&] { normal_turn::execute_turn(ct, m, body, NOW); });
     CHECK(out.find("MOVE") != std::string::npos);
     CHECK(out.find("MOVE S") == std::string::npos);

@@ -9,7 +9,6 @@
 #include "portalprobe.hpp"
 #include "pyfmt.hpp"
 #include "pyutil.hpp"
-#include "safety.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -255,135 +254,10 @@ int step(unswbc::Controller& ct, const mapping::Map& m, int head, int d, int now
     return d;
 }
 
-// movement.py:242-343. Each step builds a new body list (body + [nxt], minus the tail unless a pearl is on
+// Spec 2026-10-06-sprint-checks-41 §5. Stage A walks the path as far as this turn allows (plus the known-portal blind
+// first step, ⚑1); stage B tries the ends top .. max(top - SPRINT_MAX_CHECKS, 0) + 1, then 1, with pacing +
+// checks::checks; nothing is sent. Each step builds a new body list (body + [nxt], minus the tail unless a pearl is on
 // nxt), so the entries of bodies never alias.
-std::vector<int> sprint_steps(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
-                              const std::vector<int>& dirs, int now, const std::set<int>& targets, bool room_check,
-                              const policy::Policy& pol, const std::vector<int>& ignore_heads, bool friendly)
-{
-    if (head < 0 || dirs.empty() || body_tiles.empty())
-        return {};
-    const std::vector<int>& nbr = m.nbr;
-    const std::vector<int>& edge = m.edge;
-    const std::vector<int>& occ = m.occ;
-    const std::vector<int>& last_seen = m.last_seen;
-    const std::vector<int>& pearl = m.pearl;
-    const std::set<int>& reserved = m.reserved;
-    const int w = m.w, h = m.h, r = pol.sprint_radius;
-    const bool bubble = r < unswbc::Constants::VISION_RADIUS;
-    const bool no_portals = !pol.cross_portals;
-    if (w == 0)
-        throw std::domain_error("divmod(head, 0)");   // Python's ZeroDivisionError
-    const int hy = head / w, hx = head % w;           // divmod: head >= 0, w > 0
-    const int cap = std::min(static_cast<int>(dirs.size()), pathfinding::free_steps(static_cast<int>(body_tiles.size())));
-    std::vector<int> body = body_tiles;
-    std::vector<std::vector<int>> bodies;             // bodies[i]: our body after step i + 1
-    int cur = head;
-    for (int i = 0; i < cap; ++i) {
-        const int d = dirs[static_cast<std::size_t>(i)];
-        const int slot = cur * 4 + d;
-        const int nxt = py_at(nbr, slot);
-        if (no_portals && py_at(edge, slot) == 3)
-            break;                                    // the queen never crosses a portal, linked or not
-        if (nxt == -2 && i == 0) {
-            // unknown landing: a 1-step sprint, nothing to check after it; never for the queen
-            if (pol.cross_unknown_portals && !portalprobe::probe.wall_dirs.count(d) && slot != m.self_wall)
-                return {d};
-            return {};
-        }
-        if (nxt < 0 || (i != 0 && py_at(edge, slot) == 0) || last_seen[static_cast<std::size_t>(nxt)] != now
-            || std::find(body.begin(), body.end(), nxt) != body.end() || occ[static_cast<std::size_t>(nxt)]
-            || reserved.count(nxt))                   // in view, so occ is this round's; the queen's ring
-            break;
-        if (bubble) {                                 // wrapped Chebyshev <= r from the start head
-            const int ny = nxt / w, nx = nxt % w;
-            const int dx = py_mod(nx - hx, w), dy = py_mod(ny - hy, h);
-            if ((dx > r && w - dx > r) || (dy > r && h - dy > r))
-                break;
-        }
-        std::vector<int> next = body;                 // body = body + [nxt]: a new list
-        next.push_back(nxt);
-        if (!pearl[static_cast<std::size_t>(nxt)])
-            next.erase(next.begin());
-        body = std::move(next);
-        bodies.push_back(body);
-        cur = nxt;
-    }
-    return _shorter(m, body_tiles, bodies, static_cast<int>(bodies.size()), dirs, now, targets, room_check, pol,
-                    ignore_heads, friendly);
-}
-
-// movement.py:346-357. ks: top down to max(top - SPRINT_MAX_CHECKS, 0) + 1, then 1.
-std::vector<int> _shorter(const mapping::Map& m, const std::vector<int>& body_tiles,
-                          const std::vector<std::vector<int>>& bodies, int top, const std::vector<int>& dirs, int now,
-                          const std::set<int>& targets, bool room_check, const policy::Policy& pol,
-                          const std::vector<int>& ignore_heads, bool friendly)
-{
-    if (top < 1)
-        return {};
-    std::vector<int> ks;
-    const int stop = std::max(top - hp::SPRINT_MAX_CHECKS, 0);
-    for (int k = top; k > stop; --k)
-        ks.push_back(k);
-    if (py_at(ks, -1) != 1)                           // empty ks (SPRINT_MAX_CHECKS <= 0) raises IndexError
-        ks.push_back(1);
-    for (int k : ks)
-        if (_end_ok(m, body_tiles, bodies, k, now, targets, room_check, pol, ignore_heads, friendly)) {
-            const std::size_t n = std::min(static_cast<std::size_t>(k), dirs.size());   // dirs[:k]
-            return std::vector<int>(dirs.begin(), dirs.begin() + static_cast<std::ptrdiff_t>(n));
-        }
-    return {};
-}
-
-// movement.py:360-380. In order: pacing, enemy_check, friendly_check, safe_check.
-bool _end_ok(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<std::vector<int>>& bodies,
-             int k, int now, const std::set<int>& targets, bool room_check, const policy::Policy& pol,
-             const std::vector<int>& ignore_heads, bool friendly)
-{
-    const std::vector<int>& final = py_at(bodies, k - 1);
-    const int end = py_at(final, -1);
-    if (targets.count(end) && !py_at(m.pearl, end))
-        return false;                                 // pace: don't stand on a pearl tile before it spawns
-    const std::vector<int>& before = k >= 2 ? py_at(bodies, k - 2) : body_tiles;
-    if (safety::enemy_check(m, end, now, before, checks::fog_ok(pol).enemy, ignore_heads))
-        return false;
-    if (friendly && safety::friendly_check(m, end, now, before, checks::fog_ok(pol).friendly))
-        return false;                                 // the end boxes in an ally
-    if (room_check) {
-        const checks::Room rl = checks::fog_ok(pol).room;   // the queen's R2 reads fog as ROOM / DEAD_END
-        const auto [raw, cnt] = safety::_safety(m, final, {}, now, false, rl, pol);
-        if (checks::level_code(rl, raw, cnt) == safety::DEAD_END) return false;
-    }
-    return true;
-}
-
-// movement.py:383-408. Two or more steps: one sprint (actions::moves). Else step() with k[0] or dirs[0].
-std::vector<int> sprint(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& body_tiles, int head,
-                        const std::vector<int>& dirs, int now, const std::set<int>& targets, bool room_check,
-                        const policy::Policy& pol, const std::vector<int>& ignore_heads, bool friendly)
-{
-    std::vector<int> k = sprint_steps(m, body_tiles, head, dirs, now, targets, room_check, pol, ignore_heads, friendly);
-    if (k.size() >= 2) {
-        if (config::DEBUG)
-            ct.output_log("SPRINT", now, py_str(k));
-        std::vector<unswbc::Direction> ds;
-        for (int d : k)
-            ds.push_back(py_at(DIRS, d));
-        actions::moves(ct, ds);
-        portalprobe::probe.next_dir = k.size() < dirs.size() ? dirs[k.size()] : -1;
-        return k;
-    }
-    if (dirs.empty())
-        return {};
-    const int sent = step(ct, m, head, !k.empty() ? k[0] : dirs[0], now, pol);
-    portalprobe::probe.next_dir = (sent == dirs[0] && dirs.size() >= 2) ? dirs[1] : -1;
-    if (sent < 0)
-        return {};
-    return {sent};
-}
-
-// Spec 2026-10-06-sprint-checks-41 §5. Stage A as sprint_steps, plus the known-portal blind first step (⚑1); stage B
-// tries the ends of _shorter's order with pacing + checks::checks; nothing is sent.
 TurnPlan plan_turn(const mapping::Map& m, const std::vector<int>& body_tiles, int head, const std::vector<int>& dirs,
                    int now, const std::set<int>& targets, const checks::Spec& spec, const policy::Policy& pol)
 {
@@ -402,7 +276,7 @@ TurnPlan plan_turn(const mapping::Map& m, const std::vector<int>& body_tiles, in
     const bool bubble = r < unswbc::Constants::VISION_RADIUS;
     const bool no_portals = !pol.cross_portals;
     if (w == 0)
-        throw std::domain_error("divmod(head, 0)");   // Python's ZeroDivisionError, as sprint_steps
+        throw std::domain_error("divmod(head, 0)");   // Python's ZeroDivisionError
     const int hy = head / w, hx = head % w;
     const int cap =
         std::min(static_cast<int>(dirs.size()), pathfinding::free_steps(static_cast<int>(body_tiles.size())));
@@ -457,11 +331,11 @@ TurnPlan plan_turn(const mapping::Map& m, const std::vector<int>& body_tiles, in
         plan.failed = checks::FAIL_NO_STEP;
         return plan;
     }
-    // _shorter's order: top .. max(top - SPRINT_MAX_CHECKS, 0) + 1, then 1
+    // top .. max(top - SPRINT_MAX_CHECKS, 0) + 1, then 1
     std::vector<int> ks;
     for (int k = top; k > std::max(top - hp::SPRINT_MAX_CHECKS, 0); --k)
         ks.push_back(k);
-    if (py_at(ks, -1) != 1)                           // empty ks (SPRINT_MAX_CHECKS <= 0) throws, as _shorter did
+    if (py_at(ks, -1) != 1)                           // SPRINT_MAX_CHECKS <= 0: empty ks, Python's IndexError
         ks.push_back(1);
     unsigned failed = 0;
     for (int k : ks) {

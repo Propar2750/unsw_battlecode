@@ -72,7 +72,7 @@ public:
     PyDict<int, int> self_view;         // idx -> facing, in window order
     // C++ only (not in v22, not in the world codec). The edge slot (head*4 + d) our head may not step through
     // this turn: an unlinked portal that our unseen neck lies behind (selfbody::update rewrites it every turn).
-    // -1 none. movement::why_not / sprint_steps / portal_step treat it as our own body.
+    // -1 none. movement::why_not / plan_turn / portal_step treat it as our own body.
     int self_wall = -1;
     // C++ only (body tracking, docs/specs/2026-10-05-body-tracking.md; bodytrack::update writes them, nothing reads
     // them yet). Another dragon's segment k from its tail (tail k = 0) is free from our turn in round now + k + 1

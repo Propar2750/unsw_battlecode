@@ -397,8 +397,10 @@ PT_TEST(routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_b
              safety::UNCERTAIN_DEAD_END);
     const std::vector<int> dirs{N, N, E};
     // without the room check the sprint takes its 1 step; with it, (3,4) has no way back
-    CHECK_EQ(movement::sprint_steps(m, body, head, dirs, 1, {c}, false, policy::NORMAL), (std::vector<int>{N}));
-    CHECK(movement::sprint_steps(m, body, head, dirs, 1, {c}, true, policy::NORMAL).empty());
+    CHECK_EQ(movement::plan_turn(m, body, head, dirs, 1, {c}, checks::no_room(policy::NORMAL), policy::NORMAL).steps,
+             (std::vector<int>{N}));
+    CHECK(movement::plan_turn(m, body, head, dirs, 1, {c}, checks::fog_ok(policy::NORMAL), policy::NORMAL)
+              .steps.empty());
     clear_caches();
     CHECK(!routes::plan(m, head, 1, body, false, true, policy::NORMAL).has_value());
 }

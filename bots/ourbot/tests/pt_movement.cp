@@ -1,6 +1,9 @@
-// Port of v22 tests/test_movement.py (33 tests; 33 ported, 0 not ported: see NOT_PORTED).
+// Port of v22 tests/test_movement.py (33 tests; 32 ported, 1 replaced: see the #41 note below).
 // Two tests monkeypatch safety functions (safe_check / enemy_check); they are ported on real boards that give
 // the same outcome (see the comments on them).
+// #41 (spec 2026-10-06-sprint-checks-41 §5, §12): the sprint tests run through movement::plan_turn / sprint(plan).
+// test_sprint_with_no_passing_prefix_falls_back_to_step tested the step(dirs[0]) override, which is gone: it is
+// movement__41_no_passing_end_sends_nothing. movement__41_* and movement__plan_turn_* are not in v22.
 #include "check.hh"
 #include "actions.hpp"
 #include "checks.hpp"
@@ -63,10 +66,13 @@ Ints column(const mapping::Map& m, int n, XY head = {5, 7})
     return tiles(m, xs);
 }
 
+// The levels the sprint tests ran with before #41: fog_ok(NORMAL)'s enemy and friendly (E1 F1), its room level (R1)
+// only when room_check.
 Ints steps(const mapping::Map& m, const Ints& body, const Ints& dirs, const std::set<int>& targets = {},
            bool room_check = false)
 {
-    return movement::sprint_steps(m, body, body.back(), dirs, NOW, targets, room_check, NORMAL);
+    const checks::Spec spec = room_check ? checks::fog_ok(NORMAL) : checks::no_room(NORMAL);
+    return movement::plan_turn(m, body, body.back(), dirs, NOW, targets, spec, NORMAL).steps;
 }
 }  // namespace
 
@@ -274,7 +280,7 @@ PT_TEST(movement__test_first_safe_order_and_none)
     CHECK_EQ(movement::first_safe(m, h, N, 1, NORMAL), -1);
 }
 
-// --- sprint_steps / sprint: free-step sprints along a planned path ----------
+// --- plan_turn / sprint: free-step sprints along a planned path ----------
 
 PT_TEST(movement__test_sprint_takes_only_the_free_steps)
 {
@@ -289,7 +295,7 @@ PT_TEST(movement__test_sprint_never_adds_steps_past_the_path)
     auto m = open_board();
     CHECK_EQ(steps(m, column(m, 9), {N}), (Ints{N}));
     CHECK_EQ(steps(m, column(m, 9), {}), Ints{});
-    CHECK_EQ(movement::sprint_steps(m, column(m, 9), -1, {N}, NOW, {}, false, NORMAL), Ints{});
+    CHECK_EQ(movement::plan_turn(m, column(m, 9), -1, {N}, NOW, {}, checks::no_room(NORMAL), NORMAL).steps, Ints{});
 }
 
 PT_TEST(movement__test_sprint_stops_before_kelp)
@@ -392,8 +398,8 @@ PT_TEST(movement__test_sprint_room_check_shortens)
 }
 
 // Python records the enemy_check calls with a stub. Here real enemy heads (length 2) threaten the
-// ends of k = 5, 4, 3 but not k = 2: with SPRINT_MAX_CHECKS = 3 the answer is the unchecked 1 step, so k = 2
-// was not tried; with 5 checks k = 2 passes and the answer is two steps.
+// ends of k = 5, 4, 3 but not k = 2: with SPRINT_MAX_CHECKS = 3 the ends tried are 5, 4, 3 and then 1, which passes,
+// so k = 2 (which would pass) was not tried; with 5 checks k = 2 passes and the answer is two steps.
 PT_TEST(movement__test_sprint_checks_at_most_sprint_max_checks_then_one)
 {
     auto build = [] {
@@ -407,14 +413,15 @@ PT_TEST(movement__test_sprint_checks_at_most_sprint_max_checks_then_one)
         }
         return m;
     };
+    const checks::Spec spec = checks::no_room(NORMAL);   // E1 F1, no room check
     hp::SPRINT_MAX_CHECKS = 3;
     auto m = build();
     Ints body = column(m, 17, {5, 10});   // 5 free steps
     m.my_length = 17;                     // #26: our turn-start length 17 > the heads' 2
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, N, N, N, N}, NOW, {}, false, NORMAL), (Ints{N}));
+    CHECK_EQ(movement::plan_turn(m, body, body.back(), {N, N, N, N, N}, NOW, {}, spec, NORMAL).steps, (Ints{N}));
     hp::SPRINT_MAX_CHECKS = 5;
     safety::clear_cache();
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), {N, N, N, N, N}, NOW, {}, false, NORMAL), (Ints{N, N}));
+    CHECK_EQ(movement::plan_turn(m, body, body.back(), {N, N, N, N, N}, NOW, {}, spec, NORMAL).steps, (Ints{N, N}));
 }
 
 PT_TEST(movement__test_sprint_sends_a_sprint_or_one_step)
@@ -423,24 +430,54 @@ PT_TEST(movement__test_sprint_sends_a_sprint_or_one_step)
     FakeCt ct(20, 20, {5, 7});
     actions::take();
     Ints body = column(m, 9);
-    CHECK_EQ(movement::sprint(ct, m, body, body.back(), {N, N, N}, NOW, {}, false, NORMAL), (Ints{N, N, N}));
+    auto turn = [&](const Ints& dirs) {
+        return movement::plan_turn(m, body, body.back(), dirs, NOW, {}, checks::no_room(NORMAL), NORMAL);
+    };
+    CHECK_EQ(movement::sprint(ct, turn({N, N, N}), NOW), (Ints{N, N, N}));
     auto a = actions::take();
     CHECK(a && a->kind == "move" && a->dirs.size() == 3u);
     body = column(m, 4);
-    CHECK_EQ(movement::sprint(ct, m, body, body.back(), {N, N, N}, NOW, {}, false, NORMAL), (Ints{N}));
+    CHECK_EQ(movement::sprint(ct, turn({N, N, N}), NOW), (Ints{N}));
     a = actions::take();
     CHECK(a && a->kind == "move");
 }
 
-PT_TEST(movement__test_sprint_with_no_passing_prefix_falls_back_to_step)
+// v22's test_sprint_with_no_passing_prefix_falls_back_to_step: with no prefix to send, sprint called step(dirs[0]),
+// which picked a safe replacement. #41 removes that override (spec 2026-10-06-sprint-checks-41 §5): a plan with no
+// passing end is empty, and sprint sends nothing.
+PT_TEST(movement__41_no_passing_end_sends_nothing)
 {
-    auto m = open_board();
-    FakeCt ct(20, 20, {5, 7});
-    actions::take();
-    Ints body = column(m, 9);
-    m.set_edge(m.idx(5, 7), N, 2, -1);   // first step is kelp
-    Ints sent = movement::sprint(ct, m, body, body.back(), {N, N}, NOW, {}, false, NORMAL);
-    CHECK(!sent.empty() && sent[0] != N);   // step() picked a safe replacement
+    {   // stage A walks nothing: the first step is kelp (the v22 board). The step N was refused, so no other is tried.
+        auto m = open_board();
+        FakeCt ct(20, 20, {5, 7});
+        actions::take();
+        Ints body = column(m, 9);
+        m.set_edge(m.idx(5, 7), N, 2, -1);
+        const auto p = movement::plan_turn(m, body, body.back(), {N, N}, NOW, {}, checks::no_room(NORMAL), NORMAL);
+        CHECK(p.steps.empty());
+        CHECK_EQ(p.failed, checks::FAIL_NO_STEP);
+        CHECK(movement::sprint(ct, p, NOW).empty());
+        CHECK(!actions::take().has_value());
+        CHECK_EQ(ct.sent, Strs{});
+        CHECK_EQ(portalprobe::probe.next_dir, -1);   // untouched
+    }
+    {   // stage A walks, no end passes: an enemy head (length 1, ours 4) next to (5, 6), the one end of a 1-step sprint
+        auto m = open_board();
+        FakeCt ct(20, 20, {5, 7});
+        actions::take();
+        Ints body = column(m, 4);   // 1 free step
+        m.occ[static_cast<std::size_t>(m.idx(4, 6))] = static_cast<int>(mapping::pack_occ(1, 1, 0, 9));
+        m.enemy_view.push_back(m.idx(4, 6));
+        enemy_length::enemies.table.set(9, {NOW, true, 1});
+        m.my_length = 4;
+        const auto p = movement::plan_turn(m, body, body.back(), {N, N}, NOW, {}, checks::no_room(NORMAL), NORMAL);
+        CHECK(p.steps.empty());
+        CHECK_EQ(p.failed, checks::FAIL_ENEMY);
+        CHECK(movement::sprint(ct, p, NOW).empty());   // v22: step(dirs[0]) moved N anyway, onto the flagged tile
+        CHECK(!actions::take().has_value());
+        CHECK_EQ(ct.sent, Strs{});
+        CHECK_EQ(portalprobe::probe.next_dir, -1);
+    }
 }
 
 // --- #34: certain death, the queen's max tail split (spec docs/specs/2026-10-04-queen-death-34.md §3) ---
@@ -841,6 +878,86 @@ PT_TEST(movement__plan_turn_no_end_passes_reports_every_reason)
     const auto q = plan(m, body5, {N, N}, checks::with_portal(checks::full(NORMAL)), {m.idx(5, 6)});
     CHECK(q.steps.empty());
     CHECK_EQ(q.failed, checks::FAIL_ENEMY | checks::FAIL_PORTAL | checks::FAIL_ROOM | checks::FAIL_PACING);
+}
+
+namespace {
+// An enemy head of the given length (id `id`) on (x, y), seen this round.
+void enemy_head(mapping::Map& m, int x, int y, int id, int length)
+{
+    const int h = m.idx(x, y);
+    m.occ[static_cast<std::size_t>(h)] = static_cast<int>(mapping::pack_occ(1, 1, 0, id));
+    m.last_seen[static_cast<std::size_t>(h)] = NOW;
+    m.enemy_view.push_back(h);
+    enemy_length::enemies.table.set(id, {NOW, true, length});
+}
+}  // namespace
+
+// Stage B tries the ends top .. max(top - SPRINT_MAX_CHECKS, 0) + 1, then 1 (spec §5): with SPRINT_MAX_CHECKS = 1 and
+// three free steps the ends are 3 and 1, never 2.
+PT_TEST(movement__41_plan_turn_ends_are_top_down_then_one)
+{
+    auto m = open_board();
+    const Ints body = column(m, 9);                  // head (5, 7): ends (5, 6) k = 1, (5, 5) k = 2, (5, 4) k = 3
+    m.my_length = 9;
+    enemy_head(m, 4, 4, 9, 1);                       // length 1 reaches the tiles next to it: the k = 3 end only
+    const checks::Spec spec = checks::no_room(NORMAL);
+    hp::SPRINT_MAX_CHECKS = 1;                       // ends 3, 1
+    CHECK_EQ(plan(m, body, {N, N, N}, spec).steps, (Ints{N}));        // end 2 would pass but is never tried
+    hp::SPRINT_MAX_CHECKS = 2;                       // ends 3, 2, 1
+    CHECK_EQ(plan(m, body, {N, N, N}, spec).steps, (Ints{N, N}));
+    hp::SPRINT_MAX_CHECKS = 3;                       // top <= SPRINT_MAX_CHECKS: ends 3, 2, 1 (1 once)
+    CHECK_EQ(plan(m, body, {N, N, N}, spec).steps, (Ints{N, N}));
+    // no end passes: failed holds the bits of the ends tried and only those. A second head beside the k = 1 end, and a
+    // target with no pearl on the k = 2 end (pacing)
+    enemy_head(m, 4, 6, 10, 1);
+    safety::clear_cache();                           // the board changed since the first plans
+    const std::set<int> pace = {m.idx(5, 5)};
+    hp::SPRINT_MAX_CHECKS = 1;                       // ends 3, 1: both enemy
+    auto p = plan(m, body, {N, N, N}, spec, pace);
+    CHECK(p.steps.empty());
+    CHECK_EQ(p.failed, checks::FAIL_ENEMY);          // no FAIL_PACING: end 2 was not tried
+    hp::SPRINT_MAX_CHECKS = 2;                       // ends 3, 2, 1
+    p = plan(m, body, {N, N, N}, spec, pace);
+    CHECK(p.steps.empty());
+    CHECK_EQ(p.failed, checks::FAIL_ENEMY | checks::FAIL_PACING);
+}
+
+// An end's enemy check blocks the enemy with our body after the move, built on the body BEFORE the last step (spec
+// §5): the body after step k - 1 for k >= 2, the start body for k = 1; not the start body for every k, nor the body
+// after step k.
+PT_TEST(movement__41_end_enemy_check_uses_the_body_before_the_last_step)
+{
+    {   // k = 2. A length-3 head (two steps) on (4, 6), beside the 1st step's tile (5, 6) and diagonal to the 2nd end
+        // (5, 5); kelp on its north side shuts its way round by (4, 5). It reaches (5, 5) only through (5, 6), a tile
+        // our body holds after step 1 but not at the turn start: a check on the start body flags (5, 5), then (5, 6).
+        auto m = open_board();
+        const Ints body = column(m, 9);              // head (5, 7)
+        m.set_edge(m.idx(4, 6), N, 2, -1);
+        enemy_head(m, 4, 6, 9, 3);
+        m.my_length = 9;
+        const auto p = plan(m, body, {N, N}, checks::no_room(NORMAL));
+        CHECK_EQ(p.steps, (Ints{N, N}));
+        CHECK_EQ(p.failed, 0u);
+    }
+    {   // k = 1. Body tail first (3, 5), (4, 5), (4, 6), head (5, 6): one free step, N onto (5, 5). A length-3 head on
+        // (4, 4), kelp on its east side: its only way to (5, 5) is through (4, 5), our second segment, which stays
+        // after the move. Built on the start body the check blocks (4, 5); built on the body after the step it would
+        // drop that tail again and open the way.
+        auto m = open_board();
+        const Ints body = tiles(m, {{3, 5}, {4, 5}, {4, 6}, {5, 6}});
+        m.set_edge(m.idx(4, 4), E, 2, -1);
+        enemy_head(m, 4, 4, 9, 3);
+        m.my_length = 4;
+        const auto p = plan(m, body, {N}, checks::no_room(NORMAL));
+        CHECK_EQ(p.steps, (Ints{N}));
+        CHECK_EQ(p.failed, 0u);
+        // the head is real: with our second segment gone from the board, (5, 5) is flagged (control)
+        const Ints shorter = tiles(m, {{4, 6}, {5, 6}});
+        safety::clear_cache();
+        const auto q = plan(m, shorter, {N}, checks::no_room(NORMAL));
+        CHECK(q.steps.empty());
+        CHECK_EQ(q.failed, checks::FAIL_ENEMY);
+    }
 }
 
 PT_TEST(movement__plan_turn_known_portal_onto_an_unseen_exit_is_a_checked_one_step_end)

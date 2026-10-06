@@ -1,13 +1,15 @@
 // Hand tests for movement (Task 20) on what the golden cases don't reach:
-// - _shorter's ks[-1] crash when SPRINT_MAX_CHECKS <= 0, and its k order;
-// - the queen's bubble with a negative % (sprint_steps :334);
+// - plan_turn's ks[-1] crash when SPRINT_MAX_CHECKS <= 0, and its k order (v22 movement.py :346-357);
+// - the queen's bubble with a negative % (plan_turn stage A; v22 movement.py :334);
 // - last_resort's `occ & 4` team test with my_team 0 and 1;
 // - _trapped's `pol is policy.QUEEN` identity (an inline copy of QUEEN is not the queen);
 // - DIRS[-1] wrapping in step;
 // - the DEBUG SPRINT line and probe.next_dir (no recorded case has DEBUG on for a sprint).
 // Expected values were printed by the Python reference (movement.py at v22) on the same boards, with
-// tests/conftest.py's FakeCt.
+// tests/conftest.py's FakeCt. #41: the sprint tests run through movement::plan_turn / sprint(plan) with
+// checks::no_room(pol), the levels (E1 F1, no room check) the v22 calls used.
 #include "check.hh"
+#include "checks.hpp"
 #include "config.hpp"
 #include "helper.hpp"
 #include "hyperparameters.hpp"
@@ -71,21 +73,20 @@ template <class F> std::string captured(F f)
 using V = std::vector<int>;
 }  // namespace
 
-TEST(movement_shorter_crashes_without_checks_and_tries_longest_then_one)
+TEST(movement_plan_turn_crashes_without_checks_and_tries_longest_then_one)
 {
     fresh();
     const mapping::Map m = open_board();
-    const V body = {m.idx(5, 9), m.idx(5, 8), m.idx(5, 7), m.idx(5, 6), m.idx(5, 5)};
-    const std::vector<V> bodies = {{m.idx(5, 8), m.idx(5, 7), m.idx(5, 6), m.idx(5, 5), m.idx(5, 4)},
-                                   {m.idx(5, 7), m.idx(5, 6), m.idx(5, 5), m.idx(5, 4), m.idx(5, 3)},
-                                   {m.idx(5, 6), m.idx(5, 5), m.idx(5, 4), m.idx(5, 3), m.idx(5, 2)}};
+    V body;                                        // 9 long, head (5, 5) heading north: 3 free steps
+    for (int k = 8; k >= 0; --k) body.push_back(m.idx(5, 5 + k));
+    const int head = m.idx(5, 5);
     const int saved = hp::SPRINT_MAX_CHECKS;
     // Python: IndexError for 0 and -1
     for (int mc : {0, -1}) {
         hp::SPRINT_MAX_CHECKS = mc;
         bool threw = false;
         try {
-            movement::_shorter(m, body, bodies, 3, {0, 0, 0}, NOW, {}, false, policy::NORMAL);
+            movement::plan_turn(m, body, head, {0, 0, 0}, NOW, {}, checks::none(), policy::NORMAL);
         } catch (const std::out_of_range&) {
             threw = true;
         }
@@ -93,13 +94,13 @@ TEST(movement_shorter_crashes_without_checks_and_tries_longest_then_one)
     }
     const std::set<int> pace = {m.idx(5, 2)};      // k = 3 ends on a target with no pearl
     hp::SPRINT_MAX_CHECKS = 1;                     // ks = [3, 1]. Python: [0]
-    CHECK(movement::_shorter(m, body, bodies, 3, {0, 0, 0}, NOW, pace, false, policy::NORMAL) == (V{0}));
+    CHECK(movement::plan_turn(m, body, head, {0, 0, 0}, NOW, pace, checks::none(), policy::NORMAL).steps == (V{0}));
     hp::SPRINT_MAX_CHECKS = 2;                     // ks = [3, 2, 1]. Python: [0, 0]
-    CHECK(movement::_shorter(m, body, bodies, 3, {0, 0, 0}, NOW, pace, false, policy::NORMAL) == (V{0, 0}));
+    CHECK(movement::plan_turn(m, body, head, {0, 0, 0}, NOW, pace, checks::none(), policy::NORMAL).steps == (V{0, 0}));
     hp::SPRINT_MAX_CHECKS = saved;
 }
 
-TEST(movement_sprint_steps_queen_bubble_wraps_negative_offsets)
+TEST(movement_plan_turn_queen_bubble_wraps_negative_offsets)
 {
     // (head, path, Python QUEEN result, Python NORMAL result); a straight path leaves her 3x3 at step 2
     // whichever way it goes (dy = -2 needs Python's %: C++'s % would keep her going north and west).
@@ -113,8 +114,10 @@ TEST(movement_sprint_steps_queen_bubble_wraps_negative_offsets)
         for (int k : {4, 3, 2, 1, 0})
             body.push_back(m.idx(hx, path[0] != 2 ? (hy + k) % 16 : ((hy - k) % 16 + 16) % 16));
         const int head = m.idx(hx, hy);
-        CHECK(movement::sprint_steps(m, body, head, path, NOW, {}, false, policy::QUEEN) == queen);
-        CHECK(movement::sprint_steps(m, body, head, path, NOW, {}, false, policy::NORMAL) == normal);
+        CHECK(movement::plan_turn(m, body, head, path, NOW, {}, checks::no_room(policy::QUEEN), policy::QUEEN).steps
+              == queen);
+        CHECK(movement::plan_turn(m, body, head, path, NOW, {}, checks::no_room(policy::NORMAL), policy::NORMAL).steps
+              == normal);
     }
 }
 
@@ -200,7 +203,9 @@ TEST(movement_sprint_debug_line_and_next_dir)
         for (int k = length - 1; k >= 0; --k) body.push_back(m.idx(5, 5 + k));
         unswbc::Controller ct = fake_ct(length, 4);
         V r;
-        const std::string out = captured([&] { r = movement::sprint(ct, m, body, m.idx(5, 5), dirs, NOW, {}, false, policy::NORMAL); });
+        const movement::TurnPlan plan =
+            movement::plan_turn(m, body, m.idx(5, 5), dirs, NOW, {}, checks::no_room(policy::NORMAL), policy::NORMAL);
+        const std::string out = captured([&] { r = movement::sprint(ct, plan, NOW); });
         CHECK(r == sent);
         CHECK_EQ(out, text);
         CHECK_EQ(portalprobe::probe.next_dir, next_dir);
