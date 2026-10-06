@@ -191,3 +191,89 @@ Written on the current movement API (#41: `movement::plan_turn` + `checks`), as 
 - Symmetry off in the parent: no symmetry information is passed (0b111).
 - The target can be fog the child sees on the way: it is reached once in view, even if it turned out to be kelp.
 - Plain coordinates: a fog area split by the map edge counts as two areas.
+
+## Revision 3 (branch `feat/child-task-r3`, off main 0966f73)
+
+### What the user said (verbatim)
+
+> 1. then just adjust it a little in the surrounding era. 2. alright  3. alright yeah that check should run before splitting if you are surely trapped after splitting dont split for the unconditional splitting ... also the kmeans points arent exactly what i hoped they would be they are very nearby and not generally deep into enemy territory whys that ? shd i add negative weights to the explored area to help ?
+
+Answers to the follow-up questions: wall fix 1 = "Retarget nearby"; k-means: "initialize at the center of the map. that shd help ".
+
+Context (revision-2 game check, 14 games): walk ends were blocked 1054, wall 857, late 783, reached 365, time 36. The
+wall ends were not a map bug. In each one the target was reachable on the child's own map once one thing was lifted:
+our own body (621, of which 159 were 2-tile children born facing into a pocket), an unknown portal exit with no
+crossing found (229), or the queen's ring (7).
+
+### R3.1 Walled: classify, then retarget nearby or count as blocked (`childtask::act`)
+
+This replaces the current "walled -> done (wall)" step. When A* to the target fails and the ignore-dragons re-run
+also fails:
+1. **Wide BFS:** from the head on the child's map, with fog and unknown edges open, linked portals crossed, and
+   **no** dragon blocking (own body included) and **no** ring. Kelp, -1 links and -2 (unknown portal exit) links
+   stop it.
+2. If the wide BFS reaches the target, the wall is only our body or the ring: **retarget** (R3.2).
+3. Else, if any tile the wide BFS reached has a side with `nbr == -2` (an unknown portal exit on the region's edge),
+   the turn counts as **blocked**: `blocked += 1`, and the walk ends "blocked" at `TASK_BLOCKED_TURNS`. The portal
+   rule still runs first each turn, as today.
+4. Else: done "wall", as today.
+
+### R3.2 Retarget nearby
+
+- **Candidates:** tiles within plain Chebyshev distance `TASK_RETARGET_RADIUS` (5) of the original target (no wrap)
+  that the head reaches in a BFS with A*'s normal blocking: own body time-aware, other dragons, ring, fog open.
+- **Pick:** the candidate nearest the original target (plain squared distance; ties lowest tile index). It becomes
+  the target, `blocked = 0`, and the walk goes on this same run.
+- **No candidate:** done "wall".
+- **At most `TASK_RETARGETS` (1) retarget per walk.** After that, a wall of this kind ends the walk "wall".
+- The time cap (birth + max(w, h)) and the "reached" check are unchanged; "reached" uses the current target.
+
+### R3.3 Split trap before rule-1 splits (`splitting::decide` / `safety::split_trapped`, issue #28)
+
+The user's rule: "if you are surely trapped after splitting dont split for the unconditional splitting".
+`split_trapped` already runs in `splitting::decide` before the ray gate. First find out why it let through the 159
+length-2 children born facing into a pocket whose other exit is behind them.
+- If they really were surely trapped and `split_trapped` returned false (a bug or a gap against its contract), fix
+  it so it returns true for them. Add a regression test built from a real case.
+- If they were not surely trapped (room >= the goal, fog, or an unknown portal exit), change nothing in
+  `split_trapped`. Report the cause with real cases; R3.1 / R3.2 then handle their walk.
+
+### R3.4 k-means first centre at the map centre (`fogclusters`)
+
+- Centre 1 = the point nearest the map centre `((w-1)/2, (h-1)/2)` (plain squared distance; ties lowest tile index),
+  instead of the point nearest the parent's head.
+- Centres 2..k are unchanged: farthest-point from the chosen centres. Lloyd, k, stride, the biggest cluster and the
+  snap are unchanged.
+- The `start` argument is no longer used for the seed. Drop it if nothing else needs it.
+
+### R3 hyperparameters
+
+`TASK_RETARGET_RADIUS = 5`, `TASK_RETARGETS = 1`.
+
+### R3 DEBUG logs
+
+`TASK retarget <old x,y> <new x,y>`, `TASK wallblocked <x,y> <n>` (the unknown-portal case),
+`TASK end <reached|time|wall|late|blocked>`, unchanged.
+
+### R3 checks
+
+- Tests:
+  - `pt_childtask`: wide BFS classification (own body only; ring only; unknown portal on the region edge; a true
+    wall); the retarget pick and its ties; no candidate; only one retarget per walk.
+  - `pt_fogclusters`: the seed at the map centre and its ties.
+  - `pt_splitting`: per R3.3.
+- **Before/after PNGs:** run the new `fogclusters` offline on the same 10 dumped parent bitmaps used for the
+  revision-2 PNGs. Render each case side by side: old target and new target, each as a red dot on the same
+  explored/unexplored map with the parent's head. Also report, over all dumped sends, the median distance from the
+  parent's head to the target, old vs new.
+- **Real games:** same setup as revision 2. Report walk ends (reached / blocked / wall / late / time), the number of
+  retargets and wallblocked turns, rule-1 delivery (must stay >= 99%), and a sandboxed cpucheck with 0 hidden
+  restarts.
+
+### R3 behaviour and edge cases (summary)
+
+- A child whose path to its target is cut only by its own body or the queen's ring now takes the nearest reachable
+  tile within 5 of the target, once.
+- A child whose region is closed except through a portal it hasn't seen the exit of now waits (blocked), up to 5
+  turns, instead of giving up.
+- k-means is seeded at the map centre, so one cluster starts in the middle of the map rather than next to the parent.
