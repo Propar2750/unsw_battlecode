@@ -15,17 +15,19 @@ namespace attacking {
 namespace {
 const std::vector<unswbc::Direction> _DIRS = {unswbc::Direction(unswbc::Direction::NORTH), unswbc::Direction(unswbc::Direction::EAST),
                                     unswbc::Direction(unswbc::Direction::SOUTH), unswbc::Direction(unswbc::Direction::WEST)};
-}  // namespace
 
-std::optional<std::vector<int>> sprint_attack_viable(const mapping::Map& m, const std::vector<int>& body_tiles,
-                                                     int head, int target, int now)
+// sprint_attack_viable's search. vb: the body the BFS moves (nullptr = our real body); forbidden: tiles no sprint
+// may enter.
+std::optional<std::vector<int>> _sprint(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
+                                        int target, int now, const pathfinding::VirtualBody* vb,
+                                        const std::vector<int>& forbidden)
 {
     if (head < 0 || target < 0 || body_tiles.empty()) return std::nullopt;
     if (!(m.occ.at(static_cast<std::size_t>(target)) & 4 && m.is_enemy(target, now, 0))) return std::nullopt;   // bit 2: is_head
     const int max_steps = hp::SPRINT_ATTACK_MAX_STEPS;
     const std::vector<int>& nbr = m.nbr;
     const std::vector<int>& edge = m.edge;
-    std::shared_ptr<pathfinding::Search> s = pathfinding::bfs(m, head, now, {}, max_steps - 1, 0, nullptr, true);
+    std::shared_ptr<pathfinding::Search> s = pathfinding::bfs(m, head, now, {}, max_steps - 1, 0, vb, true);
     std::vector<std::tuple<int, std::vector<int>, std::vector<int>>> cands;   // (steps, path tiles, directions)
     for (int d = 0; d < 4; ++d) {
         const int nb = nbr[static_cast<std::size_t>(target * 4 + d)];
@@ -40,6 +42,9 @@ std::optional<std::vector<int>> sprint_attack_viable(const mapping::Map& m, cons
         if (!found) continue;
         std::vector<int> tiles = s->path_tiles(nb).value();
         tiles.push_back(target);
+        bool crosses = false;
+        for (int t : tiles) crosses |= std::find(forbidden.begin(), forbidden.end(), t) != forbidden.end();
+        if (crosses) continue;
         std::vector<int> dirs = s->path(nb).value();
         dirs.push_back(d2);
         cands.emplace_back(static_cast<int>(tiles.size()), std::move(tiles), std::move(dirs));
@@ -48,6 +53,33 @@ std::optional<std::vector<int>> sprint_attack_viable(const mapping::Map& m, cons
     for (const auto& [n, tiles, dirs] : cands)
         if (n <= max_steps && simulate(m, body_tiles, tiles)) return dirs;
     return std::nullopt;
+}
+}  // namespace
+
+std::optional<std::vector<int>> sprint_attack_viable(const mapping::Map& m, const std::vector<int>& body_tiles,
+                                                     int head, int target, int now)
+{
+    return _sprint(m, body_tiles, head, target, now, nullptr, {});
+}
+
+std::vector<int> child_body(const std::vector<int>& tiles, int k)
+{
+    std::vector<int> c(tiles.begin(), tiles.begin() + k);
+    std::reverse(c.begin(), c.end());
+    return c;
+}
+
+std::optional<std::vector<int>> child_sprint(const mapping::Map& m, const std::vector<int>& tiles, int k, int target,
+                                             int now)
+{
+    const int n = static_cast<int>(tiles.size());
+    if (k < 2 || n - k < 2) return std::nullopt;
+    const std::vector<int> child = child_body(tiles, k);
+    for (int t : child)
+        if (t < 0) return std::nullopt;
+    const pathfinding::VirtualBody vb(child);
+    const std::vector<int> parent(tiles.begin() + k, tiles.end());
+    return _sprint(m, child, tiles[0], target, now, &vb, parent);
 }
 
 bool simulate(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles)

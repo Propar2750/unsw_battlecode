@@ -423,3 +423,55 @@ PT_TEST(attacking__test_find_trade_sprint_cost_flips_it)
     b = eight_into_three();   // next to us it trades
     CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
 }
+
+// --- tail attack (spec 2026-10-07-tail-attack §2): the split child's sprint ---
+
+namespace {
+// tail first (6,9) (6,10) (5,10) (5,9) (5,8) (5,7), head (5,7) facing north
+XYs bent6() { return {{6, 9}, {6, 10}, {5, 10}, {5, 9}, {5, 8}, {5, 7}}; }
+}  // namespace
+
+PT_TEST(attacking__test_child_body_is_the_rear_reversed)
+{
+    CHECK_EQ(attacking::child_body({10, 11, 12, 13, 14}, 3), (std::vector<int>{12, 11, 10}));
+    CHECK_EQ(attacking::child_body({10, 11, 12, 13}, 2), (std::vector<int>{11, 10}));
+}
+
+PT_TEST(attacking__test_child_sprint_from_the_old_tail)
+{
+    auto b = tall(6);   // tail (5, 12)
+    const int s = enemy_in_view(b.m, 5, 13, 11, 3);
+    CHECK(attacking::child_sprint(b.m, b.body, 2, s, NOW) == std::optional<Dirs>(Dirs{S}));
+    const int e = enemy_in_view(b.m, 6, 12, 12, 3);
+    CHECK(attacking::child_sprint(b.m, b.body, 2, e, NOW) == std::optional<Dirs>(Dirs{E}));
+}
+
+PT_TEST(attacking__test_child_sprint_length_two_reaches_one_tile_only)
+{
+    auto b = tall(6);
+    const int t = enemy_in_view(b.m, 5, 14, 11, 3);   // two steps from the old tail
+    CHECK(attacking::child_sprint(b.m, b.body, 2, t, NOW) == std::nullopt);   // the 2nd step is paid at length 2
+    CHECK(attacking::child_sprint(b.m, b.body, 3, t, NOW) == std::optional<Dirs>(Dirs{S, S}));
+}
+
+PT_TEST(attacking__test_child_sprint_not_through_the_parent)
+{
+    // k = 3: child (6,9) (6,10) (5,10), head (6,9); parent (5,9) (5,8) (5,7). E's head (4,9): the 2-step way
+    // W, W crosses the parent's (5,9); every other way is too long for length 3
+    auto b = board(bent6(), 12, 20);
+    const int t = enemy_in_view(b.m, 4, 9, 11, 3);
+    CHECK(attacking::child_sprint(b.m, b.body, 3, t, NOW) == std::nullopt);
+    const int e = enemy_in_view(b.m, 8, 9, 12, 3);   // east, clear: E, E
+    CHECK(attacking::child_sprint(b.m, b.body, 3, e, NOW) == std::optional<Dirs>(Dirs{E, E}));
+}
+
+PT_TEST(attacking__test_child_sprint_bad_k_and_unknown_child_tile)
+{
+    auto b = tall(6);
+    const int t = enemy_in_view(b.m, 5, 13, 11, 3);
+    CHECK(attacking::child_sprint(b.m, b.body, 1, t, NOW) == std::nullopt);   // child < 2
+    CHECK(attacking::child_sprint(b.m, b.body, 5, t, NOW) == std::nullopt);   // parent < 2
+    auto body = b.body;
+    body[1] = -1;
+    CHECK(attacking::child_sprint(b.m, body, 2, t, NOW) == std::nullopt);
+}

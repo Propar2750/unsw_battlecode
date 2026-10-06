@@ -10,6 +10,15 @@ namespace attacking {
 // attacking.py:31. Directions (N=0 E=1 S=2 W=3) of a sprint ending in target, or None.
 std::optional<std::vector<int>> sprint_attack_viable(const mapping::Map& m, const std::vector<int>& body_tiles,
                                                      int head, int target, int now);
+// spec 2026-10-07-tail-attack §2: the child a split of k makes, tail first: tiles[k-1], ..., tiles[0] (its head is
+// our old tail tiles[0]).
+std::vector<int> child_body(const std::vector<int>& tiles, int k);
+// spec 2026-10-07-tail-attack §2: sprint_attack_viable for the child a split of k makes, on its first turn: the BFS
+// moves the child's body (not ours), and a sprint that enters a parent tile (tiles[k..], still there: the parent
+// does not move on its split turn; our own tiles have occ 0) is skipped. None when k < 2, the parent would keep
+// fewer than 2, or a child tile is unknown (-1).
+std::optional<std::vector<int>> child_sprint(const mapping::Map& m, const std::vector<int>& tiles, int k, int target,
+                                             int now);
 // attacking.py:76. True if we survive every step before the last and can pay for it.
 bool simulate(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles);
 // #37 (spec 2026-10-04-trade-attack-37 §1): simulate's walk, returning our length as the last step (into the
