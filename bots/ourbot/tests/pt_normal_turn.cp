@@ -7,6 +7,7 @@
 #include "check.hh"
 #include "pt_fake.hh"
 #include "attacking.hpp"
+#include "childtask.hpp"
 #include "actions.hpp"
 #include "pyfmt.hpp"
 #include "communication.hpp"
@@ -287,6 +288,38 @@ PT_TEST(normal_turn__test_explore_then_fallback)
     fresh_board();
     auto [ct, m, body] = setup(BODY3);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "fallback");
+}
+
+// --- child task (spec 2026-10-06-child-task §5): after the remembered pearl, before explore
+
+PT_TEST(normal_turn__test_child_task_wins_over_explore)
+{
+    fresh();
+    auto [ct, m, body] = setup(BODY3);   // unseen tiles beyond the view: explore would run
+    childtask::target = m.idx(10, 2);    // 8 north, out of view
+    childtask::birth_round = NOW;
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "task");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+PT_TEST(normal_turn__test_a_pearl_route_wins_over_the_child_task)
+{
+    fresh();
+    auto [ct, m, body] = setup(BODY3, {{12, 10}});
+    childtask::target = m.idx(10, 2);
+    childtask::birth_round = NOW;
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "route");
+    CHECK(!childtask::done);
+}
+
+PT_TEST(normal_turn__test_a_done_child_task_falls_to_explore)
+{
+    fresh();
+    auto [ct, m, body] = setup(BODY3);
+    childtask::target = m.idx(10, 2);
+    childtask::birth_round = NOW - 21;   // max(20, 20) rounds are over
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
+    CHECK(childtask::done);
 }
 
 // --- probable pearl (spec 2026-10-04-probable-pearl): after explore, before fallback
