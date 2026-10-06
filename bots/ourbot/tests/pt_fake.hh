@@ -21,6 +21,7 @@
 #pragma once
 #include "actions.hpp"
 #include "check.hh"
+#include "checks.hpp"
 #include "communication.hpp"
 #include "config.hpp"
 #include "enemy_length.hpp"
@@ -403,6 +404,7 @@ inline void reset()
     pathfinding::clear_cache();
     explorer::ally_log.clear();
     explorer::reset();                         // blacklist / kept target (spec 2026-10-05-explore-target)
+    checks::log.clear();
     actions::_sent.reset();                    // actions.take() in setup_function
     normal_turn::pocket_left = 0;
     normal_turn::unit_limit = 0;
