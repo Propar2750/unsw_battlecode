@@ -10,6 +10,15 @@ namespace attacking {
 // attacking.py:31. Directions (N=0 E=1 S=2 W=3) of a sprint ending in target, or None.
 std::optional<std::vector<int>> sprint_attack_viable(const mapping::Map& m, const std::vector<int>& body_tiles,
                                                      int head, int target, int now);
+// spec 2026-10-07-tail-attack §2: the child a split of k makes, tail first: tiles[k-1], ..., tiles[0] (its head is
+// our old tail tiles[0]).
+std::vector<int> child_body(const std::vector<int>& tiles, int k);
+// spec 2026-10-07-tail-attack §2: sprint_attack_viable for the child a split of k makes, on its first turn: the BFS
+// moves the child's body (not ours), and a sprint that enters a parent tile (tiles[k..], still there: the parent
+// does not move on its split turn; our own tiles have occ 0) is skipped. None when k < 2, the parent would keep
+// fewer than 2, or a child tile is unknown (-1).
+std::optional<std::vector<int>> child_sprint(const mapping::Map& m, const std::vector<int>& tiles, int k, int target,
+                                             int now);
 // attacking.py:76. True if we survive every step before the last and can pay for it.
 bool simulate(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles);
 // #37 (spec 2026-10-04-trade-attack-37 §1): simulate's walk, returning our length as the last step (into the
@@ -27,10 +36,36 @@ std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::ve
 // b + ceil(b/2) + ceil(a'/2) - my_length > 0. TRADE_ATTACK false, head < 0, empty body, no length record: None.
 std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                            int now, int my_length);
+// spec 2026-10-07-tail-attack §2: the split find_tail chose. route_mask: the sonar slots whose ray reaches the child
+// (childtask::ray_hits_child; 0 = none); sure: the child's own find_attack will fire (child_sure).
+struct TailAttack {
+    int k;
+    int target;      // E's head tile
+    int enemy_id;
+    int route_mask;
+    bool sure;
+};
+// spec 2026-10-07-tail-attack §2.4: a new child's first turn sees E as longer than itself, so its find_attack fires:
+// E's head is in the 7x7 window round child_head (wrapped; each tile once, also on maps under 7 wide or high) and
+// seen this turn, and E's tiles there (enemy, occ id == enemy_id) seen this turn number more than k. Tiles the
+// parent did not see are not counted and do not make it false: the child sees at least the counted ones, and the rest
+// can only add E segments (or show a longer enemy / the queen, which it attacks first). child_head < 0: false.
+bool child_sure(const mapping::Map& m, int child_head, int enemy_id, int k, int now);
+// spec 2026-10-07-tail-attack §2: the smallest split k (2 .. L-2) whose child can ram an enemy head in view. Within a
+// k the enemies go longest first (est_length_min, then tile, descending: find_attack's order); no length record:
+// skipped. Accepted when may_split(ct, k, false), child_sprint finds a sprint, the drops pay (b + ceil(b/2) +
+// ceil(a/2) - k > 0, a = hit_length of the child's sprint) and the child will act: ray_hits_child != 0 or child_sure.
+// (child_sure counts only the window tiles seen this turn.)
+// No length gate against E: the child may be longer. None: TAIL_ATTACK off, an empty body, an unknown head, L < 4,
+// or nothing accepted.
+std::optional<TailAttack> find_tail(const unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles,
+                                    int now);
 // attacking.py:134. One move, or a sprint.
 void attack(unswbc::Controller& ct, const std::vector<int>& dirs);
 // attacking.py:143. The enemy queen's head tile in view this round, else -1.
 int enemy_queen_head(const mapping::Map& m, int now);
+// spec 2026-10-07-tail-attack §5: enemy `id`'s head tile in view this round, else -1.
+int enemy_head(const mapping::Map& m, int id, int now);
 // attacking.py:162. A sprint into the enemy queen's head, or None.
 std::optional<std::vector<int>> kill_queen(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now);
 // attacking.py:170. Directions to the nearest tile next to the queen's head q, or None.

@@ -1159,3 +1159,84 @@ PT_TEST(normal_turn__test_claims_on_with_a_known_queen_send_queen_claim)
     CHECK_EQ(sonar_word(ct, m, body, EARLY),
              std::optional<std::string>(py_tuple(communication::TYPE_QUEEN_CLAIM, 3, 3, EARLY % 4, 10, 9, 10, 8, 10, 7)));
 }
+
+// --- tail attack (spec 2026-10-07-tail-attack §1, §3, §5) ---
+
+namespace {
+// length 6 in a U, head (10,10) facing W, tail (10,11) right below the head:
+// (10,10) (11,10) (12,10) (12,11) (11,11) (10,11). Enemy id 7 head (10,12) right below our tail, body (10,13).
+// A split of 2 (child (10,11) (11,11), head (10,11)) rams it S in one step; the head's S ray hits the child at once.
+const std::vector<XY> U6{{10, 10}, {11, 10}, {12, 10}, {12, 11}, {11, 11}, {10, 11}};
+const std::vector<XY> E_BELOW{{10, 12}, {10, 13}};
+}  // namespace
+
+PT_TEST(normal_turn__test_tail_attack_splits_before_find_attack)
+{
+    fresh();
+    Setup s = with_enemy(U6, E_BELOW, 7);
+    auto& [ct, m, body] = s;
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "attack-tail");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK_EQ(childtask::outgoing.round, NOW);
+    CHECK_EQ(childtask::outgoing.id, 7);
+    CHECK_EQ(childtask::outgoing.target, m.idx(10, 12));
+}
+
+PT_TEST(normal_turn__test_tail_attack_logs_what_the_preempted_attacks_would_do)
+{
+    // DEBUG: "TAIL preempt <round> <find_attack fires> <find_trade fires> <E id > ours>", computed from the same
+    // state the split sees (id 7 > our id 5: hi = 1)
+    fresh();
+    config::DEBUG = true;
+    Setup s = with_enemy(U6, E_BELOW, 7);
+    auto& [ct, m, body] = s;
+    const int head = m.idx(10, 10);
+    const auto fa = attacking::find_attack(m, body.tiles, head, NOW, ct.length);
+    const auto ft = attacking::find_trade(m, body.tiles, head, NOW, ct.length);
+    const std::string want = "TAIL preempt " + std::to_string(NOW) + " " + (fa.has_value() && !fa->empty() ? "1" : "0") +
+                             " " + (ft.has_value() && !ft->empty() ? "1" : "0") + " 1";
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "attack-tail");
+    const auto pre = std::find(ct.logs.begin(), ct.logs.end(), want);
+    const auto atk = std::find_if(ct.logs.begin(), ct.logs.end(),
+                                  [](const std::string& l) { return l.rfind("ATTACK tail", 0) == 0; });
+    CHECK(pre != ct.logs.end() && atk != ct.logs.end() && pre < atk);   // before the split's own line
+}
+
+PT_TEST(normal_turn__test_tail_attack_off_is_todays_turn)
+{
+    fresh();
+    hp::TAIL_ATTACK = false;
+    Setup s = with_enemy(U6, E_BELOW, 7);
+    auto& [ct, m, body] = s;
+    CHECK(normal_turn::execute_turn(ct, m, body, NOW) != "attack-tail");
+    CHECK_EQ(childtask::outgoing.round, -1);
+}
+
+PT_TEST(normal_turn__test_child_obeys_the_order_wherever_e_is)
+{
+    // a length-3 child, head (10,10) facing N, with an order for id 7; E moved: its head is now two tiles north at
+    // (10,8) and E (length 2) is shorter than us, so find_attack would not fire: the order wins with no length gate
+    fresh();
+    Setup s = with_enemy({{10, 10}, {10, 11}, {10, 12}}, {{10, 8}, {11, 8}}, 7);
+    auto& [ct, m, body] = s;
+    childtask::heard_order = childtask::Order{NOW, m.idx(10, 7), 7};   // the tile the parent saw
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "attack-tail-order");
+    CHECK_EQ(ct.sent, (Strs{"MOVE NN"}));
+}
+
+PT_TEST(normal_turn__test_child_without_e_in_view_plays_normally)
+{
+    {
+        fresh();
+        Setup s = setup(BODY3);
+        auto& [ct, m, body] = s;
+        childtask::heard_order = childtask::Order{NOW, m.idx(3, 3), 7};   // id 7 not in view
+        CHECK(normal_turn::execute_turn(ct, m, body, NOW) != "attack-tail-order");
+    }
+    pt::reset();   // fresh() resets only normal_turn's globals
+    fresh();
+    Setup s = with_enemy({{10, 10}, {10, 11}, {10, 12}}, {{10, 8}, {11, 8}}, 7);
+    auto& [ct, m, body] = s;
+    childtask::heard_order = childtask::Order{NOW - 1, m.idx(10, 8), 7};   // last round's order: ignored
+    CHECK(normal_turn::execute_turn(ct, m, body, NOW) != "attack-tail-order");
+}

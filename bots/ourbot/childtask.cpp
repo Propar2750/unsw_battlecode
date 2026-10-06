@@ -80,6 +80,8 @@ void reset()
     blocked = 0;
     heard = -1;
     retargets = 0;
+    outgoing = Order{};
+    heard_order = Order{};
 }
 
 int facing(const mapping::Map& m, const std::vector<int>& body)
@@ -129,23 +131,30 @@ int ray_hits_child(const mapping::Map& m, const std::vector<int>& tiles, int k, 
     return mask;
 }
 
-std::uint64_t word(const mapping::Map& m, int candidates, int t)
+std::uint64_t word(const mapping::Map& m, int candidates, int t, const Order* order)
 {
     const int mask = candidates == 0 ? 0b111 : candidates;
-    if (t < 0) return communication::encode_task(mask, false, 0, 0);
-    return communication::encode_task(mask, true, t % m.w, t / m.w);
+    const bool atk = order != nullptr && order->target >= 0;   // spec 2026-10-07-tail-attack §4
+    const int ax = atk ? order->target % m.w : 0;
+    const int ay = atk ? order->target / m.w : 0;
+    const int aid = atk ? order->id : 0;
+    if (t < 0) return communication::encode_task(mask, false, 0, 0, atk, ax, ay, aid);
+    return communication::encode_task(mask, true, t % m.w, t / m.w, atk, ax, ay, aid);
 }
 
 bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
 {
-    if (!hp::CHILD_TASK || !body.last_action || body.last_action->kind != "split" || body.tiles.empty()) return false;
+    const bool order = outgoing.round == now;   // spec 2026-10-07-tail-attack §4: this turn's tail-attack split
+    if ((!hp::CHILD_TASK && !order) || !body.last_action || body.last_action->kind != "split" || body.tiles.empty())
+        return false;
     const int slots = ray_hits_child(m, body.tiles, body.last_action->k, now);
     if (slots == 0) {   // only an ungated split (pocket, POCKET, HEAD, queen fallback) gets here
         if (config::DEBUG) ct.output_log("TASK miss", now);
         return false;
     }
-    const fogclusters::Target t = fogclusters::target(m, symmetry::sym.resolved());
-    const std::uint64_t w = word(m, symmetry::sym.candidates, t.tile);
+    fogclusters::Target t;
+    if (hp::CHILD_TASK) t = fogclusters::target(m, symmetry::sym.resolved());
+    const std::uint64_t w = word(m, symmetry::sym.candidates, t.tile, order ? &outgoing : nullptr);
     std::string names;
     for (int d = 0; d < 4; ++d)
         if (slots & (1 << d)) {
@@ -155,7 +164,9 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
     const int mask = symmetry::sym.candidates == 0 ? 0b111 : symmetry::sym.candidates;
     if (config::DEBUG) {
         ct.output_log("TASK sent", names, xy_or_none(m, t.tile), mask);
-        ct.output_log("TASK map", m.w, m.h, t.k, sizes_str(t.sizes), fog_hex(m, symmetry::sym.resolved()));
+        if (hp::CHILD_TASK)
+            ct.output_log("TASK map", m.w, m.h, t.k, sizes_str(t.sizes), fog_hex(m, symmetry::sym.resolved()));
+        if (order) ct.output_log("TAIL sent", names, outgoing.id, xy_or_none(m, outgoing.target));
     }
     return true;
 }
@@ -176,6 +187,10 @@ void receive(unswbc::Controller& ct, const mapping::Map& m, int now)
             birth_round = now;
         }
         if (config::DEBUG) ct.output_log("TASK heard", msg.mask, xy_or_none(m, target));
+        if (msg.atk && msg.ax < m.w && msg.ay < m.h) {   // spec 2026-10-07-tail-attack §5
+            heard_order = Order{now, m.idx(msg.ax, msg.ay), msg.aid};
+            if (config::DEBUG) ct.output_log("TAIL heard", heard_order.id, xy_or_none(m, heard_order.target));
+        }
         return;
     }
     if (config::DEBUG) ct.output_log("TASK none");

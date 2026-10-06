@@ -8,7 +8,7 @@
 // | type 4 |              payload 54               | check 6 |
 // +--------+---------------------------------------+---------+
 // Payload bits per type: ENEMIES 54 (all of it), QUEEN_CLAIM 52, DISTRESS 50, PEARL_CLAIM 50, PORTAL_PROBE 24,
-// STATUS 22, TASK 16, QUEEN_POS 14. Types 0 and 9..15 are never sent and decode to nothing.
+// STATUS 22, TASK 45, QUEEN_POS 14. Types 0 and 9..15 are never sent and decode to nothing.
 #pragma once
 #include "helper.hpp"
 #include <cstdint>
@@ -54,7 +54,9 @@ std::uint64_t encode_queen_claim(int qx, int qy, int qrnd, const std::vector<std
 std::uint64_t encode_probe(int x, int y, int length, int stuck, int intent);                    // :160
 // Spec 2026-10-06-child-task §1: mask (3 bits: symmetry candidates, bit c = symmetry id c), has (1), x (6), y (6).
 // mask is masked to 3 bits, x and y to 6. has = false sends x = y = 0 whatever x and y are (no target).
-std::uint64_t encode_task(int mask, bool has, int x, int y);
+// Spec 2026-10-07-tail-attack §4: then atk (1), ax (6), ay (6), aid (16): the tail-attack order (E's head at plan
+// time and E's id). atk = false sends ax = ay = aid = 0.
+std::uint64_t encode_task(int mask, bool has, int x, int y, bool atk = false, int ax = 0, int ay = 0, int aid = 0);
 
 // decode's result: Python's tuple per type, one struct each (the type is the variant's index + 1).
 struct QueenPosMsg { int x, y, r4; };                                                // (1, x, y, r4)
@@ -64,7 +66,7 @@ struct DistressMsg { std::vector<int> ids; };                                   
 struct PearlClaimMsg { std::vector<std::pair<int, int>> xys; };                       // (5, [(x,y)..])
 struct QueenClaimMsg { int qx, qy, qr4; std::vector<std::pair<int, int>> xys; };     // (6, qx, qy, qr4, [(x,y)..])
 struct PortalProbeMsg { int x, y, length, stuck, intent; };                          // (7, x, y, length, stuck, intent)
-struct TaskMsg { int mask; bool has; int x, y; };                                    // (8, mask, has, x, y), C++ only
+struct TaskMsg { int mask; bool has; int x, y; bool atk = false; int ax = 0, ay = 0, aid = 0; };   // (8, ...), C++ only
 using Decoded = std::variant<QueenPosMsg, EnemiesMsg, StatusMsg, DistressMsg, PearlClaimMsg, QueenClaimMsg,
                              PortalProbeMsg, TaskMsg>;
 
