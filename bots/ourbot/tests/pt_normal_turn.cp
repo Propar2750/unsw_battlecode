@@ -317,7 +317,7 @@ PT_TEST(normal_turn__test_a_done_child_task_falls_to_explore)
     fresh();
     auto [ct, m, body] = setup(BODY3);
     childtask::target = m.idx(10, 2);
-    childtask::birth_round = NOW - 21;   // max(20, 20) rounds are over
+    childtask::birth_round = NOW - 41;   // 2 x max(20, 20) rounds are over
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
     CHECK(childtask::done);
 }

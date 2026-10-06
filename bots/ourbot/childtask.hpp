@@ -1,7 +1,7 @@
 // The child task (spec docs/specs/2026-10-06-child-task.md §3-5): on a split turn the parent sends its split child
 // one TASK word (its symmetry candidates and an unexplored target from fogclusters); the child, on its process's first
 // turn, adopts the symmetry and keeps the target, then walks to it (act: normal dragons, after the remembered pearl and
-// before explore) for at most max(w, h) rounds. The walker is the reverted v29 push walker (tag v29, push.cpp) cut
+// before explore) for at most TASK_TIME_FACTOR * max(w, h) rounds. The walker is the reverted v29 push walker (tag v29, push.cpp) cut
 // down to one goal, on the #41 movement API. C++ only: no Python counterpart.
 #pragma once
 #include "helper.hpp"
@@ -121,12 +121,12 @@ int retarget_pick(const mapping::Map& m, int head, int now, int around);
 
 // One run of the walk (normal dragons; spec §5); true iff a move was sent (the turn returns "task"). False with no
 // change: hp::CHILD_TASK off, no target, done, head < 0 or an empty body. Then, in order:
-// - time: now > birth_round + max(w, h): done ("time"), false;
+// - time: now > birth_round + TASK_TIME_FACTOR * max(w, h): done ("time"), false;
 // - reached: the target in the 7x7 view (probable::in_view; a fog tile that turned out kelp counts): done, false;
 // - plan: A* to the target (no node cap; it crosses linked portals, as NORMAL's cross_portals) gives W = the path
 //   length; not found, the ignore_dragons re-run tells dragon-blocked (W = its length) from walled (W = infinity);
 // - portal rule (TASK_PORTAL_FACTOR > 0): the nearest unlinked crossing with factor * d < W and ceil(d / f) <= R (R =
-//   birth_round + max(w, h) - now, f = free steps) is sprinted to: movement::plan_turn on its path with
+//   birth_round + TASK_TIME_FACTOR * max(w, h) - now, f = free steps) is sprinted to: movement::plan_turn on its path with
 //   checks::full(NORMAL) (the crossing itself is plan_turn's blind first step when it is next to the head; farther
 //   away the sprint stops before it); a non-empty plan is sent (blocked = 0, true); an empty one counts as blocked
 //   as the walk's does;

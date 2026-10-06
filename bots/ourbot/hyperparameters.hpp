@@ -78,5 +78,6 @@ inline int TASK_BLOCKED_TURNS = 5;   // dragon-blocked runs in a row before the 
 inline int TASK_PORTAL_FACTOR = 2;   // portal rule: take a crossing d steps away when factor * d < W; 0 = off
 inline int TASK_RETARGET_RADIUS = 5;   // revision 3: a walled target moves to the nearest reachable tile this close (no wrap)
 inline int TASK_RETARGETS = 1;   // revision 3: retargets per walk at most
+inline int TASK_TIME_FACTOR = 2;   // the walk ends this many times max(w, h) rounds after birth (was 1)
 
 }  // namespace hp

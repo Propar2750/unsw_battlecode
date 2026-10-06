@@ -277,3 +277,14 @@ length-2 children born facing into a pocket whose other exit is behind them.
 - A child whose region is closed except through a portal it hasn't seen the exit of now waits (blocked), up to 5
   turns, instead of giving up.
 - k-means is seeded at the map centre, so one cluster starts in the middle of the map rather than next to the parent.
+
+## Revision 4: time cap 2 x max(w, h) (branch `feat/task-cap-2x`)
+
+The user said (verbatim), answering "far targets end late; raise the cap?":
+
+> make it 2*max(2,h)
+
+Read as 2 * max(w, h); max(2, h) is h on every map, so it was taken as a typo. The walk's deadline is now
+`birth_round + TASK_TIME_FACTOR * max(w, h)` with `TASK_TIME_FACTOR = 2`. This one deadline drives the "time" end, the
+"late" check (ceil(W / f) > rounds left) and the portal rule's time bound. Nothing else changes. The open question on
+own-body walls with no retarget candidate is left as it is.
