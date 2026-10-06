@@ -1,12 +1,16 @@
 // Port of v22 tests/test_splitting.py (10 tests; 9 ported, 1 not ported: see NOT_PORTED).
 #include "check.hh"
 #include "pt_fake.hh"
+#include "config.hpp"
+#include "hyperparameters.hpp"
 #include "mapping.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
 #include "safety.hpp"
 #include "selfbody.hpp"
 #include "splitting.hpp"
+#include "childtask.hpp"
+#include <algorithm>
 #include <set>
 #include <tuple>
 #include <vector>
@@ -96,6 +100,9 @@ PT_TEST(splitting__test_rule1_split_at_length_4_until_round_350)
 PT_TEST(splitting__test_long_dragon_splits_off_only_2)
 {
     // rule 2 (>= 7) is gone; a long dragon gets rule 1's child of 2 (no tail pearl needed)
+    // spec 2026-10-06-child-task §3b: the column's tail is out of view, so its edges were never seen on this fresh
+    // map and no ray is sure; the child-task gate is off here (it has its own tests below)
+    hp::CHILD_TASK = false;
     {
         auto [ct, m, body] = setup(column(7), 200);
         CHECK_EQ(splitting::decide(ct, m, body, 200, policy::NORMAL), 2);
@@ -107,6 +114,7 @@ PT_TEST(splitting__test_long_dragon_splits_off_only_2)
 PT_TEST(splitting__test_rule_e_eat_first_blocks_the_split)
 {
     const std::vector<XY> long8 = column(8);   // length 8: 2 free steps
+    hp::CHILD_TASK = false;   // the tail is out of view on this fresh map: no sure ray (gate tests below)
     {
         auto [ct, m, body] = setup(long8, 10, {{10, 9}, {10, 8}});   // head eats 2, the child 0
         CHECK_EQ(splitting::decide(ct, m, body, 10, policy::NORMAL), 0);
@@ -124,7 +132,9 @@ PT_TEST(splitting__test_illegal_split_is_not_sent)
 
 PT_TEST(splitting__test_unknown_tail_still_splits_by_rule1)
 {
-    // rule 1 needs no tail; rule E's T is 0 with an unknown tail
+    // rule 1 needs no tail; rule E's T is 0 with an unknown tail. The child-task gate is off: with tiles[0] unknown
+    // the E head ray can't know it meets the child on (12, 10) (spec 2026-10-06-child-task §3b, tests below)
+    hp::CHILD_TASK = false;
     auto [ct, m, body] = setup(COIL5, 100, {{13, 10}});
     std::vector<int> tiles = body.tiles;
     tiles[0] = -1;
@@ -167,4 +177,30 @@ PT_TEST(splitting__test_head_pearls_counts_a_free_step_sprint)
     // 3 free steps
     auto [ct, m, body] = setup(column(9), 10, {{10, 9}, {10, 7}});
     CHECK_EQ(splitting::head_pearls(m, body.tiles, m.idx(10, 10), 10, 9), 2);
+}
+
+// ---- the child-task gate on rule 1 (spec 2026-10-06-child-task §3b) ----
+
+PT_TEST(splitting__child_task_gate_splits_when_a_sure_ray_hits_the_child)
+{
+    // STRAIGHT4: everything in view, the tail slot S from the parent's tail (10, 11) meets the child on (10, 12)
+    auto [ct, m, body] = setup(STRAIGHT4, 10);
+    CHECK(childtask::ray_hits_child(m, body.tiles, 2, 10) != 0);
+    CHECK_EQ(splitting::decide(ct, m, body, 10, policy::NORMAL), 2);
+}
+
+PT_TEST(splitting__child_task_gate_waits_when_no_ray_hits)
+{
+    // the same board with the edge between the parent's tail (10, 11) and the child (10, 12) made unknown, and the
+    // head's N ray cut by kelp: no sure ray, no split, DEBUG "SPLIT noray"
+    auto [ct, m, body] = setup(STRAIGHT4, 10);
+    m.edge[static_cast<std::size_t>(m.idx(10, 11) * 4 + mapping::S)] = 0;
+    m.set_edge(m.idx(10, 10), mapping::N, 2, -1);
+    CHECK_EQ(childtask::ray_hits_child(m, body.tiles, 2, 10), 0);
+    config::DEBUG = true;
+    CHECK_EQ(splitting::decide(ct, m, body, 10, policy::NORMAL), 0);
+    CHECK(std::find(ct.logs.begin(), ct.logs.end(), "SPLIT noray 10 2") != ct.logs.end());
+    // CHILD_TASK off: the gate is off
+    hp::CHILD_TASK = false;
+    CHECK_EQ(splitting::decide(ct, m, body, 10, policy::NORMAL), 2);
 }
