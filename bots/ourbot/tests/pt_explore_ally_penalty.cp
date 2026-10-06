@@ -32,11 +32,13 @@ policy::Policy off_policy()
 }
 const policy::Policy NO_PEN = off_policy();
 
+// #41: seen in round NOW, the round every call is in (was round 0): this turn's sprint plan walks only tiles seen this
+// round (spec 2026-10-06-sprint-checks-41 §5, §6.3), as a dragon's neighbours always are in a game.
 mapping::Map make(int w = 21, int h = 21)
 {
     mapping::Map m(w, h);
     m.next_spawn.assign(static_cast<std::size_t>(m.n), -1);
-    m.last_seen.assign(static_cast<std::size_t>(m.n), 0);
+    m.last_seen.assign(static_cast<std::size_t>(m.n), NOW);
     see_all(m);
     return m;
 }

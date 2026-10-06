@@ -82,9 +82,19 @@ void enemy_head(mapping::Map& m, int x, int y, int now)
     enemy_length::enemies.table.set(9, {now, false, 3});
 }
 
-// explore_dir's first direction, -1 for None.
-int first(const Start& st, int now, int heading = N)
+// #41: the board seen again in round now: every tile seen before (last_seen >= 0) with no dragon on it (never-seen
+// tiles and dragon sightings keep theirs). This turn's sprint plan walks only tiles seen this round (spec
+// 2026-10-06-sprint-checks-41 §5, §6.3), as a dragon's neighbours always are in a game.
+void see_round(mapping::Map& m, int now)
 {
+    for (std::size_t i = 0; i < m.last_seen.size(); ++i)
+        if (m.last_seen[i] >= 0 && m.occ[i] == 0) m.last_seen[i] = now;
+}
+
+// explore_dir's first direction, -1 for None. #41: the board is seen in the call's round first (see_round).
+int first(Start& st, int now, int heading = N)
+{
+    see_round(st.m, now);
     const auto p = explorer::explore_dir(st.m, st.body, st.head, now, heading, policy::NORMAL);
     return p && !p->empty() ? (*p)[0] : -1;
 }
@@ -163,12 +173,14 @@ PT_TEST(explore_target__blacklisted_keys_do_not_use_up_tries)
     Start st = start(east);
     CHECK_EQ(hp::EXPLORE_TRIES, 7);
     for (int x = 11; x <= 17; ++x) explorer::blacklist[key(st.m, x, 10)] = 21;   // until 21
+    see_round(st.m, 1);   // #41: seen in each call's round
     const auto p = explorer::explore_dir(st.m, st.body, st.head, 1, N, policy::NORMAL);
     CHECK(p.has_value());
     if (p) CHECK_EQ(static_cast<int>(p->size()), 10);   // (18, 10): 10 steps
     // control: without the blacklist the nearest, (11, 10), at 3
     explorer::reset();
     fresh_board();
+    see_round(st.m, 2);
     const auto q = explorer::explore_dir(st.m, st.body, st.head, 2, N, policy::NORMAL);
     CHECK(q.has_value());
     if (q) CHECK_EQ(static_cast<int>(q->size()), 3);
@@ -220,16 +232,22 @@ PT_TEST(explore_target__kept_over_a_candidate_2_steps_closer)
 
 PT_TEST(explore_target__dropped_for_a_candidate_3_steps_closer)
 {
-    Start st = sticky_start({{8, 9}});   // N, 1 step
+    // #41: T (13, 10) E at 5 and the closer candidate (8, 8) N at 2 (were (12, 10) at 4 and (8, 9) at 1). A candidate
+    // 1 step away is a never-seen tile next to the head, which this turn's plan can't step onto (stage A walks only
+    // tiles seen this round; spec 2026-10-06-sprint-checks-41 §5, §6.3) and which a game never has.
+    Start st = start({{13, 10}});
+    CHECK_EQ(first(st, 1), E);
+    CHECK(explorer::target == key(st.m, 13, 10));
+    unseen(st.m, {{8, 8}});   // N, 2 steps
     config::DEBUG = true;
     CHECK_EQ(first(st, 2), N);
-    CHECK(explorer::target == key(st.m, 8, 9));
+    CHECK(explorer::target == key(st.m, 8, 8));
     CHECK_EQ(explorer::ally_log.size(), 1u);
     if (!explorer::ally_log.empty()) {
         const PyLogLine& l = explorer::ally_log[0];
         CHECK_EQ(std::get<std::string>(l.at(0)), std::string("EXPLORE switch"));
-        CHECK_EQ(std::get<std::string>(l.at(2)), std::string("12,10"));
-        CHECK_EQ(std::get<std::string>(l.at(4)), std::string("8,9"));
+        CHECK_EQ(std::get<std::string>(l.at(2)), std::string("13,10"));
+        CHECK_EQ(std::get<std::string>(l.at(4)), std::string("8,8"));
     }
 }
 
@@ -275,6 +293,7 @@ PT_TEST(explore_target__kept_beyond_the_first_7_candidates)
     CHECK_EQ(first(st, 1), N);
     const XYs four{{9, 7}, {7, 7}, {10, 8}, {6, 8}, {12, 10}, {4, 10}, {11, 9}};
     unseen(st.m, four);
+    see_round(st.m, 2);   // #41: seen in each call's round
     const auto p = explorer::explore_dir(st.m, st.body, st.head, 2, N, policy::NORMAL);
     CHECK(p.has_value());
     if (p) CHECK_EQ(*p, (std::vector<int>{N, N, N, N, N, N}));
@@ -282,6 +301,7 @@ PT_TEST(explore_target__kept_beyond_the_first_7_candidates)
     // control: without the kept target, one of the 4-step tiles
     explorer::reset();
     fresh_board();
+    see_round(st.m, 3);
     const auto q = explorer::explore_dir(st.m, st.body, st.head, 3, N, policy::NORMAL);
     CHECK(q.has_value());
     if (q) CHECK_EQ(static_cast<int>(q->size()), 4);
@@ -311,6 +331,32 @@ PT_TEST(explore_target__dead_end_target_is_blacklisted_with_its_first_step)
     CHECK_EQ(first(st, 2), E);
     CHECK(explorer::blacklist == bl({{key(st.m, 8, 6), 22}, {key(st.m, 8, 7), 22}}));
     CHECK(explorer::target == key(st.m, 12, 10));
+}
+
+PT_TEST(explore__41_kept_target_failing_its_plan_falls_to_the_list)
+{
+    // #41 (spec 2026-10-06-sprint-checks-41 §6.3): last round's target whose first step passes but whose turn plan is
+    // empty falls through to the list. It is not blacklisted, and its first step does not count as refused (B.3 is
+    // for first-step refusals only), so a list candidate through that step is planned too.
+    // Round 1: (12, 10) E at 4 is the target. Round 2: (11, 10) E at 3 and (8, 7) N at 3 are unseen too; T is kept
+    // (best 3 > 4 - 3). The E step's tile (9, 10) was seen last round, not this one, so a plan through E has no step:
+    // T and then (11, 10) (the list's first, heading E) are skipped, and (8, 7) is taken.
+    Start st = sticky_start({{11, 10}, {8, 7}});
+    see_round(st.m, 2);
+    st.m.last_seen[static_cast<std::size_t>(st.m.idx(9, 10))] = 1;
+    config::DEBUG = true;
+    CHECK_EQ(explorer::_refusal(st.m, st.body, st.head, E, 2, policy::NORMAL), explorer::STEP_OK);
+    movement::TurnPlan plan;
+    const auto p = explorer::explore_dir(st.m, st.body, st.head, 2, E, policy::NORMAL, &plan);
+    CHECK(p == std::optional<std::vector<int>>(std::vector<int>{N, N, N}));
+    CHECK_EQ(plan.steps, (std::vector<int>{N, N}));   // 7 long: 2 free steps
+    CHECK(explorer::target == key(st.m, 8, 7));
+    CHECK(explorer::blacklist.empty());
+    const std::vector<PyLogLine> log{
+        {std::string("EXPLORE keep"), 2, std::string("12,10"), 4, 3},
+        {std::string("RERANK explore"), 2, std::string("12,10"), -1, std::string("no_step")},
+        {std::string("RERANK explore"), 2, std::string("11,10"), -1, std::string("no_step")}};
+    CHECK(explorer::ally_log == log);
 }
 
 // --- C. probe blacklist (spec docs/specs/2026-10-05-explore-probe-blacklist.md) ---

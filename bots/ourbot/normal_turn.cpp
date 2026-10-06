@@ -179,7 +179,8 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             if (_send_route(ct, now, r)) return "route";
         }
         // routes::no_pearl: the plan just run found no candidate, so find_nearest_pearl would return None
-        movement::TurnPlan plan;   // the pearl's turn plan (E1 F1 R1, S7): set only with a pearl, never empty then
+        movement::TurnPlan plan;   // the pearl's (E1 F1 R1, S7) or explore's (E1 F1 R1, S8) turn plan: set only with a
+                                   // result, never empty then
         pearls::PearlResult t;
         if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL, &plan);
         if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL, &plan);
@@ -190,13 +191,15 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             return "pearl";
         }
         if (hp::EXPLORE) {
-            const auto p = explorer::explore_dir(m, tiles, head, now, heading, POL);
+            const auto p = explorer::explore_dir(m, tiles, head, now, heading, POL, &plan);
             if (config::DEBUG) {
                 for (const PyLogLine& line : explorer::ally_log) _print_log(line);   // EXPLORE ally ...
                 explorer::ally_log.clear();
             }
-            if (p.has_value() && !p->empty() && !movement::sprint(ct, m, tiles, head, *p, now, {}, true, POL).empty())
+            if (p.has_value()) {
+                movement::sprint(ct, plan, now);   // spec 2026-10-06-sprint-checks-41 §7: the plan explore verified
                 return "explore";
+            }
         }
         // spec 2026-10-04-probable-pearl: nothing to explore, walk to a far pearl tile that should hold one
         if (hp::PROBABLE_PEARL && probable::act(ct, m, tiles, head, now)) return "probable";

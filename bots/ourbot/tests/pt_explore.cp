@@ -5,6 +5,7 @@
 #include "explorer.hpp"
 #include "hyperparameters.hpp"
 #include "mapping.hpp"
+#include "movement.hpp"
 #include "pathfinding.hpp"
 #include "pearls.hpp"
 #include "policy.hpp"
@@ -19,12 +20,14 @@ namespace {
 using XYs = std::vector<std::pair<int, int>>;
 constexpr int KELP = 2, PORTAL = 3;
 
-// Every edge seen open (so safety checks find room), every tile seen except those unseen() marks.
+// Every edge seen open (so safety checks find room), every tile seen except those unseen() marks. #41: seen in round 1,
+// the round the tests call explore_dir in (was round 0): this turn's sprint plan walks only tiles seen this round
+// (spec 2026-10-06-sprint-checks-41 §5, §6.3), as a dragon's neighbours always are in a game.
 mapping::Map make(int w = 21, int h = 21)
 {
     mapping::Map m(w, h);
     m.next_spawn.assign(static_cast<std::size_t>(m.n), -1);
-    m.last_seen.assign(static_cast<std::size_t>(m.n), 0);
+    m.last_seen.assign(static_cast<std::size_t>(m.n), 1);
     see_all(m);
     return m;
 }
@@ -32,6 +35,14 @@ mapping::Map make(int w = 21, int h = 21)
 void unseen(mapping::Map& m, const XYs& xys)
 {
     for (const auto& [x, y] : xys) m.last_seen[static_cast<std::size_t>(m.idx(x, y))] = -1;
+}
+
+// #41: the board seen again in round now, for a call in a later round: every tile seen before (last_seen >= 0) with no
+// dragon on it. Never-seen tiles (-1) and dragon sightings keep theirs.
+void see_round(mapping::Map& m, int now)
+{
+    for (std::size_t i = 0; i < m.last_seen.size(); ++i)
+        if (m.last_seen[i] >= 0 && m.occ[i] == 0) m.last_seen[i] = now;
 }
 
 // The first direction of explore_dir's path, or -1 for None, after checking the path: it starts with that
@@ -206,6 +217,7 @@ PT_TEST(explore__test_tries_cap)
     }
     {
         auto [m, body, head] = start({{8, 7}, {12, 10}}, LONG_BODY);
+        see_round(m, 2);          // #41: the board too (this turn's plan walks only tiles seen this round)
         enemy_head(m, 7, 9, 2);   // the Python second call was round 2; the sighting must be as fresh
         hp::EXPLORE_TRIES = 2;
         CHECK_EQ(explore_first(m, body, head, 2, N), E);
@@ -304,7 +316,15 @@ PT_TEST(explore__test_head_portal_counts_as_one_step_and_ties_go_to_the_heading)
     {
         auto [m, body, head] = start({{8, 9}});
         m.set_edge(head, E, PORTAL, 7);
-        CHECK_EQ(explore_first(m, body, head, 1, N), N);
+        // #41: the tie still sorts (8, 9) first by the heading (the candidates in explore_dir's collection order) ...
+        std::vector<explorer::Cand> c{{1, E, head, E}, {1, N, m.idx(8, 9), -1}};
+        explorer::_sort(m, c, head, 1, N, policy::NORMAL);
+        CHECK(c == (std::vector<explorer::Cand>{{1, N, m.idx(8, 9), -1}, {1, E, head, E}}));
+        // ... but (8, 9) was never seen, so this turn's plan has no step onto it (stage A walks only tiles seen this
+        // round; spec 2026-10-06-sprint-checks-41 §5, §6.3): it is skipped (RERANK explore ... no_step) and the
+        // crossing, the probe's unchecked blind step, is taken (was N). In a game a never-seen tile is never next to
+        // the head, so a plain candidate is never 1 step away.
+        CHECK_EQ(explore_first(m, body, head, 1, N), E);
     }
     fresh_board();
     {
@@ -322,6 +342,7 @@ PT_TEST(explore__test_nothing_within_radius)
     hp::EXPLORE_RADIUS = 2;
     CHECK_EQ(explore_first(m, body, head, 1, N), -1);
     hp::EXPLORE_RADIUS = 3;
+    see_round(m, 2);   // #41: seen again in the second call's round (this turn's plan walks only tiles seen this round)
     CHECK_EQ(explore_first(m, body, head, 2, N), N);
 }
 
@@ -369,4 +390,231 @@ PT_TEST(explore__test_nothing_to_explore_is_none)
 {
     auto [m, body, head] = start({});
     CHECK(!explorer::explore_dir(m, body, head, 1, N, policy::NORMAL).has_value());
+}
+
+// --- #41: this turn's sprint plan (spec 2026-10-06-sprint-checks-41 §6.3) ---
+
+PT_TEST(explore__41_turn_plan_failure_skips_without_blacklist)
+{
+    // S8: a candidate whose first step is STEP_OK is returned only if this turn's sprint along its path has an end
+    // that passes (plan_turn with fog_ok(NORMAL): E1 F1 R1). An empty plan skips it this turn: no blacklist, and its
+    // first direction is not rejected, so the next candidate through it is planned too.
+    // A plan can only be empty when stage A takes no step: its last end tried is k = 1, the first step, which
+    // _refusal has already passed with the same checks on the same one-step body. Here the first step N's tile
+    // (8, 9) was last seen in round 0, not this round: (8, 7) N at 3 and (8, 6) N at 4 are skipped, (12, 10) E at 4
+    // is taken.
+    config::DEBUG = true;
+    auto [m, body, head] = start({{8, 7}, {8, 6}, {12, 10}});
+    m.last_seen[static_cast<std::size_t>(m.idx(8, 9))] = 0;
+    CHECK_EQ(explorer::_refusal(m, body, head, N, 1, policy::NORMAL), explorer::STEP_OK);
+    movement::TurnPlan plan;
+    const auto p = explorer::explore_dir(m, body, head, 1, N, policy::NORMAL, &plan);
+    CHECK(p == std::optional<std::vector<int>>(std::vector<int>{E, E, E, E}));
+    CHECK_EQ(plan.steps, std::vector<int>{E});   // length 3: one free step
+    CHECK(explorer::blacklist.empty());
+    CHECK(explorer::target == explorer::Key(m.idx(12, 10), -1));
+    CHECK_EQ(explorer::target_round, 1);
+    const std::vector<PyLogLine> rerank{
+        {std::string("RERANK explore"), 1, std::string("8,7"), -1, std::string("no_step")},
+        {std::string("RERANK explore"), 1, std::string("8,6"), -1, std::string("no_step")}};
+    CHECK(explorer::ally_log == rerank);
+    // An enemy head next to this turn's end (E1) only shortens the sprint; it can't empty the plan. LONG_BODY (7 long:
+    // 2 free steps), (8, 7) N at 3; a length-1 enemy head on (7, 8) reaches only its 4 sides, so it flags the 2-step
+    // end (8, 8), not the 1-step end (8, 9): the candidate is taken with 1 step this turn, nothing re-ranked.
+    explorer::reset();
+    explorer::ally_log.clear();
+    fresh_board();
+    auto [e, lbody, lhead] = start({{8, 7}, {12, 10}}, LONG_BODY);
+    enemy_head(e, 7, 8, 1, 1, 1);
+    std::vector<int> after1(lbody.begin() + 1, lbody.end());   // our body after the first step N
+    after1.push_back(e.idx(8, 9));
+    CHECK(safety::enemy_check(e, e.idx(8, 8), 1, after1, checks::Enemy::E1));
+    CHECK(!safety::enemy_check(e, e.idx(8, 9), 1, lbody, checks::Enemy::E1));
+    const auto q = explorer::explore_dir(e, lbody, lhead, 1, N, policy::NORMAL, &plan);
+    CHECK(q == std::optional<std::vector<int>>(std::vector<int>{N, N, N}));
+    CHECK_EQ(plan.steps, std::vector<int>{N});
+    CHECK_EQ(plan.next_dir, N);
+    CHECK(explorer::ally_log.empty());
+    CHECK(explorer::target == explorer::Key(e.idx(8, 7), -1));
+}
+
+namespace {
+// 16 x 16 seen in round 1 (as pt_pearl_veto's queen_chamber): the open rows 12-15, the 1-wide corridor (4,7)..(4,11)
+// north from (4,12), and a chamber x 2..5 by y 1..6 entered only by its mouth (4,6) from the corridor. The chamber's
+// (2,1) N edge is unseen (fog) and (2,0) past it was never seen: the explorer's only candidate, 11 steps from (4,9).
+// `cut` leaves (5,1) out of the chamber.
+mapping::Map queen_chamber(bool cut)
+{
+    fresh_board();   // a new Map in Python has a new identity; here it may reuse an address
+    mapping::Map m = blank(16, 16);
+    XYs open{{4, 7}, {4, 8}, {4, 9}, {4, 10}, {4, 11}};
+    for (int x = 2; x <= 5; ++x)
+        for (int y = 1; y <= 6; ++y)
+            if (!(cut && x == 5 && y == 1)) open.push_back({x, y});
+    for (int x = 0; x < 16; ++x)
+        for (int y = 12; y < 16; ++y) open.push_back({x, y});
+    carve(m, open, {{2, 1, N}});
+    unseen(m, {{2, 0}});
+    return m;
+}
+}  // namespace
+
+PT_TEST(explore__41_queen_refusal_is_r2_as_today)
+{
+    // P6 unchanged: _refusal judges a first step with checks(fog_ok(pol)), the queen's room level R2 (fog passes once
+    // the room search reached QUEEN_FOG_TILES (25)+ tiles): her old rule, with its blacklist. S3: her turn plan uses
+    // fog_ok(QUEEN) too (E4 F0 R2), so a first step _refusal passes isn't skipped by a stricter turn end (R3).
+    // Her head (4,9) in the corridor, tail (4,10): the step N to (4,8) reaches (4,7) and the chamber, then the fog.
+    const policy::Policy& Q = policy::QUEEN;
+    {   // 24 chamber tiles: fog with 25 tiles, STEP_OK; explore goes N with a 1-step plan, nothing blacklisted
+        mapping::Map m = queen_chamber(false);
+        const std::vector<int> body = body_at(m, {{4, 10}, {4, 9}});
+        const int head = m.idx(4, 9);
+        CHECK_EQ(safety::_safety(m, tiles(m, XYs{{4, 9}, {4, 8}}), {}, 1, false, checks::Room::R2, Q),
+                 std::make_tuple(safety::UNCERTAIN_DEAD_END, 25));
+        CHECK_EQ(explorer::_refusal(m, body, head, N, 1, Q), explorer::STEP_OK);
+        movement::TurnPlan plan;
+        const auto p = explorer::explore_dir(m, body, head, 1, N, Q, &plan);
+        CHECK(p.has_value() && p->size() == 11u && p->at(0) == N);
+        CHECK_EQ(plan.steps, std::vector<int>{N});
+        CHECK_EQ(plan.next_dir, N);
+        CHECK(explorer::blacklist.empty());
+        CHECK(explorer::target == explorer::Key(m.idx(2, 0), -1));
+        if (p)   // full room (R3) would refuse this turn's end: the plan is fog_ok's
+            CHECK(movement::plan_turn(m, body, head, *p, 1, {}, checks::full(Q), Q).steps.empty());
+    }
+    {   // 23 chamber tiles: fog with 24 tiles, STEP_DEAD_END, blacklisted as today (EXPLORE_BLACKLIST_ROUNDS)
+        explorer::reset();
+        config::DEBUG = true;
+        mapping::Map m = queen_chamber(true);
+        const std::vector<int> body = body_at(m, {{4, 10}, {4, 9}});
+        const int head = m.idx(4, 9);
+        CHECK_EQ(safety::_safety(m, tiles(m, XYs{{4, 9}, {4, 8}}), {}, 1, false, checks::Room::R2, Q),
+                 std::make_tuple(safety::UNCERTAIN_DEAD_END, 24));
+        CHECK_EQ(explorer::_refusal(m, body, head, N, 1, Q), explorer::STEP_DEAD_END);
+        movement::TurnPlan plan;
+        plan.steps = {W};
+        CHECK(!explorer::explore_dir(m, body, head, 1, N, Q, &plan).has_value());
+        CHECK_EQ(plan.steps, std::vector<int>{W});
+        CHECK(explorer::blacklist == (std::map<explorer::Key, int>{{explorer::Key(m.idx(2, 0), -1), 21}}));
+        const std::vector<PyLogLine> black{
+            {std::string("EXPLORE black"), 1, std::string("2,0"), -1, 1, std::string("noway")}};
+        CHECK(explorer::ally_log == black);
+    }
+}
+
+PT_TEST(explore__41_out_param_only_on_success)
+{
+    // *turn is written only when a path is returned, with the plan of that path's turn check (fog_ok(pol)), as the
+    // pearl searches' (the turn functions share one plan); _record (target, target_round) only then too.
+    movement::TurnPlan preset;
+    preset.steps = {W};
+    {   // nothing to explore
+        auto [m, body, head] = start();
+        movement::TurnPlan plan = preset;
+        CHECK(!explorer::explore_dir(m, body, head, 1, N, policy::NORMAL, &plan).has_value());
+        CHECK_EQ(plan.steps, preset.steps);
+    }
+    {   // the only candidate's turn plan is empty (its first step (8, 9) is not in view this round): nothing recorded
+        fresh_board();
+        auto [m, body, head] = start({{8, 7}});
+        m.last_seen[static_cast<std::size_t>(m.idx(8, 9))] = 0;
+        movement::TurnPlan plan = preset;
+        CHECK(!explorer::explore_dir(m, body, head, 1, N, policy::NORMAL, &plan).has_value());
+        CHECK_EQ(plan.steps, preset.steps);
+        CHECK(explorer::target == explorer::Key(-1, -1));
+        CHECK_EQ(explorer::target_round, -1);
+        CHECK(explorer::blacklist.empty());
+    }
+    {   // a path: the plan is this turn's prefix of it, exactly plan_turn's with fog_ok(NORMAL) (E1 F1 R1)
+        fresh_board();
+        auto [m, body, head] = start({{8, 7}}, LONG_BODY);   // 7 long: 2 free steps
+        movement::TurnPlan plan = preset;
+        const auto p = explorer::explore_dir(m, body, head, 1, N, policy::NORMAL, &plan);
+        CHECK(p == std::optional<std::vector<int>>(std::vector<int>{N, N, N}));
+        CHECK_EQ(plan.steps, (std::vector<int>{N, N}));
+        CHECK_EQ(plan.next_dir, N);
+        const movement::TurnPlan want = movement::plan_turn(m, body, head, {N, N, N}, 1, {},
+                                                            checks::fog_ok(policy::NORMAL), policy::NORMAL);
+        CHECK(plan.steps == want.steps && plan.next_dir == want.next_dir && plan.failed == want.failed);
+        CHECK(explorer::target == explorer::Key(m.idx(8, 7), -1));
+        CHECK(explorer::explore_dir(m, body, head, 1, N, policy::NORMAL) == p);   // no out-parameter: the same path
+    }
+    {   // this turn's end needs room (R1): in the corridor sealed past (8, 6) the 2-step end (8, 8) is a dead end, so
+        // the plan stops after the 1 step to (8, 9), which has room (the old sprint, room_check on, stopped there too)
+        fresh_board();
+        auto [m, body, head] = start({{8, 7}}, LONG_BODY);
+        for (int y = 6; y <= 8; ++y) {
+            m.set_edge(m.idx(8, y), W, KELP, -1);
+            m.set_edge(m.idx(8, y), E, KELP, -1);
+        }
+        m.set_edge(m.idx(8, 6), N, KELP, -1);
+        movement::TurnPlan plan = preset;
+        const auto p = explorer::explore_dir(m, body, head, 1, N, policy::NORMAL, &plan);
+        CHECK(p == std::optional<std::vector<int>>(std::vector<int>{N, N, N}));
+        CHECK_EQ(plan.steps, std::vector<int>{N});
+        CHECK_EQ(plan.next_dir, N);
+        const movement::TurnPlan r0 =
+            movement::plan_turn(m, body, head, {N, N, N}, 1, {}, checks::no_room(policy::NORMAL), policy::NORMAL);
+        CHECK_EQ(r0.steps, (std::vector<int>{N, N}));   // without the room check the turn would end in the dead end
+    }
+    {   // a crossing on the head tile: the probe's blind step, unchecked (spec §6.3)
+        fresh_board();
+        auto [m, body, head] = start();
+        m.set_edge(head, E, PORTAL, 7);
+        movement::TurnPlan plan = preset;
+        CHECK(explorer::explore_dir(m, body, head, 1, N, policy::NORMAL, &plan)
+              == std::optional<std::vector<int>>(std::vector<int>{E}));
+        CHECK_EQ(plan.steps, std::vector<int>{E});
+        CHECK_EQ(plan.next_dir, -1);
+        CHECK(explorer::target == explorer::Key(head, E));
+    }
+    {   // every first step refused (no room anywhere): nothing written
+        fresh_board();
+        auto [m, body, head] = start({{8, 7}, {11, 10}});
+        movement::TurnPlan plan = preset;
+        CHECK(!explorer::explore_dir(m, body, head, 1, N, no_room(), &plan).has_value());
+        CHECK_EQ(plan.steps, preset.steps);
+    }
+}
+
+PT_TEST(explore__41_refusal_enemy_friendly_before_room_as_today)
+{
+    // P6 unchanged under "every check runs": a first step can now fail enemy or friendly and room together, and enemy
+    // / friendly still decide first, as before (the room search ran only after they passed): STEP_REFUSED, never
+    // blacklisted, its direction refused for the rest of the list.
+    // Friendly: an ally head on (7, 9) walled N, W and S, whose last open side is N's (8, 9).
+    auto boxed_ally = [](mapping::Map& m) {
+        const int a = m.idx(7, 9);
+        m.my_team = 0;
+        m.occ[static_cast<std::size_t>(a)] = mapping::pack_occ(0, 1, 0, 4);
+        m.ally_heads.push_back(a);
+        for (int d : {N, W, S}) m.set_edge(a, d, KELP, -1);
+    };
+    {
+        auto [m, body, head] = start({{8, 7}, {12, 10}}, LONG_BODY);
+        boxed_ally(m);
+        CHECK_EQ(checks::checks(m, checks::fog_ok(policy::NORMAL), body, head, N, 1, policy::NORMAL).failed,
+                 checks::FAIL_FRIENDLY);
+        CHECK_EQ(explorer::_refusal(m, body, head, N, 1, policy::NORMAL), explorer::STEP_REFUSED);
+    }
+    const policy::Policy& p = no_room();   // from here every step is a dead end on a fully seen board
+    {
+        fresh_board();
+        auto [m, body, head] = start({{8, 7}, {12, 10}}, LONG_BODY);
+        boxed_ally(m);
+        CHECK_EQ(checks::checks(m, checks::fog_ok(p), body, head, N, 1, p).failed,
+                 checks::FAIL_FRIENDLY | checks::FAIL_ROOM);
+        CHECK_EQ(explorer::_refusal(m, body, head, N, 1, p), explorer::STEP_REFUSED);
+    }
+    // Enemy: the head (7, 9) (3 long; we are 7) reaches N's (8, 9), not E's (9, 10). (8, 7) N is refused, not
+    // blacklisted; (12, 10) E is a dead end, blacklisted.
+    fresh_board();
+    auto [m, body, head] = start({{8, 7}, {12, 10}}, LONG_BODY);
+    enemy_head(m, 7, 9);
+    CHECK_EQ(checks::checks(m, checks::fog_ok(p), body, head, N, 1, p).failed, checks::FAIL_ENEMY | checks::FAIL_ROOM);
+    CHECK_EQ(explorer::_refusal(m, body, head, N, 1, p), explorer::STEP_REFUSED);
+    CHECK_EQ(explorer::_refusal(m, body, head, E, 1, p), explorer::STEP_DEAD_END);
+    CHECK(!explorer::explore_dir(m, body, head, 1, N, p).has_value());
+    CHECK(explorer::blacklist == (std::map<explorer::Key, int>{{explorer::Key(m.idx(12, 10), -1), 21}}));
 }
