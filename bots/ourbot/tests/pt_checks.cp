@@ -5,6 +5,7 @@
 #include "hyperparameters.hpp"
 #include "intel.hpp"
 #include "mapping.hpp"
+#include "portalprobe.hpp"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
 #include "safety.hpp"
@@ -204,4 +205,59 @@ PT_TEST(checks__room_tile_goal_follows_the_level)
     safety::clear_cache();
     CHECK_EQ(safety::safe_check(m, body, {m.idx(4, 5)}, NOW, false, Room::R1, policy::NORMAL), safety::DEAD_END);
     CHECK_EQ(safety::safe_check(m, body, {m.idx(4, 5)}, NOW, false, Room::R3, policy::NORMAL), safety::ROOM);
+}
+
+// --- checks(): every requested check runs; the fail mask and the raw room code (spec §4) ---
+
+PT_TEST(checks__checks_evaluates_every_requested_check)
+{
+    mapping::Map m = open16();
+    hp::ROOM_TILES = 1000;                            // R1 fails on this fully seen 16x16 board
+    hp::TRAIL_GAP = 1000;
+    const int head = m.idx(5, 6);
+    const std::vector<int> body = {m.idx(5, 8), m.idx(5, 7), head};
+    enemy_head(m, m.idx(5, 4), 9, 1);                 // a length-1 head next to (5, 5), the step's end
+    m.my_length = 3;
+    const Spec all{Enemy::E1, Friendly::F1, Room::R1, false};
+    const checks::Result r = checks::checks(m, all, body, head, N, NOW, policy::NORMAL);
+    CHECK_EQ(r.failed, checks::FAIL_ENEMY | checks::FAIL_ROOM);   // the room check ran after the enemy failure
+    CHECK_EQ(r.room_code, safety::DEAD_END);
+    CHECK(r.room_count > 0);
+}
+
+PT_TEST(checks__checks_portal_only_on_a_first_step_and_room_off_gives_minus_one)
+{
+    mapping::Map m = open16();
+    const int head = m.idx(5, 6);
+    const std::vector<int> body = {m.idx(5, 8), m.idx(5, 7), head};
+    portalprobe::probe.avoid_dirs = {N};
+    const Spec portal_only = checks::with_portal(checks::none());
+    CHECK_EQ(checks::checks(m, portal_only, body, head, N, NOW, policy::NORMAL).failed, checks::FAIL_PORTAL);
+    const std::vector<int> after = safety::final_body(body, {m.idx(5, 5)}, false);
+    CHECK_EQ(checks::checks(m, portal_only, m.idx(5, 5), body, after, -1, NOW, policy::NORMAL).failed, 0u);
+    CHECK_EQ(checks::checks(m, portal_only, body, head, N, NOW, policy::NORMAL).room_code, -1);
+}
+
+PT_TEST(checks__checks_negative_end_fails_room_only)
+{
+    mapping::Map m = open16();
+    const int head = m.idx(5, 6);
+    m.set_edge(head, N, 2, -1);                       // kelp north: nbr -1
+    const std::vector<int> body = {m.idx(5, 8), m.idx(5, 7), head};
+    const Spec s{Enemy::E4, Friendly::F1, Room::R1, false};
+    CHECK_EQ(checks::checks(m, s, body, head, N, NOW, policy::NORMAL).failed, checks::FAIL_ROOM);
+}
+
+PT_TEST(checks__one_step_overload_grows_on_a_pearl)
+{
+    mapping::Map m = open16();
+    const int head = m.idx(5, 6);
+    const std::vector<int> body = {m.idx(5, 8), m.idx(5, 7), head};
+    m.pearl[static_cast<std::size_t>(m.idx(5, 5))] = 1;
+    // the one-step state is final_body(body, {end}, eat = pearl on end): the tail stays
+    const auto [code, count] = safety::_safety(m, body, {m.idx(5, 5)}, NOW, true, Room::R1, policy::NORMAL);
+    const checks::Result r = checks::checks(m, Spec{Enemy::E0, Friendly::F0, Room::R1, false}, body, head, N, NOW,
+                                            policy::NORMAL);
+    CHECK_EQ(r.room_code, code);
+    CHECK_EQ(r.room_count, count);
 }

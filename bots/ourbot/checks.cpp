@@ -34,6 +34,31 @@ Spec with_portal(Spec s)
     return s;
 }
 
+Result checks(const mapping::Map& m, const Spec& spec, int end, const std::vector<int>& before,
+              const std::vector<int>& after, int first_dir, int now, const policy::Policy& pol)
+{
+    Result r;   // every requested check runs, none skipped after a failure (spec §4)
+    if (safety::enemy_check(m, end, now, before, spec.enemy)) r.failed |= FAIL_ENEMY;
+    if (safety::friendly_check(m, end, now, before, spec.friendly)) r.failed |= FAIL_FRIENDLY;
+    if (spec.portal && first_dir >= 0 && safety::portal_check(first_dir)) r.failed |= FAIL_PORTAL;
+    if (spec.room != Room::R0) {
+        const auto [code, count] = safety::_safety(m, after, {}, now, false, spec.room, pol);
+        r.room_code = code;
+        r.room_count = count;
+        if (!room_ok(spec.room, code, count)) r.failed |= FAIL_ROOM;
+    }
+    return r;
+}
+
+Result checks(const mapping::Map& m, const Spec& spec, const std::vector<int>& body, int head, int d, int now,
+              const policy::Policy& pol)
+{
+    const int end = py_at(m.nbr, head * 4 + d);
+    const bool eat = end >= 0 && m.pearl[static_cast<std::size_t>(end)] != 0;   // #45: a pearl keeps the tail
+    const std::vector<int> after = safety::final_body(body, {end}, eat);       // a negative end: room says DEAD_END
+    return checks(m, spec, end, body, after, d, now, pol);
+}
+
 int room_tiles(Room r)
 {
     return r == Room::R2 || r == Room::R3 ? hp::QUEEN_ROOM_TILES : hp::ROOM_TILES;

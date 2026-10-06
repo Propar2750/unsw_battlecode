@@ -33,6 +33,27 @@ Spec with_portal(Spec s);                  // s with portal on
 inline constexpr unsigned FAIL_ENEMY = 1, FAIL_FRIENDLY = 2, FAIL_PORTAL = 4, FAIL_ROOM = 8;
 inline constexpr unsigned FAIL_PACING = 16, FAIL_NO_STEP = 32;
 
+// What checks() found: the FAIL_* bit of every check that failed, and the raw room search result when a room level
+// was asked for (so a caller can test a second level on it: R2 and R3 share a tile goal).
+struct Result {
+    unsigned failed = 0;   // FAIL_* bit of every check that failed
+    int room_code = -1;    // raw room code when spec.room != R0, else -1
+    int room_count = 0;    // tiles the room search reached (with room_code)
+    bool ok() const { return failed == 0; }
+};
+
+// An end state: our head ends on `end`; before = our body before the last step, after = after it (tail first);
+// first_dir = the move's first step from the head, or -1 (then no portal check). Every requested check runs, none is
+// skipped after a failure, in this order: enemy, friendly, portal (spec.portal and first_dir >= 0), room. end < 0
+// (kelp, an unlinked portal): enemy and friendly pass, and the room check sees a negative head: DEAD_END, which R1-R3
+// fail. pol is read for cross_portals (the room search) only.
+Result checks(const mapping::Map& m, const Spec& spec, int end, const std::vector<int>& before,
+              const std::vector<int>& after, int first_dir, int now, const policy::Policy& pol);
+// One step from head in direction d: end = m.nbr[head * 4 + d], before = body, after = body + [end] minus the tail
+// unless a pearl is on end (#45), first_dir = d.
+Result checks(const mapping::Map& m, const Spec& spec, const std::vector<int>& body, int head, int d, int now,
+              const policy::Policy& pol);
+
 // The room search's tile goal at level r: QUEEN_ROOM_TILES for R2 and R3, else ROOM_TILES (R0 counts as R1).
 int room_tiles(Room r);
 // The code a code-reading site sees at level r: R2 turns fog (UNCERTAIN_DEAD_END) into ROOM when count >=
