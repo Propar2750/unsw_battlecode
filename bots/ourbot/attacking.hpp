@@ -46,14 +46,16 @@ struct TailAttack {
     bool sure;
 };
 // spec 2026-10-07-tail-attack §2.4: a new child's first turn sees E as longer than itself, so its find_attack fires:
-// every tile of the 7x7 window round child_head (wrapped; each tile once, also on maps under 7 wide or high) is in
-// this turn's view, E's head is among them, and E's tiles there (enemy, occ id == enemy_id) number more than k.
-// child_head < 0: false.
+// E's head is in the 7x7 window round child_head (wrapped; each tile once, also on maps under 7 wide or high) and
+// seen this turn, and E's tiles there (enemy, occ id == enemy_id) seen this turn number more than k. Tiles the
+// parent did not see are not counted and do not make it false: the child sees at least the counted ones, and the rest
+// can only add E segments (or show a longer enemy / the queen, which it attacks first). child_head < 0: false.
 bool child_sure(const mapping::Map& m, int child_head, int enemy_id, int k, int now);
 // spec 2026-10-07-tail-attack §2: the smallest split k (2 .. L-2) whose child can ram an enemy head in view. Within a
 // k the enemies go longest first (est_length_min, then tile, descending: find_attack's order); no length record:
 // skipped. Accepted when may_split(ct, k, false), child_sprint finds a sprint, the drops pay (b + ceil(b/2) +
 // ceil(a/2) - k > 0, a = hit_length of the child's sprint) and the child will act: ray_hits_child != 0 or child_sure.
+// (child_sure counts only the window tiles seen this turn.)
 // No length gate against E: the child may be longer. None: TAIL_ATTACK off, an empty body, an unknown head, L < 4,
 // or nothing accepted.
 std::optional<TailAttack> find_tail(const unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles,

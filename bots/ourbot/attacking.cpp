@@ -180,7 +180,7 @@ bool child_sure(const mapping::Map& m, int child_head, int enemy_id, int k, int 
     int segs = 0;
     for (int t : window) {
         const std::size_t i = static_cast<std::size_t>(t);
-        if (m.last_seen[i] != now) return false;
+        if (m.last_seen[i] != now) continue;   // unseen by the parent: not counted (the child sees at least these)
         const int v = m.occ[i];
         if (v == 0 || (v >> 5) != enemy_id || !m.is_enemy(t, now, 0)) continue;
         ++segs;

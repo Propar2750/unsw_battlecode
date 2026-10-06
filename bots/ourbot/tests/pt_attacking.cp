@@ -572,14 +572,16 @@ PT_TEST(attacking__test_find_tail_not_sure_then_the_next_k_by_the_ray)
         CHECK(!r->sure);
     }
     pt::reset();
-    // fog in the child's window: not sure either
+    // fog in the child's window that is no E tile is simply not counted: E's 3 seen segments > k = 2, still sure
+    // (spec §2.4, relaxed rule)
     auto b = bend_with_enemy(2);
     b.m.last_seen[static_cast<std::size_t>(b.m.idx(7, 16))] = -1;
     FakeCt ct = tail_ct(8);
     const auto r = attacking::find_tail(ct, b.m, b.body, NOW);
     CHECK(r.has_value());
-    CHECK_EQ(r->k, 3);
-    CHECK(!r->sure);
+    CHECK_EQ(r->k, 2);
+    CHECK_EQ(r->route_mask, 0);
+    CHECK(r->sure);
 }
 
 PT_TEST(attacking__test_find_tail_off_cases)
@@ -616,6 +618,31 @@ PT_TEST(attacking__test_child_sure_counts_each_tile_once_on_a_small_map)
     CHECK(attacking::child_sure(b.m, c, 11, 2, NOW));    // 3 > 2
     CHECK(!attacking::child_sure(b.m, c, 11, 3, NOW));   // 3 > 3 is false
     CHECK(!attacking::child_sure(b.m, c, 12, 1, NOW));   // another id: no head in the window
+}
+
+PT_TEST(attacking__test_child_sure_with_only_the_parent_head_box_seen)
+{
+    // 12 x 20; the parent's head (6,6): only its 7 x 7 box (x 3..9, y 3..9) is seen this turn. The child's head
+    // (the old tail) (5,8): window x 2..8, y 5..11, which reaches past the box.
+    Board b{blank(12, 20, NOW), {}};
+    b.m.my_team = 0;
+    b.m.last_seen.assign(static_cast<std::size_t>(b.m.n), -1);   // blank() sees everything: unsee, then the box
+    for (int y = 3; y <= 9; ++y)
+        for (int x = 3; x <= 9; ++x) b.m.last_seen[static_cast<std::size_t>(b.m.idx(x, y))] = NOW;
+    const int c = b.m.idx(5, 8);
+    enemy_in_view(b.m, 6, 8, 11, 3);   // E's head, in both boxes
+    enemy_body_in_view(b.m, 6, 9, 11);
+    CHECK(!attacking::child_sure(b.m, c, 11, 2, NOW));   // 2 tiles seen, not > 2
+    enemy_body_in_view(b.m, 7, 9, 11);
+    CHECK(attacking::child_sure(b.m, c, 11, 2, NOW));    // 3 seen > 2 although most of the window is unseen
+    CHECK(!attacking::child_sure(b.m, c, 11, 3, NOW));
+    // a segment outside the parent's box (last_seen != NOW) is not counted
+    enemy_body_in_view(b.m, 6, 10, 11);
+    b.m.last_seen[static_cast<std::size_t>(b.m.idx(6, 10))] = NOW - 1;
+    CHECK(!attacking::child_sure(b.m, c, 11, 3, NOW));
+    // E's head unseen this turn: false whatever the count
+    b.m.last_seen[static_cast<std::size_t>(b.m.idx(6, 8))] = NOW - 1;
+    CHECK(!attacking::child_sure(b.m, c, 11, 1, NOW));
 }
 
 PT_TEST(attacking__test_enemy_head_by_id)
