@@ -95,6 +95,22 @@ On the presets and the helper (verbatim):
 - probable with an empty plan → **Fall through, count as blocked**.
 - FOG gate in `routes::plan` inside a pocket → **Yes, friendly always**.
 
+On the first version of the spec (verbatim, 2026-10-06):
+
+> make R2 ; R3 where r2 is passing 25 room tiles and is fog after that. and r3 is the current r2. Queen explore first
+> step can be taken into r2
+> Wdym the veto is removed? why i didnt permit that? the veto behavior should be as before only or do i not
+> understand the veto behavior
+
+- S3, the queen's explore sprint end → **R2, same as P6**.
+- N9, the queen's idle step → **R2, as today**.
+- P3, where the nearest-pearl search's new first-step room check goes → **Per candidate + veto** (the remembered
+  search's rule).
+- A pearl R3 refuses but today's queen rule (R2) accepts → **No, skip it this turn** (the veto stays as before).
+
+From here on the spec (`2026-10-06-sprint-checks-41.md`) is the source of truth. §7 below is the earlier reading, kept
+for history: its R2 (full room) is the spec's R3.
+
 Issue #41 (verbatim, from the issue body):
 
 > in Stage B , we pass what all checks do we want and i wanna say that we should implement levels of checks inside
@@ -308,7 +324,10 @@ First questions drafted for step 1 (not yet answered):
 - **P1 / P2.** Proposed: keep both. Re-ranking adds the S5 turn-end check on top.
 - **S6 pocket re-plan.** Today E1, F0, room only for FOG. Proposed: keep friendly off inside a pocket.
 
-## 7. Decisions per case (2026-10-06, Claude's reading of the user's notes; to be confirmed)
+## 7. Decisions per case (2026-10-06, Claude's reading of the user's notes; superseded by the spec)
+
+Superseded: the room ladder is now R0-R3 (this section's R2 "full room" is the spec's R3, and the spec's R2 is the
+queen's rule today), the queen's explore, idle and fallback stay on R2, and vetoes fire as before. See the spec.
 
 Room result codes (safety.hpp:18-20): `ROOM = 0`, `UNCERTAIN_DEAD_END = 1` (fog), `DEAD_END = 2`.
 

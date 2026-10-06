@@ -5,7 +5,7 @@ Branch: `feat/sprint-checks-41` (worktree `../unsw_battlecode-sprint-checks`)
 Issue: #41. Related but out of scope: #42 (move pacing into the callers), #50 (`escape_check` tests one direction).
 Working notes: `2026-10-05-sprint-checks-41-inventory.md` (every call site with line numbers, today's levels, how
 each decision was reached).
-Status: written for review. No code yet.
+Status: written for review. Revised 2026-10-06 after the user's R2/R3 and veto answers. No code yet.
 
 ## What the user said (verbatim)
 
@@ -105,39 +105,51 @@ P1 - (E-POL and F-POL )
 
 > good work go ahead and write the spec
 
+On the first version of this spec:
+
+> make R2 ; R3 where r2 is passing 25 room tiles and is fog after that. and r3 is the current r2. Queen explore first
+> step can be taken into r2
+> Wdym the veto is removed? why i didnt permit that? the veto behavior should be as before only or do i not
+> understand the veto behavior
+
+- S3, the queen's explore sprint end → **R2, same as P6**.
+- N9, the queen's idle step → **R2, as today**.
+- P3, where the nearest-pearl search's new first-step room check goes → **Per candidate + veto**: the rule the
+  remembered search uses today.
+- A pearl that R3 refuses but today's queen rule (R2) accepts → **No, skip it this turn**: the veto stays as before.
+
 ## 0. Decisions Claude made while writing this spec (please check)
 
-These close edge cases the conversation didn't reach. Each is marked ⚑ where it appears below.
+**Settled by the user on 2026-10-06; no longer open:**
 
-1. **Known-portal step onto an unseen exit (§5).** Today stage A can't walk it: the exit isn't in view. Only the
+- old ⚑2 (queen nearest pearl with a fogged end);
+- old ⚑3 (queen explore first step into fog);
+- old ⚑4 (the remembered-pearl veto: withdrawn, the veto stays as before);
+- old ⚑12 (`trapped_fog`: it's now the R2 level).
+
+**Still open.** These close edge cases the conversation didn't reach. Each is marked ⚑ where it appears below.
+
+- **⚑1. Known-portal step onto an unseen exit (§5).** Today stage A can't walk it: the exit isn't in view. Only the
    `step(dirs[0])` override sends it, with no checks. That's 0.9% of sprint calls, and those dragons died within 2
    rounds ~19% of the time, against a 3.9% baseline. Removing the override without a replacement would stop normal
    dragons from ever crossing a known portal whose exit is out of view. So stage A now turns that first step into a
    one-step end that stage B checks like any other end.
-2. **Queen nearest pearl with a fogged end (§6.2):** vetoed like a dead end. Today fog under 25 tiles was vetoed and
-   25+ was taken as ROOM.
-3. **Queen explore first step into fog (§6.3):** refused this turn, not blacklisted. Fog isn't a dead end. Today fog
-   under 25 tiles was blacklisted as a dead end for 20 rounds and 25+ was taken.
-4. **The remembered-pearl first-step check and its veto are removed** (`pearls.cpp:110`). After P3 the BFS never
-   uses a first step that check would refuse, so it can't fail.
-5. **One-step plans are sent with `actions::move`, not `movement::step`.** `step()` re-checks `why_not` and can turn
+- **⚑5. One-step plans are sent with `actions::move`, not `movement::step`.** `step()` re-checks `why_not` and can turn
    to another direction or the trapped ladder, which would be the override again. Stage A's rules already imply
    `why_not` passes.
-6. **No `ignore_heads` in `checks()` / `plan_turn`.** Chase was its only user and is now E0.
-7. **How a producer hands back the verified plan:**
+- **⚑6. No `ignore_heads` in `checks()` / `plan_turn`.** Chase was its only user and is now E0.
+- **⚑7. How a producer hands back the verified plan:**
    - routes: a new `Route::turn` member;
    - the pearl finders and `explore_dir`: an optional `TurnPlan*` out-parameter;
    - return types are unchanged, which keeps test churn down.
-8. **Presets are keyed on `&pol == &policy::QUEEN`**, the bot's existing queen test.
-9. **probable's A* runs with no node cap; the `probable::node_cap` test seam is deleted with greedy.** A* closes
+- **⚑8. Presets are keyed on `&pol == &policy::QUEEN`**, the bot's existing queen test.
+- **⚑9. probable's A* runs with no node cap; the `probable::node_cap` test seam is deleted with greedy.** A* closes
    each tile once, so the old cap of `w * h` could never be hit.
-10. **The normal dragon's fog fallback in `find_nearest_pearl`** is the first fogged candidate whose turn plan
+- **⚑10. The normal dragon's fog fallback in `find_nearest_pearl`** is the first fogged candidate whose turn plan
     passes. Today it was the first fogged candidate, unchecked.
-11. **The unlinked-portal (`-2`) one-step blind step stays unchecked**, as today. It's the portal probe's step and
+- **⚑11. The unlinked-portal (`-2`) one-step blind step stays unchecked**, as today. It's the portal probe's step and
     there is no end tile to check.
-12. **Fallback (N11) keeps the queen's old fog rule** through a small `safety::trapped_fog` helper. N10 stays raw R1
-    as today. This is the "100% trapped" exception.
-13. **`ROOM_TILES`, `QUEEN_ROOM_TILES`, `QUEEN_UNSURE_EXTRA` and `QUEEN_FOG_TILES` are read at call time.** They are
+- **⚑13. `ROOM_TILES`, `QUEEN_ROOM_TILES`, `QUEEN_UNSURE_EXTRA` and `QUEEN_FOG_TILES` are read at call time.** They are
     no longer copied into `Policy` at start-up. Only tests change them, and `pt_fake`'s `reset()` puts them back.
 
 ## 1. The problem
@@ -168,30 +180,35 @@ On top of that, the producers check different bodies from stage B:
 ## 2. What changes, in short
 
 - **Re-ranking.** Each producer computes this turn's sprint for a candidate (`movement::plan_turn`) and runs the end
-  checks on it. If nothing passes, it tries its next candidate. A skipped candidate is not vetoed, blacklisted or
-  claimed. If no candidate passes, the producer returns nothing and the turn falls through as today (route → pearl
-  → explore → probable → fallback).
+  checks on it. If nothing passes, it tries its next candidate. If no candidate passes, the producer returns nothing
+  and the turn falls through as today (route → pearl → explore → probable → fallback).
 - **No override.** `movement::sprint` only sends a plan that passed. It never sends `step(dirs[0])`.
-- **Check levels.** Enemy E0-E4, friendly F0-F1, room R0-R2. They replace nine `Policy` fields. Every check call names
+- **Check levels.** Enemy E0-E4, friendly F0-F1, room R0-R3. They replace nine `Policy` fields. Every check call names
   a preset or a level. `checks::checks()` returns a bitmask of every failed check.
-- **Queen room = full room (R2).** Wherever she plans, the room result must be raw `ROOM`. The fog rewrite in
-  `_safety` goes. Only her fallback keeps it.
+- **No forced masking.** `safety` returns raw room codes. The level decides what passes.
+- **Queen room levels:**
+  - **R3** (full room) where she plans routes and pearls;
+  - **R2** (today's rule: fog passes once the search has reached 25+ tiles) for explore, idle and fallback.
+- **Vetoes and blacklists fire exactly as today.**
+  - Where R3 refuses something today's queen rule (R2) accepted (fog with 25+ tiles), the candidate is only skipped
+    this turn.
+  - A candidate skipped because its turn plan is empty is never vetoed, blacklisted or claimed.
 
 Per case (P = producer check, S = this turn's sprint end, N = off the sprint path):
 
 | Case | After this change | Change from today |
 |---|---|---|
 | P1 route first step | E-pol, F-pol always; portal outside a pocket | friendly also inside a pocket |
-| P2 route end | queen: ROOM only; normal: ROOM / POCKET / FOG as today | queen's 25+ fog end no longer passes |
-| P3 pearl first step | E-pol, F-pol, portal, **R-pol** | adds the room check |
-| P4 nearest-pearl end | unchanged; queen fog vetoed ⚑2 | queen fog |
-| P5 remembered-pearl first step | E-pol, F-pol, R-pol through P3 | :110 check and veto removed ⚑4 |
-| P6 explore first step | unchanged; queen fog refused, not blacklisted ⚑3 | queen fog |
+| P2 route end | queen: R3 (ROOM only); normal: ROOM / POCKET / FOG as today | queen's 25+ fog end no longer passes |
+| P3 pearl first step | BFS filter as today (E-pol, F-pol, portal); **new**: room on each nearest-pearl candidate's first step, vetoed on failure, the remembered search's rule | the nearest search gets the check and its veto |
+| P4 nearest-pearl end | normal: unchanged; queen: R3, and a 25+ fog end is skipped this turn, not vetoed | queen big fog |
+| P5 remembered-pearl first step | the check at pearls.cpp:110 and its veto, as today; queen: R3, big fog skipped, not vetoed | queen big fog |
+| P6 explore first step | unchanged (queen R2 = today's rule, blacklist as today) | — |
 | P7 probable greedy step | deleted | — |
 | chase path | plain BFS, unchanged | — |
-| S1 queen route | E4 F0 **R2** | adds the room check |
-| S2 queen pearl | E4 F0 **R2** | adds the room check |
-| S3 queen explore | E4 F0 R2 | raw fog fails |
+| S1 queen route | E4 F0 **R3** | adds the room check |
+| S2 queen pearl | E4 F0 **R3** | adds the room check |
+| S3 queen explore | E4 F0 R2 | — (today's rule) |
 | S4 chase | **E0 F0 R0** | no end checks |
 | S5 normal route | E1 F1; R1 unless POCKET | ROOM routes get R1 |
 | S6 pocket re-plan route | E1 **F1**; R1 for FOG routes only | friendly on |
@@ -199,8 +216,7 @@ Per case (P = producer check, S = this turn's sprint end, N = off the sprint pat
 | S8 normal explore, S9 probable | E1 F1 R1 | — |
 | S10 FOG gate | merged into the route turn check; F always | friendly on in a pocket |
 | N4 merge walk first step | E1 **F1**; chosen step R1 | adds the friendly check |
-| N9 queen idle step | E4; raw R2 must be ROOM | queen's 25+ fog no longer passes |
-| N1-N3, N5-N8, N10, N11 | explicit levels, same moves | — |
+| N1-N3, N5-N11 | explicit levels, same moves | — |
 
 ## 3. Check levels
 
@@ -225,27 +241,31 @@ Each level includes the one before it.
 - `F1`: today's rule: the end would close the last open neighbour of an ally head. `hp::FRIENDLY_CHECK` stays as a
   master switch.
 
-**Room**: `safe_check(m, body, path, now, eat, level, pol)` returns the **raw** code. `checks()` applies the pass
-rule.
+**Room**: `_safety` / `safe_check` return the **raw** code, and the count of tiles the search reached. `checks()`
+applies the pass rule. The room search itself is unchanged (safety.cpp:67): it needs `max(tiles,
+L + ROOM_LENGTH_MARGIN)` seen tiles; unseen tiles never count; it returns fog (`UNCERTAIN_DEAD_END`) when it had to
+skip unseen tiles, and `DEAD_END` otherwise.
 
-- `R0`: no check.
-- `R1`: room search with `ROOM_TILES`. Passes unless `DEAD_END`, so fog (`UNCERTAIN_DEAD_END`) passes.
-- `R2`: room search with `QUEEN_ROOM_TILES`. Passes only on `ROOM`.
-- The room search itself is unchanged (safety.cpp:67):
-  - it needs `max(tiles, L + ROOM_LENGTH_MARGIN)` seen tiles;
-  - unseen tiles never count;
-  - it returns fog when it had to skip unseen tiles, and `DEAD_END` otherwise.
-- `ROOM_TILES == QUEEN_ROOM_TILES == 40` today, so R1 and R2 differ only in whether fog passes.
+| Level | Tile count | Passes when | Today |
+|---|---|---|---|
+| `R0` | — | always (no check) | — |
+| `R1` | `ROOM_TILES` | anything but `DEAD_END` (fog passes) | normal dragons |
+| `R2` | `QUEEN_ROOM_TILES` | `ROOM`, or fog once the search reached **`QUEEN_FOG_TILES` (25)+ tiles** | the queen's rule: the rewrite at safety.cpp:108, now a level |
+| `R3` | `QUEEN_ROOM_TILES` | `ROOM` only | new: full room |
+
+`ROOM_TILES == QUEEN_ROOM_TILES == 40` today.
 
 **Presets** (`checks::`):
 
 | Preset | NORMAL | QUEEN | Used by |
 |---|---|---|---|
-| `full(pol)` | E1 F1 R1 | E4 F0 R2 | P3 (+portal), P6, S1, S2, S3, S5 ROOM/FOG, S6 FOG, S7, S8, S9, N11 |
-| `no_room(pol)` | E1 F1 R0 | E4 F0 R0 | P1 (+portal outside a pocket), N4, N5 (+portal), S5 POCKET, S6 ROOM/POCKET |
+| `full(pol)` | E1 F1 R1 | E4 F0 R3 | S1, S2, S5 ROOM/FOG, S6 FOG, S7, S9; the level a route end (P2) or a pearl (P3-P5) must pass to be taken |
+| `fog_ok(pol)` | E1 F1 R1 | E4 F0 R2 | P6, S3, S8, N9, N11; the level whose failure vetoes a pearl (P3-P5) |
+| `no_room(pol)` | E1 F1 R0 | E4 F0 R0 | P1 (+portal outside a pocket), the pearl BFS filter (+portal), N4, N5 (+portal), S5 POCKET, S6 ROOM/POCKET |
 | `none()` | E0 F0 R0 | E0 F0 R0 | S4 |
 
-`with_portal(s)` turns the first-step portal check on (`safety::portal_check`, portalprobe's `avoid_dirs`).
+- For normal dragons, `full` and `fog_ok` are the same.
+- `with_portal(s)` turns the first-step portal check on (`safety::portal_check`, portalprobe's `avoid_dirs`).
 
 ## 4. The `checks` module (new: `checks.hpp`, `checks.cpp`)
 
@@ -254,7 +274,7 @@ namespace checks {
 
 enum class Enemy { E0, E1, E2, E3, E4 };
 enum class Friendly { F0, F1 };
-enum class Room { R0, R1, R2 };
+enum class Room { R0, R1, R2, R3 };
 
 struct Spec {
     Enemy enemy = Enemy::E0;
@@ -263,7 +283,8 @@ struct Spec {
     bool portal = false;   // the first step must not be in portalprobe's avoid_dirs
 };
 
-Spec full(const policy::Policy& pol);      // QUEEN (by identity): E4 F0 R2, else E1 F1 R1; portal off
+Spec full(const policy::Policy& pol);      // QUEEN (by identity): E4 F0 R3, else E1 F1 R1; portal off
+Spec fog_ok(const policy::Policy& pol);    // full(pol), but the queen's room is R2
 Spec no_room(const policy::Policy& pol);   // full(pol) with R0
 Spec none();                               // E0 F0 R0
 Spec with_portal(Spec s);                  // s with portal on
@@ -273,6 +294,7 @@ inline constexpr unsigned FAIL_ENEMY = 1, FAIL_FRIENDLY = 2, FAIL_PORTAL = 4, FA
 struct Result {
     unsigned failed = 0;   // FAIL_* bit of every check that failed
     int room_code = -1;    // the raw room code when spec.room != R0, else -1
+    int room_count = 0;    // tiles the room search reached (with room_code)
     bool ok() const { return failed == 0; }
 };
 
@@ -285,8 +307,11 @@ Result checks(const mapping::Map& m, const Spec& spec, int end, const std::vecto
 Result checks(const mapping::Map& m, const Spec& spec, const std::vector<int>& body, int head, int d, int now,
               const policy::Policy& pol);
 
-bool room_ok(Room r, int code);          // R0: true; R1: code != DEAD_END; R2: code == ROOM
-std::string fail_str(unsigned failed);   // "enemy,room" etc.; "ok" for 0 (DEBUG logs)
+// The code a code-reading site sees at level r: R2 turns fog into ROOM (25+ tiles) or DEAD_END (fewer), as
+// today's queen rewrite did; every other level returns the raw code.
+int level_code(Room r, int code, int count);
+bool room_ok(Room r, int code, int count);   // R0: true; R1: code != DEAD_END; R2: level_code == ROOM; R3: code == ROOM
+std::string fail_str(unsigned failed);       // "enemy,room" etc.; "ok" for 0 (DEBUG logs)
 
 // DEBUG: RERANK lines from producers that have no Controller (routes, pearls); the turn functions print and clear
 // it after the chain, as normal_turn does with explorer::ally_log.
@@ -300,15 +325,15 @@ Behaviour of `checks()`:
   1. enemy (`spec.enemy`);
   2. friendly (`spec.friendly`);
   3. portal (`spec.portal && first_dir >= 0 && portal_check(first_dir)`);
-  4. room (`safe_check(after, {}, now, false, spec.room, pol)`, failing when `!room_ok`).
-- `room_code` is always filled when a room level is asked for, even after an enemy failure, so the logs see the room
-  result.
+  4. room (`_safety(after, {}, now, false, spec.room, pol)`, failing when `!room_ok`).
+- `room_code` / `room_count` are always filled when a room level is asked for, even after an enemy failure. A caller
+  can then test a second level on the same result without searching again: R2 and R3 share a tile count.
 - `pol` is only used for the room search's portal crossing (`cross_portals`, a movement knob).
 
 Edge cases:
 
 - **`end < 0`** (kelp, unlinked portal): enemy and friendly pass (both return false for `idx < 0`). The room check
-  sees a body whose head is negative, gets `DEAD_END`, and R1/R2 fail. Callers don't use `checks()` for the blind
+  sees a body whose head is negative, gets `DEAD_END`, and R1-R3 fail. Callers don't use `checks()` for the blind
   unlinked-portal step (explore's crossing, `plan_turn`'s first-step rule). They skip checks there, as today.
 - **`first_dir == -1`**: the portal check is skipped even when `spec.portal` is on.
 - **Copied policies:** a `Policy` copied from QUEEN (`_replace`) isn't QUEEN by identity, so it gets NORMAL levels.
@@ -414,9 +439,9 @@ set.
 
 **`plan()`**: for each walked route, after the existing dedupe and counters:
 
-1. **End state (P2):** `code = safe_check(final, {}, now, false, full(pol).room, pol)`.
+1. **End state (P2):** `code = safe_check(final, {}, now, false, full(pol).room, pol)`, raw.
    - `ROOM` → a ROOM route (score k / steps).
-   - **Queen (R2):** anything else is dropped. She never takes a POCKET or FOG route. Today a fogged end of 25+ tiles
+   - **Queen (R3):** anything else is dropped. She never takes a POCKET or FOG route. Today a fogged end of 25+ tiles
      passed for her as ROOM.
    - **Normal (R1), unchanged:**
      - POCKET if `k >= need`, `can_split_later` and `escape_check(final, R1)` (`escape_fails` counted as today);
@@ -427,7 +452,7 @@ set.
 
    | Route | ROOM | POCKET | FOG |
    |---|---|---|---|
-   | queen (S1) | E4 F0 R2 | — | — |
+   | queen (S1) | E4 F0 R3 | — | — |
    | normal, not in a pocket (S5) | E1 F1 R1 | E1 F1 R0 | E1 F1 R1 |
    | normal, in a pocket (S6) | E1 F1 R0 | E1 F1 R0 | E1 F1 R1 |
 
@@ -446,65 +471,88 @@ Edge cases:
 
 ### 6.2 pearls (`pearls.cpp`)
 
-**`first_step_avoid`** (P3). A neighbour is avoided when `checks(with_portal(full(pol)), body, head, d)` fails. New:
-the room check (R1 normal, R2 queen) on the body after the first step. Both pearl searches use it.
+What the veto is (unchanged by this spec):
 
-Edge cases:
+- `pearls::veto` maps a pearl tile to the last round it is refused (`PEARL_VETO_ROUNDS` = 20).
+- It is written in two places:
+  - `find_nearest_pearl` vetoes a pearl whose whole path ends in a dead end (pearls.cpp:67). This is #21: it stopped
+    the circling where the nearest search refused a pocket pearl and the remembered search took it.
+  - `find_remembered_pearl` vetoes a pearl whose first step is a dead end (pearls.cpp:114). This is the Portals
+    follow-up the user chose: the dead-end corridor at x=15.
+- It is read by the remembered search (pearls.cpp:99), its reach pre-check (pearls.cpp:130) and probable's target
+  filter (probable.cpp:75).
 
-- The queen's first step now needs raw `ROOM`. Next to fog she loses those first steps and finds fewer pearls.
-- A first step that failed only the room check was usable for `find_nearest_pearl` today, because that function
-  checks the whole path. The BFS no longer uses it.
+**`first_step_avoid`**: unchanged, `with_portal(no_room(pol))` (enemy, friendly, portal). Both searches' BFS use it,
+as today. The room check does **not** go into this shared filter. If it did, the remembered search would never see a
+pearl behind a dead-end first step, and its veto (pearls.cpp:114) could never fire.
+
+**The first-step room rule** (P3 for the nearest search, P5 for the remembered search). It applies to a candidate's
+BFS first step: the body after that step, growing on a pearl (#45). The outcome is cached per first direction, as
+pearls.cpp:104-114 does today. One `checks()` call, with room only at `full(pol).room`, gives:
+
+| Outcome | Normal (R1) | Queen | What happens |
+|---|---|---|---|
+| passes `full(pol).room` | not `DEAD_END` | R3: `ROOM` | go on with this candidate |
+| fails `fog_ok(pol).room` too | `DEAD_END` | R2 fails: `DEAD_END`, or fog under 25 tiles | **veto** for `PEARL_VETO_ROUNDS`, next candidate (today's rule) |
+| fails only `full(pol).room` | never | fog with 25+ tiles | skip this turn, **no veto**, next candidate |
+
+- For the remembered search this is exactly today's check and veto, with the queen's big-fog case now skipped.
+- For the nearest search it is new (the user's P3).
 
 **`find_nearest_pearl(m, head, now, body, pol, movement::TurnPlan* turn = nullptr)`**. For each candidate, in the
 same BFS order as today:
 
-1. **Whole-path end (P4):** `code = safe_check(body_after(path), {}, now, false, full(pol).room, pol)`.
-   - `ROOM` → go to step 2.
+1. **The first-step room rule** above.
+2. **Whole-path end (P4):** `(code, count) = _safety(body_after(path), {}, now, false, full(pol).room, pol)`, raw.
+   - `ROOM` → go to step 3.
    - `DEAD_END` → vetoed for `PEARL_VETO_ROUNDS`, as today.
-   - `UNCERTAIN_DEAD_END`, queen → vetoed like a dead end ⚑2.
-   - `UNCERTAIN_DEAD_END`, normal dragon → the first such candidate whose turn plan passes is kept as the fog fallback
-     ⚑10.
-2. **Turn check (S2 queen E4 F0 R2, S7 normal E1 F1 R1):** `plan_turn(path, {idx}, full(pol))`.
+   - Fog, queen:
+     - under 25 tiles → vetoed (today's rule called it `DEAD_END`);
+     - 25+ tiles → skipped this turn, no veto (R3 refuses it, today's rule took it).
+   - Fog, normal dragon → the fog fallback, as today. It is the first such candidate whose turn plan passes ⚑10.
+3. **Turn check (S2 queen E4 F0 R3, S7 normal E1 F1 R1):** `plan_turn(path, {idx}, full(pol))`.
    - Empty → `RERANK pearl`, next candidate, no veto.
    - Otherwise → return `(idx, dist, path)` and set `*turn`.
 
 After the loop, the normal fog fallback is returned with its plan if the body after its first step is raw `ROOM`. That
 rule is unchanged. `*turn` is only written when a result is returned.
 
-**`find_remembered_pearl(m, head, now, body, pol, movement::TurnPlan* turn = nullptr)`**:
+**`find_remembered_pearl(m, head, now, body, pol, movement::TurnPlan* turn = nullptr)`**. For each candidate:
 
-- Its BFS uses `first_step_avoid`, so every candidate's first step already passed E, F, portal and now R. That
-  satisfies P5's "E-Pol, F-Pol, R-Pol". The separate first-step check at pearls.cpp:110 and its veto are removed
-  ⚑4.
-- For each candidate: `plan_turn(path, {idx}, full(pol))`.
-  - Empty → `RERANK remembered`, next, no veto.
-  - Otherwise → return it and set `*turn`.
-- Edge: today a remembered pearl whose first step failed the room check was vetoed. Now that first step is left out
-  of the search and nothing is vetoed, so another first step can still reach the pearl, this turn or next.
+1. The first-step room rule above (P5, today's check and veto).
+2. `plan_turn(path, {idx}, full(pol))`.
+   - Empty → `RERANK remembered`, next candidate, no veto.
+   - Otherwise → return it and set `*turn`.
+
+Edge cases:
+
+- **Per-candidate, not per-search.** A pearl is vetoed by its own BFS first step, even if another first step could
+  reach it. That's today's remembered-search behaviour, and the nearest search now does the same.
+- **Nearest-search vetoes:** a nearest-search candidate whose first step is a dead end is now vetoed at the first step.
+  Today it was usually vetoed a moment later by its whole-path check, since that end is usually a dead end too.
 
 ### 6.3 explorer (`explorer.cpp`)
 
-**`_refusal`** (P6). The order is unchanged:
+**`_refusal`** (P6), unchanged in behaviour. The order is the same:
 
 1. `wall_dirs` → `STEP_PROBE`;
 2. `!can_move` → `STEP_REFUSED`;
 3. `portal_check` → `STEP_PROBE`;
-4. for a step onto a tile, `r = checks(full(pol), body, head, d)`:
+4. for a step onto a tile, `r = checks(fog_ok(pol), body, head, d)`:
    - `FAIL_ENEMY` or `FAIL_FRIENDLY` → `STEP_REFUSED`;
-   - else `FAIL_ROOM` with `DEAD_END` → `STEP_DEAD_END` (blacklisted, as today);
-   - else `FAIL_ROOM` with `UNCERTAIN_DEAD_END` → `STEP_REFUSED`, no blacklist ⚑3. This only happens to the queen:
-     R2 fails fog.
+   - else `FAIL_ROOM` → `STEP_DEAD_END` (blacklisted, as today);
    - else `STEP_OK`.
 
-An unlinked-portal step (`nbr == -2`) still gets no checks, as today. For normal dragons the result is the same as
-today. Evaluate-all only adds a room search after an enemy or friendly failure.
+For the queen, `fog_ok` is R2, so she fails exactly what today's rewrite called `DEAD_END`: a dead end, or fog under
+25 tiles. An unlinked-portal step (`nbr == -2`) still gets no checks, as today. Evaluate-all only adds a room search
+after an enemy or friendly failure.
 
 **`explore_dir(m, body, head, now, heading, pol, movement::TurnPlan* turn = nullptr)`**:
 
 - `_take` splits in two: `_path` (the path to a candidate, no state) and `_record` (`target = key`,
   `target_round = now`).
 - For the kept target and for the list, once a candidate's first step is `STEP_OK` its path goes through
-  `plan_turn(path, {}, full(pol))` (S3 queen E4 F0 R2, S8 normal E1 F1 R1).
+  `plan_turn(path, {}, fog_ok(pol))` (S3 queen E4 F0 R2, S8 normal E1 F1 R1).
   - **Non-empty:** `_record`, set `*turn`, return the path.
   - **Empty:** `RERANK explore` goes into `ally_log` (normal_turn prints it; the queen's `flush_log` prints it), and
     the candidate is skipped this turn.
@@ -535,7 +583,7 @@ Edge cases:
 - **Deleted:** `greedy()` (P7), the TOO_COSTLY branch, and the `node_cap` test seam.
 - Edge: `blocked` now also counts "path found, but this turn's move fails the checks". It shares
   `PROBABLE_BLOCKED_TURNS` with "cut off by dragons". `blocked` still resets on a sent move and when a new target is
-  picked.
+  picked. A vetoed pearl tile (`pearls::veto`) is still skipped by `pick` (`excluded`), unchanged.
 
 ### 6.5 chase (`normal_turn.cpp`)
 
@@ -575,17 +623,17 @@ Edge: a producer that returns a result always has a non-empty plan, so a returne
 
 | # | Site | New call | Moves |
 |---|---|---|---|
-| N1 | defense (queen) | `enemy_reaches(..., E4)`, `enemy_check_pre(..., E4, false)`; the reported block runs for E3+ and the portal-side block for E4 (the `POL.avoid_*` reads go); `trap_class(..., R2, pol)` | same |
+| N1 | defense (queen) | `enemy_reaches(..., E4)`, `enemy_check_pre(..., E4, false)`; the reported block runs for E3+ and the portal-side block for E4 (the `POL.avoid_*` reads go); `trap_class(..., R3, pol)` (raw codes as today; only the tile count matters) | same |
 | N2 | defendqueen | `reach_length(m, h, E2)` | same |
 | N3 | attacking.cpp:115 | unchanged (`_report_near`) | same |
 | N4 | merge `walk_dir` | first-step avoid: `checks(no_room(pol))` = E1 + **F1**; chosen step: `safe_check(R1) == DEAD_END` → no move, unchanged | first steps that box an ally are avoided |
 | N5 | portal yield | `checks(with_portal(no_room(NORMAL)))` | same |
 | N6 | `_in_pocket` "not trapped" | `safe_check(R1) == ROOM` | same |
-| N7 | `split_trapped` | `split_trapped(m, tiles, k, now, full(pol).room, pol)` | same |
+| N7 | `split_trapped` | `split_trapped(m, tiles, k, now, full(pol).room, pol)` (only the tile count is used, as today) | same |
 | N8 | queen `_split_safe` | `enemy_check(..., E4)` | same |
-| N9 | queen `_idle` | `enemy_check(..., E4)`; `safe_check(R2) == ROOM` (raw) | fog with 25+ tiles no longer passes |
+| N9 | queen `_idle` | `enemy_check(..., E4)`; room passes `fog_ok(QUEEN).room` = R2 | same (today's rule) |
 | N10 | queen `_least_risky` | `_safety(..., R1, pol)`, raw, as today's `policy::NORMAL`; enemy E4 | same |
-| N11 | fallback | friendly: `full(pol).friendly` (replaces `avoid_boxing_allies`); enemy: `full(pol).enemy`; `_pick`: `_safety(..., full(pol).room, pol)`, then for R2 `trapped_fog(code, count)` ⚑12 | same |
+| N11 | fallback | friendly: `fog_ok(pol).friendly` (replaces `avoid_boxing_allies`); enemy: `fog_ok(pol).enemy`; `_pick`: `_safety(..., fog_ok(pol).room, pol)`, then `level_code(fog_ok(pol).room, code, count)` (the queen's R2 = today's rule) | same |
 
 N4 edge case: when every first step toward the merge target is avoided, `astar_toward` returns −1. There's no merge
 move that turn, and the turn falls through as today.
@@ -603,19 +651,19 @@ int safe_check(m, body, path, now, eat, checks::Room level, pol);               
 std::tuple<int, int> trap_class(m, body, now, checks::Room level, pol);
 bool escape_check(m, final, now, checks::Room level, pol);
 bool split_trapped(m, tiles, k, now, checks::Room level, pol);
-int trapped_fog(int code, int count);   // fog -> count >= QUEEN_FOG_TILES ? ROOM : DEAD_END; other codes as is
 ```
 
-- **Room tile count:** `QUEEN_ROOM_TILES` for R2, `ROOM_TILES` otherwise. R0 never reaches these functions live; if
-  passed, it counts as R1.
-- **The fog rewrite at safety.cpp:108 is deleted.** `trapped_fog` keeps the same rule for fallback only.
+- **Room tile count:** `ROOM_TILES` for R1, `QUEEN_ROOM_TILES` for R2 and R3. R0 never reaches these functions live;
+  if passed, it counts as R1.
+- **The fog rewrite at safety.cpp:108 is deleted.** `safety` always returns raw codes. R2's rule lives in
+  `checks::level_code` / `room_ok` and applies only where a site asks for R2.
 - **`escape_check`:** R1 lets fog with `ESCAPE_FOG_TILES`+ tiles count as a way out (today NORMAL's
-  `unseen_counts_as_room`). R2 needs `ROOM` (today QUEEN's; unreachable, since the queen never plans a pocket).
+  `unseen_counts_as_room`). R2 and R3 need `ROOM` (today QUEEN's; unreachable, since the queen never plans a pocket).
 - **E0 and F0:** E0 makes `enemy_check` return false at once; F0 does the same for `friendly_check`.
 - **Caches:**
   - the enemy cache key replaces `pol.name` with the level, since E1 and E4 answer differently;
-  - the safety cache key is unchanged (tile count, `cross_portals`, the escape fog flag). R1 and R2 can share
-    entries because the cache holds raw codes.
+  - the safety cache key is unchanged (tile count, `cross_portals`, the escape fog flag). Levels that share a tile
+    count can share entries, because the cache holds raw codes.
 - `ignore_heads` stays on `enemy_check`, but no live caller passes it after S4 ⚑6.
 
 ## 10. Policy (`policy.hpp` / `policy.cpp`)
@@ -644,9 +692,11 @@ int trapped_fog(int code, int count);   // fog -> count >= QUEEN_FOG_TILES ? ROO
 New:
 
 - **`pt_checks.cp`:**
-  - each level on a board where only that level changes the answer (E0-E4, F0/F1, R0-R2);
-  - `full` / `no_room` / `none` for NORMAL and QUEEN;
-  - a mask with several failures, and the room code still set after an enemy failure;
+  - each level on a board where only that level changes the answer (E0-E4, F0/F1, R0-R3);
+  - the R2 boundary: fog at 24 tiles fails, at 25 passes;
+  - `level_code` / `room_ok` for every level and code;
+  - `full` / `fog_ok` / `no_room` / `none` for NORMAL and QUEEN;
+  - a mask with several failures, and the room code and count still set after an enemy failure;
   - `end < 0`; `first_dir == -1` skips the portal check;
   - the one-step overload grows the body on a pearl.
 - **`plan_turn`:**
@@ -660,15 +710,19 @@ New:
   - no veto, blacklist or claim on the skipped one;
   - the handed-back plan equals `plan_turn`'s.
 - **routes:** queen fogged end dropped; S5 ROOM route room check; S6 friendly in a pocket; POCKET turn uses R0.
-- **pearls:** P3 room on the first step; queen fog veto; remembered pearl with no :110 veto.
-- **explore:** queen fog → `STEP_REFUSED`, not blacklisted; a turn-check skip doesn't reject the direction.
+- **pearls:**
+  - the first-step rule's three outcomes, for both searches and both dragons;
+  - the nearest search vetoes a pearl behind a dead-end first step;
+  - the remembered search's veto as today (its existing tests keep passing);
+  - the queen's big fog skipped without a veto (first step and whole path); her small fog vetoed as today.
 - **probable:** an empty plan counts as blocked, blacklist after `PROBABLE_BLOCKED_TURNS`; no greedy.
-- **Other cases:** chase has no end checks; N4 friendly avoid; N9 queen raw ROOM; N11 queen `trapped_fog`.
+- **Other cases:** chase has no end checks; N4 friendly avoid; explore, N9 and N11 for the queen as today (their
+  existing tests keep passing).
 
 Updated, because they encode the old API or behaviour:
 
 - **`Policy` fields:** `pt_policy`, `test_policy`.
-- **Levels and raw fog:** `pt_safety`, `test_safety`.
+- **Levels and raw codes:** `pt_safety`, `test_safety`.
 - **Fog through `Policy`:** `pt_explore` (fog policies built with `allow_unknown_no_path` / `fog_room_tiles`).
 - **`room_tiles` and the cache key:**
   - `pt_fallback`, which moves to `hp::ROOM_TILES`;
@@ -688,9 +742,10 @@ Updated, because they encode the old API or behaviour:
    games, verified prefix only. Measure:
    - moves sent after stage B rejected every end: 0.4% of sprint calls today, **0** after (no code path left);
    - `RERANK` lines per producer and reason, and how often a whole behaviour still falls through;
+   - vetoes written per game, which should stay close to main's;
    - fallback share of turns (target ~1%);
    - deaths within 2 rounds of a sprint;
-   - queen idle / fallback share and queen deaths, since R2 is stricter for her.
+   - queen idle / fallback share and queen deaths, since R3 is stricter for her routes and pearls.
 3. **Win/loss:** self-play A/B with ≥ 3 repeats per map and colour, then a ladder upload. The bench is biased once a
    game diverges.
 4. **Timeouts:** a few sandboxed `lab/cpucheck` runs to confirm zero timeouts and hidden restarts. Routes now plan
@@ -698,22 +753,22 @@ Updated, because they encode the old API or behaviour:
 
 ## 14. Commits (each builds and passes `run_tests.sh`)
 
-1. `checks` module + levels in `safety` + `Policy` fields removed. Every call site passes the level that gives
-   today's moves. For now, R2 keeps the old fog rewrite inside `_safety`.
-2. Queen full room:
-   - the rewrite is removed and `trapped_fog` is added for N11;
-   - P2 (queen ROOM only), P4 (queen fog veto), P6 (fog → refused), N9 (raw ROOM).
-3. movement: `plan_turn` and `sprint(TurnPlan)`, added next to the old API.
-4. routes:
-   - P1, S1, S5, S6, S10, `Route::turn`, `_send_route`, the queen route call;
+1. `checks` module + levels R0-R3 in `safety` + `Policy` fields removed. Every call site passes the level that gives
+   today's moves: the queen's sites use R2, with `level_code` where a site reads codes. No change in moves.
+2. movement: `plan_turn` and `sprint(TurnPlan)`, added next to the old API.
+3. routes:
+   - P1, P2 (queen R3), S1, S5, S6, S10, `Route::turn`, `_send_route`, the queen route call;
    - `RERANK` log and `checks::log` printing.
-5. pearls: P3, P4/P5 re-rank, S2, S7, and their turn calls.
-6. explorer: P6 through `checks`, the `_take` split, S3, S8, and their turn calls.
-7. probable: S9; greedy, TOO_COSTLY and `node_cap` deleted.
-8. chase: S4.
-9. movement: the old `sprint` / `sprint_steps` / `_shorter` / `_end_ok` deleted, and the override with them.
-10. merge: N4 F1.
-11. docs: this spec's status line.
+4. pearls:
+   - the first-step room rule for both searches (P3, P5), P4 (queen R3);
+   - vetoes as today, the queen's big fog skipped;
+   - S2, S7, and their turn calls.
+5. explorer: `_refusal` through `checks(fog_ok)`, the `_take` split, S3, S8, and their turn calls.
+6. probable: S9; greedy, TOO_COSTLY and `node_cap` deleted.
+7. chase: S4.
+8. movement: the old `sprint` / `sprint_steps` / `_shorter` / `_end_ok` deleted, and the override with them.
+9. merge: N4 F1.
+10. docs: this spec's status line.
 
 ## 15. Out of scope
 
