@@ -5,6 +5,7 @@
 #include "hyperparameters.hpp"
 #include "movement.hpp"
 #include "pearls.hpp"
+#include "policy.hpp"
 #include "safety.hpp"
 #include <algorithm>
 #include <functional>
@@ -292,9 +293,13 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
         if (best && !(std::make_tuple(kind != FOG, score, k) >
                       std::make_tuple(best->kind != FOG, best->score, best->pearls)))
             continue;   // not better: no turn plan needed
-        // S1 / S5 / S6 / S10: this turn's sprint must pass its checks. A POCKET route, and a ROOM route inside a
-        // pocket, has no room check on it; a FOG route always has (spec §6.1's table)
-        const bool no_room = kind == POCKET || (kind == ROOM && in_pocket);
+        // This turn's sprint must pass its checks (spec 2026-10-06-sprint-checks-41 §6.1's table). Its end gets the
+        // room check (full: R1, the queen's R3) on the queen's ROOM routes (S1) and on FOG routes (S10, the old FOG
+        // gate). It gets none (enemy + friendly + pacing only) on a POCKET route, on a ROOM route inside a pocket (S6)
+        // and, as before #41, on a normal dragon's ROOM route (S5). S5's room check was reverted on 2026-10-07 at the
+        // user's request ("Change the Room routes check to the pre change era."): a partial sprint along a ROOM route
+        // can end where the room search finds no way back, though the route leaves that spot next turn.
+        const bool no_room = kind == POCKET || (kind == ROOM && (in_pocket || &pol != &policy::QUEEN));
         std::vector<int> path = route_dirs();
         movement::TurnPlan turn = movement::plan_turn(m, body_tiles, head, path, now,
                                                       std::set<int>(seq.begin(), seq.end()),

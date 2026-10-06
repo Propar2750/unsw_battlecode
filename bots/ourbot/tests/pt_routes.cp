@@ -469,22 +469,40 @@ PT_TEST(routes__41_queen_never_takes_a_fogged_end)
     CHECK(checks::log.empty());
 }
 
-PT_TEST(routes__41_room_route_turn_end_needs_room)
+namespace {
+// The board of the S5 and S1 turn-end tests. Open: the 2 x 3 block (3..4, 3..5), (4,6) and (2,5), (2,6) down to the
+// open rows 7-11. Length 4, head (3,5), tail (4,7). N, N, E to the pearl (4,3) turns round the block; its end state
+// has room (out by (4,5) and (4,6) once our body has left them). This turn's 1 step ends on (3,4): its room search
+// meets (4,5) and (3,5) before our body has left them, a dead end of 3 tiles (the board of
+// routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_back, with room past (4,6)).
+struct TurnEndBoard {
+    mapping::Map m;
+    std::vector<int> body;
+    int head;
+    int pearl;   // (4,3)
+};
+TurnEndBoard turn_end_board()
 {
-    // S5. Open: the 2 x 3 block (3..4, 3..5), (4,6) and (2,5), (2,6) down to the open rows 7-11. Length 4, head (3,5),
-    // tail (4,7). N, N, E to the pearl (4,3) turns round the block; its end state has room (out by (4,5) and (4,6)
-    // once our body has left them). This turn's 1 step ends on (3,4): its room search meets (4,5) and (3,5) before our
-    // body has left them, a dead end of 3 tiles (the board of
-    // routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_back, with room past (4,6)).
-    config::DEBUG = true;
     mapping::Map m = blank(12, 12);
     XYs open{{3, 3}, {4, 3}, {3, 4}, {4, 4}, {3, 5}, {4, 5}, {4, 6}, {2, 5}, {2, 6}};
     for (int x = 0; x < 12; ++x)
         for (int y = 7; y < 12; ++y) open.push_back({x, y});
     carve(m, open);
-    auto body = body_at(m, {{4, 7}, {4, 6}, {4, 5}, {3, 5}});
-    const int c = put_pearl(m, 4, 3);
+    std::vector<int> body = body_at(m, {{4, 7}, {4, 6}, {4, 5}, {3, 5}});
+    const int pearl = put_pearl(m, 4, 3);
     const int head = m.idx(3, 5);
+    return TurnEndBoard{std::move(m), std::move(body), head, pearl};
+}
+}  // namespace
+
+// 2026-10-07: S5's room check reverted (user: "Change the Room routes check to the pre change era.")
+PT_TEST(routes__41_room_route_turn_end_has_no_room_check)
+{
+    // S5: a normal dragon's ROOM route has no room check at its turn end, enemy + friendly + pacing only, as before #41
+    // (spec 2026-10-06-sprint-checks-41 §6.1's table). On this board the route's end state has room but this turn's
+    // 1-step end has none: the room check (the reverted rule) skipped the route, the dragon now takes it.
+    config::DEBUG = true;
+    auto [m, body, head, c] = turn_end_board();
     {
         auto [s, cands] = routes::candidates(m, head, 1, body, policy::NORMAL);
         CHECK_EQ(cands, (std::vector<int>{c}));
@@ -498,30 +516,69 @@ PT_TEST(routes__41_room_route_turn_end_needs_room)
                                     policy::NORMAL),
                  safety::DEAD_END);
     }
-    // the only route: skipped and logged; the counter counts its end state once, the turn check adds nothing
-    const std::vector<PyLogLine> rerank{
-        {std::string("RERANK route"), 1, std::string("4,3"), std::string("ROOM"), std::string("room")}};
+    // the only route is taken with its 1-step turn: nothing is skipped or logged, its end state is counted once
     clear_caches();
-    CHECK(!routes::plan(m, head, 1, body, false, true, policy::NORMAL).has_value());
+    auto r = routes::plan(m, head, 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value() && r->kind == routes::ROOM && r->targets == std::vector<int>{c});
+    if (!r) return;
+    CHECK_EQ(r->first_dir, N);
+    CHECK_EQ(r->turn.steps, (std::vector<int>{N}));   // this turn's 1 step: the route's first
     CHECK_EQ(routes::checks, 1);
-    CHECK(checks::log == rerank);
-    // S1: the queen's turn has the room check too (R3): the same skip
-    checks::log.clear();
-    clear_caches();
-    CHECK(!routes::plan(m, head, 1, body, false, false, policy::QUEEN).has_value());
-    CHECK(checks::log == rerank);
-    // S6: in a pocket a ROOM route's turn has no room check, so the same route is taken
-    checks::log.clear();
+    CHECK(checks::log.empty());
+    // the turn is plan_turn's at no_room(pol); at full(pol), the reverted rule, the same end fails on room
+    const std::set<int> targets(r->targets.begin(), r->targets.end());
+    const movement::TurnPlan want =
+        movement::plan_turn(m, body, head, r->path, 1, targets, checks::no_room(policy::NORMAL), policy::NORMAL);
+    CHECK(r->turn.steps == want.steps && r->turn.next_dir == want.next_dir);
+    const movement::TurnPlan reverted =
+        movement::plan_turn(m, body, head, r->path, 1, targets, checks::full(policy::NORMAL), policy::NORMAL);
+    CHECK(reverted.steps.empty());
+    CHECK_EQ(reverted.failed, checks::FAIL_ROOM);
+    // S6: in a pocket the same route is taken with the same turn (unchanged)
     clear_caches();
     auto in = routes::plan(m, head, 1, body, true, true, policy::NORMAL);
     CHECK(in.has_value() && in->kind == routes::ROOM && in->targets == std::vector<int>{c});
     CHECK(in && in->turn.steps == std::vector<int>{N});
     CHECK(checks::log.empty());
-    // with a poorer route beside it (W, S, S, S: 1 pearl in 4 steps against 1 in 3) plan returns that one
+    // with a poorer route beside it (W, S, S, S: 1 pearl in 4 steps against 1 in 3) the better one still wins: it is
+    // not skipped any more, so the search stops at it (the skip used to let the poorer route win)
+    clear_caches();
+    put_pearl(m, 2, 8);
+    auto both = routes::plan(m, head, 1, body, false, true, policy::NORMAL);
+    CHECK(both.has_value() && both->kind == routes::ROOM && both->first_dir == N);
+    CHECK(both && both->targets == std::vector<int>{c});
+    CHECK_EQ(routes::checks, 1);
+    CHECK(checks::log.empty());
+}
+
+// 2026-10-07: S5's room check reverted (user: "Change the Room routes check to the pre change era."), and S1 stays:
+// the user chose the queen's ROOM routes to keep the room check at the turn end (R3).
+PT_TEST(routes__41_queen_room_route_turn_end_needs_room)
+{
+    // S1, on the board of routes__41_room_route_turn_end_has_no_room_check. Her bubble (radius 1) allows the same 1
+    // step N onto (3,4): at her route levels (full: E4 F0 R3) that end fails on room, without the room check it passes.
+    config::DEBUG = true;
+    auto [m, body, head, c] = turn_end_board();
+    const std::vector<int> dirs{N, N, E};
+    const movement::TurnPlan refused =
+        movement::plan_turn(m, body, head, dirs, 1, {c}, checks::full(policy::QUEEN), policy::QUEEN);
+    CHECK(refused.steps.empty());
+    CHECK_EQ(refused.failed, checks::FAIL_ROOM);
+    CHECK_EQ(movement::plan_turn(m, body, head, dirs, 1, {c}, checks::no_room(policy::QUEEN), policy::QUEEN).steps,
+             (std::vector<int>{N}));
+    // the only route: its end state has room (a ROOM route reaches the turn check), the turn check skips it and logs;
+    // the counter counts its end state once, the turn check adds nothing
+    const std::vector<PyLogLine> rerank{
+        {std::string("RERANK route"), 1, std::string("4,3"), std::string("ROOM"), std::string("room")}};
+    clear_caches();
+    CHECK(!routes::plan(m, head, 1, body, false, false, policy::QUEEN).has_value());
+    CHECK_EQ(routes::checks, 1);
+    CHECK(checks::log == rerank);
+    // with a poorer route beside it (W, S, S, S: 1 pearl in 4 steps against 1 in 3) she takes that one
     checks::log.clear();
     clear_caches();
     const int far = put_pearl(m, 2, 8);
-    auto r = routes::plan(m, head, 1, body, false, true, policy::NORMAL);
+    auto r = routes::plan(m, head, 1, body, false, false, policy::QUEEN);
     CHECK(r.has_value() && r->kind == routes::ROOM && r->first_dir == W);
     CHECK(r && r->targets == std::vector<int>{far});
     CHECK_EQ(routes::checks, 2);   // both end states
@@ -583,7 +640,9 @@ PT_TEST(routes__41_pocket_route_turn_has_no_room_check)
 PT_TEST(routes__41_returned_route_carries_its_plan)
 {
     // Open board, length 5 (2 free steps), pearls 2 and 4 east: the route eats both, this turn's plan is its first 2
-    // steps, as plan_turn gives them for a ROOM route (full levels).
+    // steps, as plan_turn gives them for a ROOM route (no_room levels).
+    // 2026-10-07: S5's room check reverted (user: "Change the Room routes check to the pre change era."); the ROOM
+    // route's levels were full before
     mapping::Map m = make();
     auto body = body_at(m, {{5, 9}, {5, 8}, {5, 7}, {5, 6}, {5, 5}});
     put_pearl(m, 7, 5);
@@ -600,6 +659,6 @@ PT_TEST(routes__41_returned_route_carries_its_plan)
     CHECK_EQ(r->turn.failed, 0u);
     const movement::TurnPlan want = movement::plan_turn(m, body, head, r->path, 1,
                                                         std::set<int>(r->targets.begin(), r->targets.end()),
-                                                        checks::full(policy::NORMAL), policy::NORMAL);
+                                                        checks::no_room(policy::NORMAL), policy::NORMAL);
     CHECK(r->turn.steps == want.steps && r->turn.next_dir == want.next_dir);
 }
