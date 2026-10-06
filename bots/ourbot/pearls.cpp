@@ -102,6 +102,8 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
             safety::_safety(m, safety::body_after(m, body_tiles, path, now), {}, now, false, full.room, pol);
         if (rule[d] == First::SKIP) {   // the queen's 25+ fog first step: never taken this turn, but her whole path
             if (!checks::room_ok(veto_level, code, count)) veto.set(idx, until);   // still vetoes as before (spec §2)
+            else if (config::DEBUG)   // R3 alone refused it: RERANK pearl <now> <x,y> r3 (spec §11)
+                checks::log.push_back(PyLogLine{std::string("RERANK pearl"), now, m.xy_str(idx), std::string("r3")});
             continue;
         }
         if (code == safety::ROOM) {
@@ -119,6 +121,8 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
         }
         if (!checks::room_ok(full.room, code, count)) {   // DEAD_END (both), or the queen's fog
             if (!checks::room_ok(veto_level, code, count)) veto.set(idx, until);   // today's rule refuses: veto
+            else if (config::DEBUG)   // the queen's big fog, R3 alone refuses it: RERANK pearl <now> <x,y> r3 (§11)
+                checks::log.push_back(PyLogLine{std::string("RERANK pearl"), now, m.xy_str(idx), std::string("r3")});
             continue;                                                              // the queen's big fog: skip
         }
         // a normal dragon's fog: the fallback is the first such candidate whose turn plan passes (spec §0 ⚑10)
@@ -176,7 +180,12 @@ PearlResult find_remembered_pearl(const mapping::Map& m, int head, int now, cons
             veto.set(idx, until);       // refused: don't circle back for it next turn
             continue;
         }
-        if (rule[d] == First::SKIP) continue;
+        if (rule[d] == First::SKIP) {   // the queen's 25+ fog first step: R3 alone refuses it, no veto (spec §6.2)
+            if (config::DEBUG)   // RERANK remembered <now> <x,y> r3 (spec §11)
+                checks::log.push_back(PyLogLine{std::string("RERANK remembered"), now, m.xy_str(idx),
+                                                std::string("r3")});
+            continue;
+        }
         // S2 / S7: this turn's sprint must pass full(pol) where it ends
         const std::vector<int> dirs = s->path(idx).value();
         movement::TurnPlan plan = movement::plan_turn(m, body_tiles, head, dirs, now, {idx}, full, pol);

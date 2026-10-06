@@ -455,11 +455,18 @@ PT_TEST(routes__41_queen_never_takes_a_fogged_end)
     CHECK(!checks::room_ok(checks::Room::R3, std::get<0>(end), std::get<1>(end)));
     CHECK_EQ(safety::safe_check(m, tiles(m, XYs{{3, 12}, {4, 12}}), {}, 1, false, checks::Room::R3, policy::QUEEN),
              safety::ROOM);                                                           // the turn end
+    config::DEBUG = true;
     CHECK(!routes::plan(m, head, 1, body, false, false, policy::QUEEN).has_value());
-    // a normal dragon (R1) takes the same end state as a FOG route
+    // DEBUG: the drop logs "RERANK route <now> <first target x,y> r3 <raw room code>" (spec §11): 1 = the fog
+    const std::vector<PyLogLine> r3{
+        {std::string("RERANK route"), 1, std::string("4,6"), std::string("r3"), safety::UNCERTAIN_DEAD_END}};
+    CHECK(checks::log == r3);
+    checks::log.clear();
+    // a normal dragon (R1) takes the same end state as a FOG route (and logs no r3 line)
     clear_caches();
     auto r = routes::plan(m, head, 1, body, false, true, policy::NORMAL);
     CHECK(r.has_value() && r->kind == routes::FOG && r->first_dir == E && r->steps == 7);
+    CHECK(checks::log.empty());
 }
 
 PT_TEST(routes__41_room_route_turn_end_needs_room)

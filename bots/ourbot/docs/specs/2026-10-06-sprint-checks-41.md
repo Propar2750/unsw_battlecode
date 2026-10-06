@@ -704,11 +704,22 @@ bool split_trapped(m, tiles, k, now, checks::Room level, pol);
   - `producer` is one of `route`, `pearl`, `remembered`, `explore`, `probable`.
   - `candidate` is the target tile `x,y`. Routes add the kind; explore always adds the crossing field (`-1` when there
     is none).
+- **The queen's R3 refusals**, so §13 can count them. The fourth field is the literal `r3` where the other lines have a
+  kind or `<fail_str>`:
+  - `RERANK route <now> <x,y> r3 <raw room code>`: a walked route whose end state is not ROOM, dropped at P2 (§6.1);
+    `<x,y>` is its first target. The raw code is 1 (fog) or 2 (dead end), so fog ends (today's R2 took those with 25+
+    tiles) can be told from dead ends.
+  - `RERANK pearl <now> <x,y> r3`: a nearest-search candidate that R3 alone refuses, skipped with no veto (§6.2): its
+    first step is fog with 25+ tiles (`SKIP`), or its whole path ends in fog with 25+ tiles. A candidate today's rule
+    also refuses is vetoed instead and logs nothing.
+  - `RERANK remembered <now> <x,y> r3`: a remembered-search candidate whose first step is fog with 25+ tiles (`SKIP`),
+    skipped with no veto.
 - **Where they go:**
   - routes and pearls → `checks::log`;
   - explore → `explorer::ally_log`;
   - probable → `ct.output_log`.
-- **Unchanged:** `SPRINT`, `CHASE queen`, `PROBABLE ...`, `EXPLORE ...`.
+- **Unchanged:** `SPRINT`, `CHASE queen`, `PROBABLE ...`, `EXPLORE ...`, with one fix: `EXPLORE keep` is logged only when
+  the kept target is taken. A kept target whose turn plan is empty logs `RERANK explore` and no `keep`.
 
 ## 12. Tests (`run_tests.sh` is the gate after every commit)
 

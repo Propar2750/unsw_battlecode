@@ -247,11 +247,14 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
         } else {
             const int why = _refusal(m, body_tiles, head, kd, now, pol);
             if (why == STEP_OK) {
-                if (config::DEBUG && d_best && *d_best < d_t)
-                    ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE keep")), PyLogItem(now),
-                                                 PyLogItem(m.xy_str(kidx)), PyLogItem(d_t), PyLogItem(*d_best)});
-                if (auto p = _try(m, body_tiles, s.get(), kidx, kcross, head, now, pol, turn)) return p;
+                if (auto p = _try(m, body_tiles, s.get(), kidx, kcross, head, now, pol, turn)) {
+                    if (config::DEBUG && d_best && *d_best < d_t)   // kept over a closer candidate, and taken
+                        ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE keep")), PyLogItem(now),
+                                                     PyLogItem(m.xy_str(kidx)), PyLogItem(d_t), PyLogItem(*d_best)});
+                    return p;
+                }
                 // spec 2026-10-06-sprint-checks-41 §6.3: an empty plan falls through to the list, kd not refused
+                // (and no "EXPLORE keep" line: the kept target was skipped, not kept)
             } else {
                 _blacklist_dir(m, cands, Key(kidx, kcross), kd, now, why);   // dead end or probe only
                 rejected.insert(kd);   // B.3: T dropped, its first step counts as refused for the list

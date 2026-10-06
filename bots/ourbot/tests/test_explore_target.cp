@@ -352,8 +352,9 @@ PT_TEST(explore__41_kept_target_failing_its_plan_falls_to_the_list)
     CHECK_EQ(plan.steps, (std::vector<int>{N, N}));   // 7 long: 2 free steps
     CHECK(explorer::target == key(st.m, 8, 7));
     CHECK(explorer::blacklist.empty());
+    // #41 fix wave: no "EXPLORE keep" line (T was 4 steps against a best of 3): T was skipped, not kept; the line is
+    // for a kept target that is taken (explore_target__kept_over_a_candidate_2_steps_closer)
     const std::vector<PyLogLine> log{
-        {std::string("EXPLORE keep"), 2, std::string("12,10"), 4, 3},
         {std::string("RERANK explore"), 2, std::string("12,10"), -1, std::string("no_step")},
         {std::string("RERANK explore"), 2, std::string("11,10"), -1, std::string("no_step")}};
     CHECK(explorer::ally_log == log);

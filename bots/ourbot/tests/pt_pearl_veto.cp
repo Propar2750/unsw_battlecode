@@ -429,8 +429,10 @@ PT_TEST(pearls__41_queen_big_fog_is_skipped_not_vetoed)
     // First step (P3, P5): her head (4,9) in the corridor, tail (4,10). The step N to (4,8) reaches (4,7) and the
     // chamber, then the fog. Pearl (4,3) is 6 N (the nearest search's); the far one is 9+ steps (the remembered one's).
     // Today the nearest search took (4,3): its whole path ends with room (her trail round the chamber).
+    // DEBUG is on for the whole test: a candidate R3 alone refuses logs "RERANK <search> <now> <x,y> r3" (spec §11);
+    // a vetoed one logs nothing.
+    config::DEBUG = true;
     {
-        config::DEBUG = true;
         mapping::Map m = queen_chamber(2, 7);   // 6 x 6 = 36 tiles
         auto body = body_at(m, {{4, 10}, {4, 9}});
         put_pearl(m, 4, 3);
@@ -440,10 +442,14 @@ PT_TEST(pearls__41_queen_big_fog_is_skipped_not_vetoed)
         CHECK(pearls::find_nearest_pearl(m, m.idx(4, 9), 1, body, policy::QUEEN) == std::nullopt);
         CHECK(pearls::find_remembered_pearl(m, m.idx(4, 9), 1, body, policy::QUEEN) == std::nullopt);
         CHECK_EQ(veto_map(), Veto{});
-        CHECK(checks::log.empty());   // skipped by the first-step rule itself: no turn plan, no RERANK line
-        config::DEBUG = false;
+        // skipped by the first-step rule itself (R3 alone: no turn plan, no veto): one "r3" line per search
+        // (spec §11), the nearest search's candidate whose whole path has room, the remembered search's far pearl
+        const std::vector<PyLogLine> r3{{std::string("RERANK pearl"), 1, std::string("4,3"), std::string("r3")},
+                                        {std::string("RERANK remembered"), 1, std::string("7,1"), std::string("r3")}};
+        CHECK(checks::log == r3);
+        checks::log.clear();
     }
-    {
+    {   // fog under 25 tiles is vetoed, as before: no skip, so no RERANK line
         mapping::Map m = queen_chamber(3, 5);   // 3 x 6 = 18 tiles
         auto body = body_at(m, {{4, 10}, {4, 9}});
         const int nearp = put_pearl(m, 4, 3);
@@ -453,6 +459,7 @@ PT_TEST(pearls__41_queen_big_fog_is_skipped_not_vetoed)
         CHECK(pearls::find_nearest_pearl(m, m.idx(4, 9), 1, body, policy::QUEEN) == std::nullopt);
         CHECK(pearls::find_remembered_pearl(m, m.idx(4, 9), 1, body, policy::QUEEN) == std::nullopt);
         CHECK_EQ(veto_map(), (Veto{{nearp, 1 + R()}, {farp, 1 + R()}}));
+        CHECK(checks::log.empty());
     }
     // Whole path (P4): her head (3,12) in the open rows, tail (2,12); the pearl on the chamber's mouth (4,6) is 7
     // steps, E then N up the corridor. Her first step E has full room; the end state fills the corridor and reaches
@@ -469,6 +476,10 @@ PT_TEST(pearls__41_queen_big_fog_is_skipped_not_vetoed)
                  std::make_tuple(safety::UNCERTAIN_DEAD_END, 35));
         CHECK(pearls::find_nearest_pearl(m, m.idx(3, 12), 1, body, policy::QUEEN) == std::nullopt);
         CHECK_EQ(veto_map(), Veto{});
+        // her whole path is the big fog, which R3 alone refuses: skipped, no veto, one "r3" line (spec §11)
+        const std::vector<PyLogLine> r3{{std::string("RERANK pearl"), 1, std::string("4,6"), std::string("r3")}};
+        CHECK(checks::log == r3);
+        checks::log.clear();
     }
     {
         mapping::Map m = queen_chamber(3, 5);
@@ -479,7 +490,9 @@ PT_TEST(pearls__41_queen_big_fog_is_skipped_not_vetoed)
                  std::make_tuple(safety::UNCERTAIN_DEAD_END, 17));
         CHECK(pearls::find_nearest_pearl(m, m.idx(3, 12), 1, body, policy::QUEEN) == std::nullopt);
         CHECK_EQ(veto_map(), (Veto{{p, 1 + R()}}));
+        CHECK(checks::log.empty());   // vetoed (fog under 25 tiles): no RERANK line
     }
+    config::DEBUG = false;
 }
 
 PT_TEST(pearls__41_skipped_first_step_keeps_the_whole_path_veto)
@@ -491,6 +504,8 @@ PT_TEST(pearls__41_skipped_first_step_keeps_the_whole_path_veto)
     // - (5,8), 2 steps: the end state can't leave the dead end past her neck: DEAD_END, vetoed;
     // - (4,6), the mouth, 3 steps: the end reaches the chamber, then the fog (35 tiles): skipped, no veto;
     // - (4,3), 6 steps: the end has room (her trail round the chamber): skipped, no veto.
+    // DEBUG: the two skipped ones log "RERANK pearl <now> <x,y> r3" (spec §11), the vetoed one nothing.
+    config::DEBUG = true;
     mapping::Map m = queen_chamber(2, 7);
     const int dead = m.idx(5, 8);
     for (int d : {N, E, S}) m.set_edge(dead, d, 2, -1);
@@ -511,6 +526,9 @@ PT_TEST(pearls__41_skipped_first_step_keeps_the_whole_path_veto)
     CHECK(pearls::find_nearest_pearl(m, m.idx(4, 9), 1, body, policy::QUEEN, &plan) == std::nullopt);
     CHECK_EQ(veto_map(), (Veto{{dead, 1 + R()}}));
     CHECK_EQ(plan.steps, std::vector<int>{W});
+    const std::vector<PyLogLine> r3{{std::string("RERANK pearl"), 1, std::string("4,6"), std::string("r3")},
+                                    {std::string("RERANK pearl"), 1, std::string("4,3"), std::string("r3")}};
+    CHECK(checks::log == r3);   // nearest first (BFS order)
 }
 
 PT_TEST(pearls__41_turn_check_failure_skips_without_veto)

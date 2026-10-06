@@ -265,6 +265,9 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
             if (steps == 0) throw std::domain_error("ZeroDivisionError: division by zero");
             score = static_cast<double>(k) / static_cast<double>(steps);
         } else if (full.room == ::checks::Room::R3) {
+            if (config::DEBUG)   // RERANK route <now> <first target x,y> r3 <raw room code> (spec §11)
+                ::checks::log.push_back(PyLogLine{std::string("RERANK route"), now, m.xy_str(seq[0]),
+                                                  std::string("r3"), code});
             continue;   // the queen: no POCKET or FOG route (P2)
         } else {
             bool pocket = false;
