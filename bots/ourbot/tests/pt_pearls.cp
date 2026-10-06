@@ -1,10 +1,16 @@
 // Port of v22 tests/test_pearls.py (32 tests; 32 ported, 0 not ported: see NOT_PORTED).
+// pearls__41_*: not in v22, issue #41 (spec 2026-10-06-sprint-checks-41 §6.2, §12).
 #include "check.hh"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
+#include "checks.hpp"
+#include "movement.hpp"
 #include "pearls.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
+#include "safety.hpp"
+#include <set>
+#include <vector>
 using namespace pt;
 
 namespace {
@@ -439,4 +445,137 @@ PT_TEST(pearls__test_remembered_pearl_budget_counts_turns_not_steps)
     CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(i, 10, E));
     m.last_seen[static_cast<std::size_t>(i)] = 10 - 21;   // 5 + 21 = 26: too old
     CHECK(find_remembered_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
+}
+
+// --- #41: the turn plan handed back with the pearl (spec 2026-10-06-sprint-checks-41 §6.2) ---
+
+PT_TEST(pearls__41_turn_out_param_only_written_on_success)
+{
+    // *turn is written only when a pearl is returned: the turn functions hand one plan to both searches.
+    movement::TurnPlan preset;
+    preset.steps = {W};
+    {   // no pearl
+        mapping::Map m = make();
+        auto body = body_at(m, SOUTH_TAIL);
+        movement::TurnPlan plan = preset;
+        CHECK(pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body, policy::NORMAL, &plan) == std::nullopt);
+        CHECK(pearls::find_remembered_pearl(m, m.idx(5, 5), 1, body, policy::NORMAL, &plan) == std::nullopt);
+        CHECK_EQ(plan.steps, preset.steps);
+    }
+    {   // the fogged candidate gets a turn plan, then its first step is not ROOM: refused after the loop
+        fresh_board();
+        mapping::Map m = room_and_corridor();
+        put_pearl(m, 8, 5);
+        movement::TurnPlan plan = preset;
+        CHECK(pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}}), policy::NORMAL,
+                                         &plan) == std::nullopt);
+        CHECK_EQ(plan.steps, preset.steps);
+    }
+    {   // the only candidate's turn plan is empty: its first step (5,4) is not in view this round
+        fresh_board();
+        mapping::Map m = make();
+        auto body = body_at(m, SOUTH_TAIL);
+        put_pearl(m, 5, 3);
+        m.last_seen[static_cast<std::size_t>(m.idx(5, 4))] = 0;
+        movement::TurnPlan plan = preset;
+        CHECK(pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body, policy::NORMAL, &plan) == std::nullopt);
+        CHECK_EQ(plan.steps, preset.steps);
+    }
+    {   // the fog fallback needs a turn plan too (spec §0 ⚑10). The board of
+        // pearls__test_takes_unknown_pearl_when_first_step_is_room, which takes (8,5); with its first step (4,5) out
+        // of view this round it has no plan, so it is not the fallback.
+        fresh_board();
+        mapping::Map m = room_and_corridor();
+        put_pearl(m, 8, 5);
+        m.last_seen[static_cast<std::size_t>(m.idx(4, 5))] = 0;
+        movement::TurnPlan plan = preset;
+        CHECK(pearls::find_nearest_pearl(m, m.idx(3, 5), 1, body_at(m, {{1, 5}, {2, 5}, {3, 5}}), policy::NORMAL,
+                                         &plan) == std::nullopt);
+        CHECK_EQ(plan.steps, preset.steps);
+    }
+    {   // a pearl: the plan is this turn's prefix of the returned path, exactly plan_turn's (full(NORMAL) = E1 F1 R1)
+        fresh_board();
+        mapping::Map m = make();
+        auto body = body_at(m, LONG5);   // 2 free steps
+        const int p = put_pearl(m, 7, 3);
+        const int head = m.idx(5, 5);
+        movement::TurnPlan plan = preset;
+        auto got = pearls::find_nearest_pearl(m, head, 1, body, policy::NORMAL, &plan);
+        CHECK(got.has_value());
+        if (!got) return;
+        const std::vector<int>& path = std::get<2>(*got);
+        CHECK_EQ(path.size(), 4u);
+        CHECK_EQ(plan.steps, std::vector<int>(path.begin(), path.begin() + 2));
+        CHECK_EQ(plan.next_dir, path[2]);
+        const movement::TurnPlan want =
+            movement::plan_turn(m, body, head, path, 1, std::set<int>{p}, checks::full(policy::NORMAL), policy::NORMAL);
+        CHECK(plan.steps == want.steps && plan.next_dir == want.next_dir && plan.failed == want.failed);
+    }
+    {   // the remembered search hands its plan back too
+        fresh_board();
+        auto [m, body] = big();
+        const int i = put_pearl(m, 16, 5);   // 11 east
+        movement::TurnPlan plan = preset;
+        auto got = pearls::find_remembered_pearl(m, m.idx(5, 5), 10, body, policy::NORMAL, &plan);
+        CHECK(got.has_value() && std::get<0>(*got) == i);
+        CHECK_EQ(plan.steps, std::vector<int>{E});
+    }
+}
+
+PT_TEST(pearls__41_nearest_pearl_turn_end_has_room_now)
+{
+    // S7: a normal dragon's pearl sprint now ends the turn only where it has room (E1 F1 R1; it had no room check).
+    // 12 x 12: a 3 x 3 room (2..4, 3..5) whose only openings are (2,5)-(2,6) and (4,5)-(4,6) ((3,5) S is kelp); our
+    // body lies along y=6, tail (10,6), head (3,6), length 8 (2 free steps); the open rows 7-11 below. The pearl (4,3)
+    // is W, N, N, N, E, E. The whole path's end state has room ((4,6), then (5,6) free behind us: the trail). This
+    // turn's 2 steps W, N end in the room while (4,6) is still ours: a dead end. The 1-step end (2,6) has room (the
+    // rows below), so the plan is W alone (the sprint used to send W, N).
+    mapping::Map m = blank();
+    std::vector<XY> open;
+    for (int x = 2; x <= 4; ++x)
+        for (int y = 3; y <= 5; ++y) open.push_back({x, y});
+    for (int x = 2; x <= 10; ++x) open.push_back({x, 6});
+    for (int x = 0; x < 12; ++x)
+        for (int y = 7; y < 12; ++y) open.push_back({x, y});
+    carve(m, open);
+    m.set_edge(m.idx(3, 5), S, 2, -1);
+    auto body = body_at(m, {{10, 6}, {9, 6}, {8, 6}, {7, 6}, {6, 6}, {5, 6}, {4, 6}, {3, 6}});
+    const int p = put_pearl(m, 4, 3);
+    const int head = m.idx(3, 6);
+    auto room = [&](const std::vector<XY>& xys) {
+        return safety::safe_check(m, tiles(m, xys), {}, 1, false, checks::Room::R1, policy::NORMAL);
+    };
+    CHECK_EQ(room({{9, 6}, {8, 6}, {7, 6}, {6, 6}, {5, 6}, {4, 6}, {3, 6}, {2, 6}}), safety::ROOM);       // 1 step
+    CHECK_EQ(room({{8, 6}, {7, 6}, {6, 6}, {5, 6}, {4, 6}, {3, 6}, {2, 6}, {2, 5}}), safety::DEAD_END);   // 2 steps
+    CHECK_EQ(room({{5, 6}, {4, 6}, {3, 6}, {2, 6}, {2, 5}, {2, 4}, {2, 3}, {3, 3}, {4, 3}}), safety::ROOM);   // path
+    movement::TurnPlan plan;
+    auto got = pearls::find_nearest_pearl(m, head, 1, body, policy::NORMAL, &plan);
+    CHECK(got.has_value() && std::get<0>(*got) == p && std::get<1>(*got) == 6);
+    if (got) CHECK_EQ(std::get<2>(*got), (std::vector<int>{W, N, N, N, E, E}));
+    CHECK_EQ(plan.steps, std::vector<int>{W});
+    CHECK_EQ(plan.next_dir, N);
+    CHECK(pearls::veto.size() == 0u);
+    // The remembered search's plan has the room check too. 20 x 20: the same room, deeper (2..4, 4..11), above our body
+    // along y=12 (tail (10,12), head (3,12)), the open rows 13-19 below. The pearl (2,4) is 9 steps, W then N: this
+    // turn's 2-step end (2,11) is a dead end ((4,12) is still ours), the 1-step end (2,12) has room.
+    fresh_board();
+    mapping::Map r = blank(20, 20);
+    std::vector<XY> ropen;
+    for (int x = 2; x <= 4; ++x)
+        for (int y = 4; y <= 11; ++y) ropen.push_back({x, y});
+    for (int x = 2; x <= 10; ++x) ropen.push_back({x, 12});
+    for (int x = 0; x < 20; ++x)
+        for (int y = 13; y < 20; ++y) ropen.push_back({x, y});
+    carve(r, ropen);
+    r.set_edge(r.idx(3, 11), S, 2, -1);
+    auto rbody = body_at(r, {{10, 12}, {9, 12}, {8, 12}, {7, 12}, {6, 12}, {5, 12}, {4, 12}, {3, 12}});
+    const int far = put_pearl(r, 2, 4);
+    const std::vector<int> two = tiles(r, std::vector<XY>{{8, 12}, {7, 12}, {6, 12}, {5, 12}, {4, 12}, {3, 12}, {2, 12},
+                                                          {2, 11}});
+    CHECK_EQ(safety::safe_check(r, two, {}, 1, false, checks::Room::R1, policy::NORMAL), safety::DEAD_END);   // 2 steps
+    plan = movement::TurnPlan{};
+    got = pearls::find_remembered_pearl(r, r.idx(3, 12), 1, rbody, policy::NORMAL, &plan);
+    CHECK(got.has_value() && std::get<0>(*got) == far && std::get<1>(*got) == 9);
+    CHECK_EQ(plan.steps, std::vector<int>{W});
+    CHECK_EQ(plan.next_dir, N);
 }

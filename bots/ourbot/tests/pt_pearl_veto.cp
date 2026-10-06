@@ -1,10 +1,17 @@
 // Port of v22 tests/test_pearl_veto.py (13 tests; 13 ported, 0 not ported: see NOT_PORTED).
+// pearls__41_*: not in v22, issue #41 (spec 2026-10-06-sprint-checks-41 §6.2, §12).
 #include "check.hh"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
+#include "checks.hpp"
+#include "config.hpp"
+#include "movement.hpp"
 #include "pearls.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
+#include "safety.hpp"
+#include <string>
+#include <vector>
 using namespace pt;
 
 namespace {
@@ -224,7 +231,11 @@ PT_TEST(pearl_veto__test_remembered_skips_vetoed_tile_through_expiry_round)
     auto [m, body] = big(10);
     const int i = put_pearl(m, 16, 5);   // 11 east (PEARL_RADIUS 8)
     pearls::veto.set(i, 12);
+    // #41: the board is seen again in each call's round. The pearl comes with this turn's plan now, which walks only
+    // tiles seen this round (spec 2026-10-06-sprint-checks-41 §5, §6.2): seen in round 10, a round-13 call has no step.
+    m.last_seen.assign(static_cast<std::size_t>(m.n), 12);
     CHECK(remembered(m, m.idx(5, 5), 12, body) == std::nullopt);   // now == expiry: still vetoed
+    m.last_seen.assign(static_cast<std::size_t>(m.n), 13);
     auto got = remembered(m, m.idx(5, 5), 13, body);               // expiry + 1: a candidate again
     CHECK(got.has_value() && std::get<0>(*got) == i && std::get<1>(*got) == 11);
 }
@@ -252,7 +263,9 @@ PT_TEST(pearl_veto__test_issue21_remembered_picks_outside_pearl_not_the_vetoed_p
         CHECK_EQ(veto_map(), (Veto{{trap, 10 + R()}}));
     }
     // turn 2: three steps back, head (6, 11): the pocket pearl is 9 away, the outside one 10
-    auto [m, trap, outside] = stripes_like();
+    // #41: turn 2's board is seen in its round, 11: the pearl comes with this turn's plan now, which walks only tiles
+    // seen this round (spec 2026-10-06-sprint-checks-41 §5, §6.2)
+    auto [m, trap, outside] = stripes_like(11);
     std::vector<int> body = body_at(m, {{6, 13}, {6, 12}, {6, 11}});
     const int head = m.idx(6, 11);
     CHECK(near(m, head, 11, body) == std::nullopt);   // nothing within PEARL_RADIUS
@@ -289,7 +302,9 @@ PT_TEST(pearl_veto__test_portals_circling_refused_pearl_is_skipped_one_step_back
         CHECK_EQ(veto_map(), (Veto{{trap, 10 + R()}}));
     }
     // turn 2: one step back, head (9, 9): the first step E passes, but the pearl is vetoed
-    mapping::Map m = corridor_board();
+    // #41: turn 2's board is seen in its round, 11: the pearl comes with this turn's plan now, which walks only tiles
+    // seen this round (spec 2026-10-06-sprint-checks-41 §5, §6.2)
+    mapping::Map m = corridor_board(11);
     const int trap = put_pearl(m, 10, 18);
     std::vector<int> body = body_at(m, ONE_BACK);
     const int head = m.idx(9, 9);
@@ -326,4 +341,203 @@ PT_TEST(pearl_veto__test_enemy_flagged_first_step_vetoes_nothing)
     put_pearl(m, 5, 25);
     auto got = remembered(m, m.idx(5, 5), 10, body_at(m, SOUTH_TAIL));
     CHECK(got.has_value() && std::get<0>(*got) == i && !std::get<2>(*got).empty() && std::get<2>(*got)[0] == N);
+}
+
+// --- #41: the first-step room rule with the veto as before, re-ranking (spec 2026-10-06-sprint-checks-41 §6.2) ---
+
+namespace {
+using XYs = std::vector<XY>;
+
+// 16 x 16, seen in round 1: the open rows 12-15, the 1-wide corridor (4,7)..(4,11) north from (4,12), and a chamber
+// x0..x1 by y 1..6 entered only by its mouth (4,6) from the corridor; the chamber's (x0, 1) N edge is unseen (fog).
+mapping::Map queen_chamber(int x0, int x1)
+{
+    fresh_board();   // a new Map in Python has a new identity; here it may reuse an address
+    mapping::Map m = blank(16, 16);
+    XYs open{{4, 7}, {4, 8}, {4, 9}, {4, 10}, {4, 11}};
+    for (int x = x0; x <= x1; ++x)
+        for (int y = 1; y <= 6; ++y) open.push_back({x, y});
+    for (int x = 0; x < 16; ++x)
+        for (int y = 12; y < 16; ++y) open.push_back({x, y});
+    carve(m, open, {{x0, 1, N}});
+    return m;
+}
+}  // namespace
+
+PT_TEST(pearls__41_nearest_vetoes_a_pearl_behind_a_dead_end_first_step)
+{
+    // P3. 12 x 12: a 3 x 3 room (2..4, 3..5) above our body, which lies along y=6 from its tail (9,6) to its head (2,6)
+    // (length 8); the open rows 7-11 below. The room opens only onto our head ((2,5)) and onto our segment (4,6)
+    // ((4,5)); (3,5) S is kelp. The pearl (4,3) is 5 steps: N, N, N, E, E. After the first step N the room search finds
+    // the room's 8 other tiles and stops, (4,6) still ours when it gets there: DEAD_END, so the pearl is vetoed. The
+    // whole path's end state has room ((4,6), then (5,6) free behind us: the trail): today's check took the pearl.
+    mapping::Map m = blank();
+    XYs open;
+    for (int x = 2; x <= 4; ++x)
+        for (int y = 3; y <= 5; ++y) open.push_back({x, y});
+    for (int x = 2; x <= 9; ++x) open.push_back({x, 6});
+    for (int x = 0; x < 12; ++x)
+        for (int y = 7; y < 12; ++y) open.push_back({x, y});
+    carve(m, open);
+    m.set_edge(m.idx(3, 5), S, 2, -1);
+    auto body = body_at(m, {{9, 6}, {8, 6}, {7, 6}, {6, 6}, {5, 6}, {4, 6}, {3, 6}, {2, 6}});
+    const int p = put_pearl(m, 4, 3);
+    CHECK_EQ(safety::_safety(m, tiles(m, XYs{{8, 6}, {7, 6}, {6, 6}, {5, 6}, {4, 6}, {3, 6}, {2, 6}, {2, 5}}), {}, 1,
+                             false, checks::Room::R1, policy::NORMAL),
+             std::make_tuple(safety::DEAD_END, 8));                                   // after the first step
+    const std::vector<int> end = tiles(m, XYs{{5, 6}, {4, 6}, {3, 6}, {2, 6}, {2, 5}, {2, 4}, {2, 3}, {3, 3}, {4, 3}});
+    CHECK_EQ(safety::safe_check(m, end, {}, 1, false, checks::Room::R1, policy::NORMAL), safety::ROOM);   // whole path
+    CHECK(near(m, m.idx(2, 6), 1, body) == std::nullopt);
+    CHECK_EQ(veto_map(), (Veto{{p, 1 + R()}}));
+}
+
+PT_TEST(pearls__41_remembered_veto_as_before)
+{
+    // P5: the remembered search's first-step check and its veto are today's, for both dragons, now with the turn plan
+    // handed back. On corridor_board the pearl 9 in is refused (first step S: a dead end) and vetoed, the one 10 N is
+    // taken with this turn's plan, the one 11 in is never looked at; with only the corridor's pearls both are vetoed
+    // and the plan is left as it was.
+    for (const policy::Policy* pol : {&policy::NORMAL, &policy::QUEEN}) {
+        pt::reset();
+        {
+            mapping::Map m = corridor_board();
+            const int trap = put_pearl(m, 10, 18);
+            const int good = put_pearl(m, 10, 29);
+            put_pearl(m, 10, 20);
+            movement::TurnPlan plan;
+            auto got = pearls::find_remembered_pearl(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH), *pol, &plan);
+            CHECK(got.has_value() && std::get<0>(*got) == good && std::get<1>(*got) == 10);
+            CHECK_EQ(plan.steps, std::vector<int>{N});
+            CHECK_EQ(veto_map(), (Veto{{trap, 10 + R()}}));
+        }
+        pt::reset();
+        mapping::Map m = corridor_board();
+        const int a = put_pearl(m, 10, 18);
+        const int b = put_pearl(m, 10, 20);
+        movement::TurnPlan plan;
+        plan.steps = {W};
+        CHECK(pearls::find_remembered_pearl(m, m.idx(10, 9), 10, body_at(m, AT_MOUTH), *pol, &plan) == std::nullopt);
+        CHECK_EQ(veto_map(), (Veto{{a, 10 + R()}, {b, 10 + R()}}));
+        CHECK_EQ(plan.steps, std::vector<int>{W});
+    }
+}
+
+PT_TEST(pearls__41_queen_big_fog_is_skipped_not_vetoed)
+{
+    // The queen takes a pearl only with full room (R3). Fog her old rule (R2) took, QUEEN_FOG_TILES (25)+ tiles, is
+    // skipped this turn without a veto; fog under 25 tiles is vetoed, as her old rule called it DEAD_END.
+    // First step (P3, P5): her head (4,9) in the corridor, tail (4,10). The step N to (4,8) reaches (4,7) and the
+    // chamber, then the fog. Pearl (4,3) is 6 N (the nearest search's); the far one is 9+ steps (the remembered one's).
+    // Today the nearest search took (4,3): its whole path ends with room (her trail round the chamber).
+    {
+        config::DEBUG = true;
+        mapping::Map m = queen_chamber(2, 7);   // 6 x 6 = 36 tiles
+        auto body = body_at(m, {{4, 10}, {4, 9}});
+        put_pearl(m, 4, 3);
+        put_pearl(m, 7, 1);   // 11 steps
+        CHECK_EQ(safety::_safety(m, tiles(m, XYs{{4, 9}, {4, 8}}), {}, 1, false, checks::Room::R3, policy::QUEEN),
+                 std::make_tuple(safety::UNCERTAIN_DEAD_END, 37));
+        CHECK(pearls::find_nearest_pearl(m, m.idx(4, 9), 1, body, policy::QUEEN) == std::nullopt);
+        CHECK(pearls::find_remembered_pearl(m, m.idx(4, 9), 1, body, policy::QUEEN) == std::nullopt);
+        CHECK_EQ(veto_map(), Veto{});
+        CHECK(checks::log.empty());   // skipped by the first-step rule itself: no turn plan, no RERANK line
+        config::DEBUG = false;
+    }
+    {
+        mapping::Map m = queen_chamber(3, 5);   // 3 x 6 = 18 tiles
+        auto body = body_at(m, {{4, 10}, {4, 9}});
+        const int nearp = put_pearl(m, 4, 3);
+        const int farp = put_pearl(m, 3, 1);   // 9 steps
+        CHECK_EQ(safety::_safety(m, tiles(m, XYs{{4, 9}, {4, 8}}), {}, 1, false, checks::Room::R3, policy::QUEEN),
+                 std::make_tuple(safety::UNCERTAIN_DEAD_END, 19));
+        CHECK(pearls::find_nearest_pearl(m, m.idx(4, 9), 1, body, policy::QUEEN) == std::nullopt);
+        CHECK(pearls::find_remembered_pearl(m, m.idx(4, 9), 1, body, policy::QUEEN) == std::nullopt);
+        CHECK_EQ(veto_map(), (Veto{{nearp, 1 + R()}, {farp, 1 + R()}}));
+    }
+    // Whole path (P4): her head (3,12) in the open rows, tail (2,12); the pearl on the chamber's mouth (4,6) is 7
+    // steps, E then N up the corridor. Her first step E has full room; the end state fills the corridor and reaches
+    // only the chamber, then the fog.
+    pearls::veto.clear();
+    {
+        mapping::Map m = queen_chamber(2, 7);
+        auto body = body_at(m, {{2, 12}, {3, 12}});
+        put_pearl(m, 4, 6);
+        CHECK_EQ(safety::safe_check(m, tiles(m, XYs{{3, 12}, {4, 12}}), {}, 1, false, checks::Room::R3, policy::QUEEN),
+                 safety::ROOM);
+        CHECK_EQ(safety::_safety(m, tiles(m, XYs{{4, 8}, {4, 7}, {4, 6}}), {}, 1, false, checks::Room::R3,
+                                 policy::QUEEN),
+                 std::make_tuple(safety::UNCERTAIN_DEAD_END, 35));
+        CHECK(pearls::find_nearest_pearl(m, m.idx(3, 12), 1, body, policy::QUEEN) == std::nullopt);
+        CHECK_EQ(veto_map(), Veto{});
+    }
+    {
+        mapping::Map m = queen_chamber(3, 5);
+        auto body = body_at(m, {{2, 12}, {3, 12}});
+        const int p = put_pearl(m, 4, 6);
+        CHECK_EQ(safety::_safety(m, tiles(m, XYs{{4, 8}, {4, 7}, {4, 6}}), {}, 1, false, checks::Room::R3,
+                                 policy::QUEEN),
+                 std::make_tuple(safety::UNCERTAIN_DEAD_END, 17));
+        CHECK(pearls::find_nearest_pearl(m, m.idx(3, 12), 1, body, policy::QUEEN) == std::nullopt);
+        CHECK_EQ(veto_map(), (Veto{{p, 1 + R()}}));
+    }
+}
+
+PT_TEST(pearls__41_turn_check_failure_skips_without_veto)
+{
+    // A candidate whose turn plan is empty is skipped this turn, not vetoed, and the next one is taken (spec §6.2).
+    // A pearl's plan can only be empty when stage A takes no step: its last end tried is k = 1, the BFS's first step,
+    // which first_step_avoid (enemy, friendly) and the first-step room rule have already passed with the same checks.
+    // Here the nearer pearl's first step (5,4) is not in view this round.
+    config::DEBUG = true;
+    mapping::Map m = see_all(blank());
+    auto body = body_at(m, SOUTH_TAIL);
+    const int nearer = put_pearl(m, 5, 3);   // 2 N
+    const int farther = put_pearl(m, 8, 5);  // 3 E
+    m.last_seen[static_cast<std::size_t>(m.idx(5, 4))] = 0;
+    movement::TurnPlan plan;
+    auto got = pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body, policy::NORMAL, &plan);
+    CHECK_EQ(idx_of(got), farther);
+    CHECK_EQ(plan.steps, std::vector<int>{E});
+    CHECK_EQ(veto_map(), Veto{});
+    CHECK(!pearls::veto.contains(nearer));
+    const std::vector<PyLogLine> rerank{
+        {std::string("RERANK pearl"), 1, std::string("5,3"), std::string("no_step")}};
+    CHECK(checks::log == rerank);
+    // The remembered search the same: (16,5) 11 E is skipped (its first step (6,5) is out of view this round), not
+    // vetoed, and (5,23) 12 N is taken.
+    checks::log.clear();
+    {
+        fresh_board();
+        auto [r, rbody] = big(10);
+        const int east = put_pearl(r, 16, 5);
+        const int north = put_pearl(r, 5, 23);
+        r.last_seen[static_cast<std::size_t>(r.idx(6, 5))] = 0;
+        got = pearls::find_remembered_pearl(r, r.idx(5, 5), 10, rbody, policy::NORMAL, &plan);
+        CHECK(got.has_value() && std::get<0>(*got) == north && std::get<1>(*got) == 12);
+        CHECK_EQ(plan.steps, std::vector<int>{N});
+        CHECK(!pearls::veto.contains(east));
+        const std::vector<PyLogLine> remembered_rerank{
+            {std::string("RERANK remembered"), 10, std::string("16,5"), std::string("no_step")}};
+        CHECK(checks::log == remembered_rerank);
+    }
+    // A length-1 enemy head next to this turn's end alone only shortens the sprint: E1 flags the 2-step end (5,3)
+    // (the head (6,3) reaches its 4 sides), not the 1-step end (5,4), so the nearer pearl is taken with 1 step.
+    checks::log.clear();
+    fresh_board();
+    mapping::Map e = see_all(blank());
+    e.my_team = 0;
+    auto lbody = body_at(e, {{5, 9}, {5, 8}, {5, 7}, {5, 6}, {5, 5}});   // length 5: 2 free steps
+    const int p = put_pearl(e, 5, 2);                                    // 3 N
+    const int h = e.idx(6, 3);
+    e.occ[static_cast<std::size_t>(h)] = static_cast<int>(mapping::pack_occ(1, 1, 0, 9));   // team 1 head, seen now
+    e.enemy_view.push_back(h);
+    enemy_length::enemies.table.set(9, std::make_tuple(1, false, 1));
+    CHECK(safety::enemy_check(e, e.idx(5, 3), 1, tiles(e, XYs{{5, 8}, {5, 7}, {5, 6}, {5, 5}, {5, 4}}),
+                              checks::Enemy::E1));
+    CHECK(!safety::enemy_check(e, e.idx(5, 4), 1, lbody, checks::Enemy::E1));
+    got = pearls::find_nearest_pearl(e, e.idx(5, 5), 1, lbody, policy::NORMAL, &plan);
+    CHECK_EQ(idx_of(got), p);
+    CHECK_EQ(plan.steps, std::vector<int>{N});
+    CHECK_EQ(plan.next_dir, N);
+    CHECK(checks::log.empty());
 }

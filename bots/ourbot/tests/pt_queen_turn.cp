@@ -92,6 +92,20 @@ PT_TEST(queen_turn__test_pearl_before_exploring)
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // length 3: one free step
 }
 
+PT_TEST(queen_turn__41_remembered_pearl_sends_its_plan)
+{
+    // #41 (not in v22; spec 2026-10-06-sprint-checks-41 §7): the remembered search hands its plan to the pearl block
+    // too (one TurnPlan for both searches). Routes off; one pearl 9 N, out of view, seen 2 rounds ago.
+    hp::ROUTES = false;
+    auto [ct, m, body] = setup(20, 20, BODY3);
+    const int far = m.idx(10, 1);
+    m.pearl[static_cast<std::size_t>(far)] = 1;
+    m.pearl_tiles.insert(far);
+    m.last_seen[static_cast<std::size_t>(far)] = NOW - 2;
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "pearl");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
 PT_TEST(queen_turn__test_route_when_routes_on)
 {
     auto [ct, m, body] = setup(20, 20, BODY3);

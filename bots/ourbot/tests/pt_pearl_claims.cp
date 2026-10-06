@@ -95,7 +95,11 @@ PT_TEST(pearl_claims__test_near_skips_a_claimed_pearl_through_its_round_then_tak
     CHECK_EQ(idx_of(near(m, 10, body)), a);
     pearls::claimed.set(a, 11);   // heard in round 10: rounds 10 and 11
     CHECK_EQ(idx_of(near(m, 10, body)), b);
+    // #41: the board is seen again in each call's round. The pearl comes with this turn's plan now, which walks only
+    // tiles seen this round (spec 2026-10-06-sprint-checks-41 §5, §6.2): seen in round 10, a round-11 call has no step.
+    m.last_seen.assign(static_cast<std::size_t>(m.n), 11);
     CHECK_EQ(idx_of(near(m, 11, body)), b);
+    m.last_seen.assign(static_cast<std::size_t>(m.n), 12);
     CHECK_EQ(idx_of(near(m, 12, body)), a);   // the window is over
 }
 
@@ -134,7 +138,11 @@ PT_TEST(pearl_claims__test_remembered_skips_a_claimed_pearl_through_its_round)
     auto [m, body] = big();
     const int i = put_pearl(m, 16, 5);   // 11 east (PEARL_RADIUS 8)
     pearls::claimed.set(i, 11);
+    // #41: the board is seen again in each call's round. The pearl comes with this turn's plan now, which walks only
+    // tiles seen this round (spec 2026-10-06-sprint-checks-41 §5, §6.2): seen in round 10, a round-12 call has no step.
+    m.last_seen.assign(static_cast<std::size_t>(m.n), 11);
     CHECK(remembered(m, 11, body) == std::nullopt);
+    m.last_seen.assign(static_cast<std::size_t>(m.n), 12);
     auto got = remembered(m, 12, body);
     CHECK(got.has_value() && std::get<0>(*got) == i && std::get<1>(*got) == 11);
 }

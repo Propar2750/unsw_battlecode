@@ -362,6 +362,12 @@ PT_TEST(normal_turn__test_first_turn_of_the_game_is_cheap_too)
     // split, so it plans to the pearl 2 north.
     fresh();
     auto [ct, m, body] = setup(BODY3, {{10, 8}});
+    // #41: the view is seen in this turn's round. setup() sees it in round NOW (350); a sprint only walks tiles seen
+    // this round, so a round-0 turn plans no step: the route was skipped (RERANK route ... no_step) and the pearl only
+    // moved by the step(dirs[0]) override, which the pearl's turn plan replaces (spec 2026-10-06-sprint-checks-41
+    // §6.2, §7). The assertions below are unchanged.
+    for (int& r : m.last_seen)
+        if (r == NOW) r = 0;
     CHECK(in(normal_turn::execute_turn(ct, m, body, 0), {"route", "pearl"}));
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
 }
@@ -785,6 +791,31 @@ PT_TEST(normal_turn__41_send_route_sends_the_plan)
     CHECK(!normal_turn::_send_route(ct, NOW, std::nullopt));
     CHECK(ct.sent.empty());
     CHECK_EQ(normal_turn::pocket_left, 4);   // None: the tag is left as it is
+}
+
+PT_TEST(normal_turn__41_pearl_turn_sends_the_plan)
+{
+    // #41 (not in v22; spec 2026-10-06-sprint-checks-41 §6.2, §7): the pearl block sends the plan the search handed
+    // back, from either search (one TurnPlan for both), and claims the pearl. Routes off, so the pearl block runs.
+    fresh();
+    hp::ROUTES = false;
+    {   // the nearest search: a pearl 2 N
+        auto [ct, m, body] = setup(BODY3, {{10, 8}});
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
+        CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // length 3: one free step
+        CHECK_EQ(intel::board.claims, std::vector<int>{m.idx(10, 8)});
+    }
+    // the remembered search: a pearl 9 N, out of view, seen 2 rounds ago; nothing nearer
+    fresh_board();
+    intel::board.claims.clear();
+    auto [ct, m, body] = setup(BODY3);
+    const int far = m.idx(10, 1);
+    m.pearl[static_cast<std::size_t>(far)] = 1;
+    m.pearl_tiles.insert(far);
+    m.last_seen[static_cast<std::size_t>(far)] = NOW - 2;
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(intel::board.claims, std::vector<int>{far});
 }
 
 PT_TEST(normal_turn__test_first_turn_prefers_a_step_that_does_not_box_in_an_ally)

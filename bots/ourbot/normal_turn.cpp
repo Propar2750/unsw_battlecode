@@ -179,11 +179,13 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             if (_send_route(ct, now, r)) return "route";
         }
         // routes::no_pearl: the plan just run found no candidate, so find_nearest_pearl would return None
+        movement::TurnPlan plan;   // the pearl's turn plan (E1 F1 R1, S7): set only with a pearl, never empty then
         pearls::PearlResult t;
-        if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL);
-        if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL);
-        if (t.has_value()
-            && !movement::sprint(ct, m, tiles, head, std::get<2>(*t), now, {std::get<0>(*t)}, false, POL).empty()) {
+        if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL, &plan);
+        if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL, &plan);
+        if (config::DEBUG) checks::flush_log();   // RERANK pearl / remembered (spec 2026-10-06-sprint-checks-41 §11)
+        if (t.has_value()) {
+            movement::sprint(ct, plan, now);
             _claim(std::get<0>(*t));
             return "pearl";
         }

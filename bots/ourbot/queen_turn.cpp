@@ -70,13 +70,15 @@ static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const s
         }
         // routes.no_pearl: no candidate in the plan just run, so find_nearest_pearl would find
         // none either: skip it (spec docs/specs/2026-10-03-cpu-cuts.md §D2)
+        movement::TurnPlan plan;   // the pearl's turn plan (E4 F0 R3, S2): set only with a pearl, never empty then
         pearls::PearlResult t;
-        if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL);
-        if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL);
-        if (t.has_value() &&
-            !movement::sprint(ct, m, tiles, head, std::get<2>(*t), now, std::set<int>{std::get<0>(*t)}, false, POL)
-                 .empty())
+        if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL, &plan);
+        if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL, &plan);
+        if (config::DEBUG) checks::flush_log();   // RERANK pearl / remembered (spec 2026-10-06-sprint-checks-41 §11)
+        if (t.has_value()) {
+            movement::sprint(ct, plan, now);
             return "pearl";
+        }
         if (hp::EXPLORE) {
             const std::optional<std::vector<int>> p = explorer::explore_dir(m, tiles, head, now, heading, POL);
             if (config::DEBUG) explorer::flush_log();   // EXPLORE black ... (spec 2026-10-05-explore-target)
