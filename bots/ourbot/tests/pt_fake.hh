@@ -10,7 +10,7 @@
 // - pt::dir_between, pt::DIRS, pt::OFF: conftest's helpers.
 // - pt::reset(): every autouse fixture (enemy table, intel board, pearl veto, pearl claims, portal probe) plus
 //   the C++ per-process state that would leak between tests (safety/pathfinding caches, friendly_log,
-//   ally_log, explorer::reset(), actions::_sent, normal_turn/routes/probable globals, merge_target,
+//   ally_log, checks::log, explorer::reset(), actions::_sent, normal_turn/routes/probable globals, merge_target,
 //   symmetry::sym, every hp:: value, config::DEBUG).
 // - PT_TEST(name): TEST(name) with pt::reset() before and after the body; an uncaught exception fails the
 //   test instead of aborting the run.
@@ -21,6 +21,7 @@
 #pragma once
 #include "actions.hpp"
 #include "check.hh"
+#include "checks.hpp"
 #include "communication.hpp"
 #include "config.hpp"
 #include "enemy_length.hpp"
@@ -403,6 +404,7 @@ inline void reset()
     pathfinding::clear_cache();
     explorer::ally_log.clear();
     explorer::reset();                         // blacklist / kept target (spec 2026-10-05-explore-target)
+    checks::log.clear();
     actions::_sent.reset();                    // actions.take() in setup_function
     normal_turn::pocket_left = 0;
     normal_turn::unit_limit = 0;
@@ -413,7 +415,6 @@ inline void reset()
     probable::target = -1;
     probable::blocked = 0;
     probable::blacklist.clear();
-    probable::node_cap = -1;
     symmetry::sym.reset();
     hp_defaults.restore();
     config::DEBUG = false;

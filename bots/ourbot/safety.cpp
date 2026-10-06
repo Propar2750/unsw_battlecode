@@ -99,60 +99,67 @@ std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::Virt
     return {code, count};
 }
 
-// safety.py:139-155
+// safety.py:139-155. Raw codes: nothing rewrites fog any more. The fog rewrite the queen's policy used to force is the
+// level R2's pass rule now; a site that reads codes applies its level's pass rule itself, through checks::level_code
+// (R2: fog is ROOM from QUEEN_FOG_TILES tiles, else DEAD_END) or checks::room_ok.
 std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body_tiles,
-                             const std::vector<int>& path_tiles, int now, bool eat, const policy::Policy& pol)
+                             const std::vector<int>& path_tiles, int now, bool eat, checks::Room level,
+                             const policy::Policy& pol)
 {
     if (body_tiles.empty()) return {DEAD_END, 0};
-    const std::tuple<int, int> res = _raw(m, final_body(body_tiles, path_tiles, eat), now, pol);
-    if (std::get<0>(res) == UNCERTAIN_DEAD_END && !pol.allow_unknown_no_path)
-        return {std::get<1>(res) >= pol.fog_room_tiles ? ROOM : DEAD_END, std::get<1>(res)};
-    return res;
+    // raw: the level's pass rule is the caller's
+    return _raw(m, final_body(body_tiles, path_tiles, eat), now, level, pol);
 }
 
-// safety.py:158-176. The early returns come before _turn_cache (no reset).
-std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now, const policy::Policy& pol)
+// safety.py:158-176. The early returns come before _turn_cache (no reset). The tile goal is the level's.
+std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now, checks::Room level,
+                          const policy::Policy& pol)
 {
     if (final.empty()) return {DEAD_END, 0};
     const int head = final.back();
     if (head < 0) return {DEAD_END, 0};
+    const int room = checks::room_tiles(level);
     auto& cache = _turn_cache(m, now);
     SafetyKey key;
     key.body = final;
-    key.room_tiles = pol.room_tiles;
+    key.room_tiles = room;
     key.cross_portals = pol.cross_portals;
     if (cache.contains(key)) return std::get<std::tuple<int, int>>(cache.get(key));
     const pathfinding::VirtualBody vb(final);
-    const std::tuple<int, int> res = _room_search(m, vb, head, now, 0, pol.room_tiles, pol.cross_portals);
+    const std::tuple<int, int> res = _room_search(m, vb, head, now, 0, room, pol.cross_portals);
     cache.set(key, SafetyVal(res));
     return res;
 }
 
 // safety.py:179-194
 std::tuple<int, int> trap_class(const mapping::Map& m, const std::vector<int>& body_tiles, int now,
-                                const policy::Policy& pol)
+                                checks::Room level, const policy::Policy& pol)
 {
-    return _raw(m, body_tiles, now, pol);
+    return _raw(m, body_tiles, now, level, pol);
 }
 
-// safety.py:197-226
+// safety.py:197-226. The raw code.
 int safe_check(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles,
-               int now, bool eat, const policy::Policy& pol)
+               int now, bool eat, checks::Room level, const policy::Policy& pol)
 {
-    return std::get<0>(_safety(m, body_tiles, path_tiles, now, eat, pol));
+    return std::get<0>(_safety(m, body_tiles, path_tiles, now, eat, level, pol));
 }
 
-// safety.py:234-304. Direction order heading, +1, +3, +2.
-bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, int now, const policy::Policy& pol)
+// safety.py:234-304. Direction order heading, +1, +3, +2. A fog end with ESCAPE_FOG_TILES+ tiles is a way out at R1
+// (a normal dragon's rule; R0 counts as R1, as for the tile goal) only; R2 and R3 need ROOM (the queen's).
+bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, int now, checks::Room level,
+                  const policy::Policy& pol)
 {
     const int L = static_cast<int>(final_tiles.size());
     if (L < 4 || final_tiles[0] < 0) return false;
+    const int room = checks::room_tiles(level);
+    const bool fog_counts = level <= checks::Room::R1;
     auto& cache = _turn_cache(m, now);
     SafetyKey key;
     key.escape = true;
     key.body = final_tiles;
-    key.room_tiles = pol.room_tiles;
-    key.unseen_counts_as_room = pol.unseen_counts_as_room;
+    key.room_tiles = room;
+    key.unseen_counts_as_room = fog_counts;
     key.cross_portals = pol.cross_portals;
     if (cache.contains(key)) return std::get<bool>(cache.get(key));
     const int ch = final_tiles[0];
@@ -185,8 +192,8 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
         const std::vector<int> after = final_body(child, {nxt}, pearl[static_cast<std::size_t>(nxt)] != 0);
         pathfinding::VirtualBody vb(after);
         for (int p : parent) vb.seg.set(p, BLOCKED);
-        const auto [code, count] = _room_search(m, vb, nxt, now, -1, pol.room_tiles, pol.cross_portals);
-        res = code == ROOM || (pol.unseen_counts_as_room && code == UNCERTAIN_DEAD_END && count >= hp::ESCAPE_FOG_TILES);
+        const auto [code, count] = _room_search(m, vb, nxt, now, -1, room, pol.cross_portals);
+        res = code == ROOM || (fog_counts && code == UNCERTAIN_DEAD_END && count >= hp::ESCAPE_FOG_TILES);
         break;
     }
     cache.set(key, SafetyVal(res));
@@ -194,8 +201,10 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
 }
 
 // issue #28 (spec docs/specs/2026-10-04-split-trap.md). escape_check's child/parent build for a child of k
-// segments, but every first step is tried and any way out (room or fog) is enough. Not cached.
-bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, int now, const policy::Policy& pol)
+// segments, but every first step is tried and any way out (room or fog) is enough. Not cached. The level gives the
+// tile goal only.
+bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, int now, checks::Room level,
+                   const policy::Policy& pol)
 {
     if (tiles.empty() || tiles[0] < 0) return false;
     const int n = static_cast<int>(tiles.size());
@@ -220,7 +229,7 @@ bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, 
         const std::vector<int> after = final_body(child, {nxt}, pearl[static_cast<std::size_t>(nxt)] != 0);
         pathfinding::VirtualBody vb(after);
         for (int p : parent) vb.seg.set(p, BLOCKED);
-        const int code = std::get<0>(_room_search(m, vb, nxt, now, -1, pol.room_tiles, pol.cross_portals));
+        const int code = std::get<0>(_room_search(m, vb, nxt, now, -1, checks::room_tiles(level), pol.cross_portals));
         if (code != DEAD_END) return false;               // ROOM, or fog (UNCERTAIN_DEAD_END): a way out
     }
     return true;
@@ -306,18 +315,20 @@ std::set<int> reach_set(const mapping::Map& m, int h, int length, const std::set
     return out;
 }
 
-// safety.py:441-455. occ >> 5: dragon id. None: std::nullopt.
-std::optional<int> reach_length(const mapping::Map& m, int h, const policy::Policy& pol)
+// safety.py:441-455. occ >> 5: dragon id. None: std::nullopt. E2+ fears every head: a head with no record gets the full
+// reach and an unsure length gets QUEEN_UNSURE_EXTRA (spec 2026-10-06-sprint-checks-41 §9).
+std::optional<int> reach_length(const mapping::Map& m, int h, checks::Enemy level)
 {
     const auto& table = enemy_length::enemies.table;
     const int id = m.occ[static_cast<std::size_t>(h)] >> 5;
+    const bool fear_all = level >= checks::Enemy::E2;
     if (!table.contains(id)) {
-        if (pol.fear_all_enemy_heads) return 4 * hp::SPRINT_ATTACK_MAX_STEPS;
+        if (fear_all) return 4 * hp::SPRINT_ATTACK_MAX_STEPS;
         return std::nullopt;
     }
     const auto& rec = table.get(id);                             // (last_seen, sure, est_length_min)
     int length = std::get<2>(rec);
-    if (!std::get<1>(rec)) length += pol.unsure_enemy_extra;
+    if (!std::get<1>(rec) && fear_all) length += hp::QUEEN_UNSURE_EXTRA;
     return length;
 }
 
@@ -395,28 +406,29 @@ bool contains(const std::vector<int>& xs, int x) { return std::find(xs.begin(), 
 }  // namespace
 
 // safety.py:508-604. A head this round flags idx if our turn-start length m.my_length (no pearl eaten on this
-// step counted) is greater than its length and it can reach idx past our body after the step (#26); fear_all
-// skips the length test. The extra dangers come before the no-enemy exit and the cache; the key holds
-// tuple(sorted(ignore_heads)) (a sorted copy, duplicates kept). Early break on the first reaching head.
+// step counted) is greater than its length and it can reach idx past our body after the step (#26); E2+ (fear_all)
+// skips the length test. The extra dangers (E3 sonar reports, E4 portal sides) come before the no-enemy exit and the
+// cache; the key holds the level and tuple(sorted(ignore_heads)) (a sorted copy, duplicates kept). E0 flags nothing.
+// Early break on the first reaching head.
 bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                 const policy::Policy& pol, const std::vector<int>& ignore_heads)
+                 checks::Enemy level, const std::vector<int>& ignore_heads)
 {
-    if (idx < 0) return false;
-    if (pol.avoid_reported_enemies && _report_near(m, idx)
+    if (idx < 0 || level == checks::Enemy::E0) return false;
+    if (level >= checks::Enemy::E3 && _report_near(m, idx)
         && reported_danger(m, idx, post_set_of(m, idx, body_tiles), now))
         return true;
-    if (pol.avoid_portal_tiles && portal_side(m, idx)) return true;
+    if (level >= checks::Enemy::E4 && portal_side(m, idx)) return true;
     const std::vector<int>& enemy_view = m.enemy_view;
     if (enemy_view.empty()) return false;
     enemy_turn(m, now);
     std::vector<int> ignore_sorted(ignore_heads);
     std::sort(ignore_sorted.begin(), ignore_sorted.end());
-    const EnemyKey key{idx, body_tiles, pol.name, ignore_sorted};
+    const EnemyKey key{idx, body_tiles, static_cast<int>(level), ignore_sorted};
     if (_enemy_cache.contains(key)) return _enemy_cache.get(key);
     const std::set<int> post_set = post_set_of(m, idx, body_tiles);
     const std::vector<int>& occ = m.occ;
     const std::vector<int>& last_seen = m.last_seen;
-    const bool fear_all = pol.fear_all_enemy_heads;
+    const bool fear_all = level >= checks::Enemy::E2;
     std::set<int> done;
     bool res = false;
     for (int h : enemy_view) {
@@ -425,7 +437,7 @@ bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>
             || contains(ignore_heads, h))                        // bit 2: is_head
             continue;
         done.insert(h);
-        const std::optional<int> length = reach_length(m, h, pol);
+        const std::optional<int> length = reach_length(m, h, level);
         if (!length) continue;
         if (!fear_all && m.my_length <= *length) continue;  // a tie or a longer enemy is no threat
         if (_can_reach(m, h, idx, *length, post_set, now)) {
@@ -439,7 +451,7 @@ bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>
 
 // safety.py:607-626
 std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<int>& blocked,
-                                 const policy::Policy& pol, const std::vector<int>& ignore_heads)
+                                 checks::Enemy level, const std::vector<int>& ignore_heads)
 {
     const std::vector<int>& occ = m.occ;
     const std::vector<int>& last_seen = m.last_seen;
@@ -450,7 +462,7 @@ std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<
             || last_seen[static_cast<std::size_t>(h)] != now || contains(ignore_heads, h))   // bit 2: is_head
             continue;
         done.insert(h);
-        const std::optional<int> length = reach_length(m, h, pol);
+        const std::optional<int> length = reach_length(m, h, level);
         if (!length) continue;
         out.emplace_back(h, *length, reach_set(m, h, *length, blocked, now));
     }
@@ -460,16 +472,16 @@ std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<
 // safety.py:629-682. enemy_check's rule (turn-start length, #26) on the heads whose reach holds idx. Same cache
 // as enemy_check, key with ignore ().
 bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                     const std::vector<Reach>& reaches, const policy::Policy& pol, bool reported)
+                     const std::vector<Reach>& reaches, checks::Enemy level, bool reported)
 {
-    if (idx < 0) return false;
-    if (reported && ((pol.avoid_reported_enemies && _report_near(m, idx)
+    if (idx < 0 || level == checks::Enemy::E0) return false;
+    if (reported && ((level >= checks::Enemy::E3 && _report_near(m, idx)
                       && reported_danger(m, idx, post_set_of(m, idx, body_tiles), now))
-                     || (pol.avoid_portal_tiles && portal_side(m, idx))))
+                     || (level >= checks::Enemy::E4 && portal_side(m, idx))))
         return true;
     if (m.enemy_view.empty()) return false;
     enemy_turn(m, now);
-    const EnemyKey key{idx, body_tiles, pol.name, {}};
+    const EnemyKey key{idx, body_tiles, static_cast<int>(level), {}};
     if (_enemy_cache.contains(key)) return _enemy_cache.get(key);
     std::vector<std::tuple<int, int>> cands;
     for (const auto& [h, length, reach] : reaches)
@@ -477,7 +489,7 @@ bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<
     bool res = false;
     if (!cands.empty()) {
         const std::set<int> post_set = post_set_of(m, idx, body_tiles);
-        const bool fear_all = pol.fear_all_enemy_heads;
+        const bool fear_all = level >= checks::Enemy::E2;
         for (const auto& [h, length] : cands) {
             if (!fear_all && m.my_length <= length) continue;
             if (_can_reach(m, h, idx, length, post_set, now)) {
@@ -538,11 +550,11 @@ bool portal_check(int d)
 }
 
 // safety.py:735-806. _friendly_heads is snapshot on the turn's first call; friendly_log gets a line only on a
-// cache miss with a True result (DEBUG), before the result is cached.
+// cache miss with a True result (DEBUG), before the result is cached. F0 flags nothing (the queen's level).
 bool friendly_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                    const policy::Policy& pol)
+                    checks::Friendly level)
 {
-    if (!pol.avoid_boxing_allies || !hp::FRIENDLY_CHECK || idx < 0 || m.ally_heads.empty()) return false;
+    if (level == checks::Friendly::F0 || !hp::FRIENDLY_CHECK || idx < 0 || m.ally_heads.empty()) return false;
     if (_friendly_m != &m || _friendly_now != now) {
         _friendly_cache.clear();
         _friendly_heads = _ally_heads(m, now);
@@ -572,8 +584,7 @@ bool friendly_check(const mapping::Map& m, int idx, int now, const std::vector<i
         if (superset) {
             res = true;
             if (config::DEBUG)
-                friendly_log.push_back(PyLogLine{std::string("FRIENDLY"), now, idx,
-                                                 std::to_string(py_mod(h, m.w)) + "," + std::to_string(py_floordiv(h, m.w))});
+                friendly_log.push_back(PyLogLine{std::string("FRIENDLY"), now, idx, m.xy_str(h)});
             break;
         }
     }

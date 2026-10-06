@@ -1,15 +1,16 @@
 // find_nearest_probable_pearl. Spec docs/specs/2026-10-04-probable-pearl.md Part B.
 #include "probable.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "hyperparameters.hpp"
 #include "movement.hpp"
 #include "pathfinding.hpp"
 #include "pearls.hpp"
 #include "policy.hpp"
-#include "safety.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
+#include <string>
 
 namespace probable {
 
@@ -32,32 +33,6 @@ void blacklist_target(unswbc::Controller& ct, int t, int now)
     blacklist.set(t, now + hp::PROBABLE_BLACKLIST_ROUNDS);
     if (config::DEBUG) ct.output_log("PROBABLE blacklist", t);
     drop();
-}
-
-// TOO_COSTLY: one step to the neighbour closest to t by torus distance, only if it is closer than head and the
-// move is legal, not a portal, not flagged by enemy_check / friendly_check and not DEAD_END (a pearl on the
-// neighbour is eaten, #45). Ties go to the lower direction. False (nothing sent) if no neighbour passes.
-bool greedy(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& body_tiles, int head, int t,
-            int now)
-{
-    const int here = pathfinding::torus_dist(m, head, t);
-    int best = -1, best_dist = std::numeric_limits<int>::max();
-    for (int d = 0; d < 4; ++d) {
-        const int n = m.nbr.at(static_cast<std::size_t>(head * 4 + d));
-        if (n < 0) continue;
-        const int nd = pathfinding::torus_dist(m, n, t);
-        if (nd >= here || nd >= best_dist) continue;
-        if (!movement::can_move(m, head, d, now, POL) || safety::portal_check(d)
-            || safety::enemy_check(m, n, now, body_tiles, POL) || safety::friendly_check(m, n, now, body_tiles, POL)
-            || safety::safe_check(m, body_tiles, {n}, now, py_at(m.pearl, n) != 0, POL) == safety::DEAD_END)
-            continue;
-        best = d;
-        best_dist = nd;
-    }
-    if (best < 0) return false;
-    if (config::DEBUG) ct.output_log("PROBABLE greedy", t, best);
-    movement::step(ct, m, head, best, now, POL);
-    return true;
 }
 }  // namespace
 
@@ -133,17 +108,32 @@ bool act(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& 
             ct.output_log("PROBABLE target", target, rule(m, head, target, now, length) == SPAWN ? "i" : "ii",
                           pathfinding::torus_dist(m, head, target));
     }
-    const int cap = node_cap >= 0 ? node_cap : m.w * m.h;
-    const auto [code, path] = pathfinding::astar(m, head, target, now, 0, cap);
+    // no node cap (spec 2026-10-06-sprint-checks-41 §6.4): A* closes each tile once, so the old cap of w * h never
+    // bit and TOO_COSTLY can't come back
+    const auto [code, path] = pathfinding::astar(m, head, target, now, 0, -1);
     if (code == pathfinding::FOUND) {
-        blocked = 0;
-        // {target}: the pacing rule, as every other pearl sprint (a no-op today: a sprint only enters tiles seen this
-        // round, and the target is out of view)
-        return !movement::sprint(ct, m, body_tiles, head, path.value(), now, {target}, true, POL).empty();
+        // S9 (spec §6.4): this turn's sprint must pass full(NORMAL) = E1 F1 R1; else it counts as blocked. {target}:
+        // the pacing rule, as every other pearl sprint (rarely fires: a sprint only enters tiles seen this round, and
+        // the target is out of view)
+        const movement::TurnPlan plan =
+            movement::plan_turn(m, body_tiles, head, path.value(), now, {target}, checks::full(POL), POL);
+        if (!plan.steps.empty()) {
+            blocked = 0;
+            movement::sprint(ct, plan, now);
+            return true;
+        }
+        const int t = target;
+        blocked += 1;   // path found, no end passes: wait it out on fallback moves, as for a dragon cut-off
+        if (config::DEBUG) {
+            ct.output_log("RERANK probable", now, m.xy_str(t), checks::fail_str(plan.failed));
+            ct.output_log("PROBABLE blocked", t, blocked);
+        }
+        if (blocked >= hp::PROBABLE_BLOCKED_TURNS) blacklist_target(ct, t, now);
+        return false;
     }
     if (code == pathfinding::UNREACHABLE) {
         const int t = target;
-        if (std::get<0>(pathfinding::astar(m, head, t, now, 0, cap, true)) == pathfinding::UNREACHABLE) {
+        if (std::get<0>(pathfinding::astar(m, head, t, now, 0, -1, true)) == pathfinding::UNREACHABLE) {
             if (config::DEBUG) ct.output_log("PROBABLE wall", t);
             blacklist_target(ct, t, now);
             return false;
@@ -153,7 +143,7 @@ bool act(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& 
         if (blocked >= hp::PROBABLE_BLOCKED_TURNS) blacklist_target(ct, t, now);
         return false;
     }
-    return greedy(ct, m, body_tiles, head, target, now);   // TOO_COSTLY; blocked unchanged
+    return false;   // TOO_COSTLY: unreachable without a node cap
 }
 
 }  // namespace probable

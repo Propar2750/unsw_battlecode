@@ -76,8 +76,8 @@ PT_TEST(queen_policy__test_queen_needs_40_tiles_of_room)
         carve(m, open_xy);
         const auto body = tiles(m, Tiles{{0, 1}, {1, 1}, {2, 1}});
         safety::clear_cache();
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), code);
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, QUEEN), code);
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, checks::Room::R1, NORMAL), code);
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, checks::Room::R2, QUEEN), code);
     }
 }
 
@@ -92,16 +92,28 @@ PT_TEST(queen_policy__test_queen_reads_unknown_no_path_as_no_way_back)
     carve(m, open_xy, {{8, 7, S}});
     const auto body = tiles(m, Tiles{{2, 5}, {3, 5}, {4, 5}});
     const auto path = tiles(m, Tiles{{5, 5}, {6, 5}, {7, 5}});
-    CHECK_EQ(safety::safe_check(m, body, path, NOW, true, NORMAL), safety::UNCERTAIN_DEAD_END);
-    CHECK_EQ(safety::safe_check(m, body, path, NOW, true, QUEEN), safety::DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, path, NOW, true, checks::Room::R1, NORMAL), safety::UNCERTAIN_DEAD_END);
+    // #41: safety returns the raw fog now; the queen's level R2 reads it as DEAD_END (too few tiles before the fog)
+    const auto [raw, cnt] = safety::_safety(m, body, path, NOW, true, checks::Room::R2, QUEEN);
+    CHECK_EQ(checks::level_code(checks::Room::R2, raw, cnt), safety::DEAD_END);
 }
 
 PT_TEST(queen_policy__test_queen_escape_check_never_counts_fog)
 {
     fresh();
     auto [m, F] = fog_strip(hp::ESCAPE_FOG_TILES + 1);
-    CHECK(safety::escape_check(m, F, 1, NORMAL) == true);
-    CHECK(safety::escape_check(m, F, 1, QUEEN) == false);
+    CHECK(safety::escape_check(m, F, 1, checks::Room::R1, NORMAL) == true);
+    CHECK(safety::escape_check(m, F, 1, checks::Room::R2, QUEEN) == false);
+}
+
+// spec 2026-10-06-sprint-checks-41 §9: R0 never reaches escape_check live; passed, it counts as R1 (a fog end with
+// ESCAPE_FOG_TILES+ tiles is a way out), and R3 is as R2 (ROOM only)
+PT_TEST(queen_policy__41_escape_check_counts_r0_as_r1_and_r3_as_r2)
+{
+    fresh();
+    auto [m, F] = fog_strip(hp::ESCAPE_FOG_TILES + 1);
+    CHECK(safety::escape_check(m, F, 1, checks::Room::R0, NORMAL) == true);
+    CHECK(safety::escape_check(m, F, 1, checks::Room::R3, QUEEN) == false);
 }
 
 PT_TEST(queen_policy__test_queen_fears_a_head_longer_than_us)
@@ -109,8 +121,8 @@ PT_TEST(queen_policy__test_queen_fears_a_head_longer_than_us)
     auto [m, body, idx] = enemy_board();
     enemy_head(m, 6, 5);                                           // next to the step
     enemy_length::enemies.table.set(9, {NOW, true, 10});           // longer than us
-    CHECK(!safety::enemy_check(m, idx, NOW, body, NORMAL));        // #26: our turn-start length 3 <= 10
-    CHECK(safety::enemy_check(m, idx, NOW, body, QUEEN));
+    CHECK(!safety::enemy_check(m, idx, NOW, body, checks::Enemy::E1));   // #26: our turn-start length 3 <= 10
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4));
 }
 
 PT_TEST(queen_policy__test_queen_adds_4_to_an_unsure_length)
@@ -118,16 +130,16 @@ PT_TEST(queen_policy__test_queen_adds_4_to_an_unsure_length)
     auto [m, body, idx] = enemy_board();
     enemy_head(m, 7, 5);                                           // 2 steps from the step
     enemy_length::enemies.table.set(9, {NOW, false, 2});           // "at least 2": 1 free step, can't pay a 2nd
-    CHECK(!safety::enemy_check(m, idx, NOW, body, NORMAL));
-    CHECK(safety::enemy_check(m, idx, NOW, body, QUEEN));          // 2 + 4 = 6: 2 free steps
+    CHECK(!safety::enemy_check(m, idx, NOW, body, checks::Enemy::E1));
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4));   // 2 + 4 = 6: 2 free steps
 }
 
 PT_TEST(queen_policy__test_queen_assumes_full_reach_for_an_unmeasured_enemy)
 {
     auto [m, body, idx] = enemy_board();
     enemy_head(m, 8, 5);                                           // 3 steps away, no length record
-    CHECK(!safety::enemy_check(m, idx, NOW, body, NORMAL));
-    CHECK(safety::enemy_check(m, idx, NOW, body, QUEEN));
+    CHECK(!safety::enemy_check(m, idx, NOW, body, checks::Enemy::E1));
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4));
 }
 
 PT_TEST(queen_policy__test_queen_treats_an_unknown_portal_as_unsafe)
@@ -139,8 +151,10 @@ PT_TEST(queen_policy__test_queen_treats_an_unknown_portal_as_unsafe)
     CHECK_EQ(movement::why_not(m, head, N, NOW, NORMAL), std::string(""));
     CHECK_EQ(movement::why_not(m, head, N, NOW, QUEEN), std::string("portal"));
     const auto body = tiles(m, Tiles{{5, 7}, {5, 6}, {5, 5}});
-    CHECK_EQ(movement::sprint_steps(m, body, head, {N}, NOW, {}, false, NORMAL), (std::vector<int>{N}));
-    CHECK_EQ(movement::sprint_steps(m, body, head, {N}, NOW, {}, false, QUEEN), (std::vector<int>{}));
+    CHECK_EQ(movement::plan_turn(m, body, head, {N}, NOW, {}, checks::no_room(NORMAL), NORMAL).steps,
+             (std::vector<int>{N}));
+    CHECK_EQ(movement::plan_turn(m, body, head, {N}, NOW, {}, checks::no_room(QUEEN), QUEEN).steps,
+             (std::vector<int>{}));
 }
 
 PT_TEST(queen_policy__test_queen_never_trades_as_a_last_resort)
@@ -182,13 +196,16 @@ PT_TEST(queen_policy__test_queen_counts_wide_fog_as_room)
     };
     {
         auto [m, body] = corridor(31);                             // 28 tiles reached, then fog
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), safety::UNCERTAIN_DEAD_END);
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, QUEEN), safety::ROOM);   // >= QUEEN_FOG_TILES (25): wide fog
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, checks::Room::R1, NORMAL), safety::UNCERTAIN_DEAD_END);
+        // #41: the raw fog, read through R2 (the queen's level), as the old rewrite did
+        const auto [raw, cnt] = safety::_safety(m, body, {}, NOW, true, checks::Room::R2, QUEEN);
+        CHECK_EQ(checks::level_code(checks::Room::R2, raw, cnt), safety::ROOM);   // >= QUEEN_FOG_TILES (25): wide fog
     }
     {
         auto [m, body] = corridor(20);                             // 17 tiles, then fog
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), safety::UNCERTAIN_DEAD_END);
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, QUEEN), safety::DEAD_END);   // too little known before the fog
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, checks::Room::R1, NORMAL), safety::UNCERTAIN_DEAD_END);
+        const auto [raw, cnt] = safety::_safety(m, body, {}, NOW, true, checks::Room::R2, QUEEN);   // #41: as above
+        CHECK_EQ(checks::level_code(checks::Room::R2, raw, cnt), safety::DEAD_END);   // too little known before the fog
     }
 }
 
@@ -198,7 +215,7 @@ PT_TEST(queen_policy__test_enemy_check_can_ignore_a_head)
     enemy_head(m, 6, 5);                                           // next to the step
     enemy_length::enemies.table.set(9, {NOW, true, 2});
     const int h = m.idx(6, 5);
-    CHECK(safety::enemy_check(m, idx, NOW, body, QUEEN));
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4));
     safety::clear_cache();
-    CHECK(!safety::enemy_check(m, idx, NOW, body, QUEEN, {h}));
+    CHECK(!safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4, {h}));
 }

@@ -32,9 +32,11 @@ std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std:
 // ahead. True if the split was sent; sets the pocket tag from r.kind and the claims (issue #43) as _send_route would.
 bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int now,
                          const routes::Route& r);
-// normal_turn.py:369. True if route r (nullopt = None) was sent; sets the pocket tag from r.kind.
-bool _send_route(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
-                 const std::optional<routes::Route>& r, bool friendly = true);
+// normal_turn.py:369. True if route r (nullopt = None) was sent; sets the pocket tag from r.kind. #41 (spec
+// 2026-10-06-sprint-checks-41 §7): sends r->turn as it is, the plan routes::plan verified with the levels its case
+// needs (so no friendly flag here); plan never returns an empty one. nullopt, or a hand-built route with an empty
+// turn: false, nothing is sent, claimed or tagged (pocket_left and the probe's next_dir stay as they were).
+bool _send_route(unswbc::Controller& ct, int now, const std::optional<routes::Route>& r);
 // normal_turn.py:401. intel::board.claims = {idx} if hp::PEARL_CLAIMS.
 void _claim(int idx);
 // Issue #43: if hp::PEARL_CLAIMS, claims every target of a POCKET route (hp::POCKET_CLAIM_ALL), else targets[0].

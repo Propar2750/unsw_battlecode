@@ -1,5 +1,7 @@
 // policy.py:78-81. hp:: are inline variables with constant initialisers (constant-initialised before
-// any dynamic initialisation), so reading them here at static-init time is safe.
+// any dynamic initialisation), so reading them here at static-init time is safe. A Policy holds only the movement
+// and split knobs (spec 2026-10-06-sprint-checks-41 §10); the enemy, friendly and room rules are checks:: levels,
+// and their hp knobs (ROOM_TILES, QUEEN_ROOM_TILES, QUEEN_FOG_TILES, QUEEN_UNSURE_EXTRA) are read when a check runs.
 #include "policy.hpp"
 #include "helper.hpp"
 #include "hyperparameters.hpp"
@@ -7,10 +9,8 @@
 
 namespace policy {
 
-const Policy NORMAL{"NORMAL", true, true, hp::ROOM_TILES, true, true, 0, true, false, 0, false,
-                    unswbc::Constants::VISION_RADIUS, true, false, true, hp::EXPLORE_ALLY_PENALTY};
-const Policy QUEEN{"QUEEN", true, false, hp::QUEEN_ROOM_TILES, false, false, hp::QUEEN_FOG_TILES, false, true,
-                   hp::QUEEN_UNSURE_EXTRA, true, hp::QUEEN_SPRINT_RADIUS, false, true, false, 0};
+const Policy NORMAL{"NORMAL", true, true, true, unswbc::Constants::VISION_RADIUS, true, hp::EXPLORE_ALLY_PENALTY};
+const Policy QUEEN{"QUEEN", true, false, false, hp::QUEEN_SPRINT_RADIUS, false, 0};
 
 }  // namespace policy
 
@@ -18,12 +18,11 @@ namespace policy {
 
 namespace {
 
-constexpr int N_FIELDS = 16;
-// policy.py:34-51 (_fields), in order.
+constexpr int N_FIELDS = 7;
+// policy.py:34-51 (_fields), in order, less the enemy, friendly and room rules (checks::Enemy / Friendly / Room
+// levels now, #41).
 const char* const FIELD_NAMES[N_FIELDS] = {
-    "name", "may_split", "may_trade", "room_tiles", "unseen_counts_as_room", "allow_unknown_no_path",
-    "fog_room_tiles", "cross_unknown_portals", "fear_all_enemy_heads", "unsure_enemy_extra",
-    "avoid_reported_enemies", "sprint_radius", "cross_portals", "avoid_portal_tiles", "avoid_boxing_allies",
+    "name", "may_split", "may_trade", "cross_unknown_portals", "sprint_radius", "cross_portals",
     "explore_ally_penalty"};
 
 using FieldRef = std::variant<std::string*, bool*, int*>;
@@ -34,19 +33,10 @@ FieldRef field_ref(Policy& p, int i)
         case 0: return &p.name;
         case 1: return &p.may_split;
         case 2: return &p.may_trade;
-        case 3: return &p.room_tiles;
-        case 4: return &p.unseen_counts_as_room;
-        case 5: return &p.allow_unknown_no_path;
-        case 6: return &p.fog_room_tiles;
-        case 7: return &p.cross_unknown_portals;
-        case 8: return &p.fear_all_enemy_heads;
-        case 9: return &p.unsure_enemy_extra;
-        case 10: return &p.avoid_reported_enemies;
-        case 11: return &p.sprint_radius;
-        case 12: return &p.cross_portals;
-        case 13: return &p.avoid_portal_tiles;
-        case 14: return &p.avoid_boxing_allies;
-        case 15: return &p.explore_ally_penalty;
+        case 3: return &p.cross_unknown_portals;
+        case 4: return &p.sprint_radius;
+        case 5: return &p.cross_portals;
+        case 6: return &p.explore_ally_penalty;
     }
     throw std::out_of_range("Policy field index");
 }
@@ -121,13 +111,9 @@ Policy Policy::_replace(const std::vector<std::pair<std::string, PolicyValue>>& 
 
 bool Policy::operator==(const Policy& o) const
 {
-    return name == o.name && may_split == o.may_split && may_trade == o.may_trade && room_tiles == o.room_tiles &&
-           unseen_counts_as_room == o.unseen_counts_as_room && allow_unknown_no_path == o.allow_unknown_no_path &&
-           fog_room_tiles == o.fog_room_tiles && cross_unknown_portals == o.cross_unknown_portals &&
-           fear_all_enemy_heads == o.fear_all_enemy_heads && unsure_enemy_extra == o.unsure_enemy_extra &&
-           avoid_reported_enemies == o.avoid_reported_enemies && sprint_radius == o.sprint_radius &&
-           cross_portals == o.cross_portals && avoid_portal_tiles == o.avoid_portal_tiles &&
-           avoid_boxing_allies == o.avoid_boxing_allies && explore_ally_penalty == o.explore_ally_penalty;
+    return name == o.name && may_split == o.may_split && may_trade == o.may_trade &&
+           cross_unknown_portals == o.cross_unknown_portals && sprint_radius == o.sprint_radius &&
+           cross_portals == o.cross_portals && explore_ally_penalty == o.explore_ally_penalty;
 }
 
 std::size_t Policy::hash() const
@@ -135,11 +121,8 @@ std::size_t Policy::hash() const
     // Any hash consistent with __eq__ (Python's is hash-seed dependent and never observable): mix every field.
     std::size_t h = std::hash<std::string>{}(name);
     auto mix = [&h](std::size_t x) { h ^= x + static_cast<std::size_t>(0x9e3779b9u) + (h << 6) + (h >> 2); };
-    mix(may_split); mix(may_trade); mix(static_cast<std::size_t>(room_tiles));
-    mix(unseen_counts_as_room); mix(allow_unknown_no_path); mix(static_cast<std::size_t>(fog_room_tiles));
-    mix(cross_unknown_portals); mix(fear_all_enemy_heads); mix(static_cast<std::size_t>(unsure_enemy_extra));
-    mix(avoid_reported_enemies); mix(static_cast<std::size_t>(sprint_radius)); mix(cross_portals);
-    mix(avoid_portal_tiles); mix(avoid_boxing_allies); mix(static_cast<std::size_t>(explore_ally_penalty));
+    mix(may_split); mix(may_trade); mix(cross_unknown_portals); mix(static_cast<std::size_t>(sprint_radius));
+    mix(cross_portals); mix(static_cast<std::size_t>(explore_ally_penalty));
     return h;
 }
 

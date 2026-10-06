@@ -69,7 +69,7 @@ std::tuple<int, int, int, int> seeded_choose(const mapping::Map& m,
     for (const auto& [t, d, steps, code, reached] : cands) {
         safety::SafetyKey key;
         key.body = {t};
-        key.room_tiles = defense::POL.room_tiles;
+        key.room_tiles = checks::room_tiles(checks::Room::R3);   // #41: the level defense reads trap classes at
         key.cross_portals = defense::POL.cross_portals;
         cache.set(key, safety::SafetyVal(std::make_tuple(code, reached)));
         ends.set(t, defense::End{std::vector<int>(static_cast<std::size_t>(steps), N), {}, {t}});
@@ -121,7 +121,8 @@ PT_TEST(defense__test_room_beats_fog_that_is_only_maybe_room)
     for (int y : {8, 9, 11, 12}) walls.insert({11, y, E});   // (11, 10) stays open: the enemy's one step
     auto [ct, m, body] = setup(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, walls, {{9, {true, 2}}});
     auto ends = defense::end_tiles(m, body.tiles, m.idx(10, 10), NOW, 3);
-    CHECK_EQ(std::get<0>(safety::trap_class(m, std::get<2>(ends.get(m.idx(9, 10))), NOW, defense::POL)),
+    CHECK_EQ(std::get<0>(safety::trap_class(m, std::get<2>(ends.get(m.idx(9, 10))), NOW, checks::Room::R3,
+                                            defense::POL)),
              safety::UNCERTAIN_DEAD_END);
     CHECK(defense::defend(ct, m, body, NOW) == true);
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));

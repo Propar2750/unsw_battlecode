@@ -148,6 +148,10 @@ TEST(queen_turn_first_call_of_a_fresh_process_plans_to_a_pearl)
     pt::reset();
     fresh();
     mapping::Map m = open_board();
+    // #41: seen in this turn's round (open_board() is round 7, the call round 0): a sprint only walks tiles seen this
+    // round, so the route planned no step and only moved by the step(dirs[0]) override #41 removes (spec
+    // 2026-10-06-sprint-checks-41 §1-2). The assertions below are unchanged.
+    m.last_seen.assign(static_cast<std::size_t>(m.n), 0);
     const int pearl = m.idx(7, 5);
     m.pearl[static_cast<std::size_t>(pearl)] = 1;
     m.pearl_tiles.insert(pearl);

@@ -5,6 +5,7 @@
 #include "actions.hpp"
 #include "communication.hpp"
 #include "config.hpp"
+#include "enemy_length.hpp"
 #include "explorer.hpp"
 #include "fallback.hpp"
 #include "intel.hpp"
@@ -20,6 +21,7 @@
 #include "safety.hpp"
 #include "selfbody.hpp"
 #include "splitting.hpp"
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -99,14 +101,17 @@ struct StepP {
     FakeCt ct;
 };
 
-// A non-first normal turn on board(): head (5, 5) facing N, neck S, portal N; peers as read sets them.
-StepP step_p(int our_len, const Peers& peers, const std::vector<int>& kelp_dirs = {})
+// A non-first normal turn on board(): head (5, 5) facing N, neck S, portal N; peers as read sets them. edit(map)
+// changes the board (dragons, kelp) before the turn.
+StepP step_p(int our_len, const Peers& peers, const std::vector<int>& kelp_dirs = {},
+             const std::function<void(mapping::Map&)>& edit = {})
 {
     actions::take();
     safety::clear_cache();
     pathfinding::clear_cache();
     B b = board();
     for (int d : kelp_dirs) b.m.set_edge(b.h, d, 2, -1);
+    if (edit) edit(b.m);
     std::vector<int> tiles;
     for (int i = our_len - 1; i >= 0; --i) tiles.push_back(b.m.idx(5, 5 + i));   // tail first, head last
     stamp_self(b.m, tiles);
@@ -353,7 +358,8 @@ PT_TEST(portalprobe__test_sprint_sets_next_dir_to_first_unsent_step)
     FakeCt ct(16, 16, {5, 5}, 3, 5);
     const std::vector<int> tiles{m.idx(5, 7), m.idx(5, 6), h};
     const std::vector<int> path{N, N, N, E};
-    const auto sent = movement::sprint(ct, m, tiles, h, path, NOW, {}, false, policy::NORMAL);
+    const auto sent = movement::sprint(
+        ct, movement::plan_turn(m, tiles, h, path, NOW, {}, checks::no_room(policy::NORMAL), policy::NORMAL), NOW);
     CHECK_EQ(portalprobe::probe.next_dir, sent.size() < 4 ? path[sent.size()] : -1);
     CHECK(sent.size() < 4u && portalprobe::probe.next_dir != -1);
 }
@@ -366,7 +372,10 @@ PT_TEST(portalprobe__test_sprint_whole_path_sent_next_dir_none)
     stamp_self(m, {m.idx(5, 7), m.idx(5, 6), h});
     FakeCt ct(16, 16, {5, 5}, 3, 5);
     portalprobe::probe.next_dir = 2;
-    movement::sprint(ct, m, {m.idx(5, 7), m.idx(5, 6), h}, h, {N}, NOW, {}, false, policy::NORMAL);
+    movement::sprint(ct,
+                     movement::plan_turn(m, {m.idx(5, 7), m.idx(5, 6), h}, h, {N}, NOW, {},
+                                         checks::no_room(policy::NORMAL), policy::NORMAL),
+                     NOW);
     CHECK_EQ(portalprobe::probe.next_dir, -1);
 }
 
@@ -533,6 +542,39 @@ PT_TEST(portalprobe__test_step_p_aside_prefers_a_step_that_is_not_an_avoided_por
     CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
 }
 
+// N5 (spec 2026-10-06-sprint-checks-41 §8): the aside step is the first legal one, in heading order, that
+// checks(with_portal(no_room(NORMAL))) passes: no avoided portal, no enemy head reaching it (E1), no ally closed in
+// (F1). Here: head (5, 5) facing N, the peer walls N, our neck is S: the legal steps are E (6, 5), then W (4, 5).
+PT_TEST(portalprobe__41_step_p_aside_skips_a_step_an_enemy_reaches_or_that_boxes_an_ally)
+{
+    const Peers peers = {{N, 3, 0, 1}};
+    // an enemy head of length 1 (ours is 5): it reaches the tiles next to it
+    auto enemy = [](mapping::Map& m, int x, int y) {
+        const int i = m.idx(x, y);
+        m.occ[static_cast<std::size_t>(i)] = static_cast<int>(mapping::pack_occ(1, 1, 0, 9));
+        m.enemy_view.push_back(i);
+        enemy_length::enemies.table.set(9, {NOW, true, 1});
+    };
+    // an ally head (7, 5), body (8, 5), kelp N and S: (6, 5), E's tile, is its last open side
+    auto boxing_ally = [](mapping::Map& m) {
+        const int h = m.idx(7, 5);
+        m.occ[static_cast<std::size_t>(h)] = static_cast<int>(mapping::pack_occ(0, 1, 0, 6));
+        m.occ[static_cast<std::size_t>(m.idx(8, 5))] = static_cast<int>(mapping::pack_occ(0, 0, 0, 6));
+        m.ally_heads.push_back(h);
+        m.set_edge(h, N, 2, -1);
+        m.set_edge(h, S, 2, -1);
+    };
+    CHECK_EQ(step_p(5, peers).ct.sent, (Strs{"MOVE E"}));   // nothing in the way
+    CHECK_EQ(step_p(5, peers, {}, [&](mapping::Map& m) { enemy(m, 7, 5); }).ct.sent, (Strs{"MOVE W"}));
+    CHECK_EQ(step_p(5, peers, {}, boxing_ally).ct.sent, (Strs{"MOVE W"}));
+    // every legal step flagged (E closes the ally in, W is next to an enemy head): the first legal one, E
+    CHECK_EQ(step_p(5, peers, {}, [&](mapping::Map& m) {
+                 boxing_ally(m);
+                 enemy(m, 3, 5);
+             }).ct.sent,
+             (Strs{"MOVE E"}));
+}
+
 PT_TEST(portalprobe__test_step_p_debug_logs_run)
 {
     config::DEBUG = true;
@@ -552,7 +594,7 @@ PT_TEST(portalprobe__test_step_p_debug_logs_run)
     }
 }
 
-PT_TEST(portalprobe__test_sprint_steps_unknown_exit_first_step_respects_wall)
+PT_TEST(portalprobe__test_sprint_unknown_exit_first_step_respects_wall)
 {
     mapping::Map m = see_all(blank(16, 16, NOW));
     m.my_team = 0;
@@ -560,7 +602,8 @@ PT_TEST(portalprobe__test_sprint_steps_unknown_exit_first_step_respects_wall)
     const std::vector<int> tiles{m.idx(5, 7), m.idx(5, 6), h};
     stamp_self(m, tiles);
     m.set_edge(h, N, 3, 9);   // unknown exit
-    CHECK_EQ(movement::sprint_steps(m, tiles, h, {N}, NOW, {}, false, policy::NORMAL), (std::vector<int>{N}));
+    const checks::Spec spec = checks::no_room(policy::NORMAL);   // the levels the sprint tests ran with before #41
+    CHECK_EQ(movement::plan_turn(m, tiles, h, {N}, NOW, {}, spec, policy::NORMAL).steps, (std::vector<int>{N}));
     portalprobe::probe.wall_dirs = {N};
-    CHECK_EQ(movement::sprint_steps(m, tiles, h, {N}, NOW, {}, false, policy::NORMAL), std::vector<int>{});
+    CHECK_EQ(movement::plan_turn(m, tiles, h, {N}, NOW, {}, spec, policy::NORMAL).steps, std::vector<int>{});
 }

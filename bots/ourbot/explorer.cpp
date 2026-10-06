@@ -1,5 +1,6 @@
 // Port of explorer.py. Spec docs/specs/cpp-port/explorer.md.
 #include "explorer.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "hyperparameters.hpp"
 #include "intel.hpp"
@@ -15,12 +16,6 @@
 namespace explorer {
 
 namespace {
-// "x,y" of tile idx, for the DEBUG lines.
-std::string _xy(const mapping::Map& m, int idx)
-{
-    return std::to_string(idx % m.w) + "," + std::to_string(idx / m.w);
-}
-
 // Spec 2026-10-05-explore-target A.5: drops the keys whose window is over (until <= now). A key whose until is
 // later than now (still blacklisted, or a test going back in time) stays.
 void _prune(int now)
@@ -58,7 +53,7 @@ void _blacklist_dir(const mapping::Map& m, const std::vector<Cand>& cands, const
     for (const Key& k : keys) _blacklist(k, now + rounds);
     if (config::DEBUG)
         ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE black")), PyLogItem(now),
-                                     PyLogItem(_xy(m, key.first)), PyLogItem(key.second),
+                                     PyLogItem(m.xy_str(key.first)), PyLogItem(key.second),
                                      PyLogItem(static_cast<int>(keys.size())),
                                      PyLogItem(std::string(why == STEP_PROBE ? "probe" : "noway"))});
 }
@@ -87,14 +82,39 @@ int _ranked(const mapping::Map& m, const Cand& c, int head, const std::vector<in
 }
 
 // The path to candidate (idx, cross): s's path to idx (none for the head tile), then the crossing step if any.
-// Records the candidate as the target of round now (spec B.4).
-std::vector<int> _take(const pathfinding::Search* s, int idx, int cross, int head, int now)
+std::vector<int> _path(const pathfinding::Search* s, int idx, int cross, int head)
 {
     std::vector<int> path;
     if (idx != head) path = s->path(idx).value();
     if (cross >= 0) path.push_back(cross);
+    return path;
+}
+
+// Records candidate (idx, cross) as the target of round now (spec B.4): only the candidate explore returns.
+void _record(int idx, int cross, int now)
+{
     target = Key(idx, cross);
     target_round = now;
+}
+
+// Spec 2026-10-06-sprint-checks-41 §6.3: a candidate whose first step is STEP_OK goes out only if this turn's sprint
+// along its path passes (fog_ok: the queen's R2); an empty plan skips it this turn (no blacklist, its first direction
+// not rejected). DEBUG: "RERANK explore <round> <x,y> <cross> <failed checks>" (spec §11).
+std::optional<std::vector<int>> _try(const mapping::Map& m, const std::vector<int>& body_tiles,
+                                     const pathfinding::Search* s, int idx, int cross, int head, int now,
+                                     const policy::Policy& pol, movement::TurnPlan* turn)
+{
+    std::vector<int> path = _path(s, idx, cross, head);
+    movement::TurnPlan plan = movement::plan_turn(m, body_tiles, head, path, now, {}, checks::fog_ok(pol), pol);
+    if (plan.steps.empty()) {
+        if (config::DEBUG)
+            ally_log.push_back(PyLogLine{PyLogItem(std::string("RERANK explore")), PyLogItem(now),
+                                         PyLogItem(m.xy_str(idx)), PyLogItem(cross),
+                                         PyLogItem(checks::fail_str(plan.failed))});
+        return std::nullopt;
+    }
+    _record(idx, cross, now);
+    if (turn) *turn = std::move(plan);
     return path;
 }
 }  // namespace
@@ -167,16 +187,16 @@ int _refusal(const mapping::Map& m, const std::vector<int>& body_tiles, int head
     if (safety::portal_check(d)) return STEP_PROBE;                  // the probe's avoid_dirs
     const int nxt = m.nbr[static_cast<std::size_t>(head * 4 + d)];
     if (nxt == -2) return STEP_OK;                                   // a crossing: no safety checks
-    if (safety::enemy_check(m, nxt, now, body_tiles, pol)            // cheaper than safe_check, so first
-        || safety::friendly_check(m, nxt, now, body_tiles, pol))
-        return STEP_REFUSED;
-    if (safety::safe_check(m, body_tiles, {nxt}, now, py_at(m.pearl, nxt) != 0, pol) == safety::DEAD_END)
-        return STEP_DEAD_END;                                        // #45: a pearl on the step keeps the tail
+    // spec 2026-10-06-sprint-checks-41 §6.3 (P6): one checks() on the body after the step (#45: a pearl on it keeps
+    // the tail); every check runs, enemy / friendly decide first
+    const checks::Result r = checks::checks(m, checks::fog_ok(pol), body_tiles, head, d, now, pol);
+    if (r.failed & (checks::FAIL_ENEMY | checks::FAIL_FRIENDLY)) return STEP_REFUSED;
+    if (r.failed & checks::FAIL_ROOM) return STEP_DEAD_END;          // R1: DEAD_END; the queen's R2: also fog < 25
     return STEP_OK;
 }
 
 std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
-                                            int now, int heading, const policy::Policy& pol)
+                                            int now, int heading, const policy::Policy& pol, movement::TurnPlan* turn)
 {
     if (head < 0 || body_tiles.empty()) return std::nullopt;
     _prune(now);
@@ -222,18 +242,23 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
         if (d_best && *d_best <= d_t - hp::EXPLORE_STICKY_MARGIN) {
             if (config::DEBUG)
                 ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE switch")), PyLogItem(now),
-                                             PyLogItem(_xy(m, kidx)), PyLogItem(std::string("->")),
-                                             PyLogItem(_xy(m, std::get<2>(cands[0])))});
+                                             PyLogItem(m.xy_str(kidx)), PyLogItem(std::string("->")),
+                                             PyLogItem(m.xy_str(std::get<2>(cands[0])))});
         } else {
             const int why = _refusal(m, body_tiles, head, kd, now, pol);
             if (why == STEP_OK) {
-                if (config::DEBUG && d_best && *d_best < d_t)
-                    ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE keep")), PyLogItem(now),
-                                                 PyLogItem(_xy(m, kidx)), PyLogItem(d_t), PyLogItem(*d_best)});
-                return _take(s.get(), kidx, kcross, head, now);
+                if (auto p = _try(m, body_tiles, s.get(), kidx, kcross, head, now, pol, turn)) {
+                    if (config::DEBUG && d_best && *d_best < d_t)   // kept over a closer candidate, and taken
+                        ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE keep")), PyLogItem(now),
+                                                     PyLogItem(m.xy_str(kidx)), PyLogItem(d_t), PyLogItem(*d_best)});
+                    return p;
+                }
+                // spec 2026-10-06-sprint-checks-41 §6.3: an empty plan falls through to the list, kd not refused
+                // (and no "EXPLORE keep" line: the kept target was skipped, not kept)
+            } else {
+                _blacklist_dir(m, cands, Key(kidx, kcross), kd, now, why);   // dead end or probe only
+                rejected.insert(kd);   // B.3: T dropped, its first step counts as refused for the list
             }
-            _blacklist_dir(m, cands, Key(kidx, kcross), kd, now, why);   // dead end or probe only
-            rejected.insert(kd);   // B.3: T dropped, its first step counts as refused for the list
         }
     }
     // cands[:tries]: a negative tries counts from the end (Python slice semantics).
@@ -245,7 +270,10 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
         (void)dist;
         if (rejected.count(d)) continue;
         const int why = _refusal(m, body_tiles, head, d, now, pol);
-        if (why == STEP_OK) return _take(s.get(), idx, cross, head, now);
+        if (why == STEP_OK) {
+            if (auto p = _try(m, body_tiles, s.get(), idx, cross, head, now, pol, turn)) return p;
+            continue;   // spec 2026-10-06-sprint-checks-41 §6.3: skipped this turn, d not refused
+        }
         _blacklist_dir(m, cands, Key(idx, cross), d, now, why);   // spec A.1-A.2: dead end or probe only
         rejected.insert(d);
     }
@@ -281,12 +309,9 @@ void _sort(const mapping::Map& m, std::vector<Cand>& cands, int head, int now, i
     std::stable_sort(dec.begin(), dec.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     for (std::size_t i = 0; i < dec.size(); ++i) cands[i] = dec[i].second;
     if (old && cands[0] != *old) {
-        const int w = m.w;
-        const int o = std::get<2>(*old), n = std::get<2>(cands[0]);
         ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE ally")), PyLogItem(now),
-                                     PyLogItem(std::to_string(o % w) + "," + std::to_string(o / w)),
-                                     PyLogItem(std::string("->")),
-                                     PyLogItem(std::to_string(n % w) + "," + std::to_string(n / w))});
+                                     PyLogItem(m.xy_str(std::get<2>(*old))), PyLogItem(std::string("->")),
+                                     PyLogItem(m.xy_str(std::get<2>(cands[0])))});
     }
 }
 

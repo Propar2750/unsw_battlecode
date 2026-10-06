@@ -6,19 +6,24 @@
 // - _send_route's "ROUTE pocket" line with a negative score (%.3f), the tag from the kind, the claim with
 //   PEARL_CLAIMS on and off, and None;
 // - _send_route claims every target of a POCKET route, only targets[0] of others (issue #43; not in v22);
-// - _send_route sprints a FOG route with the room check (spec 2026-10-04-routes-absorb-nearest; not in v22).
+// - _send_route sends the route's turn plan, not its path (#41; spec 2026-10-06-sprint-checks-41 §7). routes::plan
+//   room-checks that plan (S5 and the FOG gate, §6.1; tested in pt_routes), so the hand-built routes here carry the
+//   plan plan() would give them.
 // Expected values were printed by the Python reference (normal_turn.py at v22) on the same boards
 // (trapboard see_all(blank(16, 16, now=300)), tests/conftest.py's FakeCt at (5, 5), length 3, id 5; FakeCt
 // keeps logs and sends in two lists, the C++ helper prints them in call order as "LOG ..." / "MOVE ...").
 #include "actions.hpp"
 #include "check.hh"
+#include "checks.hpp"
 #include "config.hpp"
 #include "explorer.hpp"
 #include "hyperparameters.hpp"
 #include "intel.hpp"
 #include "mapping.hpp"
+#include "movement.hpp"
 #include "normal_turn.hpp"
 #include "pathfinding.hpp"
+#include "policy.hpp"
 #include "portalprobe.hpp"
 #include "routes.hpp"
 #include "safety.hpp"
@@ -66,6 +71,12 @@ template <class F> std::string captured(F f)
     return buf.str();
 }
 std::vector<int> body_of(const mapping::Map& m) { return {m.idx(5, 7), m.idx(5, 6), m.idx(5, 5)}; }
+// #41: route r with this turn's plan, as routes::plan hands it back (_send_route sends r.turn)
+routes::Route with_turn(routes::Route r, std::vector<int> steps)
+{
+    r.turn.steps = std::move(steps);
+    return r;
+}
 selfbody::SelfBody self_of(const mapping::Map& m)
 {
     selfbody::SelfBody b;
@@ -155,8 +166,8 @@ TEST(normal_turn_send_route_tag_claim_and_pocket_line)
         normal_turn::pocket_left = 0;
         bool r = false;
         std::string out = captured([&] {
-            r = normal_turn::_send_route(ct, m, body_of(m), m.idx(5, 5), NOW,
-                                         routes::Route({0}, {pearl}, routes::POCKET, 1, 1, final, -0.5));
+            r = normal_turn::_send_route(
+                ct, NOW, with_turn(routes::Route({0}, {pearl}, routes::POCKET, 1, 1, final, -0.5), {0}));
         });
         CHECK(r);
         CHECK_EQ(out, std::string("MOVE N\nLOG ROUTE pocket 300 1 1 -0.500 7\n"));
@@ -164,8 +175,8 @@ TEST(normal_turn_send_route_tag_claim_and_pocket_line)
         CHECK(intel::board.claims == (claims ? std::vector<int>{pearl} : std::vector<int>{}));
         m = board();
         out = captured([&] {
-            r = normal_turn::_send_route(ct, m, body_of(m), m.idx(5, 5), NOW,
-                                         routes::Route({0}, {pearl}, routes::ROOM, 1, 1, final, 1.0));
+            r = normal_turn::_send_route(ct, NOW,
+                                         with_turn(routes::Route({0}, {pearl}, routes::ROOM, 1, 1, final, 1.0), {0}));
         });
         CHECK(r);
         CHECK_EQ(out, std::string("MOVE N\n"));
@@ -175,7 +186,7 @@ TEST(normal_turn_send_route_tag_claim_and_pocket_line)
     unswbc::Controller ct = fake_ct();
     normal_turn::pocket_left = 3;
     bool r = true;
-    const std::string out = captured([&] { r = normal_turn::_send_route(ct, m, body_of(m), m.idx(5, 5), NOW, std::nullopt); });
+    const std::string out = captured([&] { r = normal_turn::_send_route(ct, NOW, std::nullopt); });
     CHECK(!r);
     CHECK_EQ(out, std::string(""));
     CHECK_EQ(normal_turn::pocket_left, 3);   // None: the tag is left as it is
@@ -200,40 +211,41 @@ TEST(normal_turn_send_route_claims_every_target_of_a_pocket_route)
         unswbc::Controller ct = fake_ct();
         bool r = false;
         captured([&] {
-            r = normal_turn::_send_route(ct, m, body_of(m), m.idx(5, 5), NOW,
-                                         routes::Route({0}, targets, kind, 3, 1, final, 1.0));
+            r = normal_turn::_send_route(ct, NOW, with_turn(routes::Route({0}, targets, kind, 3, 1, final, 1.0), {0}));
         });
         CHECK(r);
         CHECK(intel::board.claims == std::vector<int>(targets.begin(), targets.begin() + n));
     }
 }
 
-// spec 2026-10-04-routes-absorb-nearest §2: a FOG route is sprinted with the room check, a ROOM one is not.
-// Length 5 sprints 2 steps; N, N ends in the dead end (5,3), so the room check cuts the sprint to N.
-TEST(normal_turn_send_route_room_checks_a_fog_route)
+// #41 (spec 2026-10-06-sprint-checks-41 §7): _send_route sends route.turn as it is, not the route's path. Length 5 on
+// this board would sprint 2 steps (path N, N), and N, N ends in the dead end (5,3); the plan (here plan_turn with the
+// FOG route's levels, as routes::plan gives it) is cut to N, so the move is N, not NN. The kind only decides the tag:
+// a FOG route leaves the pocket tag 0, as a ROOM one. (That routes::plan builds the right plan per kind, S5, is
+// pt_routes's; this test is only that the plan is what gets sent.)
+TEST(normal_turn_send_route_sends_the_turn_plan_not_the_path)
 {
     Saved saved;
     config::DEBUG = false;
-    for (int kind : {routes::ROOM, routes::FOG}) {
-        mapping::Map m = board();
-        const int pearl = m.idx(5, 3);
-        for (int d : {0, 1, 3}) m.set_edge(pearl, d, 2, -1);
-        m.pearl[static_cast<std::size_t>(pearl)] = 1;
-        m.pearl_tiles.insert(pearl);
-        const std::vector<int> body{m.idx(5, 9), m.idx(5, 8), m.idx(5, 7), m.idx(5, 6), m.idx(5, 5)};
-        const std::vector<int> final{m.idx(5, 8), m.idx(5, 7), m.idx(5, 6), m.idx(5, 5), m.idx(5, 4), pearl};
-        unswbc::Controller ct = fake_ct();
-        ct.length = 5;
-        normal_turn::pocket_left = 0;
-        bool r = false;
-        const std::string out = captured([&] {
-            r = normal_turn::_send_route(ct, m, body, m.idx(5, 5), NOW,
-                                         routes::Route({0, 0}, {pearl}, kind, 1, 2, final, 0.5));
-        });
-        CHECK(r);
-        CHECK_EQ(out, std::string(kind == routes::ROOM ? "MOVE NN\n" : "MOVE N\n"));
-        CHECK_EQ(normal_turn::pocket_left, 0);   // FOG: no pocket tag, as ROOM
-    }
+    mapping::Map m = board();
+    const int pearl = m.idx(5, 3);
+    for (int d : {0, 1, 3}) m.set_edge(pearl, d, 2, -1);
+    m.pearl[static_cast<std::size_t>(pearl)] = 1;
+    m.pearl_tiles.insert(pearl);
+    const std::vector<int> body{m.idx(5, 9), m.idx(5, 8), m.idx(5, 7), m.idx(5, 6), m.idx(5, 5)};
+    const std::vector<int> final{m.idx(5, 8), m.idx(5, 7), m.idx(5, 6), m.idx(5, 5), m.idx(5, 4), pearl};
+    unswbc::Controller ct = fake_ct();
+    ct.length = 5;
+    normal_turn::pocket_left = 0;
+    routes::Route route({0, 0}, {pearl}, routes::FOG, 1, 2, final, 0.5);
+    route.turn = movement::plan_turn(m, body, m.idx(5, 5), route.path, NOW, {pearl}, checks::full(policy::NORMAL),
+                                     policy::NORMAL);
+    CHECK_EQ(route.turn.steps, (std::vector<int>{0}));   // the plan is the cut one
+    bool r = false;
+    const std::string out = captured([&] { r = normal_turn::_send_route(ct, NOW, route); });
+    CHECK(r);
+    CHECK_EQ(out, std::string("MOVE N\n"));   // the plan's N, not the path's NN
+    CHECK_EQ(normal_turn::pocket_left, 0);   // FOG: no pocket tag, as ROOM
 }
 
 TEST(normal_turn_below_limit)
@@ -260,6 +272,10 @@ TEST(normal_turn_first_call_of_a_fresh_process_plans_to_a_pearl)
 {
     pt::reset();
     mapping::Map m = board();
+    // #41: seen in this turn's round. board() is seen in round 300; a sprint only walks tiles seen this round, so a
+    // round-1 turn on it plans no step (RERANK route ... no_step) and the route only moved by the step(dirs[0])
+    // override #41 removes (spec 2026-10-06-sprint-checks-41 §1-2). The assertions below are unchanged.
+    m.last_seen.assign(static_cast<std::size_t>(m.n), 1);
     const int pearl = m.idx(7, 5);
     m.pearl[static_cast<std::size_t>(pearl)] = 1;
     m.pearl_tiles.insert(pearl);

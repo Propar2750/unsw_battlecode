@@ -67,6 +67,12 @@ std::tuple<int, int> Map::xy(int i) const
     return {py_mod(i, w), py_floordiv(i, w)};
 }
 
+// C++ only. The text of the DEBUG lines' tile: x = i % w, y = i / w (what each module's own _xy used to print)
+std::string Map::xy_str(int i) const
+{
+    return std::to_string(i % w) + "," + std::to_string(i / w);
+}
+
 // mapping.py:231-244
 int Map::geo(int slot) const
 {

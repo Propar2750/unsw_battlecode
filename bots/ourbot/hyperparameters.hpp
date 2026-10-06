@@ -11,7 +11,7 @@ inline int MEMORY_PEARL_BUDGET = 25;   // hyperparameters.py:9
 inline int PEARL_VETO_ROUNDS = 20;   // hyperparameters.py:10
 inline int ROOM_TILES = 40;   // hyperparameters.py:11 (50; 40 since spec 2026-10-05-room-40)
 inline int QUEEN_ROOM_TILES = 40;   // hyperparameters.py:12 (75; 40 since spec 2026-10-05-room-40)
-inline int ROOM_LENGTH_MARGIN = 10;   // room-40: the room check needs max(room_tiles, length + this) tiles
+inline int ROOM_LENGTH_MARGIN = 10;   // room-40: the room check needs max(its level's tile goal, length + this) tiles
 inline int QUEEN_UNSURE_EXTRA = 4;   // hyperparameters.py:13
 inline int QUEEN_FOG_TILES = 25;   // hyperparameters.py:14
 inline int QUEEN_SPRINT_RADIUS = 1;   // hyperparameters.py:15
@@ -71,6 +71,6 @@ inline bool PROBABLE_PEARL = true;   // the step after explore on/off
 inline int PROBABLE_SPAWN_HORIZON = 35;   // rule (i): a spawn at most this many rounds from now
 inline int PROBABLE_STALE_ROUNDS = 50;   // rule (ii): not seen for this many rounds (2 x MEMORY_PEARL_BUDGET)
 inline int PROBABLE_BLACKLIST_ROUNDS = 20;   // how long a given-up target is skipped (as PEARL_VETO_ROUNDS)
-inline int PROBABLE_BLOCKED_TURNS = 5;   // dragon-blocked runs in a row before the target is blacklisted
+inline int PROBABLE_BLOCKED_TURNS = 5;   // blocked runs in a row (dragons or failed checks) before blacklisting
 
 }  // namespace hp

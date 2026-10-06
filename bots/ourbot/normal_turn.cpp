@@ -2,6 +2,7 @@
 #include "normal_turn.hpp"
 #include "actions.hpp"
 #include "attacking.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "defendqueen.hpp"
 #include "explorer.hpp"
@@ -92,12 +93,12 @@ std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const s
         }
     }
     if (legal.empty()) return "";
-    const int base = head * 4;
+    // N5 (spec 2026-10-06-sprint-checks-41 §8): the first legal step (heading, right, left, back) that is not an
+    // avoided portal, no enemy head reaches (E1) and does not close an ally in (F1); none passes: the first legal one.
+    const checks::Spec aside = checks::with_portal(checks::no_room(POL));
     int pick = legal[0];
     for (int d : legal) {
-        const int n = m.nbr.at(static_cast<std::size_t>(base + d));
-        if (!safety::portal_check(d) && !safety::enemy_check(m, n, now, tiles, POL)
-            && !safety::friendly_check(m, n, now, tiles, POL)) {
+        if (checks::checks(m, aside, tiles, head, d, now, POL).ok()) {
             pick = d;
             break;
         }
@@ -151,11 +152,15 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
     const int q = attacking::enemy_queen_head(m, now);
     if (q >= 0 && !tiles.empty()) {
         const auto path = attacking::chase_path(m, head, now, q);
-        if (path.has_value() && !path->empty()
-            && !movement::sprint_steps(m, tiles, head, *path, now, {}, true, POL, {q}, false).empty()) {
-            if (config::DEBUG) ct.output_log("CHASE queen", now, q, path->size());
-            movement::sprint(ct, m, tiles, head, *path, now, {}, true, POL, {q}, false);
-            return "chase";
+        if (path.has_value() && !path->empty()) {
+            // S4 (spec 2026-10-06-sprint-checks-41 §6.5): no end checks, so only stage A (legality, free steps) limits
+            // the chase: it may end next to another enemy head or in a dead end
+            const movement::TurnPlan plan = movement::plan_turn(m, tiles, head, *path, now, {}, checks::none(), POL);
+            if (!plan.steps.empty()) {
+                if (config::DEBUG) ct.output_log("CHASE queen", now, q, path->size());
+                movement::sprint(ct, plan, now);
+                return "chase";
+            }
         }
     }
     if (defendqueen::defend(ct, m, body, now)) return "defendqueen";
@@ -174,25 +179,31 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
         if (hp::ROUTES) {
             const std::optional<routes::Route> r =
                 routes::plan(m, head, now, tiles, false, hp::POCKET_ROUTES && _below_limit(ct), POL);
-            if (_send_route(ct, m, tiles, head, now, r)) return "route";
+            if (config::DEBUG) checks::flush_log();   // RERANK route ... (spec 2026-10-06-sprint-checks-41 §11)
+            if (_send_route(ct, now, r)) return "route";
         }
         // routes::no_pearl: the plan just run found no candidate, so find_nearest_pearl would return None
+        movement::TurnPlan plan;   // the pearl's (E1 F1 R1, S7) or explore's (E1 F1 R1, S8) turn plan: set only with a
+                                   // result, never empty then
         pearls::PearlResult t;
-        if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL);
-        if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL);
-        if (t.has_value()
-            && !movement::sprint(ct, m, tiles, head, std::get<2>(*t), now, {std::get<0>(*t)}, false, POL).empty()) {
+        if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL, &plan);
+        if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL, &plan);
+        if (config::DEBUG) checks::flush_log();   // RERANK pearl / remembered (spec 2026-10-06-sprint-checks-41 §11)
+        if (t.has_value()) {
+            movement::sprint(ct, plan, now);
             _claim(std::get<0>(*t));
             return "pearl";
         }
         if (hp::EXPLORE) {
-            const auto p = explorer::explore_dir(m, tiles, head, now, heading, POL);
+            const auto p = explorer::explore_dir(m, tiles, head, now, heading, POL, &plan);
             if (config::DEBUG) {
                 for (const PyLogLine& line : explorer::ally_log) _print_log(line);   // EXPLORE ally ...
                 explorer::ally_log.clear();
             }
-            if (p.has_value() && !p->empty() && !movement::sprint(ct, m, tiles, head, *p, now, {}, true, POL).empty())
+            if (p.has_value()) {
+                movement::sprint(ct, plan, now);   // spec 2026-10-06-sprint-checks-41 §7: the plan explore verified
                 return "explore";
+            }
         }
         // spec 2026-10-04-probable-pearl: nothing to explore, walk to a far pearl tile that should hold one
         if (hp::PROBABLE_PEARL && probable::act(ct, m, tiles, head, now)) return "probable";
@@ -208,10 +219,11 @@ std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std:
         return "";
     }
     const std::optional<routes::Route> r = routes::plan(m, head, now, tiles, true, _below_limit(ct), POL);
+    if (config::DEBUG) checks::flush_log();   // RERANK route ...
     if (r.has_value() && _pocket_early_split(ct, m, tiles, now, *r)) return "split";
-    if (_send_route(ct, m, tiles, head, now, r, false)) return "route";
+    if (_send_route(ct, now, r)) return "route";
     pocket_left = 0;
-    if (safety::safe_check(m, tiles, {}, now, false, POL) == safety::ROOM)
+    if (safety::safe_check(m, tiles, {}, now, false, checks::Room::R1, POL) == safety::ROOM)
         return "";   // not trapped: still on the way in, or the pearls went
     if (config::DEBUG && routes::escape_fails != 0) ct.output_log("ESCAPE fail pocket", now, routes::escape_fails);
     const int child = ct.get_length() - 2;
@@ -234,7 +246,9 @@ bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const st
     const int L = ct.get_length();
     const int child = L - 2;
     if (L < 4 || r.pearls < 2) return false;
-    if (!actions::may_split(ct, child, false) || safety::split_trapped(m, tiles, child, now, POL)) return false;
+    if (!actions::may_split(ct, child, false) ||
+        safety::split_trapped(m, tiles, child, now, checks::fog_ok(POL).room, POL))
+        return false;
     actions::split(ct, child);   // the old tail walks off; 2 segments stay on the route
     pocket_left = r.kind == routes::POCKET ? r.steps + 1 : 0;
     _claim_route(r);   // the parent stays on r: claim it as _send_route would
@@ -242,14 +256,12 @@ bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const st
     return true;
 }
 
-bool _send_route(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
-                 const std::optional<routes::Route>& r, bool friendly)
+bool _send_route(unswbc::Controller& ct, int now, const std::optional<routes::Route>& r)
 {
-    if (!r.has_value()) return false;
-    const std::set<int> targets(r->targets.begin(), r->targets.end());
-    // a FOG route sprints with the room check, so it takes the steps plan() verified (pocket_left stays 0)
-    if (movement::sprint(ct, m, tiles, head, r->path, now, targets, r->kind == routes::FOG, POL, {}, friendly).empty())
-        return false;
+    // an empty plan is never sent, claimed or tagged: plan() never returns one, but a claim without a move is worse
+    if (!r.has_value() || r->turn.steps.empty()) return false;
+    // spec 2026-10-06-sprint-checks-41 §6.1: plan() only returns a route whose turn plan passed; send it as it is
+    movement::sprint(ct, r->turn, now);
     _claim_route(*r);
     if (r->kind == routes::POCKET) {
         pocket_left = r->steps + 1;

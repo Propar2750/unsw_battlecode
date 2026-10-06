@@ -76,10 +76,10 @@ std::vector<int> ours(mapping::Map& m, const XYs& xys)
 
 // friendly_check from a clean cache (tests edit the board between calls).
 bool fcheck(const mapping::Map& m, std::pair<int, int> xy, const std::vector<int>& body, int now = NOW,
-           const policy::Policy& pol = NORMAL)
+           checks::Friendly level = checks::Friendly::F1)
 {
     safety::clear_cache();
-    return safety::friendly_check(m, m.idx(xy.first, xy.second), now, body, pol);
+    return safety::friendly_check(m, m.idx(xy.first, xy.second), now, body, level);
 }
 
 // Ally head on (5, 5), its body on (5, 4), kelp on its east and west: (5, 6) is its last way out.
@@ -274,7 +274,7 @@ PT_TEST(friendly_check__test_queen_policy_and_switch_off_are_always_false)
     auto m = board();
     cornered(m);
     auto body = ours(m, SOUTH);
-    CHECK(!fcheck(m, {5, 6}, body, NOW, QUEEN));
+    CHECK(!fcheck(m, {5, 6}, body, NOW, checks::Friendly::F0));
     hp::FRIENDLY_CHECK = false;
     CHECK(!fcheck(m, {5, 6}, body));
 }
@@ -301,7 +301,7 @@ PT_TEST(friendly_check__test_unknown_tile_and_empty_body)
     cornered(m);
     ours(m, SOUTH);
     safety::clear_cache();
-    CHECK(!safety::friendly_check(m, -1, NOW, tiles(m, SOUTH), NORMAL));
+    CHECK(!safety::friendly_check(m, -1, NOW, tiles(m, SOUTH), checks::Friendly::F1));
     CHECK(fcheck(m, {5, 6}, {}));   // our body after the move is just (5, 6)
 }
 
@@ -323,11 +323,11 @@ PT_TEST(friendly_check__test_cache_holds_for_the_turn_and_resets_on_a_new_round)
     cornered(m);
     auto body = ours(m, SOUTH);
     safety::clear_cache();
-    CHECK(safety::friendly_check(m, m.idx(5, 6), NOW, body, NORMAL));
+    CHECK(safety::friendly_check(m, m.idx(5, 6), NOW, body, checks::Friendly::F1));
     m.set_edge(m.idx(5, 5), E, 1, -1);   // H's east opens up mid-turn
-    CHECK(safety::friendly_check(m, m.idx(5, 6), NOW, body, NORMAL));   // same turn: cached
+    CHECK(safety::friendly_check(m, m.idx(5, 6), NOW, body, checks::Friendly::F1));   // same turn: cached
     m.last_seen.assign(static_cast<std::size_t>(m.n), NOW + 1);   // next round, everything seen again
-    CHECK(!safety::friendly_check(m, m.idx(5, 6), NOW + 1, body, NORMAL));
+    CHECK(!safety::friendly_check(m, m.idx(5, 6), NOW + 1, body, checks::Friendly::F1));
     safety::clear_cache();
     CHECK(safety::_friendly_cache.size() == 0u && safety::_friendly_heads.empty());
 }
@@ -338,7 +338,7 @@ PT_TEST(friendly_check__test_no_ally_in_view_never_touches_the_cache)
     auto m = board();
     auto body = ours(m, SOUTH);
     safety::clear_cache();
-    CHECK(!safety::friendly_check(m, m.idx(5, 6), NOW, body, NORMAL));
+    CHECK(!safety::friendly_check(m, m.idx(5, 6), NOW, body, checks::Friendly::F1));
     CHECK(safety::_friendly_m == nullptr && safety::_friendly_cache.size() == 0u);
 }
 
@@ -416,7 +416,7 @@ PT_TEST(friendly_check__test_remembered_pearl_search_takes_another_first_step)
     CHECK(first_dir(pearls::find_remembered_pearl(m, head, NOW, body, NORMAL)) == PD(std::pair<int, int>{p, N}));
 }
 
-PT_TEST(friendly_check__test_route_candidates_leave_the_flagged_first_step_out_unless_told_not_to)
+PT_TEST(friendly_check__test_route_candidates_leave_the_flagged_first_step_out_with_or_without_the_portal_check)
 {
     fresh_caches();
     auto m = board();
@@ -428,13 +428,24 @@ PT_TEST(friendly_check__test_route_candidates_leave_the_flagged_first_step_out_u
         auto [s, cands] = routes::candidates(m, head, NOW, body, NORMAL);
         CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) != N);   // round by (6, 7) or (4, 7)
     }
+    // #41 P1 (spec 2026-10-06-sprint-checks-41 §6.1): the argument is `portal` now (it was `friendly`). It only
+    // switches portal_check, which is off in a pocket; friendly is checked either way. The probe says E is a portal
+    // side: with the check on the first step E is left out and the route goes round by W; with it off E is allowed
+    // again (the BFS tries E before W). The go-round is 3 steps either way, not N in 1 (what the flag used to give
+    // when it was off): friendly ran with the portal check off.
+    portalprobe::probe.avoid_dirs = {E};
+    {
+        auto [s, cands] = routes::candidates(m, head, NOW, body, NORMAL);
+        CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) == W);
+    }
+    fresh_caches();
     {
         auto [s, cands] = routes::candidates(m, head, NOW, body, NORMAL, false);
-        CHECK(cands == Dirs{p} && s->dist.get(p) == 1 && s->first.get(p) == N);
+        CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) == E);
     }
 }
 
-PT_TEST(friendly_check__test_route_plan_ignores_the_flag_in_a_pocket_only)
+PT_TEST(friendly_check__test_route_plan_checks_friendly_in_a_pocket_too)
 {
     fresh_caches();
     auto m = board();
@@ -445,8 +456,10 @@ PT_TEST(friendly_check__test_route_plan_ignores_the_flag_in_a_pocket_only)
     auto r = routes::plan(m, head, NOW, body, false, false, NORMAL);
     CHECK(r.has_value() && r->first_dir != N && r->steps == 3);
     fresh_caches();
-    r = routes::plan(m, head, NOW, body, true, false, NORMAL);   // tagged: the check does not matter
-    CHECK(r.has_value() && r->first_dir == N && r->steps == 1);
+    r = routes::plan(m, head, NOW, body, true, false, NORMAL);   // tagged (in a pocket)
+    // #41 P1: friendly is checked in a pocket too, so the tagged plan goes round as well (was N in 1 step;
+    // the old comment here: "tagged: the check does not matter")
+    CHECK(r.has_value() && r->first_dir != N && r->steps == 3);
 }
 
 // --- callers: the explorer rejects a flagged first step ---
@@ -480,7 +493,7 @@ PT_TEST(friendly_check__test_explore_gives_up_when_every_candidate_is_flagged)
     CHECK(explorer::explore_dir(m, body, m.idx(5, 7), NOW, N, NORMAL) == std::nullopt);   // the turn goes to the fallback
 }
 
-// --- callers: a sprint whose end boxes in an ally is cut shorter (movement._end_ok) ---
+// --- callers: a sprint whose end boxes in an ally is cut shorter (movement::plan_turn, stage B) ---
 
 PT_TEST(friendly_check__test_sprint_end_that_boxes_in_an_ally_is_cut_shorter)
 {
@@ -489,9 +502,15 @@ PT_TEST(friendly_check__test_sprint_end_that_boxes_in_an_ally_is_cut_shorter)
     east_ally(m);
     auto body = ours(m, SOUTH5);
     const int head = m.idx(5, 7);
-    CHECK(movement::sprint_steps(m, body, head, {N, E}, NOW, {}, false, NORMAL) == Dirs{N});   // (6, 6) is its last way out
-    CHECK(movement::sprint_steps(m, body, head, {N, E}, NOW, {}, false, NORMAL, {}, false) == (Dirs{N, E}));
-    CHECK(movement::sprint_steps(m, body, head, {N, E}, NOW, {}, false, QUEEN) == (Dirs{N, E}));   // the queen never checks
+    // the levels the pre-#41 sprint call used: fog_ok(pol)'s enemy and friendly, no room check
+    const checks::Spec friendly_on = checks::no_room(NORMAL);   // E1 F1
+    checks::Spec friendly_off = friendly_on;                    // the old friendly = false
+    friendly_off.friendly = checks::Friendly::F0;
+    // (6, 6) is its last way out
+    CHECK(movement::plan_turn(m, body, head, {N, E}, NOW, {}, friendly_on, NORMAL).steps == Dirs{N});
+    CHECK(movement::plan_turn(m, body, head, {N, E}, NOW, {}, friendly_off, NORMAL).steps == (Dirs{N, E}));
+    CHECK(movement::plan_turn(m, body, head, {N, E}, NOW, {}, checks::no_room(QUEEN), QUEEN).steps
+          == (Dirs{N, E}));   // the queen never checks
 }
 
 PT_TEST(friendly_check__test_sprint_with_every_end_flagged_sends_nothing_here)
@@ -500,24 +519,35 @@ PT_TEST(friendly_check__test_sprint_with_every_end_flagged_sends_nothing_here)
     auto m = board();
     cornered(m);
     auto body = ours(m, SOUTH5);
-    CHECK(movement::sprint_steps(m, body, m.idx(5, 7), {N}, NOW, {}, false, NORMAL).empty());   // sprint's one-step net decides
+    const auto p = movement::plan_turn(m, body, m.idx(5, 7), {N}, NOW, {}, checks::no_room(NORMAL), NORMAL);
+    CHECK(p.steps.empty());   // #41: the one end boxes the ally in: an empty plan, and the step(dirs[0]) net is gone
+    CHECK_EQ(p.failed, checks::FAIL_FRIENDLY);
+    FakeCt ct(16, 16, {5, 7}, 5);
+    CHECK(movement::sprint(ct, p, NOW).empty());
+    CHECK_EQ(ct.sent, Strs{});
 }
 
-PT_TEST(friendly_check__test_end_ok_checks_the_body_from_before_the_last_step)
+// An end's friendly check closes the ally in with our body after the move, built on the body BEFORE the last step (the
+// body after step k - 1; the start body for k = 1). The ally head (6, 5) has two open sides, (5, 5) and (6, 6): the
+// sprint E, S, E crosses both, so only the 3rd end closes the ally in, and only a check that sees the 1st step's tile
+// (5, 5) in our body says so.
+PT_TEST(friendly_check__test_sprint_end_checks_the_body_from_before_the_last_step)
 {
     fresh_caches();
     auto m = board();
-    east_ally(m);
-    auto body = ours(m, SOUTH5);
-    XYs a(SOUTH5.begin() + 1, SOUTH5.end());
-    a.push_back({5, 6});
-    XYs b(SOUTH5.begin() + 2, SOUTH5.end());
-    b.push_back({5, 6});
-    b.push_back({6, 6});
-    const std::vector<Dirs> bodies = {tiles(m, a), tiles(m, b)};
-    CHECK(movement::_end_ok(m, body, bodies, 1, NOW, {}, false, NORMAL));
-    CHECK(!movement::_end_ok(m, body, bodies, 2, NOW, {}, false, NORMAL));
-    CHECK(movement::_end_ok(m, body, bodies, 2, NOW, {}, false, NORMAL, {}, false));
+    put(m, 6, 5);                                    // ally head; its body on (6, 4) and kelp east leave (5, 5), (6, 6)
+    put(m, 6, 4, 0, 0);
+    kelp(m, 6, 5, E);
+    // our body, 9 long, straight south of its head (4, 5)
+    auto body = ours(m, XYs{{4, 13}, {4, 12}, {4, 11}, {4, 10}, {4, 9}, {4, 8}, {4, 7}, {4, 6}, {4, 5}});
+    const int head = m.idx(4, 5);
+    const checks::Spec on = checks::no_room(NORMAL);
+    checks::Spec off = on;
+    off.friendly = checks::Friendly::F0;
+    CHECK(movement::plan_turn(m, body, head, {E, S, E}, NOW, {}, off, NORMAL).steps == (Dirs{E, S, E}));
+    const auto p = movement::plan_turn(m, body, head, {E, S, E}, NOW, {}, on, NORMAL);
+    CHECK(p.steps == (Dirs{E, S}));                  // the 3rd end (6, 6) closes the ally in; the 2nd (5, 6) does not
+    CHECK_EQ(p.next_dir, E);
 }
 
 // --- callers: the fallback prefers an unflagged ROOM / UNCERTAIN_DEAD_END step, survival first ---
@@ -554,7 +584,7 @@ PT_TEST(friendly_check__test_fallback_takes_a_flagged_room_step_over_unflagged_d
     for (int d : {N, E, S}) kelp(m, 6, 7, d);   // (6, 7) and (4, 7): 1-tile dead ends
     for (int d : {N, W, S}) kelp(m, 4, 7, d);
     auto body = ours(m, SOUTH);
-    CHECK_EQ(safety::safe_check(m, body, {m.idx(6, 7)}, NOW, false, NORMAL), safety::DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, {m.idx(6, 7)}, NOW, false, checks::Room::R1, NORMAL), safety::DEAD_END);
     CHECK_EQ(fb(m, body), N);
 }
 

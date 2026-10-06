@@ -1,6 +1,7 @@
 // Port of explorer.py (module spec docs/specs/cpp-port/explorer.md): the step towards the nearest unexplored thing.
 #pragma once
 #include "mapping.hpp"
+#include "movement.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
 #include "pyutil.hpp"
@@ -14,7 +15,8 @@
 namespace explorer {
 
 inline std::vector<PyLogLine> ally_log;   // explorer.py:26: DEBUG lines normal_turn prints and empties
-                                          // (also EXPLORE black, spec 2026-10-05-explore-target)
+                                          // (also EXPLORE black, spec 2026-10-05-explore-target; RERANK explore,
+                                          // spec 2026-10-06-sprint-checks-41 §11)
 
 // explorer.py:96: (distance, first step, tile reached, crossing dir or -1)
 using Cand = std::tuple<int, int, int, int>;
@@ -32,7 +34,7 @@ inline int target_round = -1;         // the round it was returned
 // The first step d from the head: taken, or why it is refused.
 inline constexpr int STEP_OK = 0;
 inline constexpr int STEP_REFUSED = 1;    // can_move (not the probe's wall_dirs), an enemy or an ally head
-inline constexpr int STEP_DEAD_END = 2;   // all those pass but safe_check says DEAD_END
+inline constexpr int STEP_DEAD_END = 2;   // all those pass but the room check at fog_ok(pol).room fails
 inline constexpr int STEP_PROBE = 3;      // the portal probe: wall_dirs (why_not's "portal") or avoid_dirs
 
 // Clears the per-dragon state above.
@@ -49,10 +51,12 @@ bool _blacklisted(const Key& key, int now);
 // key is already there (a 10-round probe entry never shortens a 20-round dead-end one).
 void _blacklist(const Key& key, int until);
 // explore_dir's first-step check on d (spec 2026-10-05-explore-probe-blacklist.1): wall_dirs has d -> STEP_PROBE;
-// !can_move -> STEP_REFUSED; portal_check(d) -> STEP_PROBE; then for a step onto a tile enemy_check /
-// friendly_check -> STEP_REFUSED, safe_check DEAD_END -> STEP_DEAD_END. The step is taken or refused exactly as
-// before the probe kind (wall_dirs having d makes can_move false anyway). A step into an unlinked portal (nbr -2)
-// gets no safety checks, so it is never STEP_DEAD_END.
+// !can_move -> STEP_REFUSED; portal_check(d) -> STEP_PROBE; then for a step onto a tile one checks::checks(fog_ok(pol))
+// on the body after it (spec 2026-10-06-sprint-checks-41 §6.3, P6; a pearl on the tile keeps the tail, #45): an enemy
+// or friendly failure -> STEP_REFUSED, else a room failure -> STEP_DEAD_END (R1: DEAD_END; the queen's R2: DEAD_END or
+// fog under QUEEN_FOG_TILES, her old rule). Every check runs (a room search also after an enemy / friendly failure).
+// The step is taken or refused exactly as before the probe kind (wall_dirs having d makes can_move false anyway). A
+// step into an unlinked portal (nbr -2) gets no safety checks, so it is never STEP_DEAD_END.
 int _refusal(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int d, int now,
              const policy::Policy& pol);
 
@@ -73,8 +77,15 @@ int _rank_dist(const mapping::Map& m, const Cand& c, int head, const policy::Pol
 // candidate is EXPLORE_STICKY_MARGIN steps closer; a dead-end refusal blacklists for EXPLORE_BLACKLIST_ROUNDS and a
 // probe refusal for EXPLORE_PROBE_BLACKLIST_ROUNDS (spec 2026-10-05-explore-probe-blacklist); the path returned is
 // recorded as the target of round now. head < 0 or an empty body: nullopt, state untouched.
+// Spec 2026-10-06-sprint-checks-41 §6.3 (S3, S8): a candidate whose first step is STEP_OK is returned only if this
+// turn's sprint along its path, movement::plan_turn with fog_ok(pol) (the queen E4 F0 R2, a normal dragon E1 F1 R1),
+// is not empty; that plan goes to *turn (if turn is not null). An empty plan skips the candidate this turn (DEBUG
+// "RERANK explore" in ally_log): no blacklist, its first direction not refused for the list, and a skipped kept
+// target falls through to the list; it still uses one of EXPLORE_TRIES. *turn and the target are left alone unless a
+// path is returned.
 std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
-                                            int now, int heading, const policy::Policy& pol);
+                                            int now, int heading, const policy::Policy& pol,
+                                            movement::TurnPlan* turn = nullptr);
 // explorer.py:136. Sorts cands in place.
 void _sort(const mapping::Map& m, std::vector<Cand>& cands, int head, int now, int heading, const policy::Policy& pol);
 

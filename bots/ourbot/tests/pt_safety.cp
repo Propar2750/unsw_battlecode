@@ -25,6 +25,7 @@ using namespace pt;
 namespace {
 using V = std::vector<int>;
 using XYs = std::vector<std::pair<int, int>>;
+using checks::Room;
 using safety::DEAD_END;
 using safety::ROOM;
 using safety::UNCERTAIN_DEAD_END;
@@ -208,7 +209,7 @@ void known_length(int est_min, bool sure = false, int did = 9, int now = 5)
 bool chk(const mapping::Map& m, int idx, const V& body, int now = 5)
 {
     safety::clear_cache();
-    return safety::enemy_check(m, idx, now, body, NORMAL);
+    return safety::enemy_check(m, idx, now, body, checks::Enemy::E1);
 }
 
 // --- escape_check ---
@@ -286,7 +287,7 @@ PT_TEST(safety__test_fully_seen_dead_end_is_no_way_back)
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V path = tiles(m, {{5, 5}, {6, 5}, {7, 5}});
     CHECK_EQ(m.nbr[m.idx(7, 5) * 4 + E], m.idx(8, 5));   // a free tile right after eating
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, Room::R1, NORMAL), DEAD_END);
 }
 
 PT_TEST(safety__test_dead_end_ending_in_an_unlinked_portal_is_unknown)
@@ -295,7 +296,7 @@ PT_TEST(safety__test_dead_end_ending_in_an_unlinked_portal_is_unknown)
     m.set_edge(m.idx(8, 7), S, 3, 4);   // the far end: a portal we haven't seen the exit of
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V path = tiles(m, {{5, 5}, {6, 5}, {7, 5}});
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), UNCERTAIN_DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, Room::R1, NORMAL), UNCERTAIN_DEAD_END);
 }
 
 PT_TEST(safety__test_open_ground_is_room)
@@ -303,7 +304,7 @@ PT_TEST(safety__test_open_ground_is_room)
     mapping::Map m = see_all(blank());
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V path = tiles(m, {{5, 5}, {6, 5}});
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), ROOM);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, Room::R1, NORMAL), ROOM);
 }
 
 PT_TEST(safety__test_tight_loop_is_room_by_following_the_trail)
@@ -313,7 +314,7 @@ PT_TEST(safety__test_tight_loop_is_room_by_following_the_trail)
     carve(m, r);
     const V body = tiles(m, slice(r, 0, 5));   // tail first, moving clockwise
     const V path = tiles(m, {r[5]});
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), ROOM);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, Room::R1, NORMAL), ROOM);
 }
 
 PT_TEST(safety__test_unknown_body_tile_blocks_trail_proof_beyond_it)
@@ -323,7 +324,7 @@ PT_TEST(safety__test_unknown_body_tile_blocks_trail_proof_beyond_it)
     carve(m, r);
     const V body = tiles(m, {r[0], r[1], r[2], r[3], std::nullopt});   // final segment 1 unknown
     const V path = tiles(m, {r[5]});
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, Room::R1, NORMAL), DEAD_END);
 }
 
 PT_TEST(safety__test_dead_end_with_unseen_exit_is_unknown)
@@ -337,7 +338,7 @@ PT_TEST(safety__test_dead_end_with_unseen_exit_is_unknown)
     carve(m, open, {{8, 7, S}});
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V path = tiles(m, {{5, 5}, {6, 5}, {7, 5}});
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), UNCERTAIN_DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, Room::R1, NORMAL), UNCERTAIN_DEAD_END);
 }
 
 PT_TEST(safety__test_room_wins_over_unseen_edges)
@@ -351,14 +352,14 @@ PT_TEST(safety__test_room_wins_over_unseen_edges)
     carve(m, open, {{5, 11, E}});
     const V body = tiles(m, {{0, 5}, {1, 5}, {2, 5}});
     safety::clear_cache();
-    CHECK_EQ(safety::safe_check(m, body, {}, 1, false, NORMAL), ROOM);
+    CHECK_EQ(safety::safe_check(m, body, {}, 1, false, Room::R1, NORMAL), ROOM);
 }
 
 PT_TEST(safety__test_empty_body_or_unknown_head_is_no_way_back)
 {
     mapping::Map m = see_all(blank());
-    CHECK_EQ(safety::safe_check(m, {}, tiles(m, {{1, 1}}), 1, true, NORMAL), DEAD_END);
-    CHECK_EQ(safety::safe_check(m, tiles(m, {{1, 1}, std::nullopt}), {}, 1, true, NORMAL), DEAD_END);
+    CHECK_EQ(safety::safe_check(m, {}, tiles(m, {{1, 1}}), 1, true, Room::R1, NORMAL), DEAD_END);
+    CHECK_EQ(safety::safe_check(m, tiles(m, {{1, 1}, std::nullopt}), {}, 1, true, Room::R1, NORMAL), DEAD_END);
 }
 
 // --- safe_check: traps made of other dragons ---
@@ -369,7 +370,7 @@ PT_TEST(safety__test_open_ground_closed_off_by_enemies_is_no_way_back)
     dragon_box(m, 5, AROUND);
     const V body = tiles(m, slice(LINE, 0, 2));
     const V path = tiles(m, slice(LINE, 2, 3));
-    CHECK_EQ(safety::safe_check(m, body, path, 5, true, NORMAL), DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, path, 5, true, Room::R1, NORMAL), DEAD_END);
 }
 
 PT_TEST(safety__test_enemies_seen_last_round_do_not_block)
@@ -378,7 +379,7 @@ PT_TEST(safety__test_enemies_seen_last_round_do_not_block)
     dragon_box(m, 5, AROUND, 1, 4);
     const V body = tiles(m, slice(LINE, 0, 2));
     const V path = tiles(m, slice(LINE, 2, 3));
-    CHECK_EQ(safety::safe_check(m, body, path, 5, true, NORMAL), ROOM);
+    CHECK_EQ(safety::safe_check(m, body, path, 5, true, Room::R1, NORMAL), ROOM);
 }
 
 PT_TEST(safety__test_pocket_of_kelp_and_friendly_body_is_no_way_back)
@@ -393,19 +394,19 @@ PT_TEST(safety__test_pocket_of_kelp_and_friendly_body_is_no_way_back)
             if (line_idx.count(m.geo(m.idx(x, y) * 4 + d))) m.set_edge(m.idx(x, y), d, 2, -1);
     const V body = tiles(m, slice(LINE, 0, 2));
     const V path = tiles(m, slice(LINE, 2, 3));
-    CHECK_EQ(safety::safe_check(m, body, path, 5, true, NORMAL), DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, path, 5, true, Room::R1, NORMAL), DEAD_END);
 }
 
 PT_TEST(safety__test_dead_end_under_room_tiles_is_no_way_back)
 {
-    const policy::Policy pol = NORMAL._replace({{"room_tiles", 100}});
+    hp::ROOM_TILES = 100;   // #41: the room goal is the level's hp knob now (was NORMAL._replace room_tiles)
     mapping::Map m = blank(20, 20);
     XYs open;
     for (int x = 2; x < 18; ++x) open.push_back({x, 5});   // 16-tile 1-wide dead end both ways
     carve(m, open);
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V path = tiles(m, {{5, 5}});
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, pol), DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, Room::R1, NORMAL), DEAD_END);
 }
 
 PT_TEST(safety__test_two_wide_pocket_is_room_by_trail)
@@ -417,7 +418,7 @@ PT_TEST(safety__test_two_wide_pocket_is_room_by_trail)
     carve(m, pocket);
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V path = tiles(m, {{5, 5}});
-    CHECK_EQ(safety::safe_check(m, body, path, 1, true, NORMAL), ROOM);
+    CHECK_EQ(safety::safe_check(m, body, path, 1, true, Room::R1, NORMAL), ROOM);
 }
 
 PT_TEST(safety__test_small_loop_is_not_enough_for_a_long_snake)
@@ -428,9 +429,9 @@ PT_TEST(safety__test_small_loop_is_not_enough_for_a_long_snake)
         for (int y : {5, 6}) box.push_back({x, y});
     carve(m, box);
     const V body = tiles(m, {{2, 6}, {2, 5}, {3, 5}});   // eats -> 4: tail frees in time
-    CHECK_EQ(safety::safe_check(m, body, tiles(m, {{4, 5}}), 1, true, NORMAL), ROOM);
+    CHECK_EQ(safety::safe_check(m, body, tiles(m, {{4, 5}}), 1, true, Room::R1, NORMAL), ROOM);
     const V long_body = tiles(m, {{3, 6}, {2, 6}, {2, 5}, {3, 5}});   // eats -> 5: no spare step
-    CHECK_EQ(safety::safe_check(m, long_body, tiles(m, {{4, 5}}), 1, true, NORMAL), DEAD_END);
+    CHECK_EQ(safety::safe_check(m, long_body, tiles(m, {{4, 5}}), 1, true, Room::R1, NORMAL), DEAD_END);
 }
 
 // --- per-turn cache ---
@@ -446,10 +447,10 @@ PT_TEST(safety__test_same_state_twice_runs_one_search)
     const V path = tiles(m, {{5, 5}, {6, 5}});
     std::tuple<int, int> first, second;
     int code = -1;
-    made([&] { first = safety::_safety(m, body, path, 1, true, NORMAL); });
-    made([&] { second = safety::_safety(m, body, path, 1, true, NORMAL); });
+    made([&] { first = safety::_safety(m, body, path, 1, true, Room::R1, NORMAL); });
+    made([&] { second = safety::_safety(m, body, path, 1, true, Room::R1, NORMAL); });
     CHECK(second == first);
-    made([&] { code = safety::safe_check(m, body, path, 1, true, NORMAL); });
+    made([&] { code = safety::safe_check(m, body, path, 1, true, Room::R1, NORMAL); });
     CHECK_EQ(code, std::get<0>(first));
     CHECK_EQ(made.count, 1);
 }
@@ -463,10 +464,10 @@ PT_TEST(safety__test_same_final_body_by_another_route_shares_the_result)
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V step = tiles(m, {{5, 5}});
     std::tuple<int, int> a, b;
-    made([&] { a = safety::_safety(m, body, step, 1, true, NORMAL); });   // grows to 4
+    made([&] { a = safety::_safety(m, body, step, 1, true, Room::R1, NORMAL); });   // grows to 4
     V longer = tiles(m, {{1, 5}});
     longer.insert(longer.end(), body.begin(), body.end());
-    made([&] { b = safety::_safety(m, longer, step, 1, false, NORMAL); });
+    made([&] { b = safety::_safety(m, longer, step, 1, false, Room::R1, NORMAL); });
     CHECK(a == b && made.count == 1);
 }
 
@@ -477,16 +478,16 @@ PT_TEST(safety__test_any_change_of_state_runs_a_new_search)
     Misses made;
     const V body = tiles(m, {{2, 5}, {3, 5}, {4, 5}});
     const V path = tiles(m, {{5, 5}});
-    made([&] { safety::safe_check(m, body, path, 1, true, NORMAL); });
-    made([&] { safety::safe_check(m, body, path, 1, false, NORMAL); });                   // other final body
-    made([&] { safety::safe_check(m, body, tiles(m, {{4, 4}}), 1, true, NORMAL); });      // other final body
-    made([&] { safety::safe_check(m, body, path, 2, true, NORMAL); });                    // now
-    made([&] { safety::safe_check(m, body, path, 2, true, NORMAL); });                    // (cached)
+    made([&] { safety::safe_check(m, body, path, 1, true, Room::R1, NORMAL); });
+    made([&] { safety::safe_check(m, body, path, 1, false, Room::R1, NORMAL); });            // other final body
+    made([&] { safety::safe_check(m, body, tiles(m, {{4, 4}}), 1, true, Room::R1, NORMAL); });   // other final body
+    made([&] { safety::safe_check(m, body, path, 2, true, Room::R1, NORMAL); });             // now
+    made([&] { safety::safe_check(m, body, path, 2, true, Room::R1, NORMAL); });             // (cached)
     mapping::Map other = see_all(blank());
-    made([&] { safety::safe_check(other, body, path, 2, true, NORMAL); });                // Map
+    made([&] { safety::safe_check(other, body, path, 2, true, Room::R1, NORMAL); });         // Map
     CHECK_EQ(made.count, 5);
     safety::clear_cache();
-    made([&] { safety::safe_check(m, body, path, 1, true, NORMAL); });
+    made([&] { safety::safe_check(m, body, path, 1, true, Room::R1, NORMAL); });
     CHECK_EQ(made.count, 6);
 }
 
@@ -521,10 +522,10 @@ PT_TEST(safety__test_cached_results_match_uncached_on_random_states)
         rng.shuffle(queries);
         safety::clear_cache();
         std::vector<std::tuple<int, int>> cached, fresh;
-        for (const auto& [p, e] : queries) cached.push_back(safety::_safety(m, body, p, 1, e, NORMAL));
+        for (const auto& [p, e] : queries) cached.push_back(safety::_safety(m, body, p, 1, e, Room::R1, NORMAL));
         for (const auto& [p, e] : queries) {
             safety::clear_cache();
-            fresh.push_back(safety::_safety(m, body, p, 1, e, NORMAL));
+            fresh.push_back(safety::_safety(m, body, p, 1, e, Room::R1, NORMAL));
         }
         CHECK_EQ(cached, fresh);
     }
@@ -538,41 +539,41 @@ PT_TEST(safety__test_big_open_region_is_room_and_stops_at_room_tiles)
     const int head = body.back();
     const int step = m.nbr[head * 4 + S];
     safety::clear_cache();
-    auto [code, count] = safety::_safety(m, body, {step}, 1, false, NORMAL);
+    auto [code, count] = safety::_safety(m, body, {step}, 1, false, Room::R1, NORMAL);
     // room-40: the 210-long body needs max(ROOM_TILES, 210 + ROOM_LENGTH_MARGIN) = 220 tiles
     CHECK(code == ROOM && count == std::max(hp::ROOM_TILES, 210 + hp::ROOM_LENGTH_MARGIN) && count == 220);
     // without the rule the same state needs many more tiles before the trail proves it
-    const policy::Policy pol = NORMAL._replace({{"room_tiles", 1000000000}});
+    hp::ROOM_TILES = 1000000000;   // #41: was NORMAL._replace room_tiles
     safety::clear_cache();
-    auto [code2, count2] = safety::_safety(m, body, {step}, 1, false, pol);
+    auto [code2, count2] = safety::_safety(m, body, {step}, 1, false, Room::R1, NORMAL);
     CHECK(count2 > 200);
 }
 
 PT_TEST(safety__test_pocket_under_room_tiles_is_no_way_back)
 {
-    const policy::Policy pol = NORMAL._replace({{"room_tiles", 100}});
+    hp::ROOM_TILES = 100;   // #41: was NORMAL._replace room_tiles
     auto [m, body] = corridor_board(90);
     safety::clear_cache();
-    auto [code, count] = safety::_safety(m, body, {}, 1, false, pol);
+    auto [code, count] = safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL);
     CHECK(code == DEAD_END && count == 90);
 }
 
 PT_TEST(safety__test_room_exactly_at_room_tiles)
 {
     auto [m, body] = corridor_board(90);   // exactly 90 tiles reachable
-    policy::Policy pol = NORMAL._replace({{"room_tiles", 90}});
+    hp::ROOM_TILES = 90;   // #41: was NORMAL._replace room_tiles
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m, body, {}, 1, false, pol), std::make_tuple(ROOM, 90));
-    pol = NORMAL._replace({{"room_tiles", 91}});
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL), std::make_tuple(ROOM, 90));
+    hp::ROOM_TILES = 91;
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m, body, {}, 1, false, pol), std::make_tuple(DEAD_END, 90));
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL), std::make_tuple(DEAD_END, 90));
 }
 
 PT_TEST(safety__test_room_behind_unseen_edges_is_unknown)
 {
     auto [m, body] = corridor_board(120, 150, false);
     safety::clear_cache();
-    auto [code, count] = safety::_safety(m, body, {}, 1, false, NORMAL);
+    auto [code, count] = safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL);
     CHECK(code == UNCERTAIN_DEAD_END && count < 10);   // only the seen stub counts
 }
 
@@ -580,7 +581,7 @@ PT_TEST(safety__test_same_room_fully_seen_is_room)
 {
     auto [m, body] = corridor_board(120);
     safety::clear_cache();
-    CHECK_EQ(safety::safe_check(m, body, {}, 1, false, NORMAL), ROOM);   // known risk: a long dead end passes
+    CHECK_EQ(safety::safe_check(m, body, {}, 1, false, Room::R1, NORMAL), ROOM);   // known risk: a long dead end passes
 }
 
 // --- room-40 (spec docs/specs/2026-10-05-room-40.md): the check needs max(room_tiles, L + ROOM_LENGTH_MARGIN) ---
@@ -590,23 +591,23 @@ PT_TEST(safety__room40_short_body_needs_40_tiles)
 {
     auto [m, body] = corridor_board(90, 150, true, 4);   // L = 4: need max(40, 14) = 40
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m, body, {}, 1, false, NORMAL), std::make_tuple(ROOM, 40));
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL), std::make_tuple(ROOM, 40));
     auto [m2, body2] = corridor_board(39, 150, true, 4);  // one tile short of the floor
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, NORMAL), std::make_tuple(DEAD_END, 39));
+    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, Room::R1, NORMAL), std::make_tuple(DEAD_END, 39));
 }
 
 PT_TEST(safety__room40_long_body_needs_length_plus_10)
 {
     auto [m, body] = corridor_board(90, 150, true, 35);   // L = 35: need 45
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m, body, {}, 1, false, NORMAL), std::make_tuple(ROOM, 45));
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL), std::make_tuple(ROOM, 45));
     auto [m2, body2] = corridor_board(44, 150, true, 35);  // 44 reachable tiles, no trail
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, NORMAL), std::make_tuple(DEAD_END, 44));
+    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, Room::R1, NORMAL), std::make_tuple(DEAD_END, 44));
     auto [m3, body3] = corridor_board(45, 150, true, 35);  // exactly 45
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m3, body3, {}, 1, false, NORMAL), std::make_tuple(ROOM, 45));
+    CHECK_EQ(safety::_safety(m3, body3, {}, 1, false, Room::R1, NORMAL), std::make_tuple(ROOM, 45));
 }
 
 PT_TEST(safety__room40_eating_path_checks_the_grown_body)
@@ -614,20 +615,20 @@ PT_TEST(safety__room40_eating_path_checks_the_grown_body)
     auto [m, body] = corridor_board(90, 150, true, 35);
     const V step = tiles(m, {{35, 1}});
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m, body, step, 1, true, NORMAL), std::make_tuple(ROOM, 46));    // grows to 36
+    CHECK_EQ(safety::_safety(m, body, step, 1, true, Room::R1, NORMAL), std::make_tuple(ROOM, 46));   // grows to 36
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m, body, step, 1, false, NORMAL), std::make_tuple(ROOM, 45));   // stays 35
+    CHECK_EQ(safety::_safety(m, body, step, 1, false, Room::R1, NORMAL), std::make_tuple(ROOM, 45));   // stays 35
 }
 
 PT_TEST(safety__room40_queen_and_normal_need_the_same)
 {
-    CHECK_EQ(QUEEN.room_tiles, NORMAL.room_tiles);
+    CHECK_EQ(checks::room_tiles(Room::R2), checks::room_tiles(Room::R1));   // #41: was QUEEN.room_tiles == NORMAL's
     for (int len : {4, 35}) {
         auto [m, body] = corridor_board(90, 150, true, len);
         safety::clear_cache();
-        const auto normal = safety::_safety(m, body, {}, 1, false, NORMAL);
+        const auto normal = safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL);
         safety::clear_cache();
-        const auto queen = safety::_safety(m, body, {}, 1, false, QUEEN);
+        const auto queen = safety::_safety(m, body, {}, 1, false, Room::R2, QUEEN);
         CHECK(normal == queen && std::get<0>(queen) == ROOM && std::get<1>(queen) == std::max(40, len + 10));
     }
 }
@@ -635,10 +636,12 @@ PT_TEST(safety__room40_queen_and_normal_need_the_same)
 PT_TEST(safety__room40_policy_room_tiles_is_the_floor)
 {
     auto [m, body] = corridor_board(90, 150, true, 35);
+    hp::ROOM_TILES = 60;   // #41: was NORMAL._replace room_tiles
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m, body, {}, 1, false, NORMAL._replace({{"room_tiles", 60}})), std::make_tuple(ROOM, 60));
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL), std::make_tuple(ROOM, 60));
+    hp::ROOM_TILES = 9;
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m, body, {}, 1, false, NORMAL._replace({{"room_tiles", 9}})), std::make_tuple(ROOM, 45));
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL), std::make_tuple(ROOM, 45));
 }
 
 PT_TEST(safety__room40_escape_check_uses_the_child_length)
@@ -649,7 +652,7 @@ PT_TEST(safety__room40_escape_check_uses_the_child_length)
         auto [m, body] = corridor_board(free, 150, true, 40);
         const V final_tiles(body.rbegin(), body.rend());   // tail first: tail at x=39, head at x=0
         safety::clear_cache();
-        CHECK_EQ(safety::escape_check(m, final_tiles, 1, NORMAL), expect);
+        CHECK_EQ(safety::escape_check(m, final_tiles, 1, Room::R1, NORMAL), expect);
     }
 }
 
@@ -1176,17 +1179,17 @@ PT_TEST(safety__test_enemy_check_caches_per_turn)
     EnemyMisses made;
     safety::clear_cache();
     bool r = false;
-    made([&] { r = safety::enemy_check(m, idx, 5, body, NORMAL); });
+    made([&] { r = safety::enemy_check(m, idx, 5, body, checks::Enemy::E1); });
     CHECK(r);
-    made([&] { r = safety::enemy_check(m, idx, 5, body, NORMAL); });
+    made([&] { r = safety::enemy_check(m, idx, 5, body, checks::Enemy::E1); });
     CHECK(r);
     CHECK_EQ(made.count, 1);
-    made([&] { r = safety::enemy_check(m, idx, 5, south(m, 6), NORMAL); });   // another body
+    made([&] { r = safety::enemy_check(m, idx, 5, south(m, 6), checks::Enemy::E1); });   // another body
     CHECK(r);
     CHECK_EQ(made.count, 2);
-    safety::enemy_check(m, idx, 6, body, NORMAL);   // another round (no head seen then)
+    safety::enemy_check(m, idx, 6, body, checks::Enemy::E1);   // another round (no head seen then)
     safety::clear_cache();
-    made([&] { r = safety::enemy_check(m, idx, 5, body, NORMAL); });
+    made([&] { r = safety::enemy_check(m, idx, 5, body, checks::Enemy::E1); });
     CHECK(r);
     CHECK_EQ(made.count, 3);
 }
@@ -1218,7 +1221,7 @@ PT_TEST(safety__test_enemy_check_cached_matches_uncached_on_random_states)
         rng.shuffle(queries);
         safety::clear_cache();
         std::vector<bool> cached, fresh;
-        for (int q : queries) cached.push_back(safety::enemy_check(m, q, 5, body, NORMAL));
+        for (int q : queries) cached.push_back(safety::enemy_check(m, q, 5, body, checks::Enemy::E1));
         for (int q : queries) fresh.push_back(chk(m, q, body));
         CHECK_EQ(cached, fresh);
     }
@@ -1229,19 +1232,19 @@ PT_TEST(safety__test_enemy_check_cached_matches_uncached_on_random_states)
 PT_TEST(safety__test_escape_open_board_passes)
 {
     mapping::Map m = _open_board();
-    CHECK_EQ(safety::escape_check(m, tiles(m, _line()), 1, NORMAL), true);
+    CHECK_EQ(safety::escape_check(m, tiles(m, _line()), 1, Room::R1, NORMAL), true);
 }
 
 PT_TEST(safety__test_escape_needs_both_halves_at_least_two)
 {
     mapping::Map m = _open_board();
-    CHECK_EQ(safety::escape_check(m, tiles(m, {{5, 5}, {5, 4}, {5, 3}}), 1, NORMAL), false);
+    CHECK_EQ(safety::escape_check(m, tiles(m, {{5, 5}, {5, 4}, {5, 3}}), 1, Room::R1, NORMAL), false);
 }
 
 PT_TEST(safety__test_escape_unknown_child_head_fails)
 {
     mapping::Map m = _open_board();
-    CHECK_EQ(safety::escape_check(m, tiles(m, {std::nullopt, {5, 4}, {5, 3}, {5, 2}}), 1, NORMAL), false);
+    CHECK_EQ(safety::escape_check(m, tiles(m, {std::nullopt, {5, 4}, {5, 3}, {5, 2}}), 1, Room::R1, NORMAL), false);
 }
 
 PT_TEST(safety__test_escape_parent_tiles_block)
@@ -1252,7 +1255,7 @@ PT_TEST(safety__test_escape_parent_tiles_block)
     for (int x = 7; x < 12; ++x)
         for (int y = 0; y < 12; ++y) open.push_back({x, y});
     carve(m, open);
-    CHECK_EQ(safety::escape_check(m, tiles(m, {{5, 5}, {5, 6}, {6, 6}, {6, 5}}), 1, NORMAL), false);
+    CHECK_EQ(safety::escape_check(m, tiles(m, {{5, 5}, {5, 6}, {6, 6}, {6, 5}}), 1, Room::R1, NORMAL), false);
 }
 
 // #9: the child's first turn now runs the normal planner, but escape_check still models the old
@@ -1261,10 +1264,10 @@ PT_TEST(safety__test_escape_models_first_turn_step_order)
 {
     mapping::Map m = _open_board();
     const V F = tiles(m, _line());
-    CHECK_EQ(safety::escape_check(m, F, 1, NORMAL), true);
+    CHECK_EQ(safety::escape_check(m, F, 1, Room::R1, NORMAL), true);
     safety::clear_cache();
     for (int d : {EE, ES, EW}) m.set_edge(m.idx(5, 6), d, 2, -1);   // (5,6), straight ahead of the child, is a 1-tile nook
-    CHECK_EQ(safety::escape_check(m, F, 1, NORMAL), false);         // first_turn_dir would step into it
+    CHECK_EQ(safety::escape_check(m, F, 1, Room::R1, NORMAL), false);   // first_turn_dir would step into it
 }
 
 // Python monkeypatches safety.enemy_check to always say True; here the board makes the real enemy_check
@@ -1281,14 +1284,14 @@ PT_TEST(safety__test_escape_ignores_enemy_heads_that_could_reach_the_step)
     const V child = tiles(m, {{5, 4}, {5, 5}});   // the child half, tail first
     CHECK(chk(m, m.idx(5, 6), child, 1));   // the patch's True, from the real function
     safety::clear_cache();
-    CHECK_EQ(safety::escape_check(m, tiles(m, _line()), 1, NORMAL), true);
+    CHECK_EQ(safety::escape_check(m, tiles(m, _line()), 1, Room::R1, NORMAL), true);
 }
 
 PT_TEST(safety__test_escape_ignores_a_dragon_on_the_first_step)
 {
     mapping::Map m = _only_step_south();
     m.occ[m.idx(5, 6)] = occ_of(1, 0, 0, 9);   // seen this round; it will have moved by the split
-    CHECK_EQ(safety::escape_check(m, tiles(m, _line()), 1, NORMAL), true);
+    CHECK_EQ(safety::escape_check(m, tiles(m, _line()), 1, Room::R1, NORMAL), true);
 }
 
 PT_TEST(safety__test_escape_ignores_dragons_round_the_first_step)
@@ -1296,19 +1299,19 @@ PT_TEST(safety__test_escape_ignores_dragons_round_the_first_step)
     // the #146 case: dragons next to the child's first step walled its whole room search in
     mapping::Map m = _only_step_south();
     for (auto [x, y] : XYs{{4, 6}, {6, 6}, {5, 7}}) m.occ[m.idx(x, y)] = occ_of(1, 0, 0, 9);
-    CHECK_EQ(safety::escape_check(m, tiles(m, _line()), 1, NORMAL), true);
+    CHECK_EQ(safety::escape_check(m, tiles(m, _line()), 1, Room::R1, NORMAL), true);
 }
 
 PT_TEST(safety__test_escape_fog_counts_as_room_after_enough_tiles)
 {
     auto [m, F] = _fog_strip(hp::ESCAPE_FOG_TILES + 1);   // reaches ESCAPE_FOG_TILES tiles
-    CHECK_EQ(safety::escape_check(m, F, 1, NORMAL), true);
+    CHECK_EQ(safety::escape_check(m, F, 1, Room::R1, NORMAL), true);
 }
 
 PT_TEST(safety__test_escape_fog_before_enough_tiles_fails)
 {
     auto [m, F] = _fog_strip(hp::ESCAPE_FOG_TILES);   // one tile short
-    CHECK_EQ(safety::escape_check(m, F, 1, NORMAL), false);
+    CHECK_EQ(safety::escape_check(m, F, 1, Room::R1, NORMAL), false);
 }
 
 // --- _report_near (public since #37, spec docs/specs/2026-10-04-trade-attack-37.md §2): the 7x7 box only ---
@@ -1435,10 +1438,10 @@ PT_TEST(safety__test_queen_enemy_check_skips_a_report_that_cannot_reach)
     mapping::Map m(20, 20);
     for (int y = 4; y < 17; ++y) m.set_edge(m.idx(11, y), E, 2, -1);
     _reported(m, {{10, 10}});
-    CHECK_EQ(safety::enemy_check(m, m.idx(12, 10), 1, {m.idx(12, 12), m.idx(12, 11)}, QUEEN), false);
-    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 10), 1, {}, {}, QUEEN), false);
-    CHECK_EQ(safety::enemy_check(m, m.idx(11, 10), 1, {m.idx(11, 12), m.idx(11, 11)}, QUEEN), true);
-    CHECK_EQ(safety::enemy_check_pre(m, m.idx(11, 10), 1, {}, {}, QUEEN), true);
+    CHECK_EQ(safety::enemy_check(m, m.idx(12, 10), 1, {m.idx(12, 12), m.idx(12, 11)}, checks::Enemy::E4), false);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 10), 1, {}, {}, checks::Enemy::E4), false);
+    CHECK_EQ(safety::enemy_check(m, m.idx(11, 10), 1, {m.idx(11, 12), m.idx(11, 11)}, checks::Enemy::E4), true);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(11, 10), 1, {}, {}, checks::Enemy::E4), true);
 }
 
 PT_TEST(safety__test_queen_enemy_check_tests_a_report_past_her_body_after_the_step)
@@ -1450,10 +1453,11 @@ PT_TEST(safety__test_queen_enemy_check_tests_a_report_past_her_body_after_the_st
     m.set_edge(idx, W, 2, -1);
     m.set_edge(idx, E, 2, -1);
     _reported(m, {{10, 10}});
-    CHECK_EQ(safety::enemy_check(m, idx, 1, {m.idx(12, 11), m.idx(11, 11), m.idx(10, 11)}, QUEEN), false);
-    CHECK_EQ(safety::enemy_check_pre(m, idx, 1, {m.idx(12, 11), m.idx(11, 11), m.idx(10, 11)}, {}, QUEEN), false);
-    CHECK_EQ(safety::enemy_check(m, idx, 1, {m.idx(10, 15), m.idx(10, 14), m.idx(10, 13)}, QUEEN), true);
-    CHECK_EQ(safety::enemy_check_pre(m, idx, 1, {m.idx(10, 15), m.idx(10, 14), m.idx(10, 13)}, {}, QUEEN), true);
+    const checks::Enemy queen = checks::Enemy::E4;
+    CHECK_EQ(safety::enemy_check(m, idx, 1, {m.idx(12, 11), m.idx(11, 11), m.idx(10, 11)}, queen), false);
+    CHECK_EQ(safety::enemy_check_pre(m, idx, 1, {m.idx(12, 11), m.idx(11, 11), m.idx(10, 11)}, {}, queen), false);
+    CHECK_EQ(safety::enemy_check(m, idx, 1, {m.idx(10, 15), m.idx(10, 14), m.idx(10, 13)}, queen), true);
+    CHECK_EQ(safety::enemy_check_pre(m, idx, 1, {m.idx(10, 15), m.idx(10, 14), m.idx(10, 13)}, {}, queen), true);
 }
 
 PT_TEST(safety__test_queen_enemy_check_flags_reported_danger_with_no_enemy_in_view)
@@ -1461,18 +1465,18 @@ PT_TEST(safety__test_queen_enemy_check_flags_reported_danger_with_no_enemy_in_vi
     mapping::Map m(20, 20);
     _reported(m, {{10, 10}});
     CHECK(m.enemy_view.empty());
-    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {m.idx(12, 14), m.idx(12, 13)}, QUEEN), true);
-    CHECK_EQ(safety::enemy_check(m, m.idx(14, 12), 1, {m.idx(14, 14), m.idx(14, 13)}, QUEEN), false);
-    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, QUEEN), true);
-    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, QUEEN, false), false);
+    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {m.idx(12, 14), m.idx(12, 13)}, checks::Enemy::E4), true);
+    CHECK_EQ(safety::enemy_check(m, m.idx(14, 12), 1, {m.idx(14, 14), m.idx(14, 13)}, checks::Enemy::E4), false);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, checks::Enemy::E4), true);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, checks::Enemy::E4, false), false);
 }
 
 PT_TEST(safety__test_normal_enemy_check_ignores_reports)
 {
     mapping::Map m(20, 20);
     _reported(m, {{10, 10}});
-    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {m.idx(12, 14), m.idx(12, 13)}, NORMAL), false);
-    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, NORMAL), false);
+    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {m.idx(12, 14), m.idx(12, 13)}, checks::Enemy::E1), false);
+    CHECK_EQ(safety::enemy_check_pre(m, m.idx(12, 12), 1, {}, {}, checks::Enemy::E1), false);
 }
 
 PT_TEST(safety__test_reported_danger_leaves_the_enemy_cache_alone)
@@ -1481,6 +1485,6 @@ PT_TEST(safety__test_reported_danger_leaves_the_enemy_cache_alone)
     mapping::Map m(20, 20);
     m.enemy_view = {m.idx(0, 0)};   // something in view, so the cache is used
     _reported(m, {{10, 10}});
-    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {}, QUEEN), true);
+    CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {}, checks::Enemy::E4), true);
     CHECK_EQ(safety::_enemy_cache.size(), 0u);
 }

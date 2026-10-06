@@ -362,6 +362,12 @@ PT_TEST(normal_turn__test_first_turn_of_the_game_is_cheap_too)
     // split, so it plans to the pearl 2 north.
     fresh();
     auto [ct, m, body] = setup(BODY3, {{10, 8}});
+    // #41: the view is seen in this turn's round. setup() sees it in round NOW (350); a sprint only walks tiles seen
+    // this round, so a round-0 turn plans no step: the route was skipped (RERANK route ... no_step) and the pearl only
+    // moved by the step(dirs[0]) override, which the pearl's turn plan replaces (spec 2026-10-06-sprint-checks-41
+    // §6.2, §7). The assertions below are unchanged.
+    for (int& r : m.last_seen)
+        if (r == NOW) r = 0;
     CHECK(in(normal_turn::execute_turn(ct, m, body, 0), {"route", "pearl"}));
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
 }
@@ -452,6 +458,49 @@ PT_TEST(normal_turn__test_no_chase_with_only_her_body_in_view)
     CHECK(!in(normal_turn::execute_turn(ct, m, body, NOW), {"chase", "attack-queen"}));
 }
 
+// #41 S4 (spec 2026-10-06-sprint-checks-41 §6.5): the chase's turn plan is none() = E0 F0 R0, so only stage A
+// (legality, free steps) limits it. The old chase ignored the queen's head but still refused a sprint end an enemy
+// could reach or a dead end.
+
+PT_TEST(normal_turn__41_chase_has_no_end_checks)
+{
+    // the queen's head (13, 10) is 3 east: out of reach for length 3, so the chase's path is E, E and its one free step
+    // ends on (11, 10). A length-1 enemy head on (11, 9) is next to that end (E1 flags it: we outsize it and it
+    // reaches the tile); the old chase dropped the sprint there, the new one goes on
+    fresh();
+    Setup s{make_ct(20, 20, BODY3[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+    auto& [ct, m, body] = s;
+    ct.set_body(BODY3);
+    ct.place({{13, 10}, {14, 10}, {15, 10}}, 1, Team::B);   // the enemy queen
+    ct.place({{11, 9}}, 7, Team::B, D::NORTH);              // another enemy: a lone head
+    m.update(ct, NOW);
+    body.update(ct, m);
+    enemy_length::enemies.update(ct, m);
+    CHECK(safety::enemy_check(m, m.idx(11, 10), NOW, body.tiles, checks::Enemy::E1));   // the end an E1 check refuses
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "chase");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
+PT_TEST(normal_turn__41_chase_may_end_in_a_dead_end)
+{
+    // the same chase inside a sealed 5 x 4 chamber (x 9..13, y 9..12) that holds us and the queen's head: the end
+    // (11, 10) leaves under 20 free tiles, a dead end under R1; the old chase's room check refused it, R0 doesn't look
+    fresh();
+    Setup s{make_ct(20, 20, BODY3[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+    auto& [ct, m, body] = s;
+    ct.set_body(BODY3);
+    ct.place({{13, 10}, {14, 10}, {15, 10}}, 1, Team::B);   // the enemy queen
+    for (int x = 9; x <= 13; ++x) ct.kelp.insert({{x, 9, 0}, {x, 12, 2}});    // the chamber's north and south walls
+    for (int y = 9; y <= 12; ++y) ct.kelp.insert({{9, y, 3}, {13, y, 1}});    // its west and east walls
+    m.update(ct, NOW);
+    body.update(ct, m);
+    enemy_length::enemies.update(ct, m);
+    CHECK_EQ(safety::safe_check(m, body.tiles, {m.idx(11, 10)}, NOW, false, checks::Room::R1, normal_turn::POL),
+             safety::DEAD_END);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "chase");
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+}
+
 // --- pocket routes (spec docs/specs/2026-10-02-pocket-routes.md §5)
 
 PT_TEST(normal_turn__test_pocket_of_three_from_the_mouth_is_a_route_and_tags)
@@ -480,7 +529,7 @@ PT_TEST(normal_turn__test_tagged_takes_the_last_pearl_without_asking_splitting)
         auto [ct, m, body] = pocket_setup(IN_4, {{10, 7}});
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
         CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
-        CHECK(safety::safe_check(m, body.tiles, {}, EARLY, false, normal_turn::POL) != safety::ROOM);
+        CHECK(safety::safe_check(m, body.tiles, {}, EARLY, false, checks::Room::R1, normal_turn::POL) != safety::ROOM);
     }
     // tagged: the gate skips decide; the in-pocket re-plan takes the 1-pearl route
     actions::take();
@@ -517,7 +566,7 @@ PT_TEST(normal_turn__test_tagged_not_trapped_clears_the_tag_and_runs_the_ordinar
     config::DEBUG = true;   // spy_decide: decide's DEBUG logs stand in for the call count (see decide_logs)
     normal_turn::pocket_left = 3;
     auto [ct, m, body] = pocket_setup(body5, {}, EARLY, std::set<XYD>{});
-    CHECK(safety::safe_check(m, body.tiles, {}, EARLY, false, normal_turn::POL) == safety::ROOM);
+    CHECK(safety::safe_check(m, body.tiles, {}, EARLY, false, checks::Room::R1, normal_turn::POL) == safety::ROOM);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
     CHECK_EQ(decide_logs(ct), 1);              // calls == [1]
@@ -686,7 +735,7 @@ PT_TEST(normal_turn__test_no_pocket_early_split_when_the_child_is_trapped)
     kelp.insert({{10, 6, 0}, {10, 6, 1}, {10, 6, 3}});
     kelp.insert({{11, 11, 0}, {11, 11, 1}, {11, 11, 2}});
     auto [ct, m, body] = pocket_setup({{10, 9}, {10, 10}, {10, 11}, {11, 11}}, {{10, 7}, {10, 6}}, EARLY, kelp);
-    CHECK(safety::split_trapped(m, body.tiles, 2, EARLY, normal_turn::POL));
+    CHECK(safety::split_trapped(m, body.tiles, 2, EARLY, checks::Room::R1, normal_turn::POL));
     const std::optional<routes::Route> r = pocket_plan(ct, m, body, EARLY);
     CHECK(r.has_value() && r->pearls == 2);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
@@ -694,8 +743,9 @@ PT_TEST(normal_turn__test_no_pocket_early_split_when_the_child_is_trapped)
     CHECK(!any_early_log(ct));
 }
 
-// --- friendly_check (spec docs/specs/2026-10-02-friendly-check.md §5): the chase and a tagged dragon's pocket
-// route ignore it
+// --- friendly_check (spec docs/specs/2026-10-02-friendly-check.md §5): the chase ignores it (#41 S4: E0 F0 R0); a
+// tagged dragon's pocket route checks it too since #41 (S6: friendly on in a pocket; spec
+// 2026-10-06-sprint-checks-41 §6.1)
 
 PT_TEST(normal_turn__test_chase_ignores_the_friendly_flag)
 {
@@ -711,15 +761,17 @@ PT_TEST(normal_turn__test_chase_ignores_the_friendly_flag)
     body.update(ct, m);
     enemy_length::enemies.update(ct, m);
     CHECK(m.ally_heads == std::vector<int>{m.idx(11, 9)});
-    CHECK(safety::friendly_check(m, m.idx(11, 10), NOW, body.tiles, normal_turn::POL));
+    CHECK(safety::friendly_check(m, m.idx(11, 10), NOW, body.tiles, checks::Friendly::F1));
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "chase");
     CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
 }
 
-PT_TEST(normal_turn__test_tagged_pocket_route_sprint_ignores_the_friendly_flag)
+PT_TEST(normal_turn__test_tagged_pocket_route_sprint_checks_friendly)
 {
     // issue #36: with both pearls ahead the dragon (length 5) splits early instead (child 3); with only (10, 7)
     // left the 1-pearl route is sent, and its sprint still ends on (10, 7)
+    // #41 S6: the in-pocket route's turn plan checks friendly now (spec 2026-10-06-sprint-checks-41 §6.1), so that
+    // sprint is cut to (10, 8); the early split is unchanged
     fresh();
     {
         normal_turn::pocket_left = 2;
@@ -733,10 +785,10 @@ PT_TEST(normal_turn__test_tagged_pocket_route_sprint_ignores_the_friendly_flag)
     normal_turn::pocket_left = 2;
     auto [ct, m, body] = ally_pocket({{10, 7}});
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "route");
-    CHECK_EQ(ct.sent, (Strs{"MOVE NN"}));   // the end on (10, 7) isn't cut shorter
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // #41 S6: the end on (10, 7) boxes the ally in (was MOVE NN, not cut)
 }
 
-PT_TEST(normal_turn__test_send_route_cuts_the_sprint_unless_told_not_to)
+PT_TEST(normal_turn__test_send_route_sends_the_sprint_cut_at_the_ally)
 {
     fresh();
     auto [ct, m, body] = ally_pocket();
@@ -744,11 +796,96 @@ PT_TEST(normal_turn__test_send_route_cuts_the_sprint_unless_told_not_to)
     const std::optional<routes::Route> r = routes::plan(m, head, NOW, body.tiles, true, true, normal_turn::POL);
     CHECK(r.has_value() && r->path.size() >= 2u && r->path[0] == 0 && r->path[1] == 0);
     if (!r) return;
-    CHECK(normal_turn::_send_route(ct, m, body.tiles, head, NOW, r));
+    CHECK(normal_turn::_send_route(ct, NOW, r));
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // untagged default: the end boxing the ally in is cut
+    // #41: _send_route has no friendly flag (spec 2026-10-06-sprint-checks-41 §7); it sends r->turn, which plan()
+    // already cut (S6: friendly on in a pocket), so the uncut MOVE NN the flag used to give is gone
+    CHECK_EQ(r->turn.steps, std::vector<int>{0});
+}
+
+PT_TEST(normal_turn__41_send_route_sends_the_plan)
+{
+    // #41 (not in v22; spec 2026-10-06-sprint-checks-41 §7): _send_route sends r->turn, the plan routes::plan
+    // verified, as it is: not r->path, and no sprint of its own (length 5 on open ground would sprint E, E); the
+    // claim, the pocket tag and the ROUTE pocket line are as before
+    fresh();
+    auto [ct, m, body] = setup({{10, 10}, {10, 11}, {10, 12}, {10, 13}, {10, 14}});
+    config::DEBUG = true;   // after setup: its SelfBody update logs BODY start under DEBUG
+    const int east = 1;
+    const int pearl = m.idx(13, 10);
+    routes::Route r({east, east, east}, {pearl}, routes::ROOM, 1, 3,
+                    {m.idx(10, 12), m.idx(10, 11), m.idx(10, 10), m.idx(11, 10), m.idx(12, 10), pearl}, 1.0 / 3);
+    r.turn.steps = {east};
+    r.turn.next_dir = east;
+    normal_turn::pocket_left = 3;
+    CHECK(normal_turn::_send_route(ct, NOW, r));
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+    CHECK(ct.logs.empty());
+    CHECK_EQ(intel::board.claims, std::vector<int>{pearl});
+    CHECK_EQ(normal_turn::pocket_left, 0);   // not a POCKET route: the tag goes
+    CHECK_EQ(portalprobe::probe.next_dir, east);
     ct.sent.clear();
-    CHECK(normal_turn::_send_route(ct, m, body.tiles, head, NOW, r, false));
-    CHECK_EQ(ct.sent, (Strs{"MOVE NN"}));
+    routes::checks = 2;
+    r.kind = routes::POCKET;
+    CHECK(normal_turn::_send_route(ct, NOW, r));
+    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+    CHECK_EQ(normal_turn::pocket_left, 4);   // steps + 1
+    CHECK_EQ(ct.logs, (Strs{"ROUTE pocket " + std::to_string(NOW) + " 1 3 0.333 2"}));
+    ct.sent.clear();
+    CHECK(!normal_turn::_send_route(ct, NOW, std::nullopt));
+    CHECK(ct.sent.empty());
+    CHECK_EQ(normal_turn::pocket_left, 4);   // None: the tag is left as it is
+}
+
+PT_TEST(normal_turn__41_send_route_sends_nothing_and_claims_nothing_for_an_empty_plan)
+{
+    // #41 (not in v22; spec 2026-10-06-sprint-checks-41 §7): routes::plan never returns a route with an empty plan,
+    // so only a hand-built one gets here. It is treated as None: false, nothing sent, no claim, no ROUTE pocket line,
+    // the pocket tag and the probe's next_dir left as they were (an empty plan must never claim a pearl it won't walk)
+    fresh();
+    auto [ct, m, body] = setup({{10, 10}, {10, 11}, {10, 12}, {10, 13}, {10, 14}});
+    config::DEBUG = true;   // after setup: its SelfBody update logs BODY start under DEBUG
+    const int east = 1;
+    const int pearl = m.idx(13, 10);
+    for (int kind : {routes::ROOM, routes::POCKET}) {
+        const routes::Route r({east, east, east}, {pearl}, kind, 1, 3,
+                              {m.idx(10, 12), m.idx(10, 11), m.idx(10, 10), m.idx(11, 10), m.idx(12, 10), pearl},
+                              1.0 / 3);   // r.turn is empty
+        CHECK(r.turn.steps.empty());
+        normal_turn::pocket_left = 3;
+        portalprobe::probe.next_dir = 2;
+        CHECK(!normal_turn::_send_route(ct, NOW, r));
+        CHECK(ct.sent.empty());
+        CHECK(ct.logs.empty());
+        CHECK(intel::board.claims.empty());
+        CHECK_EQ(normal_turn::pocket_left, 3);
+        CHECK_EQ(portalprobe::probe.next_dir, 2);
+    }
+}
+
+PT_TEST(normal_turn__41_pearl_turn_sends_the_plan)
+{
+    // #41 (not in v22; spec 2026-10-06-sprint-checks-41 §6.2, §7): the pearl block sends the plan the search handed
+    // back, from either search (one TurnPlan for both), and claims the pearl. Routes off, so the pearl block runs.
+    fresh();
+    hp::ROUTES = false;
+    {   // the nearest search: a pearl 2 N
+        auto [ct, m, body] = setup(BODY3, {{10, 8}});
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
+        CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // length 3: one free step
+        CHECK_EQ(intel::board.claims, std::vector<int>{m.idx(10, 8)});
+    }
+    // the remembered search: a pearl 9 N, out of view, seen 2 rounds ago; nothing nearer
+    fresh_board();
+    intel::board.claims.clear();
+    auto [ct, m, body] = setup(BODY3);
+    const int far = m.idx(10, 1);
+    m.pearl[static_cast<std::size_t>(far)] = 1;
+    m.pearl_tiles.insert(far);
+    m.last_seen[static_cast<std::size_t>(far)] = NOW - 2;
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "pearl");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(intel::board.claims, std::vector<int>{far});
 }
 
 PT_TEST(normal_turn__test_first_turn_prefers_a_step_that_does_not_box_in_an_ally)

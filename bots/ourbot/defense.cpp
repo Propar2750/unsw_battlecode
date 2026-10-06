@@ -1,6 +1,7 @@
 // Port of defense.py. Spec docs/specs/cpp-port/defense.md.
 #include "defense.hpp"
 #include "actions.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "hyperparameters.hpp"
 #include "movement.hpp"
@@ -32,12 +33,12 @@ bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfB
     std::set<int> blocked;   // {t for t in tiles[depth:] if t >= 0}; depth >= 1 here, a slice past the end is empty
     for (std::size_t i = static_cast<std::size_t>(depth); i < tiles.size(); ++i)
         if (tiles[i] >= 0) blocked.insert(tiles[i]);
-    const std::vector<safety::Reach> reaches = safety::enemy_reaches(m, now, blocked, POL);
+    const std::vector<safety::Reach> reaches = safety::enemy_reaches(m, now, blocked, checks::Enemy::E4);
     std::set<int> flagged;
     for (const auto& [e, end] : ends)
-        if (safety::enemy_check_pre(m, e, now, std::get<1>(end), reaches, POL, false)) flagged.insert(e);
+        if (safety::enemy_check_pre(m, e, now, std::get<1>(end), reaches, checks::Enemy::E4, false)) flagged.insert(e);
     if (flagged.empty()) return false;
-    if (POL.avoid_reported_enemies) {
+    {   // E4: sonar reports count (spec §8 N1)
         // a tile a sonar-reported enemy could see her on, and reach past her body after that end's path (#34),
         // counts as flagged when choosing (sonar spec §6)
         std::set<int> add;
@@ -49,7 +50,7 @@ bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfB
         }
         flagged.insert(add.begin(), add.end());
     }
-    if (POL.avoid_portal_tiles) {
+    {   // E4: portal-side tiles count (spec §8 N1)
         // so does a portal-side tile: an enemy can come out next to her unseen (queen-survival spec §1)
         std::set<int> add;
         for (const auto& kv : ends)
@@ -208,7 +209,7 @@ std::tuple<int, int, int, int> choose(const mapping::Map& m, const Ends& ends, c
         if (i >= stop && !(best_key.has_value() && best_code == safety::DEAD_END)) break;
         const int e = keyed[static_cast<std::size_t>(i)].second;
         const End& end = ends.get(e);
-        const auto [code, reached] = safety::trap_class(m, std::get<2>(end), now, POL);
+        const auto [code, reached] = safety::trap_class(m, std::get<2>(end), now, checks::Room::R3, POL);   // raw codes
         checked += 1;
         const bool bad = flagged.count(e) != 0;
         const Key key{code == safety::DEAD_END, bad, code, code == safety::ROOM ? 0 : -reached, -dist.get(e),

@@ -1,6 +1,7 @@
 // Port of queen_turn.py. Spec docs/specs/cpp-port/queen_turn.md.
 #include "queen_turn.hpp"
 #include "actions.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "defense.hpp"
 #include "explorer.hpp"
@@ -60,28 +61,32 @@ static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const s
         }
         if (hp::ROUTES) {
             const std::optional<routes::Route> r = routes::plan(m, head, now, tiles, false, false, POL);
-            // FOG routes sprint with the room check; her policy never gives her one (fog is ROOM or DEAD_END)
-            if (r.has_value() &&
-                !movement::sprint(ct, m, tiles, head, r->path, now,
-                                  std::set<int>(r->targets.begin(), r->targets.end()), r->kind == routes::FOG, POL)
-                     .empty())
+            if (config::DEBUG) checks::flush_log();   // RERANK route ... (spec 2026-10-06-sprint-checks-41 §11)
+            if (r.has_value()) {
+                // a ROOM route only: R3 end, turn plan E4 F0 R3 (spec 2026-10-06-sprint-checks-41 §6.1), never empty
+                movement::sprint(ct, r->turn, now);
                 return "route";
+            }
         }
         // routes.no_pearl: no candidate in the plan just run, so find_nearest_pearl would find
         // none either: skip it (spec docs/specs/2026-10-03-cpu-cuts.md §D2)
+        movement::TurnPlan plan;   // the pearl's (E4 F0 R3, S2) or explore's (E4 F0 R2, S3) turn plan: set only with a
+                                   // result, never empty then
         pearls::PearlResult t;
-        if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL);
-        if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL);
-        if (t.has_value() &&
-            !movement::sprint(ct, m, tiles, head, std::get<2>(*t), now, std::set<int>{std::get<0>(*t)}, false, POL)
-                 .empty())
+        if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL, &plan);
+        if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL, &plan);
+        if (config::DEBUG) checks::flush_log();   // RERANK pearl / remembered (spec 2026-10-06-sprint-checks-41 §11)
+        if (t.has_value()) {
+            movement::sprint(ct, plan, now);
             return "pearl";
+        }
         if (hp::EXPLORE) {
-            const std::optional<std::vector<int>> p = explorer::explore_dir(m, tiles, head, now, heading, POL);
+            const std::optional<std::vector<int>> p = explorer::explore_dir(m, tiles, head, now, heading, POL, &plan);
             if (config::DEBUG) explorer::flush_log();   // EXPLORE black ... (spec 2026-10-05-explore-target)
-            if (p.has_value() && !p->empty() &&
-                !movement::sprint(ct, m, tiles, head, *p, now, std::set<int>{}, true, POL).empty())
+            if (p.has_value()) {
+                movement::sprint(ct, plan, now);   // spec 2026-10-06-sprint-checks-41 §7: the plan explore verified
                 return "explore";
+            }
         }
         if (_idle(ct, m, tiles, head, now, heading)) return "idle";
     }
@@ -128,7 +133,7 @@ bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head,
     const int hi = n - 1;
     std::vector<int> body{-1};
     for (int i = lo; i < hi; ++i) body.push_back(tiles[static_cast<std::size_t>(i)]);
-    return !safety::enemy_check(m, head, now, body, POL);
+    return !safety::enemy_check(m, head, now, body, checks::Enemy::E4);
 }
 
 bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
@@ -141,8 +146,9 @@ bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>
     for (int d : {heading, (heading + 1) & 3, (heading + 3) & 3}) {
         if (!movement::can_move(m, head, d, now, POL)) continue;
         const int n = py_at(nbr, head * 4 + d);
-        if (safety::enemy_check(m, n, now, tiles, POL)) continue;
-        if (safety::safe_check(m, tiles, {n}, now, py_at(pearl, n) != 0, POL) != safety::ROOM) continue;
+        if (safety::enemy_check(m, n, now, tiles, checks::Enemy::E4)) continue;
+        const auto [code, cnt] = safety::_safety(m, tiles, {n}, now, py_at(pearl, n) != 0, checks::Room::R2, POL);
+        if (!checks::room_ok(checks::Room::R2, code, cnt)) continue;   // R2: fog is room from QUEEN_FOG_TILES tiles
         if (pearl_tiles.count(n) != 0 && py_at(pearl, n) == 0) {
             if (spare < 0) spare = d;
             continue;
@@ -194,9 +200,12 @@ int _least_risky(const mapping::Map& m, const std::vector<int>& tiles, int head,
     std::optional<std::tuple<bool, bool, int, int>> best_key;
     for (int d : legal) {
         const int nxt = py_at(nbr, head * 4 + d);
-        const auto [code, count] = safety::_safety(m, tiles, {nxt}, now, py_at(pearl, nxt) != 0, policy::NORMAL);
+        // #34: NORMAL's room rule and portal crossing, on purpose
+        const auto [code, count] =
+            safety::_safety(m, tiles, {nxt}, now, py_at(pearl, nxt) != 0, checks::Room::R1, policy::NORMAL);
         const std::tuple<bool, bool, int, int> key{code == safety::DEAD_END,
-                                                   safety::enemy_check(m, nxt, now, tiles, POL), _code_rank(code),
+                                                   safety::enemy_check(m, nxt, now, tiles, checks::Enemy::E4),
+                                                   _code_rank(code),
                                                    -count};
         if (!best_key.has_value() || key < *best_key) {
             best = d;

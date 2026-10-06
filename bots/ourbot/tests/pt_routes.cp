@@ -1,6 +1,10 @@
 // Port of v22 tests/test_routes.py (19 tests; 18 ported, 1 not ported: see NOT_PORTED).
+// routes__41_*: not in v22, issue #41 (spec 2026-10-06-sprint-checks-41 §6.1, §12).
 #include "check.hh"
+#include "checks.hpp"
+#include "config.hpp"
 #include "hyperparameters.hpp"
+#include "mapping.hpp"
 #include "movement.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
@@ -9,6 +13,10 @@
 #include "pt_trapboard.hh"
 #include "routes.hpp"
 #include "safety.hpp"
+#include <algorithm>
+#include <set>
+#include <string>
+#include <vector>
 
 using namespace pt;
 
@@ -385,11 +393,14 @@ PT_TEST(routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_b
     CHECK(w.has_value());
     if (!w) return;
     CHECK_EQ(std::get<3>(*w), tiles(m, XYs{{3, 4}, {3, 3}, {4, 3}}));
-    CHECK_EQ(safety::safe_check(m, std::get<2>(*w), {}, 1, false, policy::NORMAL), safety::UNCERTAIN_DEAD_END);
+    CHECK_EQ(safety::safe_check(m, std::get<2>(*w), {}, 1, false, checks::Room::R1, policy::NORMAL),
+             safety::UNCERTAIN_DEAD_END);
     const std::vector<int> dirs{N, N, E};
     // without the room check the sprint takes its 1 step; with it, (3,4) has no way back
-    CHECK_EQ(movement::sprint_steps(m, body, head, dirs, 1, {c}, false, policy::NORMAL), (std::vector<int>{N}));
-    CHECK(movement::sprint_steps(m, body, head, dirs, 1, {c}, true, policy::NORMAL).empty());
+    CHECK_EQ(movement::plan_turn(m, body, head, dirs, 1, {c}, checks::no_room(policy::NORMAL), policy::NORMAL).steps,
+             (std::vector<int>{N}));
+    CHECK(movement::plan_turn(m, body, head, dirs, 1, {c}, checks::fog_ok(policy::NORMAL), policy::NORMAL)
+              .steps.empty());
     clear_caches();
     CHECK(!routes::plan(m, head, 1, body, false, true, policy::NORMAL).has_value());
 }
@@ -397,6 +408,7 @@ PT_TEST(routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_b
 PT_TEST(routes__test_plan_gives_the_queen_no_fog_route)
 {
     // her policy turns fog into DEAD_END below QUEEN_FOG_TILES tiles reached (2 here)
+    // #41 P2: her route end needs ROOM (R3), so a fogged end is dropped at any tile count (routes__41_queen_*)
     auto [m, body] = pocket({{5, 4}}, {{5, 6}, {5, 5}}, {{5, 2, N}});
     CHECK(!routes::plan(m, m.idx(5, 5), 1, body, false, false, policy::QUEEN).has_value());
     // with a room route beside it she takes that one
@@ -404,4 +416,190 @@ PT_TEST(routes__test_plan_gives_the_queen_no_fog_route)
     put_pearl(m, 7, 5);
     auto r = routes::plan(m, m.idx(5, 5), 1, body, false, false, policy::QUEEN);
     CHECK(r.has_value() && r->kind == routes::ROOM);
+}
+
+// --- #41: routes re-rank on this turn's sprint plan (spec 2026-10-06-sprint-checks-41 §6.1) ---
+
+namespace {
+// A segment of an ally (our team 0, id 4) on (x, y), seen in round 1, as Map.update writes it.
+void ally(mapping::Map& m, int x, int y, bool head)
+{
+    const int i = m.idx(x, y);
+    m.occ[static_cast<std::size_t>(i)] = static_cast<int>(mapping::pack_occ(0, head ? 1 : 0, 0, 4));
+    m.last_seen[static_cast<std::size_t>(i)] = 1;
+    if (head) m.ally_heads.push_back(i);
+}
+}  // namespace
+
+PT_TEST(routes__41_queen_never_takes_a_fogged_end)
+{
+    // P2: a 6 x 6 chamber (2..7, 1..6) with one unseen side ((2,1) N), reached from the open rows 12-15 by the 1-wide
+    // corridor (4,7)..(4,11). The queen (length 2, head (3,12)) routes E, then N up the corridor to the pearl on the
+    // chamber's mouth (4,6): 7 steps, her body then fills the corridor, and the end state reaches the chamber's other
+    // 35 tiles, then fog. Today's queen rule (R2: fog with QUEEN_FOG_TILES+ tiles) took it as ROOM; R3 drops it. Her
+    // one-step turn ends on open ground with full room, so only the route end (P2) drops it, not the turn check (S1).
+    mapping::Map m = blank(16, 16);
+    XYs open{{4, 7}, {4, 8}, {4, 9}, {4, 10}, {4, 11}};
+    for (int x = 2; x <= 7; ++x)
+        for (int y = 1; y <= 6; ++y) open.push_back({x, y});
+    for (int x = 0; x < 16; ++x)
+        for (int y = 12; y < 16; ++y) open.push_back({x, y});
+    carve(m, open, {{2, 1, N}});
+    auto body = body_at(m, {{2, 12}, {3, 12}});
+    put_pearl(m, 4, 6);
+    const int head = m.idx(3, 12);
+    const auto end =
+        safety::_safety(m, tiles(m, XYs{{4, 8}, {4, 7}, {4, 6}}), {}, 1, false, checks::Room::R3, policy::QUEEN);
+    CHECK_EQ(end, std::make_tuple(safety::UNCERTAIN_DEAD_END, 35));
+    CHECK(checks::room_ok(checks::Room::R2, std::get<0>(end), std::get<1>(end)));    // today's rule: taken
+    CHECK(!checks::room_ok(checks::Room::R3, std::get<0>(end), std::get<1>(end)));
+    CHECK_EQ(safety::safe_check(m, tiles(m, XYs{{3, 12}, {4, 12}}), {}, 1, false, checks::Room::R3, policy::QUEEN),
+             safety::ROOM);                                                           // the turn end
+    config::DEBUG = true;
+    CHECK(!routes::plan(m, head, 1, body, false, false, policy::QUEEN).has_value());
+    // DEBUG: the drop logs "RERANK route <now> <first target x,y> r3 <raw room code>" (spec §11): 1 = the fog
+    const std::vector<PyLogLine> r3{
+        {std::string("RERANK route"), 1, std::string("4,6"), std::string("r3"), safety::UNCERTAIN_DEAD_END}};
+    CHECK(checks::log == r3);
+    checks::log.clear();
+    // a normal dragon (R1) takes the same end state as a FOG route (and logs no r3 line)
+    clear_caches();
+    auto r = routes::plan(m, head, 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value() && r->kind == routes::FOG && r->first_dir == E && r->steps == 7);
+    CHECK(checks::log.empty());
+}
+
+PT_TEST(routes__41_room_route_turn_end_needs_room)
+{
+    // S5. Open: the 2 x 3 block (3..4, 3..5), (4,6) and (2,5), (2,6) down to the open rows 7-11. Length 4, head (3,5),
+    // tail (4,7). N, N, E to the pearl (4,3) turns round the block; its end state has room (out by (4,5) and (4,6)
+    // once our body has left them). This turn's 1 step ends on (3,4): its room search meets (4,5) and (3,5) before our
+    // body has left them, a dead end of 3 tiles (the board of
+    // routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_back, with room past (4,6)).
+    config::DEBUG = true;
+    mapping::Map m = blank(12, 12);
+    XYs open{{3, 3}, {4, 3}, {3, 4}, {4, 4}, {3, 5}, {4, 5}, {4, 6}, {2, 5}, {2, 6}};
+    for (int x = 0; x < 12; ++x)
+        for (int y = 7; y < 12; ++y) open.push_back({x, y});
+    carve(m, open);
+    auto body = body_at(m, {{4, 7}, {4, 6}, {4, 5}, {3, 5}});
+    const int c = put_pearl(m, 4, 3);
+    const int head = m.idx(3, 5);
+    {
+        auto [s, cands] = routes::candidates(m, head, 1, body, policy::NORMAL);
+        CHECK_EQ(cands, (std::vector<int>{c}));
+        routes::Legs legs;
+        auto w = routes::walk(m, *s, {c}, body, 1, legs);
+        CHECK(w.has_value());
+        if (!w) return;
+        CHECK_EQ(std::get<3>(*w), tiles(m, XYs{{3, 4}, {3, 3}, {4, 3}}));
+        CHECK_EQ(safety::safe_check(m, std::get<2>(*w), {}, 1, false, checks::Room::R1, policy::NORMAL), safety::ROOM);
+        CHECK_EQ(safety::safe_check(m, tiles(m, XYs{{4, 6}, {4, 5}, {3, 5}, {3, 4}}), {}, 1, false, checks::Room::R1,
+                                    policy::NORMAL),
+                 safety::DEAD_END);
+    }
+    // the only route: skipped and logged; the counter counts its end state once, the turn check adds nothing
+    const std::vector<PyLogLine> rerank{
+        {std::string("RERANK route"), 1, std::string("4,3"), std::string("ROOM"), std::string("room")}};
+    clear_caches();
+    CHECK(!routes::plan(m, head, 1, body, false, true, policy::NORMAL).has_value());
+    CHECK_EQ(routes::checks, 1);
+    CHECK(checks::log == rerank);
+    // S1: the queen's turn has the room check too (R3): the same skip
+    checks::log.clear();
+    clear_caches();
+    CHECK(!routes::plan(m, head, 1, body, false, false, policy::QUEEN).has_value());
+    CHECK(checks::log == rerank);
+    // S6: in a pocket a ROOM route's turn has no room check, so the same route is taken
+    checks::log.clear();
+    clear_caches();
+    auto in = routes::plan(m, head, 1, body, true, true, policy::NORMAL);
+    CHECK(in.has_value() && in->kind == routes::ROOM && in->targets == std::vector<int>{c});
+    CHECK(in && in->turn.steps == std::vector<int>{N});
+    CHECK(checks::log.empty());
+    // with a poorer route beside it (W, S, S, S: 1 pearl in 4 steps against 1 in 3) plan returns that one
+    checks::log.clear();
+    clear_caches();
+    const int far = put_pearl(m, 2, 8);
+    auto r = routes::plan(m, head, 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value() && r->kind == routes::ROOM && r->first_dir == W);
+    CHECK(r && r->targets == std::vector<int>{far});
+    CHECK_EQ(routes::checks, 2);   // both end states
+    CHECK(checks::log == rerank);
+}
+
+PT_TEST(routes__41_friendly_checked_inside_a_pocket)
+{
+    // P1. An ally head on (5,5) (body (5,4), kelp E and W): (5,6) is its last way out. Our head (5,7) has kelp E and
+    // W, so N onto (5,6), the pearl, is our only first step. Friendly is checked in a pocket too (today it was not).
+    mapping::Map m = make();
+    m.my_team = 0;
+    ally(m, 5, 5, true);
+    ally(m, 5, 4, false);
+    for (int d : {E, W}) {
+        m.set_edge(m.idx(5, 5), d, 2, -1);
+        m.set_edge(m.idx(5, 7), d, 2, -1);
+    }
+    auto body = body_at(m, {{5, 10}, {5, 9}, {5, 8}, {5, 7}});
+    put_pearl(m, 5, 6);
+    const int head = m.idx(5, 7);
+    CHECK(!routes::plan(m, head, 1, body, true, true, policy::NORMAL).has_value());    // today: N
+    CHECK(routes::no_pearl);
+    clear_caches();
+    CHECK(!routes::plan(m, head, 1, body, false, true, policy::NORMAL).has_value());   // outside a pocket, as today
+    // control: without the friendly check the step is taken
+    hp::FRIENDLY_CHECK = false;
+    clear_caches();
+    auto r = routes::plan(m, head, 1, body, true, true, policy::NORMAL);
+    CHECK(r.has_value() && r->first_dir == N);
+}
+
+PT_TEST(routes__41_pocket_route_turn_has_no_room_check)
+{
+    // S5: a POCKET route's turn has no room check. Its 1 step ends on (5,4), inside the dead end, where a turn with
+    // the room check (R1) finds none.
+    auto [m, body] = pocket();
+    const int head = m.idx(5, 5);
+    auto r = routes::plan(m, head, 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value() && r->kind == routes::POCKET);
+    if (!r) return;
+    CHECK_EQ(r->turn.steps, (std::vector<int>{N}));
+    const std::set<int> targets(r->targets.begin(), r->targets.end());
+    const movement::TurnPlan checked =
+        movement::plan_turn(m, body, head, r->path, 1, targets, checks::full(policy::NORMAL), policy::NORMAL);
+    CHECK(checked.steps.empty());
+    CHECK_EQ(checked.failed, checks::FAIL_ROOM);
+    // S6: a FOG route keeps the room check in a pocket too. The board of
+    // routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_back (no split later, so no pocket):
+    // its 1-step turn has no way back
+    pt::fresh_board();
+    mapping::Map f = blank(12, 12);
+    carve(f, XYs{{3, 3}, {4, 3}, {3, 4}, {4, 4}, {3, 5}, {4, 5}, {4, 6}, {5, 6}}, {{4, 6, S}});
+    auto fbody = body_at(f, {{5, 6}, {4, 6}, {4, 5}, {3, 5}});
+    put_pearl(f, 4, 3);
+    CHECK(!routes::plan(f, f.idx(3, 5), 1, fbody, true, false, policy::NORMAL).has_value());
+}
+
+PT_TEST(routes__41_returned_route_carries_its_plan)
+{
+    // Open board, length 5 (2 free steps), pearls 2 and 4 east: the route eats both, this turn's plan is its first 2
+    // steps, as plan_turn gives them for a ROOM route (full levels).
+    mapping::Map m = make();
+    auto body = body_at(m, {{5, 9}, {5, 8}, {5, 7}, {5, 6}, {5, 5}});
+    put_pearl(m, 7, 5);
+    put_pearl(m, 9, 5);
+    const int head = m.idx(5, 5);
+    auto r = routes::plan(m, head, 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value());
+    if (!r) return;
+    CHECK_EQ(r->path, (std::vector<int>{E, E, E, E}));
+    CHECK(!r->turn.steps.empty() && r->turn.steps.size() <= r->path.size() &&
+          std::equal(r->turn.steps.begin(), r->turn.steps.end(), r->path.begin()));
+    CHECK_EQ(r->turn.steps, (std::vector<int>{E, E}));
+    CHECK_EQ(r->turn.next_dir, E);
+    CHECK_EQ(r->turn.failed, 0u);
+    const movement::TurnPlan want = movement::plan_turn(m, body, head, r->path, 1,
+                                                        std::set<int>(r->targets.begin(), r->targets.end()),
+                                                        checks::full(policy::NORMAL), policy::NORMAL);
+    CHECK(r->turn.steps == want.steps && r->turn.next_dir == want.next_dir);
 }

@@ -1,6 +1,7 @@
 // Port of v22 tests/test_policy.py (5 tests; 5 ported, 0 not ported: see NOT_PORTED).
 // The echoes test reads the C++ protocol (UNIT_COUNT / NUM_MSGS / DRAGON_BODIES), not v22's PROTOCOL 3 text.
 #include "check.hh"
+#include "checks.hpp"
 #include "helper.hpp"
 #include "hyperparameters.hpp"
 #include "policy.hpp"
@@ -22,19 +23,23 @@ PT_TEST(policy__test_queen_differs_from_normal_in_exactly_the_spec_fields)
         if (q[i] != n[i]) differ.insert(i);
     }
     // every field differs (spec table) except may_split (field 1): the queen splits by the normal rules too
+    // #41: room_tiles was the other equal one (room-40); it is the level's hp knob now, not a field
     all.erase(1);
-    all.erase(3);   // room-40: room_tiles is 40 for both (spec docs/specs/2026-10-05-room-40.md)
     CHECK(differ == all);
 }
 
 PT_TEST(policy__test_values)
 {
-    CHECK(policy::QUEEN.room_tiles == hp::QUEEN_ROOM_TILES && hp::QUEEN_ROOM_TILES == 40);
-    CHECK(policy::NORMAL.room_tiles == hp::ROOM_TILES && hp::ROOM_TILES == 40);
-    CHECK(policy::QUEEN.unsure_enemy_extra == 4 && policy::NORMAL.unsure_enemy_extra == 0);
+    // #41: the room goals are the levels' now: the queen's R2 reads QUEEN_ROOM_TILES, a normal dragon's R1 ROOM_TILES
+    CHECK(checks::room_tiles(checks::Room::R2) == hp::QUEEN_ROOM_TILES && hp::QUEEN_ROOM_TILES == 40);
+    CHECK(checks::room_tiles(checks::Room::R1) == hp::ROOM_TILES && hp::ROOM_TILES == 40);
     CHECK(!policy::QUEEN.may_trade && policy::QUEEN.may_split && policy::NORMAL.may_split);
-    CHECK(policy::QUEEN.avoid_reported_enemies && !policy::NORMAL.avoid_reported_enemies);
-    CHECK(policy::QUEEN.avoid_portal_tiles && !policy::NORMAL.avoid_portal_tiles);
+    // #41: levels replace the policy fields: the queen's E4 fears every head (+ the unsure extra), sonar reports and
+    // portal sides; a normal dragon's E1 has none of them
+    CHECK(hp::QUEEN_UNSURE_EXTRA == 4);
+    const checks::Enemy queen = checks::full(policy::QUEEN).enemy, normal = checks::full(policy::NORMAL).enemy;
+    for (const checks::Enemy rule : {checks::Enemy::E2, checks::Enemy::E3, checks::Enemy::E4})
+        CHECK(queen >= rule && normal < rule);
     CHECK(policy::NORMAL.explore_ally_penalty == hp::EXPLORE_ALLY_PENALTY && hp::EXPLORE_ALLY_PENALTY == 3);
     CHECK_EQ(policy::QUEEN.explore_ally_penalty, 0);
 }
@@ -48,11 +53,12 @@ PT_TEST(policy__test_for_id_queens_are_0_and_1)
 PT_TEST(policy__test_plain_class_keeps_the_namedtuple_api)
 {
     // Policy is a plain class now (spec docs/specs/2026-10-03-cpu-cuts.md section P)
-    policy::Policy p = policy::NORMAL._replace({{"room_tiles", 9}});
-    CHECK(p.room_tiles == 9 && policy::NORMAL.room_tiles == 40 && p.name == "NORMAL");
-    CHECK(!(p == policy::NORMAL) && p._replace({{"room_tiles", 40}}) == policy::NORMAL);
-    CHECK_EQ(p._replace({{"room_tiles", 40}}).hash(), policy::NORMAL.hash());
-    CHECK_EQ(policy::NORMAL._values().size(), 16u);
+    // #41: explore_ally_penalty is the tweaked field now (room_tiles is a level's knob, not a field)
+    policy::Policy p = policy::NORMAL._replace({{"explore_ally_penalty", 9}});
+    CHECK(p.explore_ally_penalty == 9 && policy::NORMAL.explore_ally_penalty == 3 && p.name == "NORMAL");
+    CHECK(!(p == policy::NORMAL) && p._replace({{"explore_ally_penalty", 3}}) == policy::NORMAL);
+    CHECK_EQ(p._replace({{"explore_ally_penalty", 3}}).hash(), policy::NORMAL.hash());
+    CHECK_EQ(policy::NORMAL._values().size(), 7u);   // #41: the enemy, friendly and room fields are levels now
     bool type_error = false;
     try { policy::init({std::string("X"), true}); } catch (const std::invalid_argument&) { type_error = true; }
     CHECK(type_error);

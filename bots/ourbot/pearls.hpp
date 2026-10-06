@@ -2,6 +2,7 @@
 #pragma once
 #include "intel.hpp"
 #include "mapping.hpp"
+#include "movement.hpp"
 #include "policy.hpp"
 #include "pyutil.hpp"
 #include <optional>
@@ -16,13 +17,25 @@ inline PyDict<int, int>& claimed = intel::claimed;   // pearls.py:18: the same d
 // (idx, dist, path) with path the directions N=0 E=1 S=2 W=3; nullopt = None.
 using PearlResult = std::optional<std::tuple<int, int, std::vector<int>>>;
 
+// Spec 2026-10-06-sprint-checks-41 §6.2. Both searches judge each candidate in BFS order. First the first-step room
+// rule on the body after its first step (cached per first direction): full(pol).room passes, go on; today's rule
+// (fog_ok(pol).room) refuses it, veto for PEARL_VETO_ROUNDS; only full room refuses it (the queen's fog with
+// QUEEN_FOG_TILES+ tiles), skip it this turn, no veto. Then this turn's sprint, movement::plan_turn with full(pol)
+// (the queen E4 F0 R3, a normal dragon E1 F1 R1): empty, skip it this turn, no veto (DEBUG "RERANK pearl" /
+// "RERANK remembered" in checks::log). The plan of the pearl returned goes to *turn (if turn is not null); *turn is
+// left alone when nothing is returned.
+//
 // pearls.py:46. Closest pearl we can walk to without sprinting, with room after eating it and every pearl on the
-// way (#45); vetoes DEAD_END pearls.
+// way (#45). The whole path's end state, raw at full(pol).room: ROOM goes to the turn plan; DEAD_END is vetoed; the
+// queen's fog is vetoed under QUEEN_FOG_TILES tiles and skipped from there (no veto); a normal dragon's fog is the
+// fallback: the first fogged candidate whose turn plan passes, taken after the loop only if its first step is ROOM.
+// A candidate the first-step rule skips is never taken this turn, but its whole path is still checked and vetoed
+// as above, so every veto of the old search fires (spec §2).
 PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
-                               const policy::Policy& pol);
-// pearls.py:162. Closest remembered pearl beyond PEARL_RADIUS (first step checked only).
+                               const policy::Policy& pol, movement::TurnPlan* turn = nullptr);
+// pearls.py:162. Closest remembered pearl beyond PEARL_RADIUS: the first-step room rule, then the turn plan.
 PearlResult find_remembered_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
-                                  const policy::Policy& pol);
+                                  const policy::Policy& pol, movement::TurnPlan* turn = nullptr);
 // pearls.py:226. False if find_remembered_pearl's BFS can't find a candidate.
 bool _remembered_in_reach(const mapping::Map& m, int head, int now, int free);
 

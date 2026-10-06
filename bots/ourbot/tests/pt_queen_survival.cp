@@ -114,7 +114,7 @@ std::tuple<int, int, int, int> fake_choose(const mapping::Map& m,
     for (const auto& [t, d, steps, code, reached] : cands) {
         safety::SafetyKey key;
         key.body = {t};
-        key.room_tiles = defense::POL.room_tiles;
+        key.room_tiles = checks::room_tiles(checks::Room::R3);   // #41: the level defense reads trap classes at
         key.cross_portals = defense::POL.cross_portals;
         cache.set(key, safety::SafetyVal(std::make_tuple(code, reached)));
         ends.set(t, defense::End{std::vector<int>(static_cast<std::size_t>(steps), N), {}, {t}});
@@ -202,9 +202,9 @@ PT_TEST(queen_survival__test_queen_enemy_check_flags_a_portal_side_tile_with_no_
     m.set_edge(idx, W, 3, 4);
     const std::vector<int> body{m.idx(5, 7), m.idx(5, 6)};
     CHECK(m.enemy_view.empty());
-    CHECK(safety::enemy_check(m, idx, NOW, body, QUEEN) == true);
-    CHECK(safety::enemy_check(m, idx, NOW, body, NORMAL) == false);
-    CHECK(safety::enemy_check(m, m.idx(6, 6), NOW, body, QUEEN) == false);
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4) == true);
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E1) == false);
+    CHECK(safety::enemy_check(m, m.idx(6, 6), NOW, body, checks::Enemy::E4) == false);
 }
 
 PT_TEST(queen_survival__test_enemy_check_pre_matches_enemy_check_on_portal_sides)
@@ -213,9 +213,9 @@ PT_TEST(queen_survival__test_enemy_check_pre_matches_enemy_check_on_portal_sides
     const int idx = m.idx(5, 5);
     m.set_edge(idx, W, 3, 4);
     const std::vector<int> body{m.idx(5, 7), m.idx(5, 6)};
-    for (const policy::Policy* pol : {&QUEEN, &NORMAL})
-        CHECK(safety::enemy_check_pre(m, idx, NOW, body, {}, *pol) == safety::enemy_check(m, idx, NOW, body, *pol));
-    CHECK(safety::enemy_check_pre(m, idx, NOW, body, {}, QUEEN, false) == false);
+    for (const checks::Enemy level : {checks::Enemy::E4, checks::Enemy::E1})
+        CHECK(safety::enemy_check_pre(m, idx, NOW, body, {}, level) == safety::enemy_check(m, idx, NOW, body, level));
+    CHECK(safety::enemy_check_pre(m, idx, NOW, body, {}, checks::Enemy::E4, false) == false);
 }
 
 PT_TEST(queen_survival__test_portal_side_flag_leaves_the_enemy_cache_alone)
@@ -224,7 +224,7 @@ PT_TEST(queen_survival__test_portal_side_flag_leaves_the_enemy_cache_alone)
     m.enemy_view = {m.idx(0, 0)};   // something in view, so the cache is used
     const int idx = m.idx(5, 5);
     m.set_edge(idx, W, 3, 4);
-    CHECK(safety::enemy_check(m, idx, NOW, {}, QUEEN) == true);
+    CHECK(safety::enemy_check(m, idx, NOW, {}, checks::Enemy::E4) == true);
     CHECK_EQ(safety::_enemy_cache.size(), 0u);
 }
 
@@ -439,17 +439,20 @@ PT_TEST(queen_survival__test_can_enter_and_why_not_treat_the_ring_as_a_wall)
     CHECK_EQ(movement::why_not(m, head, N, NOW, NORMAL), std::string("dragon"));
 }
 
-PT_TEST(queen_survival__test_sprint_steps_stop_before_a_ring_tile)
+PT_TEST(queen_survival__test_sprint_stops_before_a_ring_tile)
 {
     mapping::Map m = ring_board({{5, 5}});
     std::vector<int> body;   
     for (int i = 0; i < 9; ++i) body.push_back(m.idx(5, 7 + 8 - i));   // 9 long, head (5, 7) facing north: 3 free steps
     const std::vector<int> n3{N, N, N};
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), n3, NOW, {}, false, NORMAL), (std::vector<int>{N}));
+    auto steps = [&] {   // the levels the sprint tests ran with before #41: no_room(NORMAL), E1 F1 and no room check
+        return movement::plan_turn(m, body, body.back(), n3, NOW, {}, checks::no_room(NORMAL), NORMAL).steps;
+    };
+    CHECK_EQ(steps(), (std::vector<int>{N}));
     m.reserved = {m.idx(5, 6)};
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), n3, NOW, {}, false, NORMAL), (std::vector<int>{}));
+    CHECK_EQ(steps(), (std::vector<int>{}));
     m.reserved = {};
-    CHECK_EQ(movement::sprint_steps(m, body, body.back(), n3, NOW, {}, false, NORMAL), n3);
+    CHECK_EQ(steps(), n3);
 }
 
 PT_TEST(queen_survival__test_searches_go_round_the_ring)
@@ -476,10 +479,10 @@ PT_TEST(queen_survival__test_room_search_counts_the_ring_as_a_wall)
     carve(m, corridor);
     const auto body = tiles(m, Tiles{{2, 5}, {3, 5}, {4, 5}});   // head (4, 5) facing east
     m.reserved = {};
-    CHECK_EQ(std::get<1>(safety::_safety(m, body, {}, NOW, false, NORMAL)), 5);
+    CHECK_EQ(std::get<1>(safety::_safety(m, body, {}, NOW, false, checks::Room::R1, NORMAL)), 5);
     safety::clear_cache();
     m.reserved = {m.idx(6, 5)};
-    CHECK_EQ(std::get<1>(safety::_safety(m, body, {}, NOW, false, NORMAL)), 1);
+    CHECK_EQ(std::get<1>(safety::_safety(m, body, {}, NOW, false, checks::Room::R1, NORMAL)), 1);
 }
 
 PT_TEST(queen_survival__test_trapped_normal_splits_rather_than_step_onto_the_ring)
@@ -560,9 +563,9 @@ PT_TEST(queen_survival__test_trap_class_room_maybe_trapped)
     {
         mapping::Map m = see_all(blank(12, 12, NOW));
         const auto body = tiles(m, Tiles{{2, 5}, {3, 5}, {4, 5}});
-        CHECK_EQ(std::get<0>(safety::trap_class(m, body, NOW, QUEEN)), safety::ROOM);
+        CHECK_EQ(std::get<0>(safety::trap_class(m, body, NOW, checks::Room::R3, QUEEN)), safety::ROOM);
     }
-    // a dead end whose far edge is unseen: maybe trapped (the queen's safe_check calls it DEAD_END)
+    // a dead end whose far edge is unseen: maybe trapped (raw fog; her level R2 reads it as DEAD_END, below)
     Tiles dead_end;
     for (int x = 2; x < 9; ++x) dead_end.push_back({x, 5});
     dead_end.push_back({8, 6});
@@ -571,13 +574,15 @@ PT_TEST(queen_survival__test_trap_class_room_maybe_trapped)
     mapping::Map m = blank(12, 12, NOW);
     carve(m, dead_end, {{8, 7, S}});
     const auto body = tiles(m, Tiles{{5, 5}, {6, 5}, {7, 5}});
-    const auto [code, reached] = safety::trap_class(m, body, NOW, QUEEN);
+    const auto [code, reached] = safety::trap_class(m, body, NOW, checks::Room::R3, QUEEN);
     CHECK(code == safety::UNCERTAIN_DEAD_END && reached > 0);
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, false, QUEEN), safety::DEAD_END);
+    // #41: the queen's DEAD_END is the raw fog read through her level R2 (the old rewrite)
+    const auto [raw, cnt] = safety::_safety(m, body, {}, NOW, false, checks::Room::R2, QUEEN);
+    CHECK_EQ(checks::level_code(checks::Room::R2, raw, cnt), safety::DEAD_END);
     // the same dead end, every edge seen: definitely trapped
     mapping::Map m2 = blank(12, 12, NOW);
     carve(m2, dead_end);
-    CHECK_EQ(std::get<0>(safety::trap_class(m2, body, NOW, QUEEN)), safety::DEAD_END);
+    CHECK_EQ(std::get<0>(safety::trap_class(m2, body, NOW, checks::Room::R3, QUEEN)), safety::DEAD_END);
 }
 
 PT_TEST(queen_survival__test_trap_class_reached_ranks_pockets)
@@ -588,10 +593,10 @@ PT_TEST(queen_survival__test_trap_class_reached_ranks_pockets)
     for (int x = 1; x < 9; ++x) b.push_back({x, 5});
     mapping::Map m = blank(12, 12, NOW);
     carve(m, a);
-    const auto small = safety::trap_class(m, tiles(m, Tiles{{8, 5}, {7, 5}, {6, 5}}), NOW, QUEEN);
+    const auto small = safety::trap_class(m, tiles(m, Tiles{{8, 5}, {7, 5}, {6, 5}}), NOW, checks::Room::R3, QUEEN);
     mapping::Map m2 = blank(12, 12, NOW);
     carve(m2, b);
-    const auto big = safety::trap_class(m2, tiles(m2, Tiles{{8, 5}, {7, 5}, {6, 5}}), NOW, QUEEN);
+    const auto big = safety::trap_class(m2, tiles(m2, Tiles{{8, 5}, {7, 5}, {6, 5}}), NOW, checks::Room::R3, QUEEN);
     CHECK(std::get<0>(small) == std::get<0>(big) && std::get<0>(big) == safety::DEAD_END);
     CHECK(std::get<1>(big) > std::get<1>(small));
 }
@@ -599,8 +604,9 @@ PT_TEST(queen_survival__test_trap_class_reached_ranks_pockets)
 PT_TEST(queen_survival__test_trap_class_empty_body_or_unknown_head)
 {
     mapping::Map m = see_all(blank(12, 12, NOW));
-    CHECK_EQ(safety::trap_class(m, {}, NOW, QUEEN), (std::tuple<int, int>(safety::DEAD_END, 0)));
-    CHECK_EQ(safety::trap_class(m, {m.idx(2, 2), -1}, NOW, QUEEN), (std::tuple<int, int>(safety::DEAD_END, 0)));
+    CHECK_EQ(safety::trap_class(m, {}, NOW, checks::Room::R3, QUEEN), (std::tuple<int, int>(safety::DEAD_END, 0)));
+    CHECK_EQ(safety::trap_class(m, {m.idx(2, 2), -1}, NOW, checks::Room::R3, QUEEN),
+             (std::tuple<int, int>(safety::DEAD_END, 0)));
 }
 
 // --- §4 defense.choose ------------------------------------------------------------

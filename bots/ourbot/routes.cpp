@@ -1,12 +1,16 @@
 // Port of routes.py. Spec docs/specs/cpp-port/routes.md.
 #include "routes.hpp"
+#include "checks.hpp"
+#include "config.hpp"
 #include "hyperparameters.hpp"
 #include "movement.hpp"
 #include "pearls.hpp"
 #include "safety.hpp"
 #include <algorithm>
 #include <functional>
+#include <set>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace routes {
@@ -26,7 +30,7 @@ Route::Route(std::vector<int> path_, std::vector<int> targets_, int kind_, int p
 
 std::tuple<std::shared_ptr<pathfinding::Search>, std::vector<int>> candidates(
     const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, const policy::Policy& pol,
-    bool friendly, bool claims)
+    bool portal, bool claims)
 {
     const int hb = head * 4;
     // m.nbr[hb:hb + 4] with Python's slice bounds (a negative start or stop counts from the end, then clamps)
@@ -37,12 +41,13 @@ std::tuple<std::shared_ptr<pathfinding::Search>, std::vector<int>> candidates(
     };
     const int lo = clamp(hb), hi = clamp(hb + 4);
     std::set<int> avoid;
+    // P1 (spec 2026-10-06-sprint-checks-41 §6.1): enemy + friendly always; portal_check only outside a pocket
+    ::checks::Spec first = ::checks::no_room(pol);
+    first.portal = portal;
     for (int k = lo; k < hi; ++k) {
         const int d = k - lo;   // enumerate's index within the slice
         const int n = m.nbr[static_cast<std::size_t>(k)];
-        if ((friendly && safety::portal_check(d)) || safety::enemy_check(m, n, now, body_tiles, pol) ||
-            (friendly && safety::friendly_check(m, n, now, body_tiles, pol)))
-            avoid.insert(n);
+        if (!::checks::checks(m, first, body_tiles, head, d, now, pol).ok()) avoid.insert(n);
     }
     std::shared_ptr<pathfinding::Search> s =
         pathfinding::bfs(m, head, now, {}, 0, 0, nullptr, false, {}, &avoid, pol.cross_portals);
@@ -227,6 +232,7 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
     }
     int walks = 0;
     std::optional<Route> best;
+    const ::checks::Spec full = ::checks::full(pol);   // the queen: E4 F0 R3; a normal dragon: E1 F1 R1
     for (const auto& [est, r_, nrank_, seq] : ranked(m, *s, cands)) {
         // a FOG best doesn't stop the search early: keep looking for a route with room until the budget runs out
         if (walks >= max_walks || checks >= max_checks || (best && best->kind != FOG && est < best->score)) break;
@@ -253,16 +259,20 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
         };
         int kind = ROOM;
         double score = 0.0;
-        std::optional<std::vector<int>> dirs;   // set when the FOG gate already built them
-        const int code = safety::safe_check(m, final, {}, now, false, pol);
+        // P2: the raw code at full(pol).room (the queen's R3 takes ROOM only; spec 2026-10-06-sprint-checks-41 §6.1)
+        const int code = safety::safe_check(m, final, {}, now, false, full.room, pol);
         if (code == safety::ROOM) {
             if (steps == 0) throw std::domain_error("ZeroDivisionError: division by zero");
-            kind = ROOM;
             score = static_cast<double>(k) / static_cast<double>(steps);
+        } else if (full.room == ::checks::Room::R3) {
+            if (config::DEBUG)   // RERANK route <now> <first target x,y> r3 <raw room code> (spec §11)
+                ::checks::log.push_back(PyLogLine{std::string("RERANK route"), now, m.xy_str(seq[0]),
+                                                  std::string("r3"), code});
+            continue;   // the queen: no POCKET or FOG route (P2)
         } else {
             bool pocket = false;
             if (k >= need && can_split_later) {
-                pocket = safety::escape_check(m, final, now, pol);
+                pocket = safety::escape_check(m, final, now, full.room, pol);
                 // escape_fails += new (an int plus a bool): counted as before FOG routes, also when a fogged
                 // end state rejected here goes on to become a FOG route below
                 if (!pocket) escape_fails += isnew ? 1 : 0;
@@ -271,26 +281,34 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
                 kind = POCKET;
                 score = static_cast<double>(k - 2) / static_cast<double>(steps + 1);
             } else if (code == safety::UNCERTAIN_DEAD_END) {
-                // spec 2026-10-04-routes-absorb-nearest §2: a fogged end state, only if the room-checked sprint
-                // the caller will send takes at least one step (each tried sprint end has a way back, fog = room)
-                dirs = route_dirs();
-                const std::set<int> targets(seq.begin(), seq.end());
-                if (movement::sprint_steps(m, body_tiles, head, *dirs, now, targets, true, pol, {}, !in_pocket)
-                        .empty())
-                    continue;
                 if (steps == 0) throw std::domain_error("ZeroDivisionError: division by zero");
-                kind = FOG;
+                kind = FOG;   // spec 2026-10-04-routes-absorb-nearest §2: a fogged end state
                 score = static_cast<double>(k) / static_cast<double>(steps);
             } else {
                 continue;   // DEAD_END, and not a pocket
             }
         }
         // (kind != FOG, score, pearls), highest wins: any ROOM or POCKET route beats any FOG route
-        if (!best || std::make_tuple(kind != FOG, score, k) >
-                         std::make_tuple(best->kind != FOG, best->score, best->pearls)) {
-            std::vector<int> path = dirs ? std::move(*dirs) : route_dirs();
-            best = Route(std::move(path), seq, kind, k, steps, final, score);
+        if (best && !(std::make_tuple(kind != FOG, score, k) >
+                      std::make_tuple(best->kind != FOG, best->score, best->pearls)))
+            continue;   // not better: no turn plan needed
+        // S1 / S5 / S6 / S10: this turn's sprint must pass its checks. A POCKET route, and a ROOM route inside a
+        // pocket, has no room check on it; a FOG route always has (spec §6.1's table)
+        const bool no_room = kind == POCKET || (kind == ROOM && in_pocket);
+        std::vector<int> path = route_dirs();
+        movement::TurnPlan turn = movement::plan_turn(m, body_tiles, head, path, now,
+                                                      std::set<int>(seq.begin(), seq.end()),
+                                                      no_room ? ::checks::no_room(pol) : full, pol);
+        if (turn.steps.empty()) {
+            if (config::DEBUG) {   // RERANK route <now> <first target x,y> <kind> <failed checks> (spec §11)
+                const char* name = kind == ROOM ? "ROOM" : kind == POCKET ? "POCKET" : "FOG";
+                ::checks::log.push_back(PyLogLine{std::string("RERANK route"), now, m.xy_str(seq[0]),
+                                                  std::string(name), ::checks::fail_str(turn.failed)});
+            }
+            continue;   // skipped this turn: a poorer route may win
         }
+        best = Route(std::move(path), seq, kind, k, steps, final, score);
+        best->turn = std::move(turn);
     }
     return best;
 }
