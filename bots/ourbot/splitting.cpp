@@ -2,7 +2,6 @@
 #include "splitting.hpp"
 #include "actions.hpp"
 #include "checks.hpp"
-#include "childtask.hpp"
 #include "config.hpp"
 #include "hyperparameters.hpp"
 #include "pathfinding.hpp"
@@ -31,12 +30,6 @@ int decide(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBo
     // issue #28: the child is sure to have no room
     if (safety::split_trapped(m, tiles, k, now, checks::fog_ok(pol).room, pol)) {
         if (config::DEBUG) ct.output_log("SPLIT trapped", now, k);
-        return 0;
-    }
-    // spec 2026-10-06-child-task §3b: no unconditional split until a sure simulated ray reaches the child (the TASK
-    // word must get through); asked again every turn the rule wants to split, no time limit
-    if (hp::CHILD_TASK && childtask::ray_hits_child(m, tiles, k, now) == 0) {
-        if (config::DEBUG) ct.output_log("SPLIT noray", now, k);
         return 0;
     }
     if (config::DEBUG) ct.output_log("SPLIT rule1", now, k, L, "H=" + std::to_string(h), "T=" + std::to_string(t));

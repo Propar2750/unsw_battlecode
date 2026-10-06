@@ -288,3 +288,16 @@ Read as 2 * max(w, h); max(2, h) is h on every map, so it was taken as a typo. T
 `birth_round + TASK_TIME_FACTOR * max(w, h)` with `TASK_TIME_FACTOR = 2`. This one deadline drives the "time" end, the
 "late" check (ceil(W / f) > rounds left) and the portal rule's time bound. Nothing else changes. The open question on
 own-body walls with no retarget candidate is left as it is.
+
+## Revision 5: rule 1 is unconditional again (branch `feat/split-ungate`)
+
+The user said (verbatim):
+
+> And change that the splitting should still happen unconditionally and it tries to share the info if possible (ik it wont be able to share in60% of turns) . but yeah splitting should be unconditional . as before (still keep the check to make sure the newborn wont be trapped as i think thats harmless
+
+- The §3b ray gate is removed from `splitting::decide`, so rule 1 no longer waits for a sure ray (no `SPLIT noray`).
+- The split-trap check (issue #28, `safety::split_trapped`) stays.
+- Sending is unchanged (§3c): the TASK word goes on every slot whose sure ray reaches the child. If none does, nothing
+  is sent (`TASK miss`) and the child plays as before the child task. In revision 1 about 41% of children heard the
+  word without the gate.
+- The walker's own-body pocket walls are tracked in issue #61.

@@ -10,10 +10,9 @@
 
 namespace splitting {
 
-// splitting.py:29. Segments to split off this turn, or 0. Logs under DEBUG. The last check (spec 2026-10-06-child-task
-// §3b, with hp::CHILD_TASK): childtask::ray_hits_child(m, body.tiles, k, now) == 0 gives 0 (DEBUG "SPLIT noray <now>
-// <k>"), so this rule-1 split waits until some sure ray of the parent would reach the child. Applies to the queen's
-// rule-1 split too (queen_turn calls decide); the other split paths do not call decide and are not gated.
+// splitting.py:29. Segments to split off this turn, or 0. Logs under DEBUG. Rule 1 is unconditional again (spec
+// 2026-10-06-child-task revision 5): no child-task ray gate; the TASK word goes out only if a sure ray reaches the
+// child (childtask::send). The split-trap check (issue #28) still runs.
 int decide(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now, const policy::Policy& pol);
 // splitting.py:64. A pearl will be on idx when the child arrives in round `arrive`.
 bool is_candidate(const mapping::Map& m, int idx, int now, int arrive);
