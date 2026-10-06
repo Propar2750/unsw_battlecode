@@ -16,12 +16,6 @@
 namespace explorer {
 
 namespace {
-// "x,y" of tile idx, for the DEBUG lines.
-std::string _xy(const mapping::Map& m, int idx)
-{
-    return std::to_string(idx % m.w) + "," + std::to_string(idx / m.w);
-}
-
 // Spec 2026-10-05-explore-target A.5: drops the keys whose window is over (until <= now). A key whose until is
 // later than now (still blacklisted, or a test going back in time) stays.
 void _prune(int now)
@@ -59,7 +53,7 @@ void _blacklist_dir(const mapping::Map& m, const std::vector<Cand>& cands, const
     for (const Key& k : keys) _blacklist(k, now + rounds);
     if (config::DEBUG)
         ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE black")), PyLogItem(now),
-                                     PyLogItem(_xy(m, key.first)), PyLogItem(key.second),
+                                     PyLogItem(m.xy_str(key.first)), PyLogItem(key.second),
                                      PyLogItem(static_cast<int>(keys.size())),
                                      PyLogItem(std::string(why == STEP_PROBE ? "probe" : "noway"))});
 }
@@ -115,7 +109,7 @@ std::optional<std::vector<int>> _try(const mapping::Map& m, const std::vector<in
     if (plan.steps.empty()) {
         if (config::DEBUG)
             ally_log.push_back(PyLogLine{PyLogItem(std::string("RERANK explore")), PyLogItem(now),
-                                         PyLogItem(_xy(m, idx)), PyLogItem(cross),
+                                         PyLogItem(m.xy_str(idx)), PyLogItem(cross),
                                          PyLogItem(checks::fail_str(plan.failed))});
         return std::nullopt;
     }
@@ -248,14 +242,14 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
         if (d_best && *d_best <= d_t - hp::EXPLORE_STICKY_MARGIN) {
             if (config::DEBUG)
                 ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE switch")), PyLogItem(now),
-                                             PyLogItem(_xy(m, kidx)), PyLogItem(std::string("->")),
-                                             PyLogItem(_xy(m, std::get<2>(cands[0])))});
+                                             PyLogItem(m.xy_str(kidx)), PyLogItem(std::string("->")),
+                                             PyLogItem(m.xy_str(std::get<2>(cands[0])))});
         } else {
             const int why = _refusal(m, body_tiles, head, kd, now, pol);
             if (why == STEP_OK) {
                 if (config::DEBUG && d_best && *d_best < d_t)
                     ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE keep")), PyLogItem(now),
-                                                 PyLogItem(_xy(m, kidx)), PyLogItem(d_t), PyLogItem(*d_best)});
+                                                 PyLogItem(m.xy_str(kidx)), PyLogItem(d_t), PyLogItem(*d_best)});
                 if (auto p = _try(m, body_tiles, s.get(), kidx, kcross, head, now, pol, turn)) return p;
                 // spec 2026-10-06-sprint-checks-41 §6.3: an empty plan falls through to the list, kd not refused
             } else {
@@ -312,12 +306,9 @@ void _sort(const mapping::Map& m, std::vector<Cand>& cands, int head, int now, i
     std::stable_sort(dec.begin(), dec.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     for (std::size_t i = 0; i < dec.size(); ++i) cands[i] = dec[i].second;
     if (old && cands[0] != *old) {
-        const int w = m.w;
-        const int o = std::get<2>(*old), n = std::get<2>(cands[0]);
         ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE ally")), PyLogItem(now),
-                                     PyLogItem(std::to_string(o % w) + "," + std::to_string(o / w)),
-                                     PyLogItem(std::string("->")),
-                                     PyLogItem(std::to_string(n % w) + "," + std::to_string(n / w))});
+                                     PyLogItem(m.xy_str(std::get<2>(*old))), PyLogItem(std::string("->")),
+                                     PyLogItem(m.xy_str(std::get<2>(cands[0])))});
     }
 }
 

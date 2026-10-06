@@ -7,6 +7,7 @@
 #include "pyutil.hpp"
 #include <cstdint>
 #include <set>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -29,6 +30,10 @@ public:
     // index helpers (mapping.py:223-244)
     int idx(int x, int y) const;
     std::tuple<int, int> xy(int idx) const;
+    // C++ only. "x,y" of tile idx, the one formatter of the DEBUG lines (explorer, pearls, probable, routes, the
+    // friendly log): idx % w and idx / w in decimal, so tile idx(3, 2) is "3,2". idx must be a tile (0 <= idx < n):
+    // no wrapping and no bounds check (a negative idx gives C++'s truncating % and /, not xy()'s floor).
+    std::string xy_str(int idx) const;
     int geo(int slot) const;
     // static edge writing (mapping.py:319-472)
     void set_edge(int idx, int d, int edge_type, int pid);

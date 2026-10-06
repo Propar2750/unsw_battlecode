@@ -584,8 +584,7 @@ bool friendly_check(const mapping::Map& m, int idx, int now, const std::vector<i
         if (superset) {
             res = true;
             if (config::DEBUG)
-                friendly_log.push_back(PyLogLine{std::string("FRIENDLY"), now, idx,
-                                                 std::to_string(py_mod(h, m.w)) + "," + std::to_string(py_floordiv(h, m.w))});
+                friendly_log.push_back(PyLogLine{std::string("FRIENDLY"), now, idx, m.xy_str(h)});
             break;
         }
     }

@@ -34,12 +34,6 @@ void blacklist_target(unswbc::Controller& ct, int t, int now)
     if (config::DEBUG) ct.output_log("PROBABLE blacklist", t);
     drop();
 }
-
-// "x,y" of tile idx, for the DEBUG lines (as pearls' and explorer's).
-std::string _xy(const mapping::Map& m, int idx)
-{
-    return std::to_string(idx % m.w) + "," + std::to_string(idx / m.w);
-}
 }  // namespace
 
 bool in_view(const mapping::Map& m, int head, int i)
@@ -131,7 +125,7 @@ bool act(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& 
         const int t = target;
         blocked += 1;   // path found, no end passes: wait it out on fallback moves, as for a dragon cut-off
         if (config::DEBUG) {
-            ct.output_log("RERANK probable", now, _xy(m, t), checks::fail_str(plan.failed));
+            ct.output_log("RERANK probable", now, m.xy_str(t), checks::fail_str(plan.failed));
             ct.output_log("PROBABLE blocked", t, blocked);
         }
         if (blocked >= hp::PROBABLE_BLOCKED_TURNS) blacklist_target(ct, t, now);

@@ -5,6 +5,7 @@
 #include "mapping.hpp"
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 using mapping::Map;
@@ -111,4 +112,19 @@ TEST(mapping_zero_height_raises) {
     bool threw = false;
     try { Map m(3, 0); } catch (const std::invalid_argument&) { threw = true; }
     CHECK(threw);
+}
+
+// C++ only: xy_str is "x,y" of a tile idx (idx % w, idx / w in decimal), the text of the DEBUG lines. A non-square map
+// tells x from y; the first and last tile, and the end of a row (not the start of the next), are the edges.
+TEST(mapping_xy_str_is_x_comma_y_of_the_tile) {
+    Map m(7, 5);
+    CHECK_EQ(m.xy_str(0), std::string("0,0"));
+    CHECK_EQ(m.xy_str(m.idx(3, 2)), std::string("3,2"));
+    CHECK_EQ(m.xy_str(m.idx(6, 0)), std::string("6,0"));          // the end of row 0, not "0,1"
+    CHECK_EQ(m.xy_str(m.idx(0, 1)), std::string("0,1"));
+    CHECK_EQ(m.xy_str(m.n - 1), std::string("6,4"));
+    for (int i = 0; i < m.n; ++i) {                               // the same x, y as xy()
+        const auto [x, y] = m.xy(i);
+        CHECK_EQ(m.xy_str(i), std::to_string(x) + "," + std::to_string(y));
+    }
 }

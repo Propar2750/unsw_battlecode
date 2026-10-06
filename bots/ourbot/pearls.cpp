@@ -19,12 +19,6 @@ namespace {
 // dict.get(idx, -1)
 int get_or_m1(const PyDict<int, int>& d, int idx) { return d.contains(idx) ? d.get(idx) : -1; }
 
-// "x,y" of tile idx, for the DEBUG lines (as explorer's).
-std::string _xy(const mapping::Map& m, int idx)
-{
-    return std::to_string(idx % m.w) + "," + std::to_string(idx / m.w);
-}
-
 // The first steps both searches' BFS leaves out: {n for d, n in enumerate(m.nbr[hb:hb + 4])} whose one step fails
 // with_portal(no_room(pol)): enemy, friendly, the probe's avoid_dirs (every check runs). No room check here: room is
 // per candidate (first_step), else the remembered search's veto could never fire. n can be -1 / -2.
@@ -119,7 +113,7 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
                 return std::make_tuple(idx, s->dist.get(idx), dirs);
             }
             if (config::DEBUG)   // RERANK pearl <now> <x,y> <failed checks> (spec §11)
-                checks::log.push_back(PyLogLine{std::string("RERANK pearl"), now, _xy(m, idx),
+                checks::log.push_back(PyLogLine{std::string("RERANK pearl"), now, m.xy_str(idx),
                                                 checks::fail_str(plan.failed)});
             continue;   // skipped this turn: no veto (spec §6.2)
         }
@@ -134,7 +128,7 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
             if (!plan.steps.empty())
                 unknown = Unknown{idx, path, std::move(dirs), std::move(plan)};
             else if (config::DEBUG)
-                checks::log.push_back(PyLogLine{std::string("RERANK pearl"), now, _xy(m, idx),
+                checks::log.push_back(PyLogLine{std::string("RERANK pearl"), now, m.xy_str(idx),
                                                 checks::fail_str(plan.failed)});
         }
     }
@@ -188,7 +182,7 @@ PearlResult find_remembered_pearl(const mapping::Map& m, int head, int now, cons
         movement::TurnPlan plan = movement::plan_turn(m, body_tiles, head, dirs, now, {idx}, full, pol);
         if (plan.steps.empty()) {
             if (config::DEBUG)   // RERANK remembered <now> <x,y> <failed checks> (spec §11)
-                checks::log.push_back(PyLogLine{std::string("RERANK remembered"), now, _xy(m, idx),
+                checks::log.push_back(PyLogLine{std::string("RERANK remembered"), now, m.xy_str(idx),
                                                 checks::fail_str(plan.failed)});
             continue;   // skipped this turn: no veto (spec §6.2)
         }

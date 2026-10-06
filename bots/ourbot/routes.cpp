@@ -299,8 +299,7 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
         if (turn.steps.empty()) {
             if (config::DEBUG) {   // RERANK route <now> <first target x,y> <kind> <failed checks> (spec §11)
                 const char* name = kind == ROOM ? "ROOM" : kind == POCKET ? "POCKET" : "FOG";
-                ::checks::log.push_back(PyLogLine{std::string("RERANK route"), now,
-                                                  std::to_string(seq[0] % m.w) + "," + std::to_string(seq[0] / m.w),
+                ::checks::log.push_back(PyLogLine{std::string("RERANK route"), now, m.xy_str(seq[0]),
                                                   std::string(name), ::checks::fail_str(turn.failed)});
             }
             continue;   // skipped this turn: a poorer route may win
