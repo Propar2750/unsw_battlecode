@@ -212,7 +212,10 @@ PT_TEST(childtask__send_on_every_slot_whose_ray_hits)
     CHECK(s.at(1).msg.has);
     CHECK_EQ((std::pair<int, int>{s.at(1).msg.x, s.at(1).msg.y}), (std::pair<int, int>{10, 10}));
     CHECK_EQ(s.at(0).msg.x, s.at(1).msg.x);
-    CHECK_EQ(ct.logs, (Strs{"TASK sent NS 10,10 5"}));
+    // the DEBUG map: 12 rows of 3 hex digits; the one unexplored tile (10, 10) is bit 2 of row 10's last digit
+    std::string rows;
+    for (int y = 0; y < 12; ++y) rows += std::string(y ? "/" : "") + (y == 10 ? "002" : "000");
+    CHECK_EQ(ct.logs, (Strs{"TASK sent NS 10,10 5", "TASK map 12 12 1 1 " + rows}));
 }
 
 PT_TEST(childtask__send_only_on_hitting_slots_and_no_fog_sends_no_target)

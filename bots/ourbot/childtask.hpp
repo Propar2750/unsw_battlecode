@@ -51,7 +51,8 @@ std::uint64_t word(const mapping::Map& m, int candidates, int target);
 // printed last, so on those slots it replaces the intel word or a probe; other slots are unchanged. The target is
 // fogclusters::target from the head (the parent keeps it) with the resolved symmetry, computed only when a slot hits.
 // No slot hits (only an ungated split): nothing is sent (DEBUG "TASK miss <now>"). DEBUG: "TASK sent <slots, e.g.
-// NS> <x,y|none> <mask>". True iff a word was sent.
+// NS> <x,y|none> <mask>", then "TASK map <w> <h> <k> <sizes a,b,c|-> <hex rows>" (the unexplored bitmap the target was
+// computed from: one hex string per row joined by '/', x = 0 the high bit of the first digit). True iff sent.
 bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 
 // main.cpp, between m.update and symmetry::sym.update, every turn; only the process's first call does anything (later

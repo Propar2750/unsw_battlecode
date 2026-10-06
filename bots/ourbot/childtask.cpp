@@ -26,6 +26,31 @@ constexpr int INF = std::numeric_limits<int>::max();   // W of a walled target
 // "x,y" of tile t, or "none"
 std::string xy_or_none(const mapping::Map& m, int t) { return t >= 0 ? m.xy_str(t) : "none"; }
 
+// DEBUG "TASK map": the unexplored bitmap (fogclusters::unexplored, every tile) as one hex string per row, rows
+// joined by '/'; in a row, x = 0 is the high bit of the first digit, padded with 0 bits to a whole digit.
+std::string fog_hex(const mapping::Map& m, int resolved)
+{
+    std::string out;
+    for (int y = 0; y < m.h; ++y) {
+        if (y) out += '/';
+        for (int x0 = 0; x0 < m.w; x0 += 4) {
+            int v = 0;
+            for (int b = 0; b < 4; ++b)
+                if (x0 + b < m.w && fogclusters::unexplored(m, resolved, y * m.w + x0 + b)) v |= 8 >> b;
+            out += "0123456789abcdef"[v];
+        }
+    }
+    return out;
+}
+
+// "a,b,c" of the cluster sizes, "-" if none
+std::string sizes_str(const std::vector<int>& sizes)
+{
+    std::string s;
+    for (std::size_t i = 0; i < sizes.size(); ++i) s += (i ? "," : "") + std::to_string(sizes[i]);
+    return s.empty() ? "-" : s;
+}
+
 // ceil(a / b) for a >= 0, b >= 1
 int ceil_div(int a, int b) { return (a + b - 1) / b; }
 
@@ -116,7 +141,10 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
             names += "NESW"[d];
         }
     const int mask = symmetry::sym.candidates == 0 ? 0b111 : symmetry::sym.candidates;
-    if (config::DEBUG) ct.output_log("TASK sent", names, xy_or_none(m, t.tile), mask);
+    if (config::DEBUG) {
+        ct.output_log("TASK sent", names, xy_or_none(m, t.tile), mask);
+        ct.output_log("TASK map", m.w, m.h, t.k, sizes_str(t.sizes), fog_hex(m, symmetry::sym.resolved()));
+    }
     return true;
 }
 

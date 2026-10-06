@@ -121,15 +121,18 @@ Run kmeans_xy(const mapping::Map& m, const Coords& xy, int k, int start)
 }
 }  // namespace
 
+bool unexplored(const mapping::Map& m, int resolved, int i)
+{
+    if (m.last_seen[static_cast<std::size_t>(i)] != -1) return false;
+    return resolved < 0 || m.last_seen[static_cast<std::size_t>(symmetry::mirror_idx(m, resolved, i))] == -1;
+}
+
 std::vector<int> points(const mapping::Map& m, int resolved)
 {
     std::vector<int> pts;
     for (int i = 0; i < m.n; ++i) {
         if ((i % m.w) % 2 != 0 || (i / m.w) % 2 != 0) continue;   // stride 2: even x and even y only
-        if (m.last_seen[static_cast<std::size_t>(i)] != -1) continue;
-        if (resolved >= 0 && m.last_seen[static_cast<std::size_t>(symmetry::mirror_idx(m, resolved, i))] != -1)
-            continue;
-        pts.push_back(i);
+        if (unexplored(m, resolved, i)) pts.push_back(i);
     }
     return pts;
 }
@@ -164,7 +167,7 @@ Target target(const mapping::Map& m, int start, int resolved)
     int big = 0;
     for (int c = 1; c < k; ++c)   // strict >: the lower cluster index on a tie
         if (r.sizes[static_cast<std::size_t>(c)] > r.sizes[static_cast<std::size_t>(big)]) big = c;
-    return {snap(m, pts, r, big), k};
+    return {snap(m, pts, r, big), k, r.sizes};
 }
 
 }  // namespace fogclusters

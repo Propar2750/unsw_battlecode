@@ -17,11 +17,16 @@ struct Run {
     double sse = 0.0;
 };
 
-// The chosen target: tile (-1 none) and the k used (0 when there are no points).
+// The chosen target: tile (-1 none), the k used (0 when there are no points) and the run's cluster sizes (empty
+// when there are no points; DEBUG logs only).
 struct Target {
     int tile = -1;
     int k = 0;
+    std::vector<int> sizes;
 };
+
+// Tile i is unexplored: last_seen == -1 and, with resolved >= 0, its mirror's last_seen == -1 too (any x, y).
+bool unexplored(const mapping::Map& m, int resolved, int i);
 
 // The unexplored tiles with even x and even y (stride 2: a quarter of the map), ascending: last_seen == -1 and, when
 // resolved (a symmetry id 0..2, -1 = not resolved) is given, its mirror's last_seen == -1 too (a tile whose mirror we
