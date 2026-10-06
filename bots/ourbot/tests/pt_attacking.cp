@@ -584,6 +584,20 @@ PT_TEST(attacking__test_find_tail_not_sure_then_the_next_k_by_the_ray)
     CHECK(r->sure);
 }
 
+PT_TEST(attacking__test_find_tail_far_enemy_is_skipped_early)
+{
+    // tall(6): old tail (5,12). E's head (5,18) is 6 steps away, its nearest neighbour (5,17) 5 > SPRINT_ATTACK_MAX_STEPS
+    // - 1: the reach prefilter drops it (no k can reach). A near second E (below) is still found.
+    auto b = tall(6);
+    FakeCt ct = tail_ct(6);
+    enemy_in_view(b.m, 5, 18, 11, 3);
+    CHECK(attacking::find_tail(ct, b.m, b.body, NOW) == std::nullopt);
+    enemy_in_view(b.m, 5, 14, 12, 3);   // a second, near E (two steps: k = 3)
+    const auto r = attacking::find_tail(ct, b.m, b.body, NOW);
+    CHECK(r.has_value());
+    CHECK_EQ(r->enemy_id, 12);
+}
+
 PT_TEST(attacking__test_find_tail_off_cases)
 {
     {

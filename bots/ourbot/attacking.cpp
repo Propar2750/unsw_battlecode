@@ -201,9 +201,28 @@ std::optional<TailAttack> find_tail(const unswbc::Controller& ct, const mapping:
         const int id = v >> 5;
         if (table.contains(id)) cands.emplace_back(std::get<2>(table.get(id)), t, id);
     }
+    if (cands.empty()) return std::nullopt;
+    // CPU, no change of result: one BFS from the old tail with no body (the child's own search can only be blocked
+    // more) drops every E whose head has no neighbour within SPRINT_ATTACK_MAX_STEPS - 1 steps; _sprint needs one.
+    {
+        const pathfinding::VirtualBody empty_vb{std::vector<int>{}};
+        const auto reach = pathfinding::bfs(m, tiles[0], now, {}, hp::SPRINT_ATTACK_MAX_STEPS - 1, 0, &empty_vb, true);
+        std::erase_if(cands, [&](const std::tuple<int, int, int>& c) {
+            for (int d = 0; d < 4; ++d) {
+                const int n = m.nbr[static_cast<std::size_t>(std::get<1>(c) * 4 + d)];
+                if (n >= 0 && reach->dist.contains(n)) return false;
+            }
+            return true;
+        });
+        if (cands.empty()) return std::nullopt;
+    }
     std::sort(cands.begin(), cands.end(), std::greater<>());
     const int L = static_cast<int>(tiles.size());
+    const int bmax = std::get<0>(cands.front());
     for (int k = 2; k <= L - 2; ++k) {
+        // CPU, no change of result: a' <= k + SPRINT_ATTACK_MAX_STEPS - 1, so the payoff is at most
+        // bmax + ceil(bmax/2) + (k + MAX) / 2 - k, which only shrinks as k grows: once <= 0 no later k pays either.
+        if (bmax + (bmax + 1) / 2 + (k + hp::SPRINT_ATTACK_MAX_STEPS) / 2 - k <= 0) break;
         if (!actions::may_split(ct, k, false)) continue;
         int ray = -1;   // ray_hits_child for this k, once
         for (const auto& [b, target, id] : cands) {
