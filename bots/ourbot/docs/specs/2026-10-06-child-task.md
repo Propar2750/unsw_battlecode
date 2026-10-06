@@ -27,6 +27,10 @@ where the body bends leaves the child beside the parent's tail, off that line: 7
 
 CPU: "Fixed k=3 + stride-2 + 10 iters" (replaces the elbow).
 
+Follow-up (verbatim):
+
+> and only sure simulations - through fog doesnt count. yeah find out targets that are actually reachable but theres fog on the way. figure out the bug. also give me 10 map examples of what target was given and what explored, basically create pngs with explored in one color not explore in one color, current locatoin and target given as a red dot
+
 ## Why
 
 Split children start with an empty map. Each process resolves the symmetry on its own, so only about 30% of
@@ -93,7 +97,10 @@ For the parent's body after a split of k (post-split parent = all but the rear k
 simulate each of the 4 slots on the parent's map:
 - Step tile to tile with `nbr[t*4 + d]` (wrap and linked portals included). Stop with **miss** on a kelp edge, a
   blocked edge (-1), an unknown portal exit (-2), or after w + h steps.
-- Unknown (fog) edges and tiles count as open and empty.
+- **Only sure rays count** (user: "through fog doesnt count"): every tile the ray enters before the hit must be in
+  this turn's view (`last_seen == now`), and every edge it crosses must be known (`edge != 0`, `nbr >= 0`). A ray
+  that enters a tile out of view (fog, or seen earlier, or only mirror-filled) or crosses an unknown edge is a
+  **miss**, even if the child lies beyond it.
 - The first tile that holds a dragon decides: a child tile = **hit**; the parent's own post-split tiles or any other
   dragon in `occ` = **miss**.
 - Returns the bit mask of hitting slots (bit d = direction d).
