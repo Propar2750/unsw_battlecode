@@ -743,8 +743,9 @@ PT_TEST(normal_turn__test_no_pocket_early_split_when_the_child_is_trapped)
     CHECK(!any_early_log(ct));
 }
 
-// --- friendly_check (spec docs/specs/2026-10-02-friendly-check.md §5): the chase and a tagged dragon's pocket
-// route ignore it
+// --- friendly_check (spec docs/specs/2026-10-02-friendly-check.md §5): the chase ignores it (#41 S4: E0 F0 R0); a
+// tagged dragon's pocket route checks it too since #41 (S6: friendly on in a pocket; spec
+// 2026-10-06-sprint-checks-41 §6.1)
 
 PT_TEST(normal_turn__test_chase_ignores_the_friendly_flag)
 {
@@ -765,7 +766,7 @@ PT_TEST(normal_turn__test_chase_ignores_the_friendly_flag)
     CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
 }
 
-PT_TEST(normal_turn__test_tagged_pocket_route_sprint_ignores_the_friendly_flag)
+PT_TEST(normal_turn__test_tagged_pocket_route_sprint_checks_friendly)
 {
     // issue #36: with both pearls ahead the dragon (length 5) splits early instead (child 3); with only (10, 7)
     // left the 1-pearl route is sent, and its sprint still ends on (10, 7)
@@ -787,7 +788,7 @@ PT_TEST(normal_turn__test_tagged_pocket_route_sprint_ignores_the_friendly_flag)
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // #41 S6: the end on (10, 7) boxes the ally in (was MOVE NN, not cut)
 }
 
-PT_TEST(normal_turn__test_send_route_cuts_the_sprint_unless_told_not_to)
+PT_TEST(normal_turn__test_send_route_sends_the_sprint_cut_at_the_ally)
 {
     fresh();
     auto [ct, m, body] = ally_pocket();

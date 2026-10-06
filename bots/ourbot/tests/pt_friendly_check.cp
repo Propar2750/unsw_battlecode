@@ -416,7 +416,7 @@ PT_TEST(friendly_check__test_remembered_pearl_search_takes_another_first_step)
     CHECK(first_dir(pearls::find_remembered_pearl(m, head, NOW, body, NORMAL)) == PD(std::pair<int, int>{p, N}));
 }
 
-PT_TEST(friendly_check__test_route_candidates_leave_the_flagged_first_step_out_unless_told_not_to)
+PT_TEST(friendly_check__test_route_candidates_leave_the_flagged_first_step_out_with_or_without_the_portal_check)
 {
     fresh_caches();
     auto m = board();
@@ -428,15 +428,24 @@ PT_TEST(friendly_check__test_route_candidates_leave_the_flagged_first_step_out_u
         auto [s, cands] = routes::candidates(m, head, NOW, body, NORMAL);
         CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) != N);   // round by (6, 7) or (4, 7)
     }
+    // #41 P1 (spec 2026-10-06-sprint-checks-41 §6.1): the argument is `portal` now (it was `friendly`). It only
+    // switches portal_check, which is off in a pocket; friendly is checked either way. The probe says E is a portal
+    // side: with the check on the first step E is left out and the route goes round by W; with it off E is allowed
+    // again (the BFS tries E before W). The go-round is 3 steps either way, not N in 1 (what the flag used to give
+    // when it was off): friendly ran with the portal check off.
+    portalprobe::probe.avoid_dirs = {E};
     {
-        // #41 P1: the flag is now `portal` (portal_check, off in a pocket); friendly is checked either way, so the
-        // flagged first step stays out (was dist 1, first N) (spec 2026-10-06-sprint-checks-41 §6.1)
+        auto [s, cands] = routes::candidates(m, head, NOW, body, NORMAL);
+        CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) == W);
+    }
+    fresh_caches();
+    {
         auto [s, cands] = routes::candidates(m, head, NOW, body, NORMAL, false);
-        CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) != N);
+        CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) == E);
     }
 }
 
-PT_TEST(friendly_check__test_route_plan_ignores_the_flag_in_a_pocket_only)
+PT_TEST(friendly_check__test_route_plan_checks_friendly_in_a_pocket_too)
 {
     fresh_caches();
     auto m = board();

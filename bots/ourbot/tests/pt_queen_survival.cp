@@ -565,7 +565,7 @@ PT_TEST(queen_survival__test_trap_class_room_maybe_trapped)
         const auto body = tiles(m, Tiles{{2, 5}, {3, 5}, {4, 5}});
         CHECK_EQ(std::get<0>(safety::trap_class(m, body, NOW, checks::Room::R3, QUEEN)), safety::ROOM);
     }
-    // a dead end whose far edge is unseen: maybe trapped (the queen's safe_check calls it DEAD_END)
+    // a dead end whose far edge is unseen: maybe trapped (raw fog; her level R2 reads it as DEAD_END, below)
     Tiles dead_end;
     for (int x = 2; x < 9; ++x) dead_end.push_back({x, 5});
     dead_end.push_back({8, 6});
