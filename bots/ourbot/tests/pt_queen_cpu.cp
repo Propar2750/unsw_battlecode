@@ -94,55 +94,6 @@ std::set<int> known(const std::vector<int>& tiles, std::size_t from = 0)
     return out;
 }
 
-std::vector<int> _threats_old(const mapping::Map& m, const defense::Ends& ends)
-{
-    std::vector<int> out;
-    for (int h : heads(m)) {
-        const std::optional<int> length = safety::reach_length(m, h, checks::Enemy::E4);
-        if (!length) continue;
-        for (const auto& [e, end] : ends) {
-            if (e != h && safety::_can_reach(m, h, e, *length, known(std::get<2>(end)), NOW)) {
-                out.push_back(h);
-                break;
-            }
-        }
-    }
-    return out;
-}
-
-std::map<int, int> _distances_full(const mapping::Map& m, const std::vector<int>& threats, const defense::Ends& ends,
-                                   const std::vector<int>& tiles)
-{
-    const int cap = hp::DEFENSE_DIST_CAP;
-    std::map<int, int> dist;
-    for (const auto& kv : ends) dist[kv.first] = cap + 1;
-    const std::set<int> ours = known(tiles);
-    for (int h : threats) {
-        std::set<int> seen{h};
-        std::vector<int> layer{h};
-        for (int d = 1; d <= cap; ++d) {
-            std::vector<int> nxt;
-            for (int t : layer) {
-                for (int e = 0; e < 4; ++e) {
-                    const int n = m.nbr.at(static_cast<std::size_t>(t * 4 + e));
-                    if (n < 0 || seen.count(n)) continue;
-                    seen.insert(n);
-                    if (dist.count(n)) {
-                        dist[n] = std::min(dist[n], d);
-                    } else if (ours.count(n) ||
-                               (m.occ.at(static_cast<std::size_t>(n)) && m.last_seen.at(static_cast<std::size_t>(n)) == NOW)) {
-                        continue;
-                    }
-                    nxt.push_back(n);
-                }
-            }
-            if (nxt.empty()) break;
-            layer = nxt;
-        }
-    }
-    return dist;
-}
-
 int defense_depth(const std::vector<int>& tiles)
 {
     return std::min(pathfinding::free_steps(static_cast<int>(tiles.size())), hp::DEFENSE_MAX_STEPS);
@@ -241,22 +192,38 @@ PT_TEST(queen_cpu__test_some_board_flags_some_end_tiles_and_not_others)
     CHECK_EQ(got, (std::set<bool>{true, false}));
 }
 
-PT_TEST(queen_cpu__test_threats_and_distances_match_the_full_searches)
+PT_TEST(queen_cpu__test_flag_ends_matches_the_full_searches)
 {
+    // defense-r05 (spec 2026-10-06-defense-r05 §3; replaces threats / distances): per end, the heads that could see
+    // it and can reach it past its after-body, dist the fewest steps of any of them
+    int some_flagged = 0, some_clear = 0;
     for (const Board& board : BOARDS) {
         pt::reset();
         auto [ct, m, body] = setup(QUEEN10, board);
         const std::vector<int>& tiles = body.tiles;
         const defense::Ends ends = defense::end_tiles(m, tiles, m.idx(10, 10), NOW, static_cast<int>(tiles.size()));
-        const int depth = defense_depth(tiles);
-        const auto reaches =
-            safety::enemy_reaches(m, NOW, known(tiles, static_cast<std::size_t>(depth)), checks::Enemy::E4);
-        const std::vector<int> threats = defense::threat_heads(m, ends, NOW, reaches);
-        CHECK_EQ(threats, _threats_old(m, ends));
-        std::map<int, int> got;
-        for (const auto& kv : defense::distances(m, threats, ends, tiles, NOW)) got[kv.first] = kv.second;
-        CHECK_EQ(got, _distances_full(m, threats, ends, tiles));
+        const defense::Flags f = defense::flag_ends(m, ends, NOW);
+        for (const auto& [e, end] : ends) {
+            int want = defense::NO_REACH();
+            for (int h : heads(m)) {
+                if (!safety::in_view_box(m, h, e)) continue;
+                const int length = *safety::reach_length(m, h, checks::Enemy::E4);
+                if (!safety::_can_reach(m, h, e, length, known(std::get<2>(end)), NOW)) continue;
+                for (int s = 1; s <= hp::SPRINT_ATTACK_MAX_STEPS; ++s) {   // the fewest steps: shrink the sprint cap
+                    HpGuard g;
+                    hp::SPRINT_ATTACK_MAX_STEPS = s;
+                    if (safety::_can_reach(m, h, e, length, known(std::get<2>(end)), NOW)) {
+                        want = std::min(want, s);
+                        break;
+                    }
+                }
+            }
+            CHECK_EQ(f.dist.get(e), want);
+            CHECK_EQ(f.reached_by_head.count(e) != 0, want < defense::NO_REACH());
+            (want < defense::NO_REACH() ? some_flagged : some_clear) += 1;
+        }
     }
+    CHECK(some_flagged > 0 && some_clear > 0);
 }
 
 PT_TEST(queen_cpu__test_enemy_check_pre_fills_the_enemy_check_cache)

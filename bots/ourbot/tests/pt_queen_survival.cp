@@ -240,12 +240,12 @@ PT_TEST(queen_survival__test_portal_sides_alone_do_not_trigger_defense)
 
 PT_TEST(queen_survival__test_defense_avoids_a_portal_side_tile)
 {
-    // as test_defense.test_hides_on_a_safe_tile_far_from_the_threat (W chosen over N), but W (9, 10)
-    // has a portal on its west side: N now
+    // as test_defense.test_hides_on_a_safe_tile (N chosen over W), but N (10, 9) has a portal on its north
+    // side: W now. defense-r05: was the portal on W's west side moving her to N, which BFS order now picks anyway.
     DefenseSetup s(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, {}, {{9, {true, 2}}});
-    s.m.set_edge(s.m.idx(9, 10), W, 3, 4);
+    s.m.set_edge(s.m.idx(10, 9), N, 3, 4);
     CHECK(defense::defend(s.ct, s.m, s.body, DNOW) == true);
-    CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(s.ct.sent, (Strs{"MOVE W"}));
 }
 
 // --- §1 idle and fallback -------------------------------------------------------
