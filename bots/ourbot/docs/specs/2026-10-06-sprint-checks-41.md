@@ -5,7 +5,7 @@ Branch: `feat/sprint-checks-41` (worktree `../unsw_battlecode-sprint-checks`)
 Issue: #41. Related but out of scope: #42 (move pacing into the callers), #50 (`escape_check` tests one direction).
 Working notes: `2026-10-05-sprint-checks-41-inventory.md` (every call site with line numbers, today's levels, how
 each decision was reached).
-Status: written for review. Revised 2026-10-06 after the user's R2/R3 and veto answers. No code yet.
+Status: implemented on feat/sprint-checks-41 (commits a22cff7..4e34ab2); measurement pending.
 
 ## What the user said (verbatim)
 
@@ -128,6 +128,7 @@ On the first version of this spec:
 - old ⚑12 (`trapped_fog`: it's now the R2 level).
 
 **Still open.** These close edge cases the conversation didn't reach. Each is marked ⚑ where it appears below.
+All of them were implemented as written and are now for review on the ladder.
 
 - **⚑1. Known-portal step onto an unseen exit (§5).** Today stage A can't walk it: the exit isn't in view. Only the
    `step(dirs[0])` override sends it, with no checks. That's 0.9% of sprint calls, and those dragons died within 2
@@ -290,6 +291,7 @@ Spec none();                               // E0 F0 R0
 Spec with_portal(Spec s);                  // s with portal on
 
 inline constexpr unsigned FAIL_ENEMY = 1, FAIL_FRIENDLY = 2, FAIL_PORTAL = 4, FAIL_ROOM = 8;
+inline constexpr unsigned FAIL_PACING = 16, FAIL_NO_STEP = 32;   // set by movement::plan_turn (§5), not by checks()
 
 struct Result {
     unsigned failed = 0;   // FAIL_* bit of every check that failed
@@ -314,8 +316,9 @@ bool room_ok(Room r, int code, int count);   // R0: true; R1: code != DEAD_END; 
 std::string fail_str(unsigned failed);       // "enemy,room" etc.; "ok" for 0 (DEBUG logs)
 
 // DEBUG: RERANK lines from producers that have no Controller (routes, pearls); the turn functions print and clear
-// it after the chain, as normal_turn does with explorer::ally_log.
+// it with flush_log() right after each routes / pearl producer call (§7), as explorer::flush_log does for ally_log.
 inline std::vector<PyLogLine> log;
+void flush_log();
 }  // namespace checks
 ```
 
@@ -346,7 +349,7 @@ Edge cases:
 ## 5. `movement::plan_turn` and `movement::sprint`
 
 ```cpp
-inline constexpr unsigned FAIL_PACING = 16, FAIL_NO_STEP = 32;   // after checks::FAIL_*
+// FAIL_PACING = 16 and FAIL_NO_STEP = 32 live in checks.hpp with the other FAIL_* bits (§4).
 
 struct TurnPlan {
     std::vector<int> steps;   // this turn's directions; empty = nothing passes, send nothing
@@ -356,7 +359,7 @@ struct TurnPlan {
 
 TurnPlan plan_turn(const mapping::Map& m, const std::vector<int>& body_tiles, int head, const std::vector<int>& dirs,
                    int now, const std::set<int>& targets, const checks::Spec& spec, const policy::Policy& pol);
-std::vector<int> sprint(unswbc::Controller& ct, const TurnPlan& plan);
+std::vector<int> sprint(unswbc::Controller& ct, const TurnPlan& plan, int now);   // now: the DEBUG SPRINT line
 ```
 
 **`plan_turn`** computes the future state, the user's helper. It doesn't send anything or change any state except the
@@ -396,13 +399,16 @@ What it returns:
 
 Edge cases:
 
-- **Pacing (#42) is unchanged and still never fires.** A sprint only ends on tiles seen this round, and a target seen
-  this round is only chosen when a pearl is on it (`Map::probable_pearl`).
+- **Pacing (#42) is unchanged. It can only fire at ⚑1's blind end.** An ordinary sprint ends on a tile seen this round,
+  and a target seen this round is only chosen when a pearl is on it (`Map::probable_pearl`), so pacing passes there. A
+  blind portal end is a tile not seen this round: when it is a target with no pearl remembered on it, the end fails
+  `FAIL_PACING`. The plan is then empty and the candidate is skipped this turn like any other. We don't end a turn on
+  a target tile whose pearl we can't see.
 - **Chase's `none()` spec:** every end passes, so the plan is the full stage-A walk.
 - **A spec with `portal` on** fails every end when `dirs[0]` is in `avoid_dirs`. No producer turn check sets it; the
   first-step filters handle portals.
 
-**`sprint(ct, plan)`**:
+**`sprint(ct, plan, now)`**:
 
 | Plan | What `sprint` does |
 |---|---|
@@ -413,6 +419,7 @@ Edge cases:
 - When it sends, it sets `portalprobe::probe.next_dir = plan.next_dir`. On an empty plan, `next_dir` stays as
   `Probe::read` left it (−1 at turn start).
 - It returns the steps sent.
+- `now` is only for the DEBUG `SPRINT` line (`SPRINT now [dirs]`, as today).
 
 **Deleted:** `sprint_steps`, `_shorter`, `_end_ok` and the old `sprint` (movement.cpp:259-377), together with the
 `step(dirs[0])` override.
@@ -457,13 +464,16 @@ set.
    | normal, in a pocket (S6) | E1 F1 R0 | E1 F1 R0 | E1 F1 R1 |
 
    An empty plan → `RERANK route`, and the route is skipped.
+
+   The plan is computed only for a route that would replace the current best: a route that isn't better can't win, so
+   the result is the same. `RERANK route` lines count only those routes.
 3. **Best route:** chosen as today, by (kind != FOG, score, pearls). `Route` gets a new member
    `movement::TurnPlan turn`, the winning route's plan.
 
 Edge cases:
 
-- **More turn checks.** Every walked route that passes its end-state check now runs `plan_turn`, where today only
-  FOG routes did. That's up to `ROUTE_WALKS` plans per `plan()` call.
+- **More turn checks.** Every walked route that passes its end-state check and would replace the current best now runs
+  `plan_turn`, where today only FOG routes did. That's up to `ROUTE_WALKS` plans per `plan()` call.
 - **The early stop is unchanged** (a non-FOG best and `est < best->score`). So when a high-scoring route is skipped
   for its turn plan, a lower-scoring one can win.
 - **Counters:** `routes::checks` and `escape_fails` count as today. Turn checks don't add to them.
@@ -494,7 +504,7 @@ pearls.cpp:104-114 does today. One `checks()` call, with room only at `full(pol)
 |---|---|---|---|
 | passes `full(pol).room` | not `DEAD_END` | R3: `ROOM` | go on with this candidate |
 | fails `fog_ok(pol).room` too | `DEAD_END` | R2 fails: `DEAD_END`, or fog under 25 tiles | **veto** for `PEARL_VETO_ROUNDS`, next candidate (today's rule) |
-| fails only `full(pol).room` | never | fog with 25+ tiles | skip this turn, **no veto**, next candidate |
+| fails only `full(pol).room` | never | fog with 25+ tiles | never taken, **no first-step veto**, next candidate (the nearest search still runs its whole-path veto check on it first, below) |
 
 - For the remembered search this is exactly today's check and veto, with the queen's big-fog case now skipped.
 - For the nearest search it is new (the user's P3).
@@ -502,7 +512,9 @@ pearls.cpp:104-114 does today. One `checks()` call, with room only at `full(pol)
 **`find_nearest_pearl(m, head, now, body, pol, movement::TurnPlan* turn = nullptr)`**. For each candidate, in the
 same BFS order as today:
 
-1. **The first-step room rule** above.
+1. **The first-step room rule** above. A candidate it skips (the queen's 25+ fog) still goes on to step 2, but is never
+   taken: step 2 vetoes it when its whole-path end fails today's rule (`fog_ok(pol).room`: `DEAD_END`, or fog under 25
+   tiles), as today's search did, and otherwise skips it with no veto.
 2. **Whole-path end (P4):** `(code, count) = _safety(body_after(path), {}, now, false, full(pol).room, pol)`, raw.
    - `ROOM` → go to step 3.
    - `DEAD_END` → vetoed for `PEARL_VETO_ROUNDS`, as today.
@@ -584,6 +596,9 @@ Edge cases:
 - Edge: `blocked` now also counts "path found, but this turn's move fails the checks". It shares
   `PROBABLE_BLOCKED_TURNS` with "cut off by dragons". `blocked` still resets on a sent move and when a new target is
   picked. A vetoed pearl tile (`pearls::veto`) is still skipped by `pick` (`excluded`), unchanged.
+- Edge: pacing (§5) can empty the plan here. A known portal whose exit is the target is ⚑1's one-step blind end, and
+  `{target}` paces it while no pearl is remembered on the exit, so it counts as blocked like any empty plan. Once a
+  pearl is known on the exit, the same step is sent.
 
 ### 6.5 chase (`normal_turn.cpp`)
 
@@ -599,22 +614,25 @@ Edge cases:
 `queen_turn::_chain`:
 
 ```
-route:   r = routes::plan(...);                         if (r) { movement::sprint(ct, r->turn); return "route"; }
+route:   r = routes::plan(...);                         if (r) { movement::sprint(ct, r->turn, now); return "route"; }
 pearl:   TurnPlan plan; t = find_nearest_pearl(..., &plan)  (skipped on routes::no_pearl, as today);
-         if (!t) t = find_remembered_pearl(..., &plan); if (t) { movement::sprint(ct, plan); return "pearl"; }
-explore: p = explorer::explore_dir(..., &plan);         if (p) { movement::sprint(ct, plan); return "explore"; }
+         if (!t) t = find_remembered_pearl(..., &plan); if (t) { movement::sprint(ct, plan, now); return "pearl"; }
+explore: p = explorer::explore_dir(..., &plan);         if (p) { movement::sprint(ct, plan, now); return "explore"; }
 ```
 
 `normal_turn::execute_turn`:
 
 - chase as in §6.5;
-- route through `_send_route(ct, m, tiles, head, now, r)`. Its `friendly` parameter goes, because `r->turn` already
-  used the right spec. It sends `r->turn`; claims, `pocket_left` and the `ROUTE pocket` log work as today;
+- route through `_send_route(ct, now, r)`. Its `m`, `tiles`, `head` and `friendly` parameters go: they only fed the
+  old stage A and checks, and `r->turn` already used the right spec. It sends `r->turn`; claims, `pocket_left` and the
+  `ROUTE pocket` log work as today;
 - pearl, then `_claim` as today;
 - explore;
 - probable.
 
-Both turn functions print and clear `checks::log` after the chain under DEBUG.
+Under DEBUG both turn functions print and clear `checks::log` (`checks::flush_log()`) right after each routes / pearl
+producer call, not once after the chain: after `routes::plan` (`_in_pocket`'s call too), and once after the nearest and
+remembered pearl searches.
 
 Edge: a producer that returns a result always has a non-empty plan, so a returned candidate is always sent. The
 "sprint returned empty" branches go away.
@@ -629,7 +647,7 @@ Edge: a producer that returns a result always has a non-empty plan, so a returne
 | N4 | merge `walk_dir` | first-step avoid: `checks(no_room(pol))` = E1 + **F1**; chosen step: `safe_check(R1) == DEAD_END` → no move, unchanged | first steps that box an ally are avoided |
 | N5 | portal yield | `checks(with_portal(no_room(NORMAL)))` | same |
 | N6 | `_in_pocket` "not trapped" | `safe_check(R1) == ROOM` | same |
-| N7 | `split_trapped` | `split_trapped(m, tiles, k, now, full(pol).room, pol)` (only the tile count is used, as today) | same |
+| N7 | `split_trapped` | `split_trapped(m, tiles, k, now, fog_ok(pol).room, pol)` (only the tile count is used, as today; the same count as `full`) | same |
 | N8 | queen `_split_safe` | `enemy_check(..., E4)` | same |
 | N9 | queen `_idle` | `enemy_check(..., E4)`; room passes `fog_ok(QUEEN).room` = R2 | same (today's rule) |
 | N10 | queen `_least_risky` | `_safety(..., R1, pol)`, raw, as today's `policy::NORMAL`; enemy E4 | same |
@@ -680,7 +698,8 @@ bool split_trapped(m, tiles, k, now, checks::Room level, pol);
 
 - **New line:** `RERANK <producer> <now> <candidate> <fail_str>`, one per skipped candidate.
   - `producer` is one of `route`, `pearl`, `remembered`, `explore`, `probable`.
-  - `candidate` is the target tile `x,y`. Routes add the kind; explore adds the crossing direction when there is one.
+  - `candidate` is the target tile `x,y`. Routes add the kind; explore always adds the crossing field (`-1` when there
+    is none).
 - **Where they go:**
   - routes and pearls → `checks::log`;
   - explore → `explorer::ally_log`;
@@ -772,7 +791,7 @@ Updated, because they encode the old API or behaviour:
 
 ## 15. Out of scope
 
-- #42: pacing moves into the planners. Here it stays in `plan_turn`, unchanged, and still never fires.
+- #42: pacing moves into the planners. Here it stays in `plan_turn`, unchanged; it can only fire at ⚑1's blind end (§5).
 - #50: `escape_check` tests only one direction.
 - Checks on the unlinked-portal blind step (the portal probe's design).
 - New levels for N1-N3, N5-N8, N10 and N11 beyond keeping today's moves.
