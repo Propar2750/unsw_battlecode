@@ -3,6 +3,7 @@
 #include "hyperparameters.hpp"
 #include "safety.hpp"
 #include <iostream>
+#include <iterator>
 
 namespace checks {
 
@@ -53,7 +54,8 @@ Result checks(const mapping::Map& m, const Spec& spec, int end, const std::vecto
 Result checks(const mapping::Map& m, const Spec& spec, const std::vector<int>& body, int head, int d, int now,
               const policy::Policy& pol)
 {
-    const int end = py_at(m.nbr, head * 4 + d);
+    // an unknown head has no neighbours: py_at(nbr, head * 4 + d) would wrap to another tile, so end is -1 (as kelp)
+    const int end = head < 0 ? -1 : py_at(m.nbr, head * 4 + d);
     const bool eat = end >= 0 && m.pearl[static_cast<std::size_t>(end)] != 0;   // #45: a pearl keeps the tail
     const std::vector<int> after = safety::final_body(body, {end}, eat);       // a negative end: room says DEAD_END
     return checks(m, spec, end, body, after, d, now, pol);
@@ -87,7 +89,7 @@ std::string fail_str(unsigned failed)
     if (failed == 0) return "ok";
     static const char* const NAMES[] = {"enemy", "friendly", "portal", "room", "pacing", "no_step"};
     std::string out;
-    for (unsigned i = 0; i < 6; ++i)
+    for (std::size_t i = 0; i < std::size(NAMES); ++i)
         if (failed & (1u << i)) {
             if (!out.empty()) out += ',';
             out += NAMES[i];

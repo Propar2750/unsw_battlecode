@@ -248,6 +248,28 @@ PT_TEST(checks__checks_negative_end_fails_room_only)
     CHECK_EQ(checks::checks(m, s, body, head, N, NOW, policy::NORMAL).failed, checks::FAIL_ROOM);
 }
 
+// The one-step overload reads m.nbr[head * 4 + d]. For head -1 py_at would wrap to the last tile's edge: an unknown
+// head has no neighbours instead, so end is -1 as for kelp (the negative-end rule: enemy and friendly pass, a room
+// level fails) and no other tile is read.
+PT_TEST(checks__one_step_overload_with_a_negative_head_reads_no_tile)
+{
+    mapping::Map m = open16();
+    const std::vector<int> body = {m.idx(5, 8), m.idx(5, 7), -1};   // the head is unknown
+    // py_at(nbr, -1 * 4 + N) is the last tile's north edge: (15, 14) on this fully open board. A wrapped read would
+    // see an open tile (the room check passes) with a length-1 head beside it (the enemy check fails).
+    CHECK_EQ(m.nbr[static_cast<std::size_t>(m.idx(15, 15) * 4 + N)], m.idx(15, 14));
+    enemy_head(m, m.idx(14, 14), 9, 1);
+    m.my_length = 4;                                  // #26: we are longer, so E1 flags a tile beside that head
+    const Spec all{Enemy::E4, Friendly::F1, Room::R1, false};
+    const checks::Result r = checks::checks(m, all, body, -1, N, NOW, policy::NORMAL);
+    CHECK_EQ(r.failed, checks::FAIL_ROOM);            // as for kelp: no enemy failure from the wrapped tile
+    CHECK_EQ(r.room_code, safety::DEAD_END);
+    CHECK_EQ(r.room_count, 0);
+    CHECK_EQ(checks::checks(m, all, body, -1, E, NOW, policy::NORMAL).failed, checks::FAIL_ROOM);   // any direction
+    const Spec off{Enemy::E4, Friendly::F1, Room::R0, false};
+    CHECK_EQ(checks::checks(m, off, body, -1, N, NOW, policy::NORMAL).failed, 0u);   // no room level: nothing fails
+}
+
 PT_TEST(checks__one_step_overload_grows_on_a_pearl)
 {
     mapping::Map m = open16();

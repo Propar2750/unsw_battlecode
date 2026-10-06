@@ -50,7 +50,8 @@ struct Result {
 Result checks(const mapping::Map& m, const Spec& spec, int end, const std::vector<int>& before,
               const std::vector<int>& after, int first_dir, int now, const policy::Policy& pol);
 // One step from head in direction d: end = m.nbr[head * 4 + d], before = body, after = body + [end] minus the tail
-// unless a pearl is on end (#45), first_dir = d.
+// unless a pearl is on end (#45), first_dir = d. head < 0 (an unknown head) has no neighbours: end = -1, as for kelp
+// (the rule above), and no other tile is read.
 Result checks(const mapping::Map& m, const Spec& spec, const std::vector<int>& body, int head, int d, int now,
               const policy::Policy& pol);
 

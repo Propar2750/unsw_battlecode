@@ -338,6 +338,8 @@ Edge cases:
 - **`end < 0`** (kelp, unlinked portal): enemy and friendly pass (both return false for `idx < 0`). The room check
   sees a body whose head is negative, gets `DEAD_END`, and R1-R3 fail. Callers don't use `checks()` for the blind
   unlinked-portal step (explore's crossing, `plan_turn`'s first-step rule). They skip checks there, as today.
+- **One-step overload with `head < 0`** (an unknown head): `end = -1`, so the `end < 0` rule above applies. It never
+  reads `m.nbr[head * 4 + d]`, which would wrap to another tile. No live caller passes one.
 - **`first_dir == -1`**: the portal check is skipped even when `spec.portal` is on.
 - **Copied policies:** a `Policy` copied from QUEEN (`_replace`) isn't QUEEN by identity, so it gets NORMAL levels.
   Tests that need queen levels pass `policy::QUEEN` itself, or build a `Spec`.
