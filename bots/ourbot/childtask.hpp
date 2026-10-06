@@ -29,6 +29,18 @@ void reset();
 // link from the neck to the head.
 int facing(const mapping::Map& m, const std::vector<int>& body);
 
+// Spec §3a (revision 2): the bit mask (bit d = slot d) of the sonar slots whose ray, simulated on m, would first hit
+// the child if we split k segments off body `tiles` (tail first) this turn. Parent after the split = tiles[k..],
+// child = tiles[0..k). Each ray starts at the parent's head and goes straight in its slot's direction, except the
+// slot opposite facing(parent), which starts at the parent's tail (tiles[k]). It steps with nbr (wrap and linked
+// portals; the direction is kept after a portal). Only sure rays count: every edge it crosses must be known
+// (edge != 0) and lead somewhere (nbr >= 0: kelp, -1 and an unknown portal exit -2 are misses), and every tile it
+// enters before the child must be in this turn's view (last_seen == now) and empty (occ 0; our own tiles have occ 0,
+// so a parent tile is checked first and is a miss). The child tile itself needs no view. At most w + h steps. 0 when
+// k < 1, the parent would keep fewer than 2 tiles, facing is -1 (an unknown head or neck), or no slot hits; a -1
+// origin (unknown parent tail) misses that slot; -1 child tiles are never hit.
+int ray_hits_child(const mapping::Map& m, const std::vector<int>& tiles, int k, int now);
+
 // The TASK word: mask = candidates (0, symmetry off, is sent as 0b111: no information), the target's (x, y) if
 // target >= 0, else has = 0.
 std::uint64_t word(const mapping::Map& m, int candidates, int target);

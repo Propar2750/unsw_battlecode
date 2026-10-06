@@ -64,6 +64,34 @@ int facing(const mapping::Map& m, const std::vector<int>& body)
     return -1;
 }
 
+int ray_hits_child(const mapping::Map& m, const std::vector<int>& tiles, int k, int now)
+{
+    const int n = static_cast<int>(tiles.size());
+    if (k < 1 || n - k < 2) return 0;
+    const int f = facing(m, tiles);   // the parent's head and neck are the body's
+    if (f < 0) return 0;
+    const auto child_begin = tiles.begin(), child_end = tiles.begin() + k;
+    const int back = (f + 2) & 3;
+    int mask = 0;
+    for (int d = 0; d < 4; ++d) {
+        int cur = d == back ? tiles[static_cast<std::size_t>(k)] : tiles[static_cast<std::size_t>(n - 1)];
+        for (int step = 0; cur >= 0 && step < m.w + m.h; ++step) {
+            const std::size_t slot = static_cast<std::size_t>(cur * 4 + d);
+            const int nx = m.nbr[slot];
+            if (nx < 0 || m.edge[slot] == 0) break;                      // kelp, -1, -2, or an edge never seen
+            if (std::find(child_begin, child_end, nx) != child_end) {     // the first thing it meets is the child
+                mask |= 1 << d;
+                break;
+            }
+            if (std::find(child_end, tiles.end(), nx) != tiles.end()) break;   // the parent itself
+            const std::size_t u = static_cast<std::size_t>(nx);
+            if (m.last_seen[u] != now || m.occ[u] != 0) break;          // out of view (not sure), or another dragon
+            cur = nx;
+        }
+    }
+    return mask;
+}
+
 std::uint64_t word(const mapping::Map& m, int candidates, int t)
 {
     const int mask = candidates == 0 ? 0b111 : candidates;

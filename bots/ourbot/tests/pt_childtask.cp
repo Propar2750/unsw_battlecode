@@ -83,6 +83,97 @@ PT_TEST(childtask__facing_through_a_portal_neck)
     CHECK_EQ(childtask::facing(m, tiles(m, {{1, 2}, {2, 2}, {8, 9}})), E);
 }
 
+// ---- ray_hits_child (spec §3a) ----
+
+namespace {
+constexpr int BN = 1 << N, BE = 1 << E, BS = 1 << S, BW = 1 << W;
+// The straight body: tail (5, 9) .. head (5, 5) facing N, split 2: child (5, 9), (5, 8); parent (5, 7) .. (5, 5).
+const std::vector<std::pair<int, int>> STRAIGHT{{5, 9}, {5, 8}, {5, 7}, {5, 6}, {5, 5}};
+void kelp_at(mapping::Map& m, int x, int y, int d) { m.set_edge(m.idx(x, y), d, 2, -1); }
+}  // namespace
+
+PT_TEST(childtask__ray_straight_cut_tail_slot_hits)
+{
+    mapping::Map m = seen_board(12, 12);
+    // the tail slot (S, opposite the facing) hits the child at once; the N head ray wraps down column 5 to (5, 9)
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, STRAIGHT), 2, NOW), BN | BS);
+    kelp_at(m, 5, 2, N);   // stops the N ray: the tail slot alone
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, STRAIGHT), 2, NOW), BS);
+}
+
+PT_TEST(childtask__ray_bent_cut_misses_and_a_head_ray_can_hit)
+{
+    mapping::Map m = seen_board(12, 12);
+    // child (4, 7) beside the parent's tail (5, 7): the S tail ray runs down column 5 into the parent; every head ray
+    // comes back to the parent
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, {{4, 7}, {5, 7}, {5, 6}, {5, 5}}), 1, NOW), 0);
+    // child (6, 5), (6, 6), (6, 7) beside the parent's column: the E head ray's first tile is the child, and the W
+    // head ray wraps round row 5 to it
+    const std::vector<int> body = tiles(m, {{6, 5}, {6, 6}, {6, 7}, {5, 7}, {5, 6}, {5, 5}});
+    CHECK_EQ(childtask::ray_hits_child(m, body, 3, NOW), BE | BW);
+    kelp_at(m, 5, 5, E);
+    kelp_at(m, 2, 5, W);
+    CHECK_EQ(childtask::ray_hits_child(m, body, 3, NOW), 0);   // kelp on both ways
+}
+
+PT_TEST(childtask__ray_length_two_parent_and_too_short_parents)
+{
+    mapping::Map m = seen_board(12, 12);
+    kelp_at(m, 5, 2, N);
+    const std::vector<int> body = tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}});
+    CHECK_EQ(childtask::ray_hits_child(m, body, 2, NOW), BS);   // the parent keeps (5, 6), (5, 5)
+    CHECK_EQ(childtask::ray_hits_child(m, body, 3, NOW), 0);    // the parent would keep 1 tile: no facing
+    CHECK_EQ(childtask::ray_hits_child(m, body, 0, NOW), 0);
+    CHECK_EQ(childtask::ray_hits_child(m, {-1, m.idx(5, 7), -1, m.idx(5, 5)}, 1, NOW), 0);   // unknown neck
+    // an unknown parent tail: the tail slot has no origin
+    CHECK_EQ(childtask::ray_hits_child(m, {m.idx(5, 8), -1, m.idx(5, 6), m.idx(5, 5)}, 1, NOW), 0);
+}
+
+PT_TEST(childtask__ray_portal_neck)
+{
+    // the neck (2, 2) links E through a portal to the head (8, 9): facing E, so the tail slot is W from the parent's
+    // tail (1, 2), whose W neighbour (0, 2) is the child
+    mapping::Map m = seen_board(12, 12);
+    m.nbr[static_cast<std::size_t>(m.idx(2, 2) * 4 + E)] = m.idx(8, 9);
+    kelp_at(m, 0, 2, W);   // keep the W head ray of row 9 and the wrap out of it
+    const std::vector<int> body = tiles(m, {{0, 2}, {1, 2}, {2, 2}, {8, 9}});
+    CHECK_EQ(childtask::facing(m, body), E);
+    CHECK_EQ(childtask::ray_hits_child(m, body, 1, NOW) & BW, BW);
+}
+
+PT_TEST(childtask__ray_another_dragon_or_unknown_portal_exit_is_a_miss)
+{
+    mapping::Map m = seen_board(12, 12);
+    m.occ[static_cast<std::size_t>(m.idx(5, 1))] = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, STRAIGHT), 2, NOW), BS);   // the N ray meets the enemy first
+    mapping::Map p = seen_board(12, 12);
+    p.nbr[static_cast<std::size_t>(p.idx(5, 3) * 4 + N)] = -2;               // an unknown portal exit on the N ray
+    CHECK_EQ(childtask::ray_hits_child(p, tiles(p, STRAIGHT), 2, NOW), BS);
+}
+
+PT_TEST(childtask__ray_only_sure_rays_count)
+{
+    // a fog tile, a tile seen last round, or an unknown edge on the N ray: miss, though the child lies beyond
+    for (int variant = 0; variant < 3; ++variant) {
+        pt::reset();
+        mapping::Map m = seen_board(12, 12);
+        if (variant == 0) m.last_seen[static_cast<std::size_t>(m.idx(5, 2))] = -1;
+        if (variant == 1) m.last_seen[static_cast<std::size_t>(m.idx(5, 2))] = NOW - 1;
+        if (variant == 2) m.edge[static_cast<std::size_t>(m.idx(5, 3) * 4 + N)] = 0;
+        CHECK_EQ(childtask::ray_hits_child(m, tiles(m, STRAIGHT), 2, NOW), BS);
+    }
+    // the edge between the parent's tail and the child never seen: the tail slot misses too
+    mapping::Map m = seen_board(12, 12);
+    kelp_at(m, 5, 2, N);
+    m.edge[static_cast<std::size_t>(m.idx(5, 7) * 4 + S)] = 0;
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, STRAIGHT), 2, NOW), 0);
+    // the child tile itself out of view: still a hit (only the tiles before it must be in view)
+    mapping::Map c = seen_board(12, 12);
+    kelp_at(c, 5, 2, N);
+    c.last_seen[static_cast<std::size_t>(c.idx(5, 8))] = -1;
+    CHECK_EQ(childtask::ray_hits_child(c, tiles(c, STRAIGHT), 2, NOW), BS);
+}
+
 // ---- word / send ----
 
 PT_TEST(childtask__word_packs_mask_and_target_and_symmetry_off_as_all_three)
