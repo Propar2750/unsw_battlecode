@@ -116,6 +116,32 @@ TEST(split_trapped_sealed_dead_end)
     CHECK(safety::split_trapped(m, body5(m), 2, NOW28, ROOM28, POL28));   // one step into a 2-tile dead end: DEAD_END
 }
 
+// Revision 3 (R3.3, spec 2026-10-06-child-task): the real case trauma r317 (parent #329, child #342). The child's
+// head is in a closed pocket it can circle in (a loop through its head tile); its neck, a tile the child leaves on its
+// first step, has a way out besides the parent. The room search circles back onto the head tile (the trail rule), so
+// split_trapped says "not surely trapped", as its contract says: no change. Here: the 2 x 3 pocket x 0..2, y 2..3
+// holds the head (2, 3); the neck (3, 3) opens south down column 3 to the big region.
+TEST(split_trapped_a_pocket_the_child_can_circle_in_is_not_a_sure_trap)
+{
+    Map m = walled();
+    for (int x = 0; x <= 2; ++x) {
+        open_edge(m, x, 2, mapping::S);                            // rows 2 and 3 joined
+        if (x < 2) {
+            open_edge(m, x, 2, mapping::E);
+            open_edge(m, x, 3, mapping::E);
+        }
+    }
+    for (int y = 3; y <= 7; ++y) open_edge(m, 3, y, mapping::S);  // the neck's way out
+    CHECK(!safety::split_trapped(m, body5(m), 2, NOW28, ROOM28, POL28));
+    // a 1 x 4 pocket (column 2, rows 0..2 above the head) has no loop: sealed, a sure trap
+    Map n = walled();
+    open_edge(n, 2, 3, mapping::N);
+    open_edge(n, 2, 2, mapping::N);
+    open_edge(n, 2, 1, mapping::N);
+    for (int y = 3; y <= 7; ++y) open_edge(n, 3, y, mapping::S);
+    CHECK(safety::split_trapped(n, body5(n), 2, NOW28, ROOM28, POL28));
+}
+
 TEST(split_trapped_one_open_exit)
 {
     Map m = walled();
