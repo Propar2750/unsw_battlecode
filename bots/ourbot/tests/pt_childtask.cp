@@ -669,9 +669,9 @@ PT_TEST(childtask__receive_keeps_the_order)
     ct.sonar_in = {childtask::word(m, 0b111, -1, &o)};
     config::DEBUG = true;
     childtask::receive(ct, m, NOW);
-    CHECK_EQ(childtask::heard.round, NOW);
-    CHECK_EQ(childtask::heard.target, m.idx(9, 4));
-    CHECK_EQ(childtask::heard.id, 300);
+    CHECK_EQ(childtask::heard_order.round, NOW);
+    CHECK_EQ(childtask::heard_order.target, m.idx(9, 4));
+    CHECK_EQ(childtask::heard_order.id, 300);
     CHECK_EQ(ct.logs, (Strs{"TASK heard 7 none", "TAIL heard 300 9,4"}));
 }
 
@@ -682,12 +682,12 @@ PT_TEST(childtask__receive_no_order_and_an_order_off_the_map)
         mapping::Map m = seen_board(12, 12);
         ct.sonar_in = {childtask::word(m, 0b111, m.idx(2, 2))};
         childtask::receive(ct, m, NOW);
-        CHECK_EQ(childtask::heard.round, -1);
+        CHECK_EQ(childtask::heard_order.round, -1);
     }
     pt::reset();
     FakeCt ct(12, 12, {5, 5});
     mapping::Map m = seen_board(12, 12);
     ct.sonar_in = {comm::encode_task(0b111, false, 0, 0, true, 40, 3, 9)};   // x 40 off a 12-wide map
     childtask::receive(ct, m, NOW);
-    CHECK_EQ(childtask::heard.round, -1);
+    CHECK_EQ(childtask::heard_order.round, -1);
 }

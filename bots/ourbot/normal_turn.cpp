@@ -134,15 +134,15 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             return "attack-queen";
         }
     }
-    if (childtask::heard.round == now) {   // spec 2026-10-07-tail-attack §5: a tail-attack child obeys, no gates
-        const int e = attacking::enemy_head(m, childtask::heard.id, now);
+    if (childtask::heard_order.round == now) {   // spec 2026-10-07-tail-attack §5: a tail-attack child obeys, no gates
+        const int e = attacking::enemy_head(m, childtask::heard_order.id, now);
         const auto dirs = e >= 0 ? attacking::sprint_attack_viable(m, tiles, head, e, now) : std::nullopt;
         if (dirs.has_value() && !dirs->empty()) {
-            if (config::DEBUG) ct.output_log("TAIL order", now, childtask::heard.id, "hit-try");
+            if (config::DEBUG) ct.output_log("TAIL order", now, childtask::heard_order.id, "hit-try");
             attacking::attack(ct, *dirs);
             return "attack-tail-order";
         }
-        if (config::DEBUG) ct.output_log("TAIL order", now, childtask::heard.id, e < 0 ? "lost" : "unreachable");
+        if (config::DEBUG) ct.output_log("TAIL order", now, childtask::heard_order.id, e < 0 ? "lost" : "unreachable");
     }
     {
         const auto t = attacking::find_tail(ct, m, tiles, now);   // spec 2026-10-07-tail-attack §3

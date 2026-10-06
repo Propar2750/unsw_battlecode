@@ -27,7 +27,7 @@ struct Order {
     int id = -1;       // E's dragon id
 };
 inline Order outgoing;   // normal_turn sets it on a tail-attack split; send() adds it to the TASK word that round
-inline Order heard;      // receive() sets it from the first TASK word when that word has atk = 1 and an on-map tile
+inline Order heard_order;   // receive() sets it from the first TASK word when that word has atk = 1 and an on-map tile
 
 // Puts the state above back to its start values.
 void reset();
@@ -77,7 +77,7 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
 // sym.update resolve this same turn. has = 1 with x < w and y < h: target = m.idx(x, y), birth_round = now (has = 1
 // with x or y off the map: no target). DEBUG: "TASK heard <mask> <x,y|none>", or "TASK none" when no TASK word came.
 // Not gated by hp::CHILD_TASK (with it off no parent sends one).
-// spec 2026-10-07-tail-attack §5: that word's atk = 1 with ax < w and ay < h: heard = {now, m.idx(ax, ay), aid},
+// spec 2026-10-07-tail-attack §5: that word's atk = 1 with ax < w and ay < h: heard_order = {now, m.idx(ax, ay), aid},
 // DEBUG "TAIL heard <id> <x,y>".
 void receive(unswbc::Controller& ct, const mapping::Map& m, int now);
 

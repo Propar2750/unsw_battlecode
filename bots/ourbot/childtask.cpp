@@ -78,7 +78,7 @@ void reset()
     done = false;
     blocked = 0;
     outgoing = Order{};
-    heard = Order{};
+    heard_order = Order{};
 }
 
 int facing(const mapping::Map& m, const std::vector<int>& body)
@@ -184,8 +184,8 @@ void receive(unswbc::Controller& ct, const mapping::Map& m, int now)
         }
         if (config::DEBUG) ct.output_log("TASK heard", msg.mask, xy_or_none(m, target));
         if (msg.atk && msg.ax < m.w && msg.ay < m.h) {   // spec 2026-10-07-tail-attack §5
-            heard = Order{now, m.idx(msg.ax, msg.ay), msg.aid};
-            if (config::DEBUG) ct.output_log("TAIL heard", heard.id, xy_or_none(m, heard.target));
+            heard_order = Order{now, m.idx(msg.ax, msg.ay), msg.aid};
+            if (config::DEBUG) ct.output_log("TAIL heard", heard_order.id, xy_or_none(m, heard_order.target));
         }
         return;
     }

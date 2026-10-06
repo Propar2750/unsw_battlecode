@@ -1219,7 +1219,7 @@ PT_TEST(normal_turn__test_child_obeys_the_order_wherever_e_is)
     fresh();
     Setup s = with_enemy({{10, 10}, {10, 11}, {10, 12}}, {{10, 8}, {11, 8}}, 7);
     auto& [ct, m, body] = s;
-    childtask::heard = childtask::Order{NOW, m.idx(10, 7), 7};   // the tile the parent saw
+    childtask::heard_order = childtask::Order{NOW, m.idx(10, 7), 7};   // the tile the parent saw
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "attack-tail-order");
     CHECK_EQ(ct.sent, (Strs{"MOVE NN"}));
 }
@@ -1230,13 +1230,13 @@ PT_TEST(normal_turn__test_child_without_e_in_view_plays_normally)
         fresh();
         Setup s = setup(BODY3);
         auto& [ct, m, body] = s;
-        childtask::heard = childtask::Order{NOW, m.idx(3, 3), 7};   // id 7 not in view
+        childtask::heard_order = childtask::Order{NOW, m.idx(3, 3), 7};   // id 7 not in view
         CHECK(normal_turn::execute_turn(ct, m, body, NOW) != "attack-tail-order");
     }
     pt::reset();   // fresh() resets only normal_turn's globals
     fresh();
     Setup s = with_enemy({{10, 10}, {10, 11}, {10, 12}}, {{10, 8}, {11, 8}}, 7);
     auto& [ct, m, body] = s;
-    childtask::heard = childtask::Order{NOW - 1, m.idx(10, 8), 7};   // last round's order: ignored
+    childtask::heard_order = childtask::Order{NOW - 1, m.idx(10, 8), 7};   // last round's order: ignored
     CHECK(normal_turn::execute_turn(ct, m, body, NOW) != "attack-tail-order");
 }
