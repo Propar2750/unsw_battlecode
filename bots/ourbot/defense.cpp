@@ -209,7 +209,7 @@ std::tuple<int, int, int, int> choose(const mapping::Map& m, const Ends& ends, c
         if (i >= stop && !(best_key.has_value() && best_code == safety::DEAD_END)) break;
         const int e = keyed[static_cast<std::size_t>(i)].second;
         const End& end = ends.get(e);
-        const auto [code, reached] = safety::trap_class(m, std::get<2>(end), now, POL);
+        const auto [code, reached] = safety::trap_class(m, std::get<2>(end), now, checks::Room::R3, POL);   // raw codes
         checked += 1;
         const bool bad = flagged.count(e) != 0;
         const Key key{code == safety::DEAD_END, bad, code, code == safety::ROOM ? 0 : -reached, -dist.get(e),

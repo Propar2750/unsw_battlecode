@@ -1,6 +1,7 @@
 // Port of splitting.py. Spec docs/specs/cpp-port/splitting.md.
 #include "splitting.hpp"
 #include "actions.hpp"
+#include "checks.hpp"
 #include "config.hpp"
 #include "hyperparameters.hpp"
 #include "pathfinding.hpp"
@@ -26,7 +27,8 @@ int decide(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBo
         return 0;
     }
     if (!actions::may_split(ct, k, false)) return 0;
-    if (safety::split_trapped(m, tiles, k, now, pol)) {   // issue #28: the child is sure to have no room
+    // issue #28: the child is sure to have no room
+    if (safety::split_trapped(m, tiles, k, now, checks::fog_ok(pol).room, pol)) {
         if (config::DEBUG) ct.output_log("SPLIT trapped", now, k);
         return 0;
     }

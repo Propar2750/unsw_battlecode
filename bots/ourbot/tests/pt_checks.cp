@@ -179,3 +179,29 @@ PT_TEST(checks__friendly_levels)
     safety::clear_cache();
     CHECK(!safety::friendly_check(m, m.idx(4, 5), NOW, body, Friendly::F1));
 }
+
+// --- room levels (spec §3, §9): safety returns raw codes; the level gives the tile goal ---
+
+PT_TEST(checks__safety_returns_raw_fog_for_every_level)
+{
+    // a 3-tile seen corridor, then edges never seen: fewer tiles than any goal, unseen skipped -> fog
+    mapping::Map m = blank(16, 16, NOW);          // nothing seen: edges 0
+    for (int x = 2; x <= 5; ++x) m.set_edge(m.idx(x, 5), E, 1, -1);
+    const std::vector<int> body = {m.idx(2, 5), m.idx(3, 5)};
+    safety::clear_cache();
+    for (Room r : {Room::R1, Room::R2, Room::R3})
+        CHECK_EQ(safety::safe_check(m, body, {m.idx(4, 5)}, NOW, false, r, policy::QUEEN),
+                 safety::UNCERTAIN_DEAD_END);
+}
+
+PT_TEST(checks__room_tile_goal_follows_the_level)
+{
+    mapping::Map m = see_all(blank(10, 10, NOW));   // 100 open tiles, every edge seen
+    const std::vector<int> body = {m.idx(2, 5), m.idx(3, 5)};
+    hp::ROOM_TILES = 1000;                          // R1's goal can't be met: DEAD_END
+    hp::QUEEN_ROOM_TILES = 20;                      // R2 / R3's can: ROOM
+    hp::TRAIL_GAP = 1000;                           // no trail back round our own body counts as room
+    safety::clear_cache();
+    CHECK_EQ(safety::safe_check(m, body, {m.idx(4, 5)}, NOW, false, Room::R1, policy::NORMAL), safety::DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, {m.idx(4, 5)}, NOW, false, Room::R3, policy::NORMAL), safety::ROOM);
+}

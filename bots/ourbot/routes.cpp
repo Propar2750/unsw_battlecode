@@ -256,7 +256,9 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
         int kind = ROOM;
         double score = 0.0;
         std::optional<std::vector<int>> dirs;   // set when the FOG gate already built them
-        const int code = safety::safe_check(m, final, {}, now, false, pol);
+        const ::checks::Room rl = ::checks::fog_ok(pol).room;   // the queen's R2 reads fog as ROOM / DEAD_END
+        const auto [raw, cnt] = safety::_safety(m, final, {}, now, false, rl, pol);
+        const int code = ::checks::level_code(rl, raw, cnt);
         if (code == safety::ROOM) {
             if (steps == 0) throw std::domain_error("ZeroDivisionError: division by zero");
             kind = ROOM;
@@ -264,7 +266,7 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
         } else {
             bool pocket = false;
             if (k >= need && can_split_later) {
-                pocket = safety::escape_check(m, final, now, pol);
+                pocket = safety::escape_check(m, final, now, rl, pol);
                 // escape_fails += new (an int plus a bool): counted as before FOG routes, also when a fogged
                 // end state rejected here goes on to become a FOG route below
                 if (!pocket) escape_fails += isnew ? 1 : 0;

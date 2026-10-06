@@ -226,24 +226,26 @@ PT_TEST(queen_bubble__test_queen_room_search_does_not_count_tiles_behind_a_porta
     carve(m, corridor);   // a dead-end corridor ...
     carve(m, room);       // ... and a big room, apart
     const std::vector<int> body = tiles(m, std::vector<XY>{{0, 1}, {1, 1}, {2, 1}});
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::NORMAL), safety::DEAD_END);
+    const checks::Room R1 = checks::Room::R1, R2 = checks::Room::R2;   // NORMAL's and the queen's levels
+    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, R1, policy::NORMAL), safety::DEAD_END);
     safety::clear_cache();
     m.set_edge(m.idx(7, 1), E, 3, 9);   // the corridor's end: a portal ...
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::NORMAL), safety::UNCERTAIN_DEAD_END);   // exit unseen
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::QUEEN), safety::DEAD_END);        // kelp to her
+    // exit unseen
+    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, R1, policy::NORMAL), safety::UNCERTAIN_DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, R2, policy::QUEEN), safety::DEAD_END);   // kelp to her
     safety::clear_cache();
     m.set_edge(m.idx(20, 20), E, 3, 9);   // ... into the big room
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::NORMAL), safety::ROOM);
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::QUEEN), safety::DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, R1, policy::NORMAL), safety::ROOM);
+    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, R2, policy::QUEEN), safety::DEAD_END);
     // the cache keeps the two apart: the NORMAL answer is still ROOM after the queen's
-    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, policy::NORMAL), safety::ROOM);
+    CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, R1, policy::NORMAL), safety::ROOM);
 }
 
 PT_TEST(queen_bubble__test_queen_room_cache_is_per_cross_portals)
 {
     const mapping::Map m = open_board();
     const std::vector<int> body = tiles(m, std::vector<XY>{{5, 7}, {5, 6}, {5, 5}});
-    safety::safe_check(m, body, {}, NOW, true, policy::QUEEN);
+    safety::safe_check(m, body, {}, NOW, true, checks::Room::R2, policy::QUEEN);
     std::size_t keys = 0;
     bool all_false = true;
     for (const auto& kv : safety::_safety_cache) {
@@ -251,7 +253,8 @@ PT_TEST(queen_bubble__test_queen_room_cache_is_per_cross_portals)
         all_false = all_false && kv.first.cross_portals == false;
     }
     CHECK(all_false);
-    safety::safe_check(m, body, {}, NOW, true, policy::NORMAL._replace({{"room_tiles", policy::QUEEN.room_tiles}}));
+    // #41: NORMAL's portal rule with the queen's room goal: level R2 (was NORMAL._replace room_tiles = QUEEN's)
+    safety::safe_check(m, body, {}, NOW, true, checks::Room::R2, policy::NORMAL);
     CHECK_EQ(safety::_safety_cache.size(), keys + 1);   // same body and room, other portal rule
 }
 

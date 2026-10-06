@@ -171,7 +171,9 @@ int _refusal(const mapping::Map& m, const std::vector<int>& body_tiles, int head
     if (safety::enemy_check(m, nxt, now, body_tiles, checks::fog_ok(pol).enemy)   // cheaper than safe_check, so first
         || safety::friendly_check(m, nxt, now, body_tiles, checks::fog_ok(pol).friendly))
         return STEP_REFUSED;
-    if (safety::safe_check(m, body_tiles, {nxt}, now, py_at(m.pearl, nxt) != 0, pol) == safety::DEAD_END)
+    const checks::Room rl = checks::fog_ok(pol).room;                // the queen's R2 reads fog as ROOM / DEAD_END
+    const auto [raw, cnt] = safety::_safety(m, body_tiles, {nxt}, now, py_at(m.pearl, nxt) != 0, rl, pol);
+    if (checks::level_code(rl, raw, cnt) == safety::DEAD_END)
         return STEP_DEAD_END;                                        // #45: a pearl on the step keeps the tail
     return STEP_OK;
 }

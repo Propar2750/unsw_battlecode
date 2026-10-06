@@ -99,60 +99,66 @@ std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::Virt
     return {code, count};
 }
 
-// safety.py:139-155
+// safety.py:139-155. Raw codes: the fog rewrite the queen's policy used to force is the level R2's pass rule now, and
+// every site that reads codes applies it through checks::level_code.
 std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body_tiles,
-                             const std::vector<int>& path_tiles, int now, bool eat, const policy::Policy& pol)
+                             const std::vector<int>& path_tiles, int now, bool eat, checks::Room level,
+                             const policy::Policy& pol)
 {
     if (body_tiles.empty()) return {DEAD_END, 0};
-    const std::tuple<int, int> res = _raw(m, final_body(body_tiles, path_tiles, eat), now, pol);
-    if (std::get<0>(res) == UNCERTAIN_DEAD_END && !pol.allow_unknown_no_path)
-        return {std::get<1>(res) >= pol.fog_room_tiles ? ROOM : DEAD_END, std::get<1>(res)};
-    return res;
+    // raw: the level's pass rule is the caller's
+    return _raw(m, final_body(body_tiles, path_tiles, eat), now, level, pol);
 }
 
-// safety.py:158-176. The early returns come before _turn_cache (no reset).
-std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now, const policy::Policy& pol)
+// safety.py:158-176. The early returns come before _turn_cache (no reset). The tile goal is the level's.
+std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now, checks::Room level,
+                          const policy::Policy& pol)
 {
     if (final.empty()) return {DEAD_END, 0};
     const int head = final.back();
     if (head < 0) return {DEAD_END, 0};
+    const int room = checks::room_tiles(level);
     auto& cache = _turn_cache(m, now);
     SafetyKey key;
     key.body = final;
-    key.room_tiles = pol.room_tiles;
+    key.room_tiles = room;
     key.cross_portals = pol.cross_portals;
     if (cache.contains(key)) return std::get<std::tuple<int, int>>(cache.get(key));
     const pathfinding::VirtualBody vb(final);
-    const std::tuple<int, int> res = _room_search(m, vb, head, now, 0, pol.room_tiles, pol.cross_portals);
+    const std::tuple<int, int> res = _room_search(m, vb, head, now, 0, room, pol.cross_portals);
     cache.set(key, SafetyVal(res));
     return res;
 }
 
 // safety.py:179-194
 std::tuple<int, int> trap_class(const mapping::Map& m, const std::vector<int>& body_tiles, int now,
-                                const policy::Policy& pol)
+                                checks::Room level, const policy::Policy& pol)
 {
-    return _raw(m, body_tiles, now, pol);
+    return _raw(m, body_tiles, now, level, pol);
 }
 
-// safety.py:197-226
+// safety.py:197-226. The raw code.
 int safe_check(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles,
-               int now, bool eat, const policy::Policy& pol)
+               int now, bool eat, checks::Room level, const policy::Policy& pol)
 {
-    return std::get<0>(_safety(m, body_tiles, path_tiles, now, eat, pol));
+    return std::get<0>(_safety(m, body_tiles, path_tiles, now, eat, level, pol));
 }
 
-// safety.py:234-304. Direction order heading, +1, +3, +2.
-bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, int now, const policy::Policy& pol)
+// safety.py:234-304. Direction order heading, +1, +3, +2. A fog end with ESCAPE_FOG_TILES+ tiles is a way out at R1
+// only (a normal dragon's rule); R2 and R3 need ROOM (the queen's).
+bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, int now, checks::Room level,
+                  const policy::Policy& pol)
 {
     const int L = static_cast<int>(final_tiles.size());
     if (L < 4 || final_tiles[0] < 0) return false;
+    const int room = checks::room_tiles(level);
+    const bool fog_counts = level == checks::Room::R1;
     auto& cache = _turn_cache(m, now);
     SafetyKey key;
     key.escape = true;
     key.body = final_tiles;
-    key.room_tiles = pol.room_tiles;
-    key.unseen_counts_as_room = pol.unseen_counts_as_room;
+    key.room_tiles = room;
+    key.unseen_counts_as_room = fog_counts;
     key.cross_portals = pol.cross_portals;
     if (cache.contains(key)) return std::get<bool>(cache.get(key));
     const int ch = final_tiles[0];
@@ -185,8 +191,8 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
         const std::vector<int> after = final_body(child, {nxt}, pearl[static_cast<std::size_t>(nxt)] != 0);
         pathfinding::VirtualBody vb(after);
         for (int p : parent) vb.seg.set(p, BLOCKED);
-        const auto [code, count] = _room_search(m, vb, nxt, now, -1, pol.room_tiles, pol.cross_portals);
-        res = code == ROOM || (pol.unseen_counts_as_room && code == UNCERTAIN_DEAD_END && count >= hp::ESCAPE_FOG_TILES);
+        const auto [code, count] = _room_search(m, vb, nxt, now, -1, room, pol.cross_portals);
+        res = code == ROOM || (fog_counts && code == UNCERTAIN_DEAD_END && count >= hp::ESCAPE_FOG_TILES);
         break;
     }
     cache.set(key, SafetyVal(res));
@@ -194,8 +200,10 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
 }
 
 // issue #28 (spec docs/specs/2026-10-04-split-trap.md). escape_check's child/parent build for a child of k
-// segments, but every first step is tried and any way out (room or fog) is enough. Not cached.
-bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, int now, const policy::Policy& pol)
+// segments, but every first step is tried and any way out (room or fog) is enough. Not cached. The level gives the
+// tile goal only.
+bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, int now, checks::Room level,
+                   const policy::Policy& pol)
 {
     if (tiles.empty() || tiles[0] < 0) return false;
     const int n = static_cast<int>(tiles.size());
@@ -220,7 +228,7 @@ bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, 
         const std::vector<int> after = final_body(child, {nxt}, pearl[static_cast<std::size_t>(nxt)] != 0);
         pathfinding::VirtualBody vb(after);
         for (int p : parent) vb.seg.set(p, BLOCKED);
-        const int code = std::get<0>(_room_search(m, vb, nxt, now, -1, pol.room_tiles, pol.cross_portals));
+        const int code = std::get<0>(_room_search(m, vb, nxt, now, -1, checks::room_tiles(level), pol.cross_portals));
         if (code != DEAD_END) return false;               // ROOM, or fog (UNCERTAIN_DEAD_END): a way out
     }
     return true;

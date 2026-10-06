@@ -125,8 +125,8 @@ PT_TEST(eat_pearl__ring_board_room_hinges_on_the_pearl)
     Ring b = ring_board(false);
     const V step = tiles(b.m, {{2, 4}});
     CHECK_EQ(b.m.nbr[static_cast<std::size_t>(b.head * 4 + N)], step[0]);
-    CHECK_EQ(safety::safe_check(b.m, b.body, step, 1, false, policy::NORMAL), safety::ROOM);
-    CHECK_EQ(safety::safe_check(b.m, b.body, step, 1, true, policy::NORMAL), safety::DEAD_END);
+    CHECK_EQ(safety::safe_check(b.m, b.body, step, 1, false, checks::Room::R1, policy::NORMAL), safety::ROOM);
+    CHECK_EQ(safety::safe_check(b.m, b.body, step, 1, true, checks::Room::R1, policy::NORMAL), safety::DEAD_END);
 }
 
 PT_TEST(eat_pearl__explore_step_onto_a_pearl_is_a_dead_end)

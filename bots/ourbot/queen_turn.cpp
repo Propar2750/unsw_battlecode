@@ -143,7 +143,8 @@ bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>
         if (!movement::can_move(m, head, d, now, POL)) continue;
         const int n = py_at(nbr, head * 4 + d);
         if (safety::enemy_check(m, n, now, tiles, checks::Enemy::E4)) continue;
-        if (safety::safe_check(m, tiles, {n}, now, py_at(pearl, n) != 0, POL) != safety::ROOM) continue;
+        const auto [code, cnt] = safety::_safety(m, tiles, {n}, now, py_at(pearl, n) != 0, checks::Room::R2, POL);
+        if (!checks::room_ok(checks::Room::R2, code, cnt)) continue;   // R2: fog is room from QUEEN_FOG_TILES tiles
         if (pearl_tiles.count(n) != 0 && py_at(pearl, n) == 0) {
             if (spare < 0) spare = d;
             continue;
@@ -195,7 +196,9 @@ int _least_risky(const mapping::Map& m, const std::vector<int>& tiles, int head,
     std::optional<std::tuple<bool, bool, int, int>> best_key;
     for (int d : legal) {
         const int nxt = py_at(nbr, head * 4 + d);
-        const auto [code, count] = safety::_safety(m, tiles, {nxt}, now, py_at(pearl, nxt) != 0, policy::NORMAL);
+        // #34: NORMAL's room rule and portal crossing, on purpose
+        const auto [code, count] =
+            safety::_safety(m, tiles, {nxt}, now, py_at(pearl, nxt) != 0, checks::Room::R1, policy::NORMAL);
         const std::tuple<bool, bool, int, int> key{code == safety::DEAD_END,
                                                    safety::enemy_check(m, nxt, now, tiles, checks::Enemy::E4),
                                                    _code_rank(code),

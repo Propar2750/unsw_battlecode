@@ -12,10 +12,12 @@ std::tuple<int, int> _pick(const mapping::Map& m, const std::vector<int>& body_t
     if (body_tiles.empty()) return {dirs.at(0), -1};
     int unknown = -1;
     int best = dirs.at(0), best_room = -1;
+    const checks::Room rl = checks::fog_ok(pol).room;   // the queen's R2 reads fog as ROOM / DEAD_END
     for (int d : dirs) {
         const int nxt = m.nbr[static_cast<std::size_t>(head * 4 + d)];
         if (nxt < 0) continue;
-        const auto [code, room] = safety::_safety(m, body_tiles, {nxt}, now, py_at(m.pearl, nxt) != 0, pol);   // #45
+        auto [code, room] = safety::_safety(m, body_tiles, {nxt}, now, py_at(m.pearl, nxt) != 0, rl, pol);   // #45
+        code = checks::level_code(rl, code, room);
         if (code == safety::ROOM) return {d, code};
         if (code == safety::UNCERTAIN_DEAD_END) {
             if (unknown < 0) unknown = d;

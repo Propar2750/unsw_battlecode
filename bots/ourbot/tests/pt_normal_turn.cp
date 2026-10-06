@@ -480,7 +480,7 @@ PT_TEST(normal_turn__test_tagged_takes_the_last_pearl_without_asking_splitting)
         auto [ct, m, body] = pocket_setup(IN_4, {{10, 7}});
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
         CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
-        CHECK(safety::safe_check(m, body.tiles, {}, EARLY, false, normal_turn::POL) != safety::ROOM);
+        CHECK(safety::safe_check(m, body.tiles, {}, EARLY, false, checks::Room::R1, normal_turn::POL) != safety::ROOM);
     }
     // tagged: the gate skips decide; the in-pocket re-plan takes the 1-pearl route
     actions::take();
@@ -517,7 +517,7 @@ PT_TEST(normal_turn__test_tagged_not_trapped_clears_the_tag_and_runs_the_ordinar
     config::DEBUG = true;   // spy_decide: decide's DEBUG logs stand in for the call count (see decide_logs)
     normal_turn::pocket_left = 3;
     auto [ct, m, body] = pocket_setup(body5, {}, EARLY, std::set<XYD>{});
-    CHECK(safety::safe_check(m, body.tiles, {}, EARLY, false, normal_turn::POL) == safety::ROOM);
+    CHECK(safety::safe_check(m, body.tiles, {}, EARLY, false, checks::Room::R1, normal_turn::POL) == safety::ROOM);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
     CHECK_EQ(decide_logs(ct), 1);              // calls == [1]
@@ -686,7 +686,7 @@ PT_TEST(normal_turn__test_no_pocket_early_split_when_the_child_is_trapped)
     kelp.insert({{10, 6, 0}, {10, 6, 1}, {10, 6, 3}});
     kelp.insert({{11, 11, 0}, {11, 11, 1}, {11, 11, 2}});
     auto [ct, m, body] = pocket_setup({{10, 9}, {10, 10}, {10, 11}, {11, 11}}, {{10, 7}, {10, 6}}, EARLY, kelp);
-    CHECK(safety::split_trapped(m, body.tiles, 2, EARLY, normal_turn::POL));
+    CHECK(safety::split_trapped(m, body.tiles, 2, EARLY, checks::Room::R1, normal_turn::POL));
     const std::optional<routes::Route> r = pocket_plan(ct, m, body, EARLY);
     CHECK(r.has_value() && r->pearls == 2);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");

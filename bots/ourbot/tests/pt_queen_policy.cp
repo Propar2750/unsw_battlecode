@@ -76,8 +76,8 @@ PT_TEST(queen_policy__test_queen_needs_40_tiles_of_room)
         carve(m, open_xy);
         const auto body = tiles(m, Tiles{{0, 1}, {1, 1}, {2, 1}});
         safety::clear_cache();
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), code);
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, QUEEN), code);
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, checks::Room::R1, NORMAL), code);
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, checks::Room::R2, QUEEN), code);
     }
 }
 
@@ -92,16 +92,18 @@ PT_TEST(queen_policy__test_queen_reads_unknown_no_path_as_no_way_back)
     carve(m, open_xy, {{8, 7, S}});
     const auto body = tiles(m, Tiles{{2, 5}, {3, 5}, {4, 5}});
     const auto path = tiles(m, Tiles{{5, 5}, {6, 5}, {7, 5}});
-    CHECK_EQ(safety::safe_check(m, body, path, NOW, true, NORMAL), safety::UNCERTAIN_DEAD_END);
-    CHECK_EQ(safety::safe_check(m, body, path, NOW, true, QUEEN), safety::DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, path, NOW, true, checks::Room::R1, NORMAL), safety::UNCERTAIN_DEAD_END);
+    // #41: safety returns the raw fog now; the queen's level R2 reads it as DEAD_END (too few tiles before the fog)
+    const auto [raw, cnt] = safety::_safety(m, body, path, NOW, true, checks::Room::R2, QUEEN);
+    CHECK_EQ(checks::level_code(checks::Room::R2, raw, cnt), safety::DEAD_END);
 }
 
 PT_TEST(queen_policy__test_queen_escape_check_never_counts_fog)
 {
     fresh();
     auto [m, F] = fog_strip(hp::ESCAPE_FOG_TILES + 1);
-    CHECK(safety::escape_check(m, F, 1, NORMAL) == true);
-    CHECK(safety::escape_check(m, F, 1, QUEEN) == false);
+    CHECK(safety::escape_check(m, F, 1, checks::Room::R1, NORMAL) == true);
+    CHECK(safety::escape_check(m, F, 1, checks::Room::R2, QUEEN) == false);
 }
 
 PT_TEST(queen_policy__test_queen_fears_a_head_longer_than_us)
@@ -182,13 +184,16 @@ PT_TEST(queen_policy__test_queen_counts_wide_fog_as_room)
     };
     {
         auto [m, body] = corridor(31);                             // 28 tiles reached, then fog
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), safety::UNCERTAIN_DEAD_END);
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, QUEEN), safety::ROOM);   // >= QUEEN_FOG_TILES (25): wide fog
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, checks::Room::R1, NORMAL), safety::UNCERTAIN_DEAD_END);
+        // #41: the raw fog, read through R2 (the queen's level), as the old rewrite did
+        const auto [raw, cnt] = safety::_safety(m, body, {}, NOW, true, checks::Room::R2, QUEEN);
+        CHECK_EQ(checks::level_code(checks::Room::R2, raw, cnt), safety::ROOM);   // >= QUEEN_FOG_TILES (25): wide fog
     }
     {
         auto [m, body] = corridor(20);                             // 17 tiles, then fog
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, NORMAL), safety::UNCERTAIN_DEAD_END);
-        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, QUEEN), safety::DEAD_END);   // too little known before the fog
+        CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, checks::Room::R1, NORMAL), safety::UNCERTAIN_DEAD_END);
+        const auto [raw, cnt] = safety::_safety(m, body, {}, NOW, true, checks::Room::R2, QUEEN);   // #41: as above
+        CHECK_EQ(checks::level_code(checks::Room::R2, raw, cnt), safety::DEAD_END);   // too little known before the fog
     }
 }
 

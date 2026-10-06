@@ -45,6 +45,7 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
     if (head < 0 || body_tiles.empty()) return std::nullopt;
     const std::set<int>& pearl_tiles = m.pearl_tiles;
     if (pearl_tiles.empty()) return std::nullopt;
+    const checks::Room rl = checks::fog_ok(pol).room;   // the queen's R2 reads fog as ROOM / DEAD_END
     const std::set<int> avoid = first_step_avoid(m, head, now, body_tiles, pol);
     // no danger: this turn's shared search; else a fresh one without those first steps
     const std::shared_ptr<pathfinding::Search> s =
@@ -62,7 +63,9 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
     for (int idx : cands) {
         const std::vector<int> path = s->path_tiles(idx).value();
         // #45: every pearl on the path grows the body, not only the target
-        const int code = safety::safe_check(m, safety::body_after(m, body_tiles, path, now), {}, now, false, pol);
+        const auto [raw, cnt] =
+            safety::_safety(m, safety::body_after(m, body_tiles, path, now), {}, now, false, rl, pol);
+        const int code = checks::level_code(rl, raw, cnt);
         if (code == safety::ROOM) return std::make_tuple(idx, s->dist.get(idx), s->path(idx).value());
         if (code == safety::DEAD_END)
             veto.set(idx, until);
@@ -73,7 +76,9 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
         const int idx = unknown->first;
         const std::vector<int>& path = unknown->second;
         const std::vector<int> first(path.begin(), path.begin() + std::min<std::size_t>(1, path.size()));   // path[:1]
-        if (safety::safe_check(m, safety::body_after(m, body_tiles, first, now), {}, now, false, pol) == safety::ROOM)
+        const auto [raw, cnt] =
+            safety::_safety(m, safety::body_after(m, body_tiles, first, now), {}, now, false, rl, pol);
+        if (checks::level_code(rl, raw, cnt) == safety::ROOM)
             return std::make_tuple(idx, s->dist.get(idx), s->path(idx).value());
     }
     return std::nullopt;
@@ -90,6 +95,7 @@ PearlResult find_remembered_pearl(const mapping::Map& m, int head, int now, cons
     const int free = pathfinding::free_steps(static_cast<int>(body_tiles.size()));
     if (!_remembered_in_reach(m, head, now, free)) return std::nullopt;   // no BFS (spec cpu-cuts D1)
     const int hb = head * 4;
+    const checks::Room rl = checks::fog_ok(pol).room;   // the queen's R2 reads fog as ROOM / DEAD_END
     const std::set<int> avoid = first_step_avoid(m, head, now, body_tiles, pol);
     const std::shared_ptr<pathfinding::Search> s =
         pathfinding::bfs(m, head, now, {}, 0, 0, nullptr, false, {}, &avoid, pol.cross_portals);
@@ -108,8 +114,8 @@ PearlResult find_remembered_pearl(const mapping::Map& m, int head, int now, cons
         const int d = s->first.get(idx);
         if (!ok.contains(d)) {
             const int step = m.nbr.at(static_cast<std::size_t>(hb + d));
-            ok.set(d, safety::safe_check(m, body_tiles, {step}, now, py_at(pearl, step) != 0, pol)
-                          != safety::DEAD_END);
+            const auto [raw, cnt] = safety::_safety(m, body_tiles, {step}, now, py_at(pearl, step) != 0, rl, pol);
+            ok.set(d, checks::level_code(rl, raw, cnt) != safety::DEAD_END);
         }
         if (ok.get(d)) return std::make_tuple(idx, s->dist.get(idx), s->path(idx).value());
         veto.set(idx, until);   // refused: don't circle back for it next turn

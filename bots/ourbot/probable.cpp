@@ -51,7 +51,8 @@ bool greedy(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int
         if (!movement::can_move(m, head, d, now, POL) || safety::portal_check(d)
             || safety::enemy_check(m, n, now, body_tiles, checks::Enemy::E1)
             || safety::friendly_check(m, n, now, body_tiles, checks::Friendly::F1)
-            || safety::safe_check(m, body_tiles, {n}, now, py_at(m.pearl, n) != 0, POL) == safety::DEAD_END)
+            || safety::safe_check(m, body_tiles, {n}, now, py_at(m.pearl, n) != 0, checks::Room::R1, POL)
+                   == safety::DEAD_END)
             continue;
         best = d;
         best_dist = nd;

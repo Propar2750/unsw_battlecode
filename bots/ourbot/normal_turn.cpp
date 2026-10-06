@@ -212,7 +212,7 @@ std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std:
     if (r.has_value() && _pocket_early_split(ct, m, tiles, now, *r)) return "split";
     if (_send_route(ct, m, tiles, head, now, r, false)) return "route";
     pocket_left = 0;
-    if (safety::safe_check(m, tiles, {}, now, false, POL) == safety::ROOM)
+    if (safety::safe_check(m, tiles, {}, now, false, checks::Room::R1, POL) == safety::ROOM)
         return "";   // not trapped: still on the way in, or the pearls went
     if (config::DEBUG && routes::escape_fails != 0) ct.output_log("ESCAPE fail pocket", now, routes::escape_fails);
     const int child = ct.get_length() - 2;
@@ -235,7 +235,9 @@ bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const st
     const int L = ct.get_length();
     const int child = L - 2;
     if (L < 4 || r.pearls < 2) return false;
-    if (!actions::may_split(ct, child, false) || safety::split_trapped(m, tiles, child, now, POL)) return false;
+    if (!actions::may_split(ct, child, false) ||
+        safety::split_trapped(m, tiles, child, now, checks::fog_ok(POL).room, POL))
+        return false;
     actions::split(ct, child);   // the old tail walks off; 2 segments stay on the route
     pocket_left = r.kind == routes::POCKET ? r.steps + 1 : 0;
     _claim_route(r);   // the parent stays on r: claim it as _send_route would

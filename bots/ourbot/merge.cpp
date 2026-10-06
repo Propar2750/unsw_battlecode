@@ -73,7 +73,8 @@ int walk_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head
                                             &avoid);
     if (d < 0) return -1;
     const int step = py_at(m.nbr, hb + d);
-    if (safety::safe_check(m, body_tiles, {step}, now, py_at(m.pearl, step) != 0, pol) == safety::DEAD_END)
+    if (safety::safe_check(m, body_tiles, {step}, now, py_at(m.pearl, step) != 0, checks::Room::R1, pol)
+        == safety::DEAD_END)
         return -1;
     return d;
 }

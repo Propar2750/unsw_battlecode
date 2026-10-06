@@ -80,17 +80,14 @@ Start start(const XYs& unknown = {}, const XYs& body_xys = BODY)
     return Start{std::move(m), std::move(b), head};
 }
 
-// Python's fake safe_check gave DEAD_END to a chosen first step. The seam here is the policy: a room of 1000
-// tiles never fits on the 21x21 board, and with allow_unknown_no_path off a fog-only room (< 1000 tiles) is
-// DEAD_END too, so the real safe_check rejects every one-step check.
-policy::Policy no_room()
+// Python's fake safe_check gave DEAD_END to a chosen first step. The seam here is the room goal: a room of 1000
+// tiles never fits on the 21x21 board, so the real safe_check gives DEAD_END to every one-step check on a board with
+// no fog. #41: R1 (NORMAL's level) lets fog pass, so a test that wants a step rejected needs a fully seen board.
+const policy::Policy& no_room()
 {
-    policy::Policy p = policy::NORMAL;
-    p.room_tiles = 1000;
-    p.fog_room_tiles = 1000;
-    p.allow_unknown_no_path = false;
+    hp::ROOM_TILES = 1000;
     hp::TRAIL_GAP = 1000;   // and no trail back round our own body counts as room either
-    return p;
+    return policy::NORMAL;
 }
 
 const XYs LONG_BODY = [] {
@@ -170,11 +167,12 @@ PT_TEST(explore__test_unknown_no_path_is_accepted)
 {
     // Python: safe_check answered UNCERTAIN_DEAD_END for the north step. Here no_room() makes the real safe_check
     // answer UNCERTAIN_DEAD_END (an unseen edge reached, fewer than 1000 tiles) for every step, and NORMAL allows it.
+    // #41: NORMAL's level R1 is "fog passes", so the old allow_unknown_no_path override is just the default now.
     auto [m, body, head] = start({{8, 7}});
     m.edge[static_cast<std::size_t>(m.idx(9, 9) * 4 + E)] = 0;   // one edge never seen
-    policy::Policy p = no_room();
-    p.allow_unknown_no_path = true;
-    CHECK_EQ(safety::safe_check(m, body, {m.idx(8, 9)}, 1, false, p), safety::UNCERTAIN_DEAD_END);   // the patch's code
+    const policy::Policy& p = no_room();
+    CHECK_EQ(safety::safe_check(m, body, {m.idx(8, 9)}, 1, false, checks::Room::R1, p),
+             safety::UNCERTAIN_DEAD_END);   // the patch's code
     CHECK_EQ(explore_first(m, body, head, 1, N, p), N);
 }
 
@@ -287,10 +285,16 @@ PT_TEST(explore__test_short_snake_is_checked_too)
 PT_TEST(explore__test_on_an_unlinked_portal_tile_crosses)
 {
     // Python: safe_check gave DEAD_END for everything; no_room() does it for real. A crossing is not checked.
+    // #41: R1 lets fog pass, and the unlinked portal on N's own edge makes every room search from (8, 9) fog, so
+    // that tile no longer proves a check would reject N. The tile a check on N would really get is nbr[head, N] =
+    // -2, and a room check on a body whose head is negative is DEAD_END at every level.
     auto [m, body, head] = start();
     m.set_edge(head, N, PORTAL, 7);
-    const policy::Policy p = no_room();
-    CHECK_EQ(safety::safe_check(m, body, {m.idx(8, 9)}, 1, false, p), safety::DEAD_END);   // N, if it were checked
+    const policy::Policy& p = no_room();
+    const int crossing = m.nbr[static_cast<std::size_t>(head * 4 + N)];
+    CHECK_EQ(crossing, -2);
+    // N, if it were checked
+    CHECK_EQ(safety::safe_check(m, body, {crossing}, 1, false, checks::Room::R1, p), safety::DEAD_END);
     CHECK_EQ(explore_first(m, body, head, 1, N, p), N);   // no safety check on a crossing
 }
 

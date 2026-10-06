@@ -17,10 +17,6 @@ struct Policy {
     std::string name;            // "NORMAL" / "QUEEN", for logs
     bool may_split;
     bool may_trade;
-    int room_tiles;
-    bool unseen_counts_as_room;
-    bool allow_unknown_no_path;
-    int fog_room_tiles;
     bool cross_unknown_portals;
     int sprint_radius;
     bool cross_portals;
@@ -34,7 +30,7 @@ struct Policy {
     std::string repr() const;                                                              // __repr__ policy.py:76
 };
 
-// Policy.__init__(*values) (policy.py:53): exactly 11 values in _fields order, else TypeError (std::invalid_argument).
+// Policy.__init__(*values) (policy.py:53): exactly 7 values in _fields order, else TypeError (std::invalid_argument).
 Policy init(const std::vector<PolicyValue>& values);
 // policy.for_id (policy.py:84): QUEEN for ids 0 and 1 (and below), else NORMAL. Returns the globals themselves.
 const Policy& for_id(int dragon_id);

@@ -173,7 +173,7 @@ PT_TEST(fallback__test_fallback_all_unsafe_picks_most_room)
 
 PT_TEST(fallback__test_fallback_nothing_passes_picks_roomiest_under_room_tiles)
 {
-    const policy::Policy pol = NORMAL._replace({{"room_tiles", 100}});
+    hp::ROOM_TILES = 100;   // #41: the room goal is the level's hp knob now (was NORMAL._replace room_tiles)
     // 1-wide corridor y=1, x=0..130, head (90, 1) facing north into kelp, body from the south.
     // West: 90 tiles, east: 40; both dead ends under ROOM_TILES, so both fail.
     auto m = blank(150, 5);
@@ -186,30 +186,31 @@ PT_TEST(fallback__test_fallback_nothing_passes_picks_roomiest_under_room_tiles)
     const int h = m.idx(90, 1);
     safety::clear_cache();
     for (int d : {E, W}) {
-        auto [code, room] = safety::_safety(m, body, {m.nbr[static_cast<std::size_t>(h * 4 + d)]}, 1, false, pol);
+        auto [code, room] = safety::_safety(m, body, {m.nbr[static_cast<std::size_t>(h * 4 + d)]}, 1, false,
+                                            checks::Room::R1, NORMAL);
         CHECK_EQ(code, safety::DEAD_END);
-        CHECK(room < pol.room_tiles);
+        CHECK(room < hp::ROOM_TILES);
     }
-    CHECK_EQ(fb(m, body, h, N, pol), W);   // heading order would try E first
+    CHECK_EQ(fb(m, body, h, N, NORMAL), W);   // heading order would try E first
 }
 
 // --- fallback_dir: ROOM, then UNCERTAIN_DEAD_END, then most tiles ---
 
 PT_TEST(fallback__test_fallback_prefers_unknown_over_bigger_certain_trap)
 {
-    const policy::Policy pol = NORMAL._replace({{"room_tiles", 100}});
+    hp::ROOM_TILES = 100;   // #41: was NORMAL._replace room_tiles
     auto j = junction(8, 10, 'W');   // east first in order, more tiles
     safety::clear_cache();
-    CHECK_EQ(fb(j.m, j.body, j.h, N, pol), W);
+    CHECK_EQ(fb(j.m, j.body, j.h, N, NORMAL), W);
 }
 
 PT_TEST(fallback__test_fallback_takes_later_room_over_earlier_unknown)
 {
-    const policy::Policy pol = NORMAL._replace({{"room_tiles", 9}});
+    hp::ROOM_TILES = 9;              // #41: was NORMAL._replace room_tiles
     hp::ROOM_LENGTH_MARGIN = 0;      // room-40: else the 3-long body needs max(9, 13) = 13 tiles and west fails
     auto j = junction(10, 8, 'E');   // east: 7 tiles then fog; west: 9
     safety::clear_cache();
-    CHECK_EQ(fb(j.m, j.body, j.h, N, pol), W);
+    CHECK_EQ(fb(j.m, j.body, j.h, N, NORMAL), W);
 }
 
 // --- fallback_dir: enemy heads (safety.enemy_check) ---
@@ -274,7 +275,7 @@ PT_TEST(fallback__test_clear_directions_all_certain_traps_split)
     // #26: our turn-start length 7 > enemy 3
     auto p = pocket_beside_head();
     safety::clear_cache();
-    CHECK_EQ(safety::safe_check(p.m, p.body, {p.m.idx(6, 5)}, 1, false, NORMAL), safety::DEAD_END);
+    CHECK_EQ(safety::safe_check(p.m, p.body, {p.m.idx(6, 5)}, 1, false, checks::Room::R1, NORMAL), safety::DEAD_END);
     CHECK_EQ(fb(p.m, p.body, p.h, N, NORMAL), fallback::SPLIT);
     CHECK_EQ(fb(p.m, p.body, p.h, N, NORMAL, false), N);   // room up there
 }

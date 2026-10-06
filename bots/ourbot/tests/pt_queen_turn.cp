@@ -523,7 +523,7 @@ std::vector<int> risky_board(mapping::Map& m)
 
 int raw_code(const mapping::Map& m, const std::vector<int>& body, int x, int y)
 {
-    return std::get<0>(safety::_safety(m, body, {m.idx(x, y)}, NOW, false, policy::NORMAL));
+    return std::get<0>(safety::_safety(m, body, {m.idx(x, y)}, NOW, false, checks::Room::R1, policy::NORMAL));
 }
 
 bool flagged(const mapping::Map& m, const std::vector<int>& body, int x, int y)

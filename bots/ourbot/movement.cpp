@@ -349,8 +349,11 @@ bool _end_ok(const mapping::Map& m, const std::vector<int>& body_tiles, const st
         return false;
     if (friendly && safety::friendly_check(m, end, now, before, checks::fog_ok(pol).friendly))
         return false;                                 // the end boxes in an ally
-    if (room_check && safety::safe_check(m, final, {}, now, false, pol) == safety::DEAD_END)
-        return false;
+    if (room_check) {
+        const checks::Room rl = checks::fog_ok(pol).room;   // the queen's R2 reads fog as ROOM / DEAD_END
+        const auto [raw, cnt] = safety::_safety(m, final, {}, now, false, rl, pol);
+        if (checks::level_code(rl, raw, cnt) == safety::DEAD_END) return false;
+    }
     return true;
 }
 

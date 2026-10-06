@@ -554,7 +554,7 @@ PT_TEST(friendly_check__test_fallback_takes_a_flagged_room_step_over_unflagged_d
     for (int d : {N, E, S}) kelp(m, 6, 7, d);   // (6, 7) and (4, 7): 1-tile dead ends
     for (int d : {N, W, S}) kelp(m, 4, 7, d);
     auto body = ours(m, SOUTH);
-    CHECK_EQ(safety::safe_check(m, body, {m.idx(6, 7)}, NOW, false, NORMAL), safety::DEAD_END);
+    CHECK_EQ(safety::safe_check(m, body, {m.idx(6, 7)}, NOW, false, checks::Room::R1, NORMAL), safety::DEAD_END);
     CHECK_EQ(fb(m, body), N);
 }
 

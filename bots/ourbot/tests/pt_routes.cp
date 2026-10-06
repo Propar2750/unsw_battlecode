@@ -385,7 +385,8 @@ PT_TEST(routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_b
     CHECK(w.has_value());
     if (!w) return;
     CHECK_EQ(std::get<3>(*w), tiles(m, XYs{{3, 4}, {3, 3}, {4, 3}}));
-    CHECK_EQ(safety::safe_check(m, std::get<2>(*w), {}, 1, false, policy::NORMAL), safety::UNCERTAIN_DEAD_END);
+    CHECK_EQ(safety::safe_check(m, std::get<2>(*w), {}, 1, false, checks::Room::R1, policy::NORMAL),
+             safety::UNCERTAIN_DEAD_END);
     const std::vector<int> dirs{N, N, E};
     // without the room check the sprint takes its 1 step; with it, (3,4) has no way back
     CHECK_EQ(movement::sprint_steps(m, body, head, dirs, 1, {c}, false, policy::NORMAL), (std::vector<int>{N}));
