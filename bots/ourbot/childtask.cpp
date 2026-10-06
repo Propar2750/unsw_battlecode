@@ -281,7 +281,7 @@ int retarget_pick(const mapping::Map& m, int head, int now, int around)
 bool act(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now)
 {
     if (!hp::CHILD_TASK || target < 0 || done || head < 0 || body_tiles.empty()) return false;
-    const int deadline = birth_round + std::max(m.w, m.h);
+    const int deadline = birth_round + hp::TASK_TIME_FACTOR * std::max(m.w, m.h);
     if (now > deadline) {
         finish(ct, "time");
         return false;

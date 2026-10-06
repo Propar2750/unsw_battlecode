@@ -462,13 +462,13 @@ PT_TEST(childtask__act_reached_once_in_view)
     CHECK(actions::take() == std::nullopt);
 }
 
-PT_TEST(childtask__act_time_runs_out_after_max_w_h_rounds)
+PT_TEST(childtask__act_time_runs_out_after_twice_max_w_h_rounds)
 {
-    auto b = walk_board(NOW - 20);         // deadline = NOW + 10: 10 rounds left, W = 10: walks this round
+    auto b = walk_board(NOW - 50);         // deadline = NOW + 10 (2 x 30): 10 rounds left, W = 10: walks this round
     CHECK(act(b));
     actions::take();
     config::DEBUG = true;
-    CHECK(!act(b, NOW + 11));              // now > birth_round + max(w, h)
+    CHECK(!act(b, NOW + 11));              // now > birth_round + TASK_TIME_FACTOR * max(w, h)
     CHECK(childtask::done);
     CHECK_EQ(b.ct.logs, (Strs{"TASK end time"}));
 }
@@ -488,14 +488,14 @@ PT_TEST(childtask__act_walled_target_ends_at_once)
 PT_TEST(childtask__act_late_when_the_path_needs_more_rounds_than_are_left)
 {
     // W = 10 at 1 free step a round, 5 rounds left
-    auto b = walk_board(NOW - 25);
+    auto b = walk_board(NOW - 55);
     config::DEBUG = true;
     CHECK(!act(b));
     CHECK(childtask::done);
     CHECK_EQ(b.ct.logs, (Strs{"TASK end late"}));
     // 10 rounds left: on time
     pt::reset();
-    auto c = walk_board(NOW - 20);
+    auto c = walk_board(NOW - 50);
     CHECK(act(c));
 }
 
