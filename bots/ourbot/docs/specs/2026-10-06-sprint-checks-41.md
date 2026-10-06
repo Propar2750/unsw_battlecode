@@ -637,7 +637,9 @@ producer call, not once after the chain: after `routes::plan` (`_in_pocket`'s ca
 remembered pearl searches.
 
 Edge: a producer that returns a result always has a non-empty plan, so a returned candidate is always sent. The
-"sprint returned empty" branches go away.
+"sprint returned empty" branches go away. `_send_route` still refuses an empty plan, as it refuses `nullopt`: it returns
+false and sends, claims and tags nothing (`pocket_left` stays as it was), so a hand-built route can't claim a pearl it
+won't walk.
 
 ## 8. Off the sprint path (N1-N11): explicit levels
 

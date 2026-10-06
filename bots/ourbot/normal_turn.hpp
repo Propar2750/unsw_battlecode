@@ -34,8 +34,8 @@ bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const st
                          const routes::Route& r);
 // normal_turn.py:369. True if route r (nullopt = None) was sent; sets the pocket tag from r.kind. #41 (spec
 // 2026-10-06-sprint-checks-41 §7): sends r->turn as it is, the plan routes::plan verified with the levels its case
-// needs (so no friendly flag here); plan never returns an empty one. A hand-built route with an empty turn sends
-// nothing but is still claimed and returns true.
+// needs (so no friendly flag here); plan never returns an empty one. nullopt, or a hand-built route with an empty
+// turn: false, nothing is sent, claimed or tagged (pocket_left and the probe's next_dir stay as they were).
 bool _send_route(unswbc::Controller& ct, int now, const std::optional<routes::Route>& r);
 // normal_turn.py:401. intel::board.claims = {idx} if hp::PEARL_CLAIMS.
 void _claim(int idx);

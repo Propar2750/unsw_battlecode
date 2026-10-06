@@ -258,7 +258,8 @@ bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const st
 
 bool _send_route(unswbc::Controller& ct, int now, const std::optional<routes::Route>& r)
 {
-    if (!r.has_value()) return false;
+    // an empty plan is never sent, claimed or tagged: plan() never returns one, but a claim without a move is worse
+    if (!r.has_value() || r->turn.steps.empty()) return false;
     // spec 2026-10-06-sprint-checks-41 §6.1: plan() only returns a route whose turn plan passed; send it as it is
     movement::sprint(ct, r->turn, now);
     _claim_route(*r);

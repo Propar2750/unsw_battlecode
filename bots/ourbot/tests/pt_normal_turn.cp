@@ -836,6 +836,32 @@ PT_TEST(normal_turn__41_send_route_sends_the_plan)
     CHECK_EQ(normal_turn::pocket_left, 4);   // None: the tag is left as it is
 }
 
+PT_TEST(normal_turn__41_send_route_sends_nothing_and_claims_nothing_for_an_empty_plan)
+{
+    // #41 (not in v22; spec 2026-10-06-sprint-checks-41 §7): routes::plan never returns a route with an empty plan,
+    // so only a hand-built one gets here. It is treated as None: false, nothing sent, no claim, no ROUTE pocket line,
+    // the pocket tag and the probe's next_dir left as they were (an empty plan must never claim a pearl it won't walk)
+    fresh();
+    auto [ct, m, body] = setup({{10, 10}, {10, 11}, {10, 12}, {10, 13}, {10, 14}});
+    config::DEBUG = true;   // after setup: its SelfBody update logs BODY start under DEBUG
+    const int east = 1;
+    const int pearl = m.idx(13, 10);
+    for (int kind : {routes::ROOM, routes::POCKET}) {
+        const routes::Route r({east, east, east}, {pearl}, kind, 1, 3,
+                              {m.idx(10, 12), m.idx(10, 11), m.idx(10, 10), m.idx(11, 10), m.idx(12, 10), pearl},
+                              1.0 / 3);   // r.turn is empty
+        CHECK(r.turn.steps.empty());
+        normal_turn::pocket_left = 3;
+        portalprobe::probe.next_dir = 2;
+        CHECK(!normal_turn::_send_route(ct, NOW, r));
+        CHECK(ct.sent.empty());
+        CHECK(ct.logs.empty());
+        CHECK(intel::board.claims.empty());
+        CHECK_EQ(normal_turn::pocket_left, 3);
+        CHECK_EQ(portalprobe::probe.next_dir, 2);
+    }
+}
+
 PT_TEST(normal_turn__41_pearl_turn_sends_the_plan)
 {
     // #41 (not in v22; spec 2026-10-06-sprint-checks-41 §6.2, §7): the pearl block sends the plan the search handed
