@@ -235,11 +235,11 @@ bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, 
     return true;
 }
 
-// safety.py:335-393. The layers are insertion-ordered like Python's dicts. n == idx is tested before the
-// last-step and blocked tests.
-bool _can_reach(const mapping::Map& m, int h, int idx, int length, const std::set<int>& post_set, int now)
+// safety.py:335-393 (_can_reach's search), returning the step that enters idx (spec 2026-10-06-defense-r05 §3).
+// The layers are insertion-ordered like Python's dicts. n == idx is tested before the last-step and blocked tests.
+int reach_steps(const mapping::Map& m, int h, int idx, int length, const std::set<int>& post_set, int now)
 {
-    if (h == idx) return false;
+    if (h == idx) return 0;
     const std::vector<int>& nbr = m.nbr;
     const std::vector<int>& occ = m.occ;
     const std::vector<int>& last_seen = m.last_seen;
@@ -258,7 +258,7 @@ bool _can_reach(const mapping::Map& m, int h, int idx, int length, const std::se
             for (int d = 0; d < 4; ++d) {
                 const int n = nbr[static_cast<std::size_t>(b + d)];
                 if (n < 0) continue;                             // kelp or unlinked portal
-                if (n == idx) return true;
+                if (n == idx) return j;
                 const std::size_t ni = static_cast<std::size_t>(n);
                 if (j == max_steps || post_set.count(n) != 0 || (occ[ni] != 0 && last_seen[ni] == now)) continue;
                 const int nl = ln + (pearl[ni] != 0 ? 1 : 0) - cost;
@@ -269,10 +269,16 @@ bool _can_reach(const mapping::Map& m, int h, int idx, int length, const std::se
                 }
             }
         }
-        if (nxt.size() == 0) return false;
+        if (nxt.size() == 0) return 0;
         layer = std::move(nxt);
     }
-    return false;
+    return 0;
+}
+
+// safety.py:335-393: reach_steps' search, any step
+bool _can_reach(const mapping::Map& m, int h, int idx, int length, const std::set<int>& post_set, int now)
+{
+    return reach_steps(m, h, idx, length, post_set, now) > 0;
 }
 
 // safety.py:396-438. Every tile a step could enter goes in out before the blocked test; h is dropped at the end.

@@ -134,6 +134,13 @@ bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, in
 // are skipped (neither body nor blocked). k is clamped to [0, len(tiles)]. Not cached. level only gives the tile goal.
 bool split_trapped(const mapping::Map& m, const std::vector<int>& tiles, int k, int now, checks::Room level,
                    const policy::Policy& pol);
+// Spec 2026-10-06-defense-r05 §3: _can_reach's sprint search from enemy head h (length `length`), returning the
+// step j (1..SPRINT_ATTACK_MAX_STEPS) at which it first enters idx, or 0 if it can't. The first ceil(length/4)
+// steps are free (at least 1), each later one costs 1 and needs length > 2 before it; a pearl entered adds 1
+// (not one on idx). Kelp and unknown portal exits (nbr < 0) stop it; unseen edges and linked portals don't. It
+// never walks through post_set or a dragon seen this round, but idx itself may be in either. h == idx: 0.
+int reach_steps(const mapping::Map& m, int h, int idx, int length, const std::set<int>& post_set, int now);
+// reach_steps(...) > 0: the same answer for every caller
 bool _can_reach(const mapping::Map& m, int h, int idx, int length, const std::set<int>& post_set,
                 int now);                                                                        // safety.py:335
 std::set<int> reach_set(const mapping::Map& m, int h, int length, const std::set<int>& blocked,
