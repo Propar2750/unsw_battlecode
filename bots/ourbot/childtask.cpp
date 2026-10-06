@@ -98,14 +98,23 @@ int ray_hits_child(const mapping::Map& m, const std::vector<int>& tiles, int k, 
     const auto child_begin = tiles.begin(), child_end = tiles.begin() + k;
     const int back = (f + 2) & 3;
     int mask = 0;
-    for (int d = 0; d < 4; ++d) {
-        int cur = d == back ? tiles[static_cast<std::size_t>(k)] : tiles[static_cast<std::size_t>(n - 1)];
+    // the tail slot's ray goes the way the parent's tail points away from its body: the d with
+    // nbr[tiles[k + 1] * 4 + d] == tiles[k] (engine, seen in the revision-2 replays: 42/42 such pings from a tail)
+    int away = -1;
+    if (tiles[static_cast<std::size_t>(k)] >= 0 && tiles[static_cast<std::size_t>(k + 1)] >= 0)
+        for (int d = 0; d < 4 && away < 0; ++d)
+            if (m.nbr[static_cast<std::size_t>(tiles[static_cast<std::size_t>(k + 1)] * 4 + d)] == tiles[static_cast<std::size_t>(k)])
+                away = d;
+    for (int slot_d = 0; slot_d < 4; ++slot_d) {
+        const bool tail = slot_d == back;
+        const int d = tail ? away : slot_d;   // the direction the ray travels
+        int cur = tail ? (away < 0 ? -1 : tiles[static_cast<std::size_t>(k)]) : tiles[static_cast<std::size_t>(n - 1)];
         for (int step = 0; cur >= 0 && step < m.w + m.h; ++step) {
             const std::size_t slot = static_cast<std::size_t>(cur * 4 + d);
             const int nx = m.nbr[slot];
             if (nx < 0 || m.edge[slot] == 0) break;                      // kelp, -1, -2, or an edge never seen
             if (std::find(child_begin, child_end, nx) != child_end) {     // the first thing it meets is the child
-                mask |= 1 << d;
+                mask |= 1 << slot_d;
                 break;
             }
             if (std::find(child_end, tiles.end(), nx) != tiles.end()) break;   // the parent itself

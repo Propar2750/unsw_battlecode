@@ -137,6 +137,17 @@ PT_TEST(childtask__ray_length_two_parent_and_too_short_parents)
     CHECK_EQ(childtask::ray_hits_child(m, {m.idx(5, 8), -1, m.idx(5, 6), m.idx(5, 5)}, 1, NOW), 0);
 }
 
+PT_TEST(childtask__ray_tail_slot_goes_the_way_the_tail_points)
+{
+    // a bent 3-tile parent: head (5, 5) facing N, neck (5, 6), tail (6, 6) east of the neck, so the tail points E.
+    // The S slot (opposite the facing) leaves the tail going E, not S.
+    mapping::Map m = seen_board(12, 12);
+    // child (8, 6), (7, 6): on the tail's E line: the S slot hits
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, {{8, 6}, {7, 6}, {6, 6}, {5, 6}, {5, 5}}), 2, NOW), BS);
+    // child (6, 8), (6, 7): below the tail, where a ray going S would hit; the E ray runs along row 6 into the parent
+    CHECK_EQ(childtask::ray_hits_child(m, tiles(m, {{6, 8}, {6, 7}, {6, 6}, {5, 6}, {5, 5}}), 2, NOW), 0);
+}
+
 PT_TEST(childtask__ray_portal_neck)
 {
     // the neck (2, 2) links E through a portal to the head (8, 9): facing E, so the tail slot is W from the parent's
