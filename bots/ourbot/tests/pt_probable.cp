@@ -3,13 +3,17 @@
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
 #include "actions.hpp"
+#include "checks.hpp"
 #include "config.hpp"
+#include "enemy_length.hpp"
 #include "hyperparameters.hpp"
 #include "mapping.hpp"
 #include "pathfinding.hpp"
 #include "pearls.hpp"
 #include "probable.hpp"
+#include "safety.hpp"
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace pt;
@@ -56,6 +60,16 @@ void dragon(mapping::Map& m, int x, int y, int seen = NOW)
     const int i = m.idx(x, y);
     m.occ.at(static_cast<std::size_t>(i)) = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
     m.last_seen.at(static_cast<std::size_t>(i)) = seen;
+}
+
+// An enemy dragon head (id 9, team B) on (x, y), seen this round, with `len` as its known length (the table E1 reads).
+void enemy_head(Board& b, int x, int y, int len = 1, int now = NOW)
+{
+    const int i = b.m.idx(x, y);
+    b.m.occ.at(static_cast<std::size_t>(i)) = static_cast<int>(mapping::pack_occ(1, 1, 3, 9));
+    b.m.last_seen.at(static_cast<std::size_t>(i)) = now;
+    b.m.enemy_view.push_back(i);
+    enemy_length::enemies.table.set(9, std::make_tuple(now, true, len));
 }
 
 bool act(Board& b, int now = NOW) { return probable::act(b.ct, b.m, b.body, b.head, now); }
@@ -362,41 +376,112 @@ PT_TEST(probable__act_dragon_next_to_the_head_counts_as_blocked_not_walled)
     CHECK(!probable::blacklist.contains(t));
 }
 
-PT_TEST(probable__act_too_costly_takes_one_greedy_step)
+// --- #41: the turn plan on the A* path (spec 2026-10-06-sprint-checks-41 §6.4, S9: full(NORMAL) = E1 F1 R1) ---
+
+PT_TEST(probable__41_empty_plan_counts_as_blocked)
 {
+    // The path east is found, but the length-3 dragon's one free step ends on (11, 10), next to a length-1 enemy head
+    // on (11, 9) that we outsize (E1). The plan is empty: nothing is sent (the old step(dirs[0]) override walked on
+    // anyway), the run counts as blocked like a dragon cut-off, and the PROBABLE_BLOCKED_TURNS-th run in a row
+    // blacklists the target.
     auto b = board();
-    const int t = stale(b.m, 20, 12);   // 10 east, 2 south
-    probable::target = t;
-    probable::blocked = 2;
-    probable::node_cap = 1;   // A* gives up at the second node
+    const int t = stale(b.m, 20, 10);
+    enemy_head(b, 11, 9);
+    CHECK(safety::enemy_check(b.m, b.m.idx(11, 10), NOW, b.body, checks::Enemy::E1));   // the end the sprint would take
     config::DEBUG = true;
-    CHECK(act(b));
-    CHECK_EQ(actions::take(), move_action({D::EAST}));   // E is the only step that gets closer (S is our neck)
+    CHECK(!act(b));
     CHECK_EQ(probable::target, t);
-    CHECK_EQ(probable::blocked, 2);
-    CHECK_EQ(b.ct.logs, (Strs{"PROBABLE greedy " + std::to_string(t) + " 1"}));
+    CHECK_EQ(probable::blocked, 1);
+    CHECK(actions::take() == std::nullopt);
+    CHECK(!probable::blacklist.contains(t));
+    CHECK_EQ(b.ct.logs, (Strs{"PROBABLE target " + std::to_string(t) + " ii 10",
+                              "RERANK probable " + std::to_string(NOW) + " 20,10 enemy",
+                              "PROBABLE blocked " + std::to_string(t) + " 1"}));
+    for (int run = 2; run < hp::PROBABLE_BLOCKED_TURNS; ++run) {
+        CHECK(!act(b));
+        CHECK_EQ(probable::target, t);
+        CHECK_EQ(probable::blocked, run);
+    }
+    CHECK(actions::take() == std::nullopt);
+    CHECK(!act(b));   // the PROBABLE_BLOCKED_TURNS-th run in a row: blacklisted, forgotten
+    CHECK_EQ(probable::target, -1);
+    CHECK_EQ(probable::blocked, 0);
+    CHECK(probable::blacklist.contains(t) && probable::blacklist.get(t) == NOW + hp::PROBABLE_BLACKLIST_ROUNDS);
+    CHECK(actions::take() == std::nullopt);
 }
 
-PT_TEST(probable__act_too_costly_without_a_closer_safe_step_returns_false)
+PT_TEST(probable__41_found_and_plan_ok_sends_and_resets_blocked)
 {
+    // The same board with nobody next to the end: the plan passes, the move is sent and `blocked` goes back to 0.
     auto b = board();
-    const int t = stale(b.m, 10, 22);   // straight south, behind our body
-    probable::target = t;
-    probable::node_cap = 1;
-    CHECK(!act(b));
-    CHECK(actions::take() == std::nullopt);
+    const int t = stale(b.m, 20, 10);
+    probable::target = t;   // held, so picking doesn't reset `blocked` on its own
+    probable::blocked = 2;
+    CHECK(act(b));
     CHECK_EQ(probable::target, t);
-    // an enemy next to the east step: a closer target east, but enemy_check flags E
-    pt::reset();
-    auto c = board();
-    const int e = stale(c.m, 20, 10);
-    probable::target = e;
-    probable::node_cap = 1;
-    const int eh = c.m.idx(12, 10);   // enemy head 2 east, length 2: it can reach (11, 10)
-    c.m.occ.at(static_cast<std::size_t>(eh)) = static_cast<int>(mapping::pack_occ(1, 1, 3, 9));
-    c.m.enemy_view.push_back(eh);
-    enemy_length::enemies.table.set(9, std::make_tuple(NOW, true, 2));
-    CHECK(safety::enemy_check(c.m, c.m.idx(11, 10), NOW, c.body, checks::Enemy::E1));
-    CHECK(!probable::act(c.ct, c.m, c.body, c.head, NOW));
+    CHECK_EQ(probable::blocked, 0);
+    CHECK_EQ(actions::take(), move_action({D::EAST}));
+}
+
+PT_TEST(probable__41_each_check_of_full_normal_can_refuse_the_end)
+{
+    // S9 is full(NORMAL) = E1 F1 R1: an enemy next to the end (E1), an ally head the end would box in (F1) and a
+    // dead-end corridor (R1) each leave an empty plan, and `blocked` counts the run.
+    const char* const name[3] = {"enemy", "friendly", "room"};
+    for (int cause = 0; cause < 3; ++cause) {
+        pt::reset();
+        auto b = board();
+        const int t = stale(b.m, 20, 10);
+        if (cause == 0) {
+            enemy_head(b, 11, 9);
+        } else if (cause == 1) {
+            // our team's head on (11, 9) whose only open side is (11, 10), the end of our step
+            const int a = b.m.idx(11, 9);
+            b.m.occ.at(static_cast<std::size_t>(a)) = static_cast<int>(mapping::pack_occ(0, 1, 0, 4));
+            b.m.ally_heads.push_back(a);
+            kelp(b.m, 11, 9, N);
+            kelp(b.m, 11, 9, E);
+            kelp(b.m, 11, 9, W);
+        } else {
+            // a sealed corridor east of us: (11..20, 10), kelp on its sides and its far end
+            for (int x = 11; x <= 20; ++x) {
+                kelp(b.m, x, 10, N);
+                kelp(b.m, x, 10, S);
+            }
+            kelp(b.m, 20, 10, E);
+        }
+        config::DEBUG = true;
+        CHECK(!act(b));
+        CHECK_EQ(probable::target, t);
+        CHECK_EQ(probable::blocked, 1);
+        CHECK(actions::take() == std::nullopt);
+        CHECK_EQ(b.ct.logs.size(), 3u);
+        if (b.ct.logs.size() == 3u)
+            CHECK_EQ(b.ct.logs[1], "RERANK probable " + std::to_string(NOW) + " 20,10 " + name[cause]);
+    }
+}
+
+PT_TEST(probable__41_pacing_holds_a_portal_exit_that_is_the_unspawned_target)
+{
+    // The target (15, 15) is out of view and is the exit of a known portal north of the head. The turn plan's one
+    // step ends on it, and pacing ({target}) never ends a sprint on a target tile whose pearl is not there: the plan
+    // is empty, so the run counts as blocked (the old step(dirs[0]) override sent the move). With a pearl known on
+    // the tile the same step is sent.
+    auto b = board();
+    const int t = stale(b.m, 15, 15);
+    b.m.set_edge(b.head, N, 3, 4);
+    b.m.nbr.at(static_cast<std::size_t>(b.head * 4 + N)) = t;
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK_EQ(probable::target, t);
+    CHECK_EQ(probable::blocked, 1);
     CHECK(actions::take() == std::nullopt);
+    CHECK_EQ(b.ct.logs, (Strs{"PROBABLE target " + std::to_string(t) + " ii 10",
+                              "RERANK probable " + std::to_string(NOW) + " 15,15 pacing",
+                              "PROBABLE blocked " + std::to_string(t) + " 1"}));
+    b.m.pearl.at(static_cast<std::size_t>(t)) = 1;
+    fresh_board();
+    CHECK(act(b));
+    CHECK_EQ(probable::blocked, 0);
+    CHECK_EQ(actions::take(), move_action({D::NORTH}));
 }

@@ -12,9 +12,8 @@ namespace probable {
 
 // Per dragon process (like normal_turn::pocket_left); pt::reset() puts them back.
 inline int target = -1;            // the tile we walk to; -1 none
-inline int blocked = 0;            // consecutive runs where only dragons cut the target off
+inline int blocked = 0;            // consecutive runs that sent nothing: dragons cut it off, or no end passed
 inline PyDict<int, int> blacklist;   // tile -> last round it is skipped (pearls::veto's convention)
-inline int node_cap = -1;          // test seam: A*'s max_nodes; -1 = m.w * m.h (A* can always finish)
 
 // Rule codes of a candidate: why it qualifies.
 inline constexpr int NO_RULE = 0;
@@ -37,10 +36,14 @@ int rule(const mapping::Map& m, int head, int i, int now, int length);
 // view, not excluded, a rule holds. -1 if none (no pearl tiles, head < 0).
 int pick(const mapping::Map& m, int head, int now, int length);
 // One run of the step; true iff a move was sent. head < 0 or an empty body: false, state untouched. Drops a
-// held target in view (returns false that turn) or excluded since it was picked (re-picks in this run). One
-// A* per run: FOUND sprints (room-checked); cut off by walls blacklists the target at once; cut off only by
-// dragons counts `blocked` and blacklists on the PROBABLE_BLOCKED_TURNS-th run in a row; TOO_COSTLY takes one
-// greedy step that gets closer by torus distance.
+// held target in view (returns false that turn) or excluded since it was picked (re-picks in this run). One A* per
+// run, with no node cap (spec 2026-10-06-sprint-checks-41 §6.4: it closes each tile once, so it always finishes):
+// - FOUND: this turn's sprint goes through movement::plan_turn with checks::full(NORMAL) (E1 F1 R1, pacing on the
+//   target). A non-empty plan is sent and `blocked` resets. An empty plan (no end passes, or stage A walks nothing)
+//   sends nothing and counts as blocked, like a dragon cut-off: false, so the turn falls to fallback (DEBUG: "RERANK
+//   probable <now> <x,y> <failed checks>"), and the PROBABLE_BLOCKED_TURNS-th run in a row blacklists the target;
+// - cut off by walls: the target is blacklisted at once;
+// - cut off only by dragons: counts `blocked` the same way.
 bool act(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now);
 
 }  // namespace probable

@@ -1,13 +1,12 @@
 // Hand tests for spec docs/specs/2026-10-05-eat-pearl-45.md (issue #45): every check that simulates our body after
 // a move keeps the tail for every pearl the move eats. safety::body_after grows the body once per probable pearl on
-// the path (arrival round now - 1 + step); explore's first-step check, fallback's _pick and probable's greedy step
-// eat a pearl on the step; find_nearest_pearl counts every pearl on its path.
+// the path (arrival round now - 1 + step); explore's first-step check and fallback's _pick eat a pearl on the step;
+// find_nearest_pearl counts every pearl on its path.
 //
 // Ring board (one-step checks): a 1-wide 12-tile loop carved out of kelp, our 10-long body on it clockwise, head
 // (2, 5) with its only free step N onto (2, 4); two free tiles. A plain step leaves the tail free to follow round
 // the loop (ROOM); eating on (2, 4) keeps the tail, leaving one free tile, too few to follow the trail (DEAD_END).
 // Under ROOM_TILES (40), so the trail is the only way to ROOM.
-#include "actions.hpp"
 #include "check.hh"
 #include "explorer.hpp"
 #include "fallback.hpp"
@@ -15,7 +14,6 @@
 #include "mapping.hpp"
 #include "pearls.hpp"
 #include "policy.hpp"
-#include "probable.hpp"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
 #include "safety.hpp"
@@ -143,23 +141,6 @@ PT_TEST(eat_pearl__fallback_step_onto_a_pearl_is_not_room)
     CHECK_EQ(fallback::_pick(b.m, b.body, b.head, 1, {N}, policy::NORMAL), std::make_tuple(N, safety::DEAD_END));
     Ring c = ring_board(false);
     CHECK_EQ(fallback::_pick(c.m, c.body, c.head, 1, {N}, policy::NORMAL), std::make_tuple(N, safety::ROOM));
-}
-
-PT_TEST(eat_pearl__probable_greedy_skips_a_step_onto_a_pearl)
-{
-    // a probable target at (2, 25) on a 30 x 30 map: N (2, 4) is the only step closer by torus distance; node_cap 1
-    // makes A* TOO_COSTLY, so act() takes the greedy step
-    const int now = 100;
-    for (bool pearl : {true, false}) {
-        pt::reset();
-        Ring b = ring_board(pearl, 30, 30, now);
-        FakeCt ct(30, 30, {2, 5}, 10, 5);
-        probable::target = b.m.idx(2, 25);
-        probable::node_cap = 1;
-        const bool sent = probable::act(ct, b.m, b.body, b.head, now);
-        CHECK_EQ(sent, !pearl);
-        CHECK(actions::take() == (pearl ? std::nullopt : std::optional<actions::Action>(move_action({D::NORTH}))));
-    }
 }
 
 // --- find_nearest_pearl counts every pearl on the path ---

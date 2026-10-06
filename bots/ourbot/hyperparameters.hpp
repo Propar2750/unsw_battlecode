@@ -71,6 +71,6 @@ inline bool PROBABLE_PEARL = true;   // the step after explore on/off
 inline int PROBABLE_SPAWN_HORIZON = 35;   // rule (i): a spawn at most this many rounds from now
 inline int PROBABLE_STALE_ROUNDS = 50;   // rule (ii): not seen for this many rounds (2 x MEMORY_PEARL_BUDGET)
 inline int PROBABLE_BLACKLIST_ROUNDS = 20;   // how long a given-up target is skipped (as PEARL_VETO_ROUNDS)
-inline int PROBABLE_BLOCKED_TURNS = 5;   // dragon-blocked runs in a row before the target is blacklisted
+inline int PROBABLE_BLOCKED_TURNS = 5;   // blocked runs in a row (dragons or failed checks) before blacklisting
 
 }  // namespace hp
