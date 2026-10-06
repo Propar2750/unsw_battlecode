@@ -52,7 +52,8 @@ std::set<int> first_step_avoid(const mapping::Map& m, int head, int now, const s
 // The first-step room rule (spec 2026-10-06-sprint-checks-41 §6.2) on the body after the step d from head (grown on a
 // pearl, #45). GO: take the candidate on. VETO: today's rule (fog_ok(pol).room) refuses its first step: veto it, as
 // find_remembered_pearl always did. SKIP: only full room refuses it (the queen's fog with QUEEN_FOG_TILES+ tiles):
-// skip it this turn, no veto. A normal dragon is never SKIP (its full and fog_ok rooms are both R1).
+// skip it this turn, no veto for the step (find_nearest_pearl still applies its whole-path veto). A normal dragon is
+// never SKIP (its full and fog_ok rooms are both R1).
 enum class First { GO, VETO, SKIP };
 First first_step(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int d, int now,
                  const policy::Policy& pol)
@@ -101,11 +102,14 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
             veto.set(idx, until);
             continue;
         }
-        if (rule[d] == First::SKIP) continue;
         const std::vector<int> path = s->path_tiles(idx).value();
         // P4: the whole path's end state, raw (#45: every pearl on the path grows the body, not only the target)
         const auto [code, count] =
             safety::_safety(m, safety::body_after(m, body_tiles, path, now), {}, now, false, full.room, pol);
+        if (rule[d] == First::SKIP) {   // the queen's 25+ fog first step: never taken this turn, but her whole path
+            if (!checks::room_ok(veto_level, code, count)) veto.set(idx, until);   // still vetoes as before (spec §2)
+            continue;
+        }
         if (code == safety::ROOM) {
             // S2 / S7: this turn's sprint must pass full(pol) where it ends
             const std::vector<int> dirs = s->path(idx).value();

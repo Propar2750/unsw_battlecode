@@ -482,6 +482,37 @@ PT_TEST(pearls__41_queen_big_fog_is_skipped_not_vetoed)
     }
 }
 
+PT_TEST(pearls__41_skipped_first_step_keeps_the_whole_path_veto)
+{
+    // Vetoes fire as today (spec §2): a queen candidate whose first step is 25+ fog is never taken this turn, but its
+    // whole path still vetoes it when today's rule (R2) refuses the end, as the old nearest search did.
+    // queen_chamber(2, 7) plus a 1-tile dead end (5,8) off the corridor's (4,8). Her head (4,9), tail (4,10): the step
+    // N to (4,8) reaches (4,7), (5,8) and the chamber, then the fog: 38 tiles. Three pearls, all behind that first step:
+    // - (5,8), 2 steps: the end state can't leave the dead end past her neck: DEAD_END, vetoed;
+    // - (4,6), the mouth, 3 steps: the end reaches the chamber, then the fog (35 tiles): skipped, no veto;
+    // - (4,3), 6 steps: the end has room (her trail round the chamber): skipped, no veto.
+    mapping::Map m = queen_chamber(2, 7);
+    const int dead = m.idx(5, 8);
+    for (int d : {N, E, S}) m.set_edge(dead, d, 2, -1);
+    m.set_edge(m.idx(4, 8), E, 1, -1);
+    auto body = body_at(m, {{4, 10}, {4, 9}});
+    put_pearl(m, 5, 8);
+    put_pearl(m, 4, 6);
+    put_pearl(m, 4, 3);
+    auto room = [&](const XYs& xys) {
+        return safety::_safety(m, tiles(m, xys), {}, 1, false, checks::Room::R3, policy::QUEEN);
+    };
+    CHECK_EQ(room({{4, 9}, {4, 8}}), std::make_tuple(safety::UNCERTAIN_DEAD_END, 38));   // the first step
+    CHECK_EQ(room({{4, 9}, {4, 8}, {5, 8}}), std::make_tuple(safety::DEAD_END, 0));
+    CHECK_EQ(room({{4, 8}, {4, 7}, {4, 6}}), std::make_tuple(safety::UNCERTAIN_DEAD_END, 35));
+    CHECK_EQ(std::get<0>(room({{4, 5}, {4, 4}, {4, 3}})), safety::ROOM);
+    movement::TurnPlan plan;
+    plan.steps = {W};
+    CHECK(pearls::find_nearest_pearl(m, m.idx(4, 9), 1, body, policy::QUEEN, &plan) == std::nullopt);
+    CHECK_EQ(veto_map(), (Veto{{dead, 1 + R()}}));
+    CHECK_EQ(plan.steps, std::vector<int>{W});
+}
+
 PT_TEST(pearls__41_turn_check_failure_skips_without_veto)
 {
     // A candidate whose turn plan is empty is skipped this turn, not vetoed, and the next one is taken (spec §6.2).

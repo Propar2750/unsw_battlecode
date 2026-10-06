@@ -29,6 +29,8 @@ using PearlResult = std::optional<std::tuple<int, int, std::vector<int>>>;
 // way (#45). The whole path's end state, raw at full(pol).room: ROOM goes to the turn plan; DEAD_END is vetoed; the
 // queen's fog is vetoed under QUEEN_FOG_TILES tiles and skipped from there (no veto); a normal dragon's fog is the
 // fallback: the first fogged candidate whose turn plan passes, taken after the loop only if its first step is ROOM.
+// A candidate the first-step rule skips is never taken this turn, but its whole path is still checked and vetoed
+// as above, so every veto of the old search fires (spec §2).
 PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
                                const policy::Policy& pol, movement::TurnPlan* turn = nullptr);
 // pearls.py:162. Closest remembered pearl beyond PEARL_RADIUS: the first-step room rule, then the turn plan.
