@@ -1182,6 +1182,26 @@ PT_TEST(normal_turn__test_tail_attack_splits_before_find_attack)
     CHECK_EQ(childtask::outgoing.target, m.idx(10, 12));
 }
 
+PT_TEST(normal_turn__test_tail_attack_logs_what_the_preempted_attacks_would_do)
+{
+    // DEBUG: "TAIL preempt <round> <find_attack fires> <find_trade fires> <E id > ours>", computed from the same
+    // state the split sees (id 7 > our id 5: hi = 1)
+    fresh();
+    config::DEBUG = true;
+    Setup s = with_enemy(U6, E_BELOW, 7);
+    auto& [ct, m, body] = s;
+    const int head = m.idx(10, 10);
+    const auto fa = attacking::find_attack(m, body.tiles, head, NOW, ct.length);
+    const auto ft = attacking::find_trade(m, body.tiles, head, NOW, ct.length);
+    const std::string want = "TAIL preempt " + std::to_string(NOW) + " " + (fa.has_value() && !fa->empty() ? "1" : "0") +
+                             " " + (ft.has_value() && !ft->empty() ? "1" : "0") + " 1";
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "attack-tail");
+    const auto pre = std::find(ct.logs.begin(), ct.logs.end(), want);
+    const auto atk = std::find_if(ct.logs.begin(), ct.logs.end(),
+                                  [](const std::string& l) { return l.rfind("ATTACK tail", 0) == 0; });
+    CHECK(pre != ct.logs.end() && atk != ct.logs.end() && pre < atk);   // before the split's own line
+}
+
 PT_TEST(normal_turn__test_tail_attack_off_is_todays_turn)
 {
     fresh();

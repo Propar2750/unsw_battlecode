@@ -147,6 +147,12 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
     {
         const auto t = attacking::find_tail(ct, m, tiles, now);   // spec 2026-10-07-tail-attack §3
         if (t.has_value()) {
+            if (config::DEBUG) {   // what the split pre-empts, for the game check (not computed otherwise)
+                const auto fa = attacking::find_attack(m, tiles, head, now, ct.get_length());
+                const auto ft = attacking::find_trade(m, tiles, head, now, ct.get_length());
+                ct.output_log("TAIL preempt", now, fa.has_value() && !fa->empty() ? 1 : 0,
+                              ft.has_value() && !ft->empty() ? 1 : 0, t->enemy_id > ct.get_id() ? 1 : 0);
+            }
             if (config::DEBUG)
                 ct.output_log("ATTACK tail", now, t->k, t->enemy_id, m.xy_str(t->target), t->route_mask, t->sure ? 1 : 0);
             childtask::outgoing = childtask::Order{now, t->target, t->enemy_id};
