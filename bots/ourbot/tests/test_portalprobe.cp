@@ -2,7 +2,8 @@
 // Probe.send (every pytest call passes test_portalprobe's Body stand-in, so it has no recorded cases), and Probe.read's
 // DEBUG lines (every recorded read case has DEBUG off).
 // The scenarios are tests/test_portalprobe.py's send tests plus the early returns; the expected SONAR lines,
-// return values and Probe state were printed by the Python reference (portalprobe.py at v22) on the same boards.
+// return values and Probe state were printed by the Python reference (portalprobe.py at v22) on the same boards; the
+// words are re-packed for the 4-bit type (spec 2026-10-06-child-task §1: same fields, payload one bit lower).
 #include "check.hh"
 #include "config.hpp"
 #include "intel.hpp"
@@ -123,7 +124,7 @@ TEST(portalprobe_send_matches_python) {
 
     // the portal edge only, with intent 0
     s = run(m, body3, policy::NORMAL);
-    CHECK(s.r); CHECK_EQ(s.out, std::string("SONAR N 16323861448625225737\n"));
+    CHECK(s.r); CHECK_EQ(s.out, std::string("SONAR N 8161930724312612873\n"));
     check_state({0}, 85, 0);
 
     // the edge behind the head (the neck across the portal) is never probed
@@ -137,7 +138,7 @@ TEST(portalprobe_send_matches_python) {
     m2.set_edge(m2.idx(12, 2), W, 3, 11);
     s = run(m2, body3, policy::NORMAL, 3, 5, N);
     CHECK(s.r);
-    CHECK_EQ(s.out, std::string("SONAR N 16323861586064179210\nSONAR E 16323861448625225737\n"));
+    CHECK_EQ(s.out, std::string("SONAR N 8161930793032089610\nSONAR E 8161930724312612873\n"));
     check_state({0, 1}, 85, 1);
 
     // kelp E and W, S the neck: stuck bit set
@@ -145,7 +146,7 @@ TEST(portalprobe_send_matches_python) {
     m3.set_edge(h, E, 2, -1);
     m3.set_edge(h, W, 2, -1);
     s = run(m3, body3, policy::NORMAL);
-    CHECK(s.r); CHECK_EQ(s.out, std::string("SONAR N 16323861723503132682\n"));
+    CHECK(s.r); CHECK_EQ(s.out, std::string("SONAR N 8161930861751566346\n"));
     check_state({0}, 85, 0);
 
     // the queen never probes; a _replace copy of QUEEN is not her
@@ -153,14 +154,14 @@ TEST(portalprobe_send_matches_python) {
     CHECK(!s.r); CHECK_EQ(s.out, std::string(""));
     const policy::Policy copy = policy::QUEEN._replace({});
     s = run(m, body3, copy, 3, 0);
-    CHECK(s.r); CHECK_EQ(s.out, std::string("SONAR N 16323861448625225737\n"));
+    CHECK(s.r); CHECK_EQ(s.out, std::string("SONAR N 8161930724312612873\n"));
 
     // the ray through the exit comes back onto our tail: self_expected 1
     const mapping::Map m4 = portal_board(false);
     const int t = m4.nbr[static_cast<std::size_t>(ex * 4 + N)];
     CHECK_EQ(t, 154);
     s = run(m4, std::vector<int>{t, m4.idx(5, 6), h}, policy::NORMAL, 5);
-    CHECK(s.r); CHECK_EQ(s.out, std::string("SONAR N 16323861448625225737\n"));
+    CHECK(s.r); CHECK_EQ(s.out, std::string("SONAR N 8161930724312612873\n"));
     check_state({0}, 85, 1);
 
     // no prediction, an empty one, an unknown head: False
@@ -174,7 +175,7 @@ TEST(portalprobe_send_matches_python) {
 
     // a 1-tile body has no neck (-3): its portal edge is probed
     s = run(m, std::vector<int>{h}, policy::NORMAL);
-    CHECK(s.r); CHECK_EQ(s.out, std::string("SONAR N 16323860349113597960\n"));
+    CHECK(s.r); CHECK_EQ(s.out, std::string("SONAR N 8161930174556798984\n"));
     check_state({0}, 85, 0);
 
     // switched off: False and silent

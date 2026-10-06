@@ -78,6 +78,7 @@ void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const polic
         int typ = static_cast<int>(msg.index()) + 1;
         // a QUEEN_POS word's (x, y, r4): set by a QUEEN_POS word, or by a QUEEN_CLAIM's queen part
         int qp_x = 0, qp_y = 0, qp_r4 = 0;
+        if (typ == communication::TYPE_TASK) continue;   // spec 2026-10-06-child-task §1: childtask reads it, not intel
         if (typ == communication::TYPE_PORTAL_PROBE) {   // portalprobe.read uses it; never a claim (typ >= 5 below)
             if (probe_on) {
                 const auto& p = std::get<communication::PortalProbeMsg>(msg);

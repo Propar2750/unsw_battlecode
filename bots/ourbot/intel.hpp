@@ -35,6 +35,7 @@ public:
     std::vector<int> last_claims;                                 // last turn's claims
 
     void reset();                                                                          // :112
+    // :123. TASK words (spec 2026-10-06-child-task §1) are skipped: only childtask reads them, on a first turn.
     void update(unswbc::Controller& ct, mapping::Map& m, int now, const policy::Policy& pol);   // :123
     void _hear_claim(int x, int y, int w, int h, int now);                                 // :240
     std::set<int> ring(const mapping::Map& m, int now) const;                              // :256

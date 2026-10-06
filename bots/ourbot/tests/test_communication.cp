@@ -8,7 +8,7 @@ using namespace communication;
 
 TEST(communication_layout_and_roundtrip) {
     std::uint64_t w = encode_status(5, 6, 5000);                 // length capped at 1023
-    CHECK_EQ(static_cast<int>(w >> 61), TYPE_STATUS);
+    CHECK_EQ(static_cast<int>(w >> 60), TYPE_STATUS);
     CHECK_EQ(static_cast<int>(w & 0x3F), checksum(w));
     auto d = decode(w);
     CHECK(d.has_value());
@@ -33,12 +33,16 @@ TEST(communication_enemies_and_distress_n_minus_1_equals_3_rejected) {
     CHECK_EQ(std::get<EnemiesMsg>(*d).xys.size(), std::size_t{3});
 }
 
-TEST(communication_type7_sets_the_top_bit_and_decodes) {
+TEST(communication_type7_decodes_and_type8_sets_the_top_bit) {
+    // spec 2026-10-06-child-task §1: with a 4-bit type, 7 = 0b0111 no longer sets bit 63; TASK (8) does
     std::uint64_t w = encode_probe(63, 63, 1023, 1, 1);
-    CHECK(w >> 63);
+    CHECK(!(w >> 63));
     auto d = decode(w);
     CHECK(d.has_value());
     CHECK_EQ(std::get<PortalProbeMsg>(*d).intent, 1);
+    std::uint64_t t = encode_task(7, true, 1, 2);
+    CHECK(t >> 63);
+    CHECK_EQ(std::get<TaskMsg>(*decode(t)).y, 2);
 }
 
 TEST(communication_merge_target_last_heard_wins_on_ties) {

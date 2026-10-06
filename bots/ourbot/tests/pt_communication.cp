@@ -1,4 +1,6 @@
 // Port of v22 tests/test_communication.py (37 tests; 37 ported, 0 not ported: see NOT_PORTED).
+// Spec 2026-10-06-child-task §1: the type is 4 bits (63..60), so every hand-built offset here is one lower than the
+// Python's; the TASK tests at the end are C++ only.
 // Differences of mechanics only: decode takes a uint64_t, so Python's decode(-1) has no C++ counterpart (the
 // negative word is dropped from test_foreign_words_are_rejected); SonarCt is replaced by FakeCt, whose sent
 // lists the "SONAR <dir> <word>" lines.
@@ -21,6 +23,7 @@ using EnemiesT = std::tuple<XYs, int, int, int, int>;
 using StatusT = std::tuple<int, int, int>;
 using QueenClaimT = std::tuple<int, int, int, XYs>;
 using ProbeT = std::tuple<int, int, int, int, int>;
+using TaskT = std::tuple<int, bool, int, int>;
 
 // Python's decode(w) result minus the type tag; throws (the test fails) if the type is not T.
 template <class T> T dec(u64 w)
@@ -35,6 +38,7 @@ std::vector<int> distress_t(u64 w) { return dec<comm::DistressMsg>(w).ids; }
 XYs claim_t(u64 w) { return dec<comm::PearlClaimMsg>(w).xys; }
 QueenClaimT qclaim_t(u64 w) { auto m = dec<comm::QueenClaimMsg>(w); return {m.qx, m.qy, m.qr4, m.xys}; }
 ProbeT probe_t(u64 w) { auto m = dec<comm::PortalProbeMsg>(w); return {m.x, m.y, m.length, m.stuck, m.intent}; }
+TaskT task_t(u64 w) { auto m = dec<comm::TaskMsg>(w); return {m.mask, m.has, m.x, m.y}; }
 
 bool rejected(u64 w) { return !comm::decode(w).has_value(); }
 
@@ -92,9 +96,9 @@ PT_TEST(communication__test_enemies_more_than_three_packs_the_first_three)
 
 PT_TEST(communication__test_enemies_with_four_entries_is_rejected)
 {
-    u64 w = (u64{static_cast<u64>(comm::TYPE_ENEMIES)} << 61) | (u64{3} << 59) | (ONE << 53);   // n-1 = 3: only 3 slots exist
+    u64 w = (u64{static_cast<u64>(comm::TYPE_ENEMIES)} << 60) | (u64{3} << 58) | (ONE << 52);   // n-1 = 3: only 3 slots exist
     CHECK(rejected(w | comm::checksum(w)));
-    w = comm::encode_enemies({{1, 2}}, 0, 3, 4, 0) | (u64{3} << 59);   // a real word with n-1 forced to 3
+    w = comm::encode_enemies({{1, 2}}, 0, 3, 4, 0) | (u64{3} << 58);   // a real word with n-1 forced to 3
     w = (w & ~u64{0x3F}) | static_cast<u64>(comm::checksum(w));
     CHECK(rejected(w));
 }
@@ -126,7 +130,7 @@ PT_TEST(communication__test_distress_packs_the_first_three_and_masks_ids_to_16_b
 
 PT_TEST(communication__test_distress_with_four_ids_is_rejected)
 {
-    u64 w = (u64{static_cast<u64>(comm::TYPE_DISTRESS)} << 61) | (u64{3} << 59) | (ONE << 43);   // n-1 = 3
+    u64 w = (u64{static_cast<u64>(comm::TYPE_DISTRESS)} << 60) | (u64{3} << 58) | (ONE << 42);   // n-1 = 3
     CHECK(rejected(w | comm::checksum(w)));
 }
 
@@ -137,7 +141,7 @@ PT_TEST(communication__test_words_fit_u64_type_on_top_check_at_the_bottom)
              {comm::encode_enemies({{63, 63}, {63, 63}, {63, 63}}, 3, 63, 63, 3), 2},
              {comm::encode_status(63, 63, 5000), 3},
              {comm::encode_distress({65535, 65535, 65535}), 4}}) {
-        CHECK_EQ(static_cast<int>(w >> 61), typ);
+        CHECK_EQ(static_cast<int>(w >> 60), typ);
         CHECK_EQ(static_cast<int>(w & 0x3F), comm::checksum(w));
     }
 }
@@ -145,10 +149,10 @@ PT_TEST(communication__test_words_fit_u64_type_on_top_check_at_the_bottom)
 PT_TEST(communication__test_unused_low_payload_bits_are_zero)
 {
     auto low = [](u64 w, int bits) { return (w & ((ONE << bits) - 1) & ~u64{0x3F}) == 0; };
-    CHECK(low(comm::encode_queen(63, 63, 3), 47));
-    CHECK(low(comm::encode_enemies({{63, 63}, {63, 63}, {63, 63}}, 3, 63, 63, 3), 7));
-    CHECK(low(comm::encode_status(63, 63, 1023), 39));
-    CHECK(low(comm::encode_distress({65535, 65535, 65535}), 11));
+    CHECK(low(comm::encode_queen(63, 63, 3), 46));
+    CHECK(low(comm::encode_enemies({{63, 63}, {63, 63}, {63, 63}}, 3, 63, 63, 3), 6));
+    CHECK(low(comm::encode_status(63, 63, 1023), 38));
+    CHECK(low(comm::encode_distress({65535, 65535, 65535}), 10));
 }
 
 PT_TEST(communication__test_a_flipped_bit_fails_the_check)
@@ -308,9 +312,9 @@ PT_TEST(communication__test_queen_claim_keeps_the_first_three_tiles)
 
 PT_TEST(communication__test_queen_claim_with_four_entries_is_rejected)
 {
-    u64 w = (u64{static_cast<u64>(comm::TYPE_QUEEN_CLAIM)} << 61) | (u64{3} << 45) | (ONE << 39);   // n-1 = 3: only 3 slots
+    u64 w = (u64{static_cast<u64>(comm::TYPE_QUEEN_CLAIM)} << 60) | (u64{3} << 44) | (ONE << 38);   // n-1 = 3: only 3 slots
     CHECK(rejected(w | comm::checksum(w)));
-    w = comm::encode_queen_claim(1, 2, 0, {{3, 4}}) | (u64{3} << 45);   // a real word with n-1 forced to 3
+    w = comm::encode_queen_claim(1, 2, 0, {{3, 4}}) | (u64{3} << 44);   // a real word with n-1 forced to 3
     w = (w & ~u64{0x3F}) | static_cast<u64>(comm::checksum(w));
     CHECK(rejected(w));
 }
@@ -335,18 +339,18 @@ PT_TEST(communication__test_queen_claim_queen_part_reads_like_queen_pos)
 
 PT_TEST(communication__test_claim_words_fit_u64_type_on_top_check_at_the_bottom_unused_bits_zero)
 {
-    // full words: PEARL_CLAIM ends at bit 11 (2 + 4 * 12 payload bits), QUEEN_CLAIM at bit 9 (14 + 2 + 3 * 12)
+    // full words: PEARL_CLAIM ends at bit 10 (2 + 4 * 12 payload bits), QUEEN_CLAIM at bit 8 (14 + 2 + 3 * 12)
     const XYs four{{63, 63}, {63, 63}, {63, 63}, {63, 63}};
     for (auto [w, typ, low] : std::vector<std::tuple<u64, int, int>>{
-             {comm::encode_claim(four), 5, 11}, {comm::encode_queen_claim(63, 63, 3, four), 6, 9}}) {
-        CHECK_EQ(static_cast<int>(w >> 61), typ);
+             {comm::encode_claim(four), 5, 10}, {comm::encode_queen_claim(63, 63, 3, four), 6, 8}}) {
+        CHECK_EQ(static_cast<int>(w >> 60), typ);
         CHECK_EQ(static_cast<int>(w & 0x3F), comm::checksum(w));
         CHECK_EQ(w & ((ONE << low) - 1) & ~u64{0x3F}, u64{0});
         CHECK_EQ(w >> low & 1, u64{1});   // the lowest payload bit is used
     }
     // one tile: the unused slots are zero
-    CHECK_EQ(comm::encode_claim({{63, 63}}) & ((ONE << 47) - 1) & ~u64{0x3F}, u64{0});
-    CHECK_EQ(comm::encode_queen_claim(63, 63, 3, {{63, 63}}) & ((ONE << 33) - 1) & ~u64{0x3F}, u64{0});
+    CHECK_EQ(comm::encode_claim({{63, 63}}) & ((ONE << 46) - 1) & ~u64{0x3F}, u64{0});
+    CHECK_EQ(comm::encode_queen_claim(63, 63, 3, {{63, 63}}) & ((ONE << 32) - 1) & ~u64{0x3F}, u64{0});
 }
 
 PT_TEST(communication__test_claim_words_fail_the_check_on_a_flipped_bit)
@@ -381,4 +385,62 @@ PT_TEST(communication__test_probe_type_is_seven_and_others_unchanged)
     CHECK_EQ(comm::TYPE_PORTAL_PROBE, 7);
     CHECK_EQ(queen_t(comm::encode_queen(3, 4, 1)), (QueenT{3, 4, 1}));
     CHECK_EQ(claim_t(comm::encode_claim({{5, 6}})), (XYs{{5, 6}}));
+}
+
+// --- child task (spec 2026-10-06-child-task §1, C++ only) ---
+
+PT_TEST(communication__test_type_is_four_bits_and_task_is_eight)
+{
+    CHECK_EQ(comm::TYPE_TASK, 8);
+    for (auto [w, typ] : std::vector<std::pair<u64, int>>{
+             {comm::encode_queen(63, 63, 3), 1}, {comm::encode_enemies({{63, 63}}, 3, 63, 63, 3), 2},
+             {comm::encode_status(63, 63, 1023), 3}, {comm::encode_distress({65535}), 4},
+             {comm::encode_claim({{63, 63}}), 5}, {comm::encode_queen_claim(63, 63, 3, {{63, 63}}), 6},
+             {comm::encode_probe(63, 63, 1023, 1, 1), 7}, {comm::encode_task(7, true, 63, 63), 8}}) {
+        CHECK_EQ(static_cast<int>(w >> 60), typ);
+        CHECK_EQ(static_cast<int>(w & 0x3F), comm::checksum(w));
+        CHECK(comm::decode(w).has_value());
+        CHECK_EQ(static_cast<int>(comm::decode(w)->index()) + 1, typ);
+    }
+}
+
+PT_TEST(communication__test_enemies_with_three_tiles_and_max_fields_uses_all_54_payload_bits)
+{
+    const u64 w = comm::encode_enemies({{63, 63}, {63, 63}, {63, 63}}, 3, 63, 63, 3);
+    // n-1 = 2 is 0b10: payload bit 59 set, bit 58 clear; every other payload bit (57..6) is set
+    CHECK_EQ(w >> 59 & 1, u64{1});
+    CHECK_EQ(w >> 58 & 1, u64{0});
+    CHECK_EQ(w >> 6 & ((ONE << 52) - 1), (ONE << 52) - 1);
+    CHECK_EQ(enemies_t(w), (EnemiesT{XYs{{63, 63}, {63, 63}, {63, 63}}, 3, 63, 63, 3}));
+}
+
+PT_TEST(communication__test_task_round_trips_with_and_without_a_target)
+{
+    for (int mask = 0; mask < 8; ++mask)
+        for (auto [x, y] : std::vector<std::pair<int, int>>{{0, 0}, {63, 63}, {17, 40}, {63, 0}}) {
+            CHECK_EQ(task_t(comm::encode_task(mask, true, x, y)), (TaskT{mask, true, x, y}));
+            CHECK_EQ(task_t(comm::encode_task(mask, false, x, y)), (TaskT{mask, false, 0, 0}));   // no target: 0, 0
+        }
+    CHECK_EQ(task_t(comm::encode_task(0b1111, true, 64 + 5, 64 + 6)), (TaskT{7, true, 5, 6}));   // masked to 3 / 6 bits
+}
+
+PT_TEST(communication__test_task_layout_and_unused_bits_zero)
+{
+    const u64 w = comm::encode_task(0b101, true, 63, 63);
+    CHECK_EQ(w >> 57 & 7, u64{5});          // mask 59..57
+    CHECK_EQ(w >> 56 & 1, u64{1});          // has 56
+    CHECK_EQ(w >> 50 & 0x3F, u64{63});      // x 55..50
+    CHECK_EQ(w >> 44 & 0x3F, u64{63});      // y 49..44
+    CHECK_EQ(w & ((ONE << 44) - 1) & ~u64{0x3F}, u64{0});
+    for (int bit = 0; bit < 64; ++bit) CHECK(rejected(w ^ (ONE << bit)));
+}
+
+PT_TEST(communication__test_types_nine_to_fifteen_are_rejected)
+{
+    for (u64 typ = 9; typ < 16; ++typ) {
+        u64 w = (typ << 60) | (ONE << 40);
+        CHECK(rejected(w | comm::checksum(w)));
+    }
+    u64 w = (u64{0} << 60) | (ONE << 40);   // type 0 still rejected
+    CHECK(rejected(w | comm::checksum(w)));
 }
