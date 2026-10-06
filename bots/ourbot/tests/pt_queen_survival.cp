@@ -240,12 +240,12 @@ PT_TEST(queen_survival__test_portal_sides_alone_do_not_trigger_defense)
 
 PT_TEST(queen_survival__test_defense_avoids_a_portal_side_tile)
 {
-    // as test_defense.test_hides_on_a_safe_tile_far_from_the_threat (W chosen over N), but W (9, 10)
-    // has a portal on its west side: N now
+    // as test_defense.test_hides_on_a_safe_tile (N chosen over W), but N (10, 9) has a portal on its north
+    // side: W now. defense-r05: was the portal on W's west side moving her to N, which BFS order now picks anyway.
     DefenseSetup s(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, {}, {{9, {true, 2}}});
-    s.m.set_edge(s.m.idx(9, 10), W, 3, 4);
+    s.m.set_edge(s.m.idx(10, 9), N, 3, 4);
     CHECK(defense::defend(s.ct, s.m, s.body, DNOW) == true);
-    CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(s.ct.sent, (Strs{"MOVE W"}));
 }
 
 // --- §1 idle and fallback -------------------------------------------------------
@@ -611,12 +611,14 @@ PT_TEST(queen_survival__test_trap_class_empty_body_or_unknown_head)
 
 // --- §4 defense.choose ------------------------------------------------------------
 
-PT_TEST(queen_survival__test_a_flagged_room_tile_beats_an_unflagged_trapped_one)
+PT_TEST(queen_survival__test_an_unflagged_trapped_tile_beats_a_flagged_room_one)
 {
+    // defense-r05 (spec 2026-10-06-defense-r05 §4.3): the key leads with the flag (was test_a_flagged_room_tile_
+    // beats_an_unflagged_trapped_one, #34). A tile R0.5 calls certain death never gets here (defend drops it).
     const mapping::Map m(16, 16);
     const int ROOM = safety::ROOM, TRAPPED = safety::DEAD_END;
     // Python also asserts the check order calls == [1, 2] (unflagged first); only the count (4th) is visible.
-    CHECK(fake_choose(m, {{1, 9, 1, TRAPPED, 3}, {2, 2, 1, ROOM, 40}}, {2}) == (C{2, ROOM, 40, 2}));
+    CHECK(fake_choose(m, {{1, 9, 1, TRAPPED, 3}, {2, 2, 1, ROOM, 40}}, {2}) == (C{1, TRAPPED, 3, 2}));
 }
 
 PT_TEST(queen_survival__test_maybe_beats_trapped_and_trapped_ranks_by_reached)
@@ -654,33 +656,27 @@ PT_TEST(queen_survival__test_all_flagged_takes_the_best_class)
     CHECK(std::get<0>(r) == 3 && std::get<1>(r) == MAYBE);
 }
 
-PT_TEST(queen_survival__test_checks_stop_at_the_first_unflagged_room)
+PT_TEST(queen_survival__test_every_end_is_checked)
 {
+    // defense-r05 §4.3: no early stop at the first unflagged ROOM (was checked == 1) and no cap (was 8 of 11, the
+    // nearest ROOM end never checked)
     const mapping::Map m(16, 16);
-    const int ROOM = safety::ROOM, TRAPPED = safety::DEAD_END;
-    // Python also asserts calls == [2] (2 is the farthest unflagged tile: checked first); here checked == 1.
+    const int ROOM = safety::ROOM, TRAPPED = safety::DEAD_END, MAYBE = safety::UNCERTAIN_DEAD_END;
     const C r = fake_choose(m, {{1, 2, 1, TRAPPED, 5}, {2, 8, 1, ROOM, 75}, {3, 9, 1, ROOM, 75}}, {3});
-    CHECK(std::get<3>(r) == 1 && std::get<0>(r) == 2);
-}
-
-PT_TEST(queen_survival__test_checks_are_capped)
-{
-    hp::DEFENSE_ROOM_CHECKS = 8;
-    const mapping::Map m(16, 16);
-    const int MAYBE = safety::UNCERTAIN_DEAD_END, ROOM = safety::ROOM;
+    CHECK(std::get<3>(r) == 3 && std::get<0>(r) == 2);
     std::vector<std::tuple<int, int, int, int, int>> cands;
     for (int t = 1; t < 11; ++t) cands.push_back({t, 20 - t, 1, MAYBE, 1});
-    cands.push_back({11, 0, 1, ROOM, 75});   // nearest to the threats: never checked
-    // Python also asserts calls == [1..8]; here checked == 8.
-    const C r = fake_choose(m, cands);
-    CHECK(std::get<3>(r) == 8);
-    CHECK(std::get<0>(r) == 1 && std::get<1>(r) == MAYBE);
+    cands.push_back({11, 0, 1, ROOM, 75});
+    const C r2 = fake_choose(m, cands);
+    CHECK(std::get<3>(r2) == 11);
+    CHECK(std::get<0>(r2) == 11 && std::get<1>(r2) == ROOM);
 }
 
 PT_TEST(queen_survival__test_defense_takes_a_flagged_room_tile_over_an_unflagged_dead_end)
 {
     // W is a one-tile pocket (kelp all round): unflagged but definitely trapped. N has a portal on its
     // north side (flagged, portal-side) but room. E is next to the enemy's reach. Old order: W.
+    // defense-r05: W is certain death (R0.5, 3 kelp sides) and dropped; of the flagged N and E, N is farther.
     const std::set<XYD> pocket{{9, 10, N}, {9, 10, W}, {9, 10, S}};
     DefenseSetup s(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, pocket, {{9, {true, 2}}});
     s.m.set_edge(s.m.idx(10, 9), N, 3, 4);

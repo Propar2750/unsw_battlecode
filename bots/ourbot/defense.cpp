@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
-#include <unordered_set>
+#include <utility>
 
 namespace defense {
 
@@ -27,45 +27,25 @@ bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfB
     const int length = ct.get_length();
     const Ends ends = end_tiles(m, tiles, head, now, length);
     if (ends.size() == 0) return false;
-    // one reach search per enemy head (spec 2026-10-02-queen-cpu.md §1a): blocked is the part of her body no
-    // sprint of up to `depth` steps leaves, so it's inside every body she could end with
-    const int depth = std::min(pathfinding::free_steps(length), hp::DEFENSE_MAX_STEPS);
-    std::set<int> blocked;   // {t for t in tiles[depth:] if t >= 0}; depth >= 1 here, a slice past the end is empty
-    for (std::size_t i = static_cast<std::size_t>(depth); i < tiles.size(); ++i)
-        if (tiles[i] >= 0) blocked.insert(tiles[i]);
-    const std::vector<safety::Reach> reaches = safety::enemy_reaches(m, now, blocked, checks::Enemy::E4);
-    std::set<int> flagged;
-    for (const auto& [e, end] : ends)
-        if (safety::enemy_check_pre(m, e, now, std::get<1>(end), reaches, checks::Enemy::E4, false)) flagged.insert(e);
-    if (flagged.empty()) return false;
-    {   // E4: sonar reports count (spec §8 N1)
-        // a tile a sonar-reported enemy could see her on, and reach past her body after that end's path (#34),
-        // counts as flagged when choosing (sonar spec §6)
-        std::set<int> add;
-        for (const auto& [e, end] : ends) {
-            std::set<int> after;
-            for (int t : std::get<2>(end))
-                if (t >= 0) after.insert(t);
-            if (safety::reported_danger(m, e, after, now)) add.insert(e);
-        }
-        flagged.insert(add.begin(), add.end());
+    const auto [reached_by_head, flagged, dist] = flag_ends(m, ends, now);
+    if (reached_by_head.empty()) return false;   // sonar reports and portal sides alone never trigger defense
+    // R0.5 (spec 2026-10-06-defense-r05 §4.2): she never ends on a certain-death tile; a flagged dead end still
+    // triggered defense above. Every end dead: pass, the queen chain goes on.
+    const std::vector<char> dead = safety::certain_death(m, now);
+    Ends alive;   // ends order kept
+    int n_dead = 0;
+    for (const auto& [t, end] : ends) {
+        if (dead[static_cast<std::size_t>(t)]) n_dead += 1;
+        else alive.set(t, end);
     }
-    {   // E4: portal-side tiles count (spec §8 N1)
-        // so does a portal-side tile: an enemy can come out next to her unseen (queen-survival spec §1)
-        std::set<int> add;
-        for (const auto& kv : ends)
-            if (safety::portal_side(m, kv.first)) add.insert(kv.first);
-        flagged.insert(add.begin(), add.end());
-    }
-    const std::vector<int> threats = threat_heads(m, ends, now, reaches);
-    const Dist dist = distances(m, threats, ends, tiles, now);
-    const auto [e, code, reached, checked] = choose(m, ends, flagged, dist, now);
-    const std::vector<int>& path = std::get<0>(ends.get(e));   // e = -1 (nothing checked): KeyError
+    if (alive.size() == 0) return false;
+    const auto [e, code, reached, checked] = choose(m, alive, flagged, dist, now);
+    const std::vector<int>& path = std::get<0>(alive.get(e));
     if (config::DEBUG)
         ct.output_log("DEFENSE", now, e, "safe=" + std::to_string(flagged.count(e) == 0 ? 1 : 0),
                       "trap=" + TRAP_NAMES[code], "reached=" + std::to_string(reached),
                       "dist=" + std::to_string(dist.get(e)), "steps=" + std::to_string(path.size()),
-                      "checked=" + std::to_string(checked));
+                      "checked=" + std::to_string(checked), "dead=" + std::to_string(n_dead));
     if (path.size() == 1) {
         movement::step(ct, m, head, path[0], now, POL);
     } else {
@@ -83,7 +63,7 @@ Ends end_tiles(const mapping::Map& m, const std::vector<int>& tiles, int head, i
     const std::vector<int>& occ = m.occ;
     const std::vector<int>& last_seen = m.last_seen;
     const std::vector<int>& pearl = m.pearl;
-    const int depth = std::min(pathfinding::free_steps(length), hp::DEFENSE_MAX_STEPS);
+    const int depth = pathfinding::free_steps(length);   // defense-r05 §1: free steps only, no other cap
     Ends ends;
     // (cur, bd, path)
     std::vector<std::tuple<int, std::vector<int>, std::vector<int>>> layer;
@@ -113,114 +93,60 @@ Ends end_tiles(const mapping::Map& m, const std::vector<int>& tiles, int head, i
     return ends;
 }
 
-std::vector<int> threat_heads(const mapping::Map& m, const Ends& ends, int now,
-                              const std::vector<safety::Reach>& reaches)
+Flags flag_ends(const mapping::Map& m, const Ends& ends, int now)
 {
-    std::vector<int> out;
-    for (const auto& [h, length, reach] : reaches) {
-        for (const auto& [e, end] : ends) {
-            if (!reach.count(e)) continue;
-            std::set<int> after;
-            for (int t : std::get<2>(end))
-                if (t >= 0) after.insert(t);
-            if (safety::_can_reach(m, h, e, length, after, now)) {
-                out.push_back(h);
-                break;
-            }
-        }
-    }
-    return out;
-}
-
-Dist distances(const mapping::Map& m, const std::vector<int>& threats, const Ends& ends,
-               const std::vector<int>& tiles, int now)
-{
-    const int cap = hp::DEFENSE_DIST_CAP;
-    Dist dist;
-    for (const auto& kv : ends) dist.set(kv.first, cap + 1);
-    const std::vector<int>& nbr = m.nbr;
     const std::vector<int>& occ = m.occ;
     const std::vector<int>& last_seen = m.last_seen;
-    std::unordered_set<int> ours;
-    for (int t : tiles)
-        if (t >= 0) ours.insert(t);
-    for (int h : threats) {
-        std::unordered_set<int> seen{h};
-        std::vector<int> layer{h};
-        int left = static_cast<int>(dist.size());   // end tiles this threat hasn't reached yet
-        for (int d = 1; d < cap + 1; ++d) {
-            std::vector<int> nxt;
-            for (int t : layer) {
-                const int b = t * 4;
-                for (int e = 0; e < 4; ++e) {
-                    const int n = py_at(nbr, b + e);
-                    if (n < 0 || seen.count(n)) continue;
-                    seen.insert(n);
-                    if (dist.contains(n)) {
-                        left -= 1;
-                        if (d < dist.get(n)) dist.set(n, d);
-                    } else if (ours.count(n)
-                               || (occ[static_cast<std::size_t>(n)] != 0
-                                   && last_seen[static_cast<std::size_t>(n)] == now)) {
-                        continue;
-                    }
-                    nxt.push_back(n);
-                }
-            }
-            if (nxt.empty() || left == 0) break;
-            layer = std::move(nxt);
-        }
+    // (head, length): enemy heads seen this round, in enemy_view order without repeats; E4 sets every length
+    std::vector<std::pair<int, int>> heads;
+    for (int h : m.enemy_view) {
+        if (!(occ[static_cast<std::size_t>(h)] & 4) || last_seen[static_cast<std::size_t>(h)] != now) continue;
+        if (std::any_of(heads.begin(), heads.end(), [h](const auto& hl) { return hl.first == h; })) continue;
+        const std::optional<int> length = safety::reach_length(m, h, checks::Enemy::E4);
+        if (length) heads.emplace_back(h, *length);
     }
-    return dist;
+    const int no_reach = NO_REACH();
+    Flags out;
+    for (const auto& [e, end] : ends) {
+        std::set<int> after;   // her simulated body after this end's path
+        for (int t : std::get<2>(end))
+            if (t >= 0) after.insert(t);
+        int d = no_reach;
+        for (const auto& [h, length] : heads) {
+            if (!safety::in_view_box(m, h, e)) continue;   // it can't see her there
+            const int s = safety::reach_steps(m, h, e, length, after, now);
+            if (s > 0 && s < d) d = s;
+        }
+        if (d < no_reach) out.reached_by_head.insert(e);
+        // E4: a tile a sonar-reported enemy could see and reach, or a portal-side tile (an enemy can come out next
+        // to her unseen), counts as flagged too (spec §8 N1, queen-survival spec §1)
+        if (d < no_reach || safety::reported_danger(m, e, after, now) || safety::portal_side(m, e))
+            out.flagged.insert(e);
+        out.dist.set(e, d);
+    }
+    return out;
 }
 
 std::tuple<int, int, int, int> choose(const mapping::Map& m, const Ends& ends, const std::set<int>& flagged,
                                       const Dist& dist, int now)
 {
-    PyDict<int, int> order;
-    {
-        int i = 0;
-        for (const auto& kv : ends) order.set(kv.first, i++);
-    }
-    // sorted(ends, key=(e in flagged, -dist[e], len(path), order[e])): every key is computed first, as
-    // Python does; order[e] is unique, so the order is total.
-    using SortKey = std::tuple<bool, int, int, int>;
-    std::vector<std::pair<SortKey, int>> keyed;
-    for (const auto& [e, end] : ends)
-        keyed.emplace_back(SortKey{flagged.count(e) != 0, -dist.get(e), static_cast<int>(std::get<0>(end).size()),
-                                   order.get(e)},
-                           e);
-    std::stable_sort(keyed.begin(), keyed.end(),
-                     [](const auto& a, const auto& b) { return a.first < b.first; });
-    // cands[:hp.DEFENSE_ROOM_CHECKS] with Python's slice rule (a negative stop counts from the end). #34 (spec
-    // docs/specs/2026-10-04-queen-death-34.md §1c): past the cap, checking goes on while the best end so far
-    // is a sure dead end (DEAD_END), so it stops after the first ROOM or fog end; every end is checked if all
-    // are DEAD_END. A cap that checks nothing (stop 0) still checks nothing.
-    const int n_cands = static_cast<int>(keyed.size());
-    const int cap = hp::DEFENSE_ROOM_CHECKS;
-    const int stop = cap >= 0 ? std::min(cap, n_cands) : std::max(n_cands + cap, 0);
+    // spec 2026-10-06-defense-r05 §4.3: every end is checked; key (flagged, code, code == ROOM ? 0 : -reached,
+    // -dist, len(path), order), smallest first. order (the BFS order) is unique, so the key is total.
+    using Key = std::tuple<bool, int, int, int, int, int>;
     int best = -1, best_code = safety::DEAD_END, best_reached = 0;
-    // #34 §1b: (code == DEAD_END, bad, code, ...): a sure dead end ranks below any flag, so a flagged ROOM
-    // end beats a clear DEAD_END one and a clear fog end beats a flagged ROOM one
-    using Key = std::tuple<bool, bool, int, int, int, int, int>;
     std::optional<Key> best_key;
     int checked = 0;
-    for (int i = 0; i < n_cands; ++i) {
-        if (i >= stop && !(best_key.has_value() && best_code == safety::DEAD_END)) break;
-        const int e = keyed[static_cast<std::size_t>(i)].second;
-        const End& end = ends.get(e);
+    for (const auto& [e, end] : ends) {
         const auto [code, reached] = safety::trap_class(m, std::get<2>(end), now, checks::Room::R3, POL);   // raw codes
+        const Key key{flagged.count(e) != 0, code, code == safety::ROOM ? 0 : -reached, -dist.get(e),
+                      static_cast<int>(std::get<0>(end).size()), checked};
         checked += 1;
-        const bool bad = flagged.count(e) != 0;
-        const Key key{code == safety::DEAD_END, bad, code, code == safety::ROOM ? 0 : -reached, -dist.get(e),
-                      static_cast<int>(std::get<0>(end).size()), order.get(e)};
         if (!best_key.has_value() || key < *best_key) {
             best = e;
             best_key = key;
             best_code = code;
             best_reached = reached;
         }
-        if (code == safety::ROOM && !bad) break;
     }
     return {best, best_code, best_reached, checked};
 }
