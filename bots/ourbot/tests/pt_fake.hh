@@ -11,7 +11,7 @@
 // - pt::reset(): every autouse fixture (enemy table, intel board, pearl veto, pearl claims, portal probe) plus
 //   the C++ per-process state that would leak between tests (safety/pathfinding caches, friendly_log,
 //   ally_log, checks::log, explorer::reset(), actions::_sent, normal_turn/routes/probable globals, merge_target,
-//   symmetry::sym, every hp:: value, config::DEBUG).
+//   symmetry::sym, childtask, every hp:: value, config::DEBUG).
 // - PT_TEST(name): TEST(name) with pt::reset() before and after the body; an uncaught exception fails the
 //   test instead of aborting the run.
 // - pt::HpGuard: saves every hp:: value and config::DEBUG, restores them when it goes out of scope.
@@ -35,6 +35,7 @@
 #include "pearls.hpp"
 #include "portalprobe.hpp"
 #include "probable.hpp"
+#include "childtask.hpp"
 #include "routes.hpp"
 #include "safety.hpp"
 #include "symmetry.hpp"
@@ -417,6 +418,7 @@ inline void reset()
     probable::blocked = 0;
     probable::blacklist.clear();
     symmetry::sym.reset();
+    childtask::reset();                        // spec 2026-10-06-child-task
     hp_defaults.restore();
     config::DEBUG = false;
     unswbc::game = nullptr;
