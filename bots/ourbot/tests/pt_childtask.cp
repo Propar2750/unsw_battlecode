@@ -602,3 +602,92 @@ PT_TEST(childtask__act_portal_rule_empty_plan_counts_as_blocked)
     CHECK(actions::take() == std::nullopt);
     CHECK_EQ(b.ct.logs, (Strs{"TASK portal " + std::to_string(b.head) + " 3 1 10", "RERANK task 100 10,10 no_step"}));
 }
+
+// ---- tail attack order (spec 2026-10-07-tail-attack §4-5) ----
+
+PT_TEST(childtask__word_carries_an_order)
+{
+    const mapping::Map m = seen_board(12, 12);
+    const childtask::Order o{NOW, m.idx(9, 4), 300};
+    const auto t = std::get<comm::TaskMsg>(*comm::decode(childtask::word(m, 0b010, -1, &o)));
+    CHECK(t.atk);
+    CHECK_EQ(t.ax, 9);
+    CHECK_EQ(t.ay, 4);
+    CHECK_EQ(t.aid, 300);
+    CHECK(!std::get<comm::TaskMsg>(*comm::decode(childtask::word(m, 0b010, -1))).atk);
+}
+
+PT_TEST(childtask__send_carries_the_tail_order_this_round_only)
+{
+    {
+        FakeCt ct(12, 12, {5, 5}, 4);
+        const mapping::Map m = seen_board(12, 12);
+        childtask::outgoing = childtask::Order{NOW, m.idx(5, 10), 77};
+        CHECK(childtask::send(ct, m, split_body(tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}}), 2), NOW));
+        const auto s = sonars(ct);
+        CHECK_EQ(dirs_of(s), (std::vector<std::string>{"N", "S"}));
+        for (const auto& x : s) {
+            CHECK(x.msg.atk);
+            CHECK_EQ(x.msg.ax, 5);
+            CHECK_EQ(x.msg.ay, 10);
+            CHECK_EQ(x.msg.aid, 77);
+        }
+    }
+    pt::reset();
+    FakeCt ct(12, 12, {5, 5}, 4);
+    const mapping::Map m = seen_board(12, 12);
+    childtask::outgoing = childtask::Order{NOW - 1, m.idx(5, 10), 77};   // last round's: not sent
+    CHECK(childtask::send(ct, m, split_body(tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}}), 2), NOW));
+    for (const auto& x : sonars(ct)) CHECK(!x.msg.atk);
+}
+
+PT_TEST(childtask__send_the_order_with_child_task_off)
+{
+    FakeCt ct(12, 12, {5, 5}, 4);
+    const mapping::Map m = seen_board(12, 12, {{10, 10}});
+    hp::CHILD_TASK = false;
+    childtask::outgoing = childtask::Order{NOW, m.idx(5, 10), 77};
+    CHECK(childtask::send(ct, m, split_body(tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}}), 2), NOW));
+    const auto s = sonars(ct);
+    CHECK(!s.empty());
+    for (const auto& x : s) {
+        CHECK(x.msg.atk);
+        CHECK(!x.msg.has);   // no fog target with the child task off
+    }
+    pt::reset();
+    FakeCt ct2(12, 12, {5, 5}, 4);
+    const mapping::Map m2 = seen_board(12, 12);
+    hp::CHILD_TASK = false;   // and no order: nothing, as before
+    CHECK(!childtask::send(ct2, m2, split_body(tiles(m2, {{5, 8}, {5, 7}, {5, 6}, {5, 5}}), 2), NOW));
+}
+
+PT_TEST(childtask__receive_keeps_the_order)
+{
+    FakeCt ct(12, 12, {5, 5});
+    mapping::Map m = seen_board(12, 12);
+    const childtask::Order o{NOW, m.idx(9, 4), 300};
+    ct.sonar_in = {childtask::word(m, 0b111, -1, &o)};
+    config::DEBUG = true;
+    childtask::receive(ct, m, NOW);
+    CHECK_EQ(childtask::heard.round, NOW);
+    CHECK_EQ(childtask::heard.target, m.idx(9, 4));
+    CHECK_EQ(childtask::heard.id, 300);
+    CHECK_EQ(ct.logs, (Strs{"TASK heard 7 none", "TAIL heard 300 9,4"}));
+}
+
+PT_TEST(childtask__receive_no_order_and_an_order_off_the_map)
+{
+    {
+        FakeCt ct(12, 12, {5, 5});
+        mapping::Map m = seen_board(12, 12);
+        ct.sonar_in = {childtask::word(m, 0b111, m.idx(2, 2))};
+        childtask::receive(ct, m, NOW);
+        CHECK_EQ(childtask::heard.round, -1);
+    }
+    pt::reset();
+    FakeCt ct(12, 12, {5, 5});
+    mapping::Map m = seen_board(12, 12);
+    ct.sonar_in = {comm::encode_task(0b111, false, 0, 0, true, 40, 3, 9)};   // x 40 off a 12-wide map
+    childtask::receive(ct, m, NOW);
+    CHECK_EQ(childtask::heard.round, -1);
+}

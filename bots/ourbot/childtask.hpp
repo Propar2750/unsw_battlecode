@@ -20,6 +20,15 @@ inline int birth_round = -1;    // the round the target was heard
 inline bool done = false;       // the walk has ended for good (never restarts)
 inline int blocked = 0;         // consecutive walk runs cut off by dragons or with an empty turn plan
 
+// spec 2026-10-07-tail-attack §4-5: a tail-attack order. Only the round it carries counts.
+struct Order {
+    int round = -1;    // parent: the round it split for the tail attack; child: the round it heard the order
+    int target = -1;   // E's head tile (parent: at plan time; child: as heard)
+    int id = -1;       // E's dragon id
+};
+inline Order outgoing;   // normal_turn sets it on a tail-attack split; send() adds it to the TASK word that round
+inline Order heard;      // receive() sets it from the first TASK word when that word has atk = 1 and an on-map tile
+
 // Puts the state above back to its start values.
 void reset();
 
@@ -45,8 +54,9 @@ int facing(const mapping::Map& m, const std::vector<int>& body);
 int ray_hits_child(const mapping::Map& m, const std::vector<int>& tiles, int k, int now);
 
 // The TASK word: mask = candidates (0, symmetry off, is sent as 0b111: no information), the target's (x, y) if
-// target >= 0, else has = 0.
-std::uint64_t word(const mapping::Map& m, int candidates, int target);
+// target >= 0, else has = 0. order (spec 2026-10-07-tail-attack §4): atk = 1 with its tile's (x, y) and id; nullptr
+// or a target < 0: atk = 0.
+std::uint64_t word(const mapping::Map& m, int candidates, int target, const Order* order = nullptr);
 
 // main.cpp, after body.predict and the intel / probe send (spec §3c): if hp::CHILD_TASK and this turn's action
 // (body.last_action, so every split path counts: rule 1, pocket, POCKET, HEAD, queen) was a split of k, send the TASK
@@ -56,6 +66,9 @@ std::uint64_t word(const mapping::Map& m, int candidates, int target);
 // No slot hits (only an ungated split): nothing is sent (DEBUG "TASK miss <now>"). DEBUG: "TASK sent <slots, e.g.
 // NS> <x,y|none> <mask>", then "TASK map <w> <h> <k> <sizes a,b,c|-> <hex rows>" (the unexplored bitmap the target was
 // computed from: one hex string per row joined by '/', x = 0 the high bit of the first digit). True iff sent.
+// spec 2026-10-07-tail-attack §4: when outgoing.round == now the word carries that order, and it is sent even with
+// hp::CHILD_TASK off (then has = 0: no fog target is computed, no "TASK map" line; DEBUG also "TAIL sent <slots> <id>
+// <x,y>").
 bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 
 // main.cpp, between m.update and symmetry::sym.update, every turn; only the process's first call does anything (later
@@ -64,6 +77,8 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
 // sym.update resolve this same turn. has = 1 with x < w and y < h: target = m.idx(x, y), birth_round = now (has = 1
 // with x or y off the map: no target). DEBUG: "TASK heard <mask> <x,y|none>", or "TASK none" when no TASK word came.
 // Not gated by hp::CHILD_TASK (with it off no parent sends one).
+// spec 2026-10-07-tail-attack §5: that word's atk = 1 with ax < w and ay < h: heard = {now, m.idx(ax, ay), aid},
+// DEBUG "TAIL heard <id> <x,y>".
 void receive(unswbc::Controller& ct, const mapping::Map& m, int now);
 
 // A portal rule crossing (v29 push::Crossing): the path (BFS steps, then the crossing direction), the tile it is
