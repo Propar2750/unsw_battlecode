@@ -7,6 +7,21 @@ Working notes: `2026-10-05-sprint-checks-41-inventory.md` (every call site with 
 each decision was reached).
 Status: implemented on feat/sprint-checks-41 (commits: `git log e453691..feat/sprint-checks-41`); measurement pending.
 
+## Revision 2026-10-07: S5's room check reverted
+
+Branch `fix/room-route-turn-check` (worktree `../unsw_battlecode-room-routes`), at the user's request (the last entry of
+"What the user said (verbatim)"). A normal dragon's ROOM route has no room check at the turn end again, as before #41:
+its sprint end gets enemy E1, friendly F1 and pacing only (`no_room(pol)`, E1 F1 R0), outside a pocket as inside one.
+
+- **Why:** the ladder data suggests the check skips ROOM routes mid-corridor. A partial sprint can end in a spot that
+  looks boxed in, because our body still lies on the tiles the route walks off next turn, although the whole route
+  ends with room. Before #41 only FOG routes were room-checked at the turn end.
+- **Unchanged:** the queen's ROOM routes keep E4 F0 R3 (S1, the user's explicit choice); FOG routes keep R1 (S10); a
+  POCKET route and a ROOM route inside a pocket keep R0 (S5 POCKET, S6); P2 (the route's end-state check) and every
+  other case.
+- **Where:** `routes::plan` (`no_room` also for a ROOM route when `&pol != &policy::QUEEN`). §2's S5 row, §3's presets
+  and §6.1's turn table carry the revised rule. The rest of the text was written before the revision.
+
 ## What the user said (verbatim)
 
 Issue #41:
@@ -118,6 +133,10 @@ On the first version of this spec:
   remembered search uses today.
 - A pearl that R3 refuses but today's queen rule (R2) accepts → **No, skip it this turn**: the veto stays as before.
 
+On 2026-10-07:
+
+> Change the Room routes check to the pre change era.
+
 ## 0. Decisions Claude made while writing this spec (please check)
 
 **Settled by the user on 2026-10-06; no longer open:**
@@ -211,7 +230,7 @@ Per case (P = producer check, S = this turn's sprint end, N = off the sprint pat
 | S2 queen pearl | E4 F0 **R3** | adds the room check |
 | S3 queen explore | E4 F0 R2 | — (today's rule) |
 | S4 chase | **E0 F0 R0** | no end checks |
-| S5 normal route | E1 F1; R1 unless POCKET | ROOM routes get R1 |
+| S5 normal route | E1 F1; R1 for FOG routes only | — (the ROOM routes' R1 was reverted on 2026-10-07, see the Revision note) |
 | S6 pocket re-plan route | E1 **F1**; R1 for FOG routes only | friendly on |
 | S7 normal pearl | E1 F1 **R1** | adds the room check |
 | S8 normal explore, S9 probable | E1 F1 R1 | — |
@@ -260,13 +279,15 @@ skip unseen tiles, and `DEAD_END` otherwise.
 
 | Preset | NORMAL | QUEEN | Used by |
 |---|---|---|---|
-| `full(pol)` | E1 F1 R1 | E4 F0 R3 | S1, S2, S5 ROOM/FOG, S6 FOG, S7, S9; the level a route end (P2) or a pearl (P3-P5) must pass to be taken |
+| `full(pol)` | E1 F1 R1 | E4 F0 R3 | S1, S2, S5 FOG, S6 FOG, S7, S9; the level a route end (P2) or a pearl (P3-P5) must pass to be taken |
 | `fog_ok(pol)` | E1 F1 R1 | E4 F0 R2 | P6, S3, S8, N9, N11; the level whose failure vetoes a pearl (P3-P5) |
-| `no_room(pol)` | E1 F1 R0 | E4 F0 R0 | P1 (+portal outside a pocket), the pearl BFS filter (+portal), N4, N5 (+portal), S5 POCKET, S6 ROOM/POCKET |
+| `no_room(pol)` | E1 F1 R0 | E4 F0 R0 | P1 (+portal outside a pocket), the pearl BFS filter (+portal), N4, N5 (+portal), S5 ROOM/POCKET, S6 ROOM/POCKET |
 | `none()` | E0 F0 R0 | E0 F0 R0 | S4 |
 
 - For normal dragons, `full` and `fog_ok` are the same.
 - `with_portal(s)` turns the first-step portal check on (`safety::portal_check`, portalprobe's `avoid_dirs`).
+- A normal dragon's ROOM route (S5) moved from `full` to `no_room` on 2026-10-07 (see the Revision note at the top). The
+  queen's ROOM route (S1) is still `full`.
 
 ## 4. The `checks` module (new: `checks.hpp`, `checks.cpp`)
 
@@ -467,8 +488,11 @@ set.
    | Route | ROOM | POCKET | FOG |
    |---|---|---|---|
    | queen (S1) | E4 F0 R3 | — | — |
-   | normal, not in a pocket (S5) | E1 F1 R1 | E1 F1 R0 | E1 F1 R1 |
+   | normal, not in a pocket (S5) | E1 F1 R0 | E1 F1 R0 | E1 F1 R1 |
    | normal, in a pocket (S6) | E1 F1 R0 | E1 F1 R0 | E1 F1 R1 |
+
+   S5's ROOM cell was R1 until 2026-10-07 (see the Revision note at the top). A ROOM route has a room check only for
+   the queen (S1).
 
    An empty plan → `RERANK route`, and the route is skipped.
 
@@ -748,7 +772,8 @@ New:
   - a candidate whose plan fails is skipped and the next one returned;
   - no veto, blacklist or claim on the skipped one;
   - the handed-back plan equals `plan_turn`'s.
-- **routes:** queen fogged end dropped; S5 ROOM route room check; S6 friendly in a pocket; POCKET turn uses R0.
+- **routes:** queen fogged end dropped; the queen's ROOM route turn needs room (S1) while a normal dragon's has no room
+  check (S5, reverted 2026-10-07); S6 friendly in a pocket; POCKET turn uses R0.
 - **pearls:**
   - the first-step rule's three outcomes, for both searches and both dragons;
   - the nearest search vetoes a pearl behind a dead-end first step;
