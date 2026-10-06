@@ -125,6 +125,7 @@ std::vector<int> points(const mapping::Map& m, int resolved)
 {
     std::vector<int> pts;
     for (int i = 0; i < m.n; ++i) {
+        if ((i % m.w) % 2 != 0 || (i / m.w) % 2 != 0) continue;   // stride 2: even x and even y only
         if (m.last_seen[static_cast<std::size_t>(i)] != -1) continue;
         if (resolved >= 0 && m.last_seen[static_cast<std::size_t>(symmetry::mirror_idx(m, resolved, i))] != -1)
             continue;
@@ -136,25 +137,6 @@ std::vector<int> points(const mapping::Map& m, int resolved)
 Run kmeans(const mapping::Map& m, const std::vector<int>& pts, int k, int start)
 {
     return kmeans_xy(m, Coords(m, pts), k, start);
-}
-
-int elbow(const std::vector<double>& sse)
-{
-    const int kmax = static_cast<int>(sse.size());
-    if (kmax <= 2) return 1;
-    const double s1 = sse.front(), sk = sse.back();
-    if (s1 == sk) return 1;
-    int best_k = 1;
-    double best = 0.0;
-    for (int k = 1; k <= kmax; ++k) {
-        const double x = static_cast<double>(k - 1) / (kmax - 1);
-        const double y = (s1 - sse[static_cast<std::size_t>(k - 1)]) / (s1 - sk);
-        if (y - x > best) {   // strict: the smaller k on a tie; a maximum <= 0 leaves k = 1
-            best = y - x;
-            best_k = k;
-        }
-    }
-    return best_k;
 }
 
 int snap(const mapping::Map& m, const std::vector<int>& pts, const Run& r, int c)
@@ -177,16 +159,8 @@ Target target(const mapping::Map& m, int start, int resolved)
 {
     const std::vector<int> pts = points(m, resolved);
     if (pts.empty()) return {};
-    const int kmax = std::min(std::max(1, hp::TASK_KMAX), static_cast<int>(pts.size()));
-    const Coords xy(m, pts);
-    std::vector<Run> runs;
-    std::vector<double> sse;
-    for (int k = 1; k <= kmax; ++k) {
-        runs.push_back(kmeans_xy(m, xy, k, start));
-        sse.push_back(runs.back().sse);
-    }
-    const int k = elbow(sse);
-    const Run& r = runs[static_cast<std::size_t>(k - 1)];
+    const int k = std::min(std::max(1, hp::TASK_K), static_cast<int>(pts.size()));
+    const Run r = kmeans_xy(m, Coords(m, pts), k, start);
     int big = 0;
     for (int c = 1; c < k; ++c)   // strict >: the lower cluster index on a tie
         if (r.sizes[static_cast<std::size_t>(c)] > r.sizes[static_cast<std::size_t>(big)]) big = c;

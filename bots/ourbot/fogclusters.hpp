@@ -1,7 +1,7 @@
-// The child's target (spec docs/specs/2026-10-06-child-task.md §2): k-means on the tiles we have never seen, k picked
-// by an elbow over k = 1..TASK_KMAX, and the biggest cluster's centre snapped to one of its tiles. Pure functions on
-// the Map: no state, no controller. Plain (x, y) coordinates: no wrap, so a fog area cut by the map edge counts as
-// two. C++ only: no Python counterpart.
+// The child's target (spec docs/specs/2026-10-06-child-task.md §2): k-means on the tiles we have never seen (every
+// second column and row: stride 2), k = min(TASK_K, points), and the biggest cluster's centre snapped to one of its
+// tiles (revision 2: a fixed k replaces the elbow). Pure functions on the Map: no state, no controller. Plain (x, y)
+// coordinates: no wrap, so a fog area cut by the map edge counts as two. C++ only: no Python counterpart.
 #pragma once
 #include "mapping.hpp"
 #include <vector>
@@ -17,15 +17,16 @@ struct Run {
     double sse = 0.0;
 };
 
-// The chosen target: tile (-1 none) and the k the elbow picked (0 when there are no points).
+// The chosen target: tile (-1 none) and the k used (0 when there are no points).
 struct Target {
     int tile = -1;
     int k = 0;
 };
 
-// The unexplored tiles, ascending: last_seen == -1 and, when resolved (a symmetry id 0..2, -1 = not resolved) is
-// given, its mirror's last_seen == -1 too (a tile whose mirror we saw is known through the mirror). Mirror-filled
-// tiles keep last_seen -1 (symmetry never writes it), so this second test is what drops them. An empty Map: none.
+// The unexplored tiles with even x and even y (stride 2: a quarter of the map), ascending: last_seen == -1 and, when
+// resolved (a symmetry id 0..2, -1 = not resolved) is given, its mirror's last_seen == -1 too (a tile whose mirror we
+// saw is known through the mirror). Mirror-filled tiles keep last_seen -1 (symmetry never writes it), so this second
+// test is what drops them. Fog only on odd rows or columns, or an empty Map: none.
 std::vector<int> points(const mapping::Map& m, int resolved);
 
 // Deterministic k-means on pts (tile idxs, ascending; plain x = idx % w, y = idx / w). 1 <= k <= pts.size(), else
@@ -41,18 +42,13 @@ std::vector<int> points(const mapping::Map& m, int resolved);
 // - sse uses the final assignment and centres.
 Run kmeans(const mapping::Map& m, const std::vector<int>& pts, int k, int start);
 
-// The elbow on sse[k-1] = SSE(k), k = 1..kmax (kmax = sse.size()). kmax <= 2, or SSE(1) == SSE(kmax): 1. Else the k
-// with the largest y' - x', x' = (k-1)/(kmax-1), y' = (SSE(1)-SSE(k))/(SSE(1)-SSE(kmax)), ties to the smaller k; a
-// largest value <= 0 gives 1. An empty sse: 1.
-int elbow(const std::vector<double>& sse);
-
 // The member of cluster c of run r nearest its centre (squared distance, ties to the lower tile index); -1 if c is
 // empty or out of range.
 int snap(const mapping::Map& m, const std::vector<int>& pts, const Run& r, int c);
 
-// The whole §2: points(m, resolved); none: {-1, 0}. kmax = min(hp::TASK_KMAX, number of points) (TASK_KMAX < 1
-// counts as 1); k-means for k = 1..kmax from start; k = elbow; in that run the biggest cluster (most points, ties to
-// the lower cluster index) snapped to its member nearest the centroid. The tile is always an unexplored tile.
+// The whole §2: points(m, resolved); none: {-1, 0}. k = min(hp::TASK_K, number of points) (TASK_K < 1 counts as 1);
+// one k-means run from start; the biggest cluster (most points, ties to the lower cluster index) snapped to its
+// member nearest the centroid. The tile is always an unexplored tile with even x and y.
 Target target(const mapping::Map& m, int start, int resolved);
 
 }  // namespace fogclusters

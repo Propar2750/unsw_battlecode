@@ -156,7 +156,7 @@ PT_TEST(childtask__send_through_predict_after_a_real_split)
 {
     // length 4 north-facing body (5, 8) .. (5, 5); split 2: the parent keeps (5, 6), (5, 5)
     FakeCt ct(12, 12, {5, 5}, 4);
-    mapping::Map m = seen_board(12, 12, {{0, 11}});
+    mapping::Map m = seen_board(12, 12, {{0, 10}});
     selfbody::SelfBody body;
     body.tiles = tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}});
     body.length = 4;
@@ -168,20 +168,22 @@ PT_TEST(childtask__send_through_predict_after_a_real_split)
     const auto s = sonars(ct);
     CHECK_EQ(s.size(), 1u);
     CHECK_EQ(s.at(0).dir, std::string("S"));
-    CHECK_EQ((std::pair<int, int>{s.at(0).msg.x, s.at(0).msg.y}), (std::pair<int, int>{0, 11}));
+    CHECK_EQ((std::pair<int, int>{s.at(0).msg.x, s.at(0).msg.y}), (std::pair<int, int>{0, 10}));
 }
 
 PT_TEST(childtask__send_with_resolved_symmetry_skips_mirror_seen_fog)
 {
-    // fog at (1, 1) (its FLIP_LR mirror (10, 1) was seen) and at (3, 9) + (8, 9) (mirrors of each other)
-    FakeCt ct(12, 12, {5, 5});
-    const mapping::Map m = seen_board(12, 12, {{1, 1}, {3, 9}, {8, 9}});
+    // 13 x 13, FLIP_LR maps x to 12 - x (even stays even). Fog at (2, 2) (its mirror (10, 2) was seen) and at
+    // (4, 8) + (8, 8) (mirrors of each other)
+    FakeCt ct(13, 13, {5, 5});
+    const mapping::Map m = seen_board(13, 13, {{2, 2}, {4, 8}, {8, 8}});
     symmetry::sym.candidates = 1 << symmetry::FLIP_LR;
     CHECK(childtask::send(ct, m, split_body(tiles(m, {{5, 6}, {5, 5}})), NOW));
     const auto s = sonars(ct);
     CHECK_EQ(s.at(0).msg.mask, 1 << symmetry::FLIP_LR);
-    CHECK_EQ(s.at(0).msg.y, 9);   // (1, 1) is not a point; k = 1 (kmax 2) over (3, 9) and (8, 9): the lower tile
-    CHECK_EQ(s.at(0).msg.x, 3);
+    // (2, 2) is not a point; k = 2 over (4, 8) and (8, 8): sizes 1, 1, cluster 0 = the point nearest the head
+    CHECK_EQ(s.at(0).msg.x, 4);
+    CHECK_EQ(s.at(0).msg.y, 8);
 }
 
 // ---- receive ----

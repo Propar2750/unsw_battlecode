@@ -74,8 +74,8 @@ inline int PROBABLE_BLACKLIST_ROUNDS = 20;   // how long a given-up target is sk
 inline int PROBABLE_BLOCKED_TURNS = 5;   // blocked runs in a row (dragons or failed checks) before blacklisting
 // C++ only, spec 2026-10-06-child-task: the parent's TASK word to its split child (modules fogclusters, childtask)
 inline bool CHILD_TASK = true;   // sending the TASK word and the child's walk on/off
-inline int TASK_KMAX = 5;   // the elbow runs k-means for k = 1..min(this, number of unexplored tiles)
-inline int TASK_KMEANS_ITERS = 20;   // Lloyd passes at most per k-means run
+inline int TASK_K = 3;   // k-means clusters: k = min(this, number of points) (revision 2: replaces the elbow's TASK_KMAX)
+inline int TASK_KMEANS_ITERS = 10;   // Lloyd passes at most per k-means run (revision 2: 20 -> 10)
 inline int TASK_BLOCKED_TURNS = 5;   // dragon-blocked runs in a row before the walk ends ("blocked")
 inline int TASK_PORTAL_FACTOR = 2;   // portal rule: take a crossing d steps away when factor * d < W; 0 = off
 
