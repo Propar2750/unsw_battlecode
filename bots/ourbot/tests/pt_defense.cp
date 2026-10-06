@@ -160,7 +160,7 @@ PT_TEST(defense__test_longer_queen_considers_sprint_ends)
 
 PT_TEST(defense__test_end_tiles_depth_is_free_steps_only)
 {
-    // defense-r05 §1: length 17 has 5 free steps; the old DEFENSE_MAX_STEPS = 4 cap is gone
+    // defense-r05 §1: length 17 has 5 free steps; the old 4-step cap is gone
     std::vector<XY> long17;
     for (int y = 10; y < 19; ++y) long17.push_back({10, y});
     for (int y = 18; y >= 11; --y) long17.push_back({11, y});
@@ -313,7 +313,7 @@ PT_TEST(defense__test_choose_farther_from_the_threat_then_fewer_steps_then_bfs_o
 
 PT_TEST(defense__test_choose_checks_every_end)
 {
-    // no cap: the 11th end (a clear ROOM) is checked and wins; was never checked under DEFENSE_ROOM_CHECKS = 8
+    // no cap: the 11th end (a clear ROOM) is checked and wins; was never checked under the old 8-check cap
     const mapping::Map m(16, 16);
     Cands cands;
     for (int t = 1; t < 11; ++t) cands.emplace_back(t, 20 - t, 1, t == 3 ? MAYBE : TRAPPED, 1);

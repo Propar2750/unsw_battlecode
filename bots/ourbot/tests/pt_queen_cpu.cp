@@ -96,7 +96,7 @@ std::set<int> known(const std::vector<int>& tiles, std::size_t from = 0)
 
 int defense_depth(const std::vector<int>& tiles)
 {
-    return std::min(pathfinding::free_steps(static_cast<int>(tiles.size())), hp::DEFENSE_MAX_STEPS);
+    return pathfinding::free_steps(static_cast<int>(tiles.size()));   // defense-r05: free steps only
 }
 
 const std::vector<checks::Enemy> LEVELS = {checks::Enemy::E4, checks::Enemy::E1};   // QUEEN, NORMAL

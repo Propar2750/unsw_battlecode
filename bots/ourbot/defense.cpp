@@ -63,7 +63,7 @@ Ends end_tiles(const mapping::Map& m, const std::vector<int>& tiles, int head, i
     const std::vector<int>& occ = m.occ;
     const std::vector<int>& last_seen = m.last_seen;
     const std::vector<int>& pearl = m.pearl;
-    const int depth = pathfinding::free_steps(length);   // defense-r05 §1: no DEFENSE_MAX_STEPS cap
+    const int depth = pathfinding::free_steps(length);   // defense-r05 §1: free steps only, no other cap
     Ends ends;
     // (cur, bd, path)
     std::vector<std::tuple<int, std::vector<int>, std::vector<int>>> layer;

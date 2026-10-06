@@ -5,7 +5,7 @@
 // - TRAP_NAMES, including a code it lacks (KeyError).
 // Expected values were printed by the Python reference (defense.py at v22) with test_queen_survival's
 // fake_choose on the same candidates; defense-r05 (spec docs/specs/2026-10-06-defense-r05.md §4.3) changed the
-// key to (flagged, code, ...) and dropped the DEFENSE_ROOM_CHECKS cap: the rows it changes say so.
+// key to (flagged, code, ...) and dropped the room-check cap: the rows it changes say so.
 #include "check.hh"
 #include "defense.hpp"
 #include "pathfinding.hpp"
