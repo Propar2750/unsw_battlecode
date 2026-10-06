@@ -63,10 +63,14 @@ int walk_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head
     if (near <= 1) return -1;
     const int reach = near > r ? r : 1;
     const int hb = head * 4;
+    // N4 (spec 2026-10-06-sprint-checks-41 §8): a first step is avoided when checks(no_room(pol)) fails it: E1 (an
+    // enemy head that can reach it) or F1 (it closes an ally head's last open side). The chosen step gets its R1 check
+    // below, as before.
+    const checks::Spec first = checks::no_room(pol);
     std::set<int> avoid;   // every neighbour slot, a negative one too, checked N, E, S, W
     for (int i = hb; i < hb + 4; ++i) {
         const int n = py_at(m.nbr, i);
-        if (safety::enemy_check(m, n, now, body_tiles, checks::Enemy::E1)) avoid.insert(n);
+        if (!checks::checks(m, first, body_tiles, head, i - hb, now, pol).ok()) avoid.insert(n);
     }
     const int d = pathfinding::astar_toward(m, head, m.idx(tx, ty), now,
                                             [&](int idx) { return cheb(idx) <= reach; }, hp::MERGE_WALK_MAX_NODES,

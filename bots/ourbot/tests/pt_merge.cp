@@ -1,10 +1,14 @@
 // Port of v22 tests/test_merge.py (7 tests; 7 ported, 0 not ported).
+// merge__41_*: not in v22, issue #41 (spec 2026-10-06-sprint-checks-41 §8 N4).
 // Python's autouse fresh: actions.take, caches, enemy table, merge_target.best = None (all pt::reset), plus
 // normal_turn._first = queen_turn._first = False (gone with issue #9: there is no first-turn path).
 #include "check.hh"
 #include "pt_fake.hh"
+#include "pt_trapboard.hh"
 #include "actions.hpp"
 #include "communication.hpp"
+#include "enemy_length.hpp"
+#include "hyperparameters.hpp"
 #include "intel.hpp"
 #include "mapping.hpp"
 #include "merge.hpp"
@@ -13,6 +17,7 @@
 #include "pyfmt.hpp"
 #include "queen_turn.hpp"
 #include "selfbody.hpp"
+#include <functional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -30,14 +35,16 @@ struct Setup {
     selfbody::SelfBody body;
 };
 
-// As main's turn start: map, body, then the sonar inbox (intel.board.update).
+// As main's turn start: map, body, then the sonar inbox (intel.board.update). edit(ct) puts other dragons and kelp
+// on the board before the map reads it.
 Setup setup(int now, int dragon_id = 5, const std::vector<XY>& body_xys = BODY3,
-            const std::vector<std::uint64_t>& sonar = {})
+            const std::vector<std::uint64_t>& sonar = {}, const std::function<void(FakeCt&)>& edit = {})
 {
     Setup s{FakeCt(30, 30, body_xys[0], 3, dragon_id, Team::A, D::NORTH, -1), mapping::Map(30, 30),
             selfbody::SelfBody()};
     s.ct.set_body(body_xys);
     s.ct.sonar_in = sonar;
+    if (edit) edit(s.ct);
     s.m.update(s.ct, now);
     s.body.update(s.ct, s.m);
     intel::board.update(s.ct, s.m, now, dragon_id <= 1 ? policy::QUEEN : policy::NORMAL);
@@ -134,4 +141,65 @@ PT_TEST(merge__test_queen_never_merges)
     const std::string what = queen_turn::execute_turn(ct, m, body, END);
     CHECK(what != "merge-suicide" && what != "merge-walk" && what != "none");
     CHECK(!ct.sent.empty() && startswith(ct.sent[0], "MOVE"));
+}
+
+// --- N4 (spec 2026-10-06-sprint-checks-41 §8): the walk's first-step filter is checks(no_room(NORMAL)) = E1 + F1 ---
+
+namespace {
+// We are (10, 10) facing N, body BODY3 behind us; the merge target is 10 tiles north, so the shortest first step is N,
+// onto (10, 9). Kelp west of our head leaves E the only other way (S is our neck).
+void walled_west(FakeCt& c) { c.kelp.insert({10, 10, W}); }
+// An ally head on `head` with its body on `body` and kelp on `kelp_dirs`: the one side left is its last open side.
+void ally_head(FakeCt& c, XY head, XY body, int id, std::initializer_list<int> kelp_dirs)
+{
+    c.place({head, body}, id, Team::A);
+    for (int d : kelp_dirs) c.kelp.insert({head.first, head.second, d});
+}
+}  // namespace
+
+// The ally head (10, 8) has its body north and kelp east and west: (10, 9) is its last open side, and N would close it.
+PT_TEST(merge__41_walk_avoids_a_first_step_that_boxes_an_ally)
+{
+    auto [ct, m, body] = setup(END, 5, BODY3, {}, [](FakeCt& c) {
+        walled_west(c);
+        ally_head(c, {10, 8}, {10, 7}, 6, {E, W});
+    });
+    const int head = m.idx(10, 10);
+    CHECK_EQ(merge::walk_dir(m, body.tiles, head, END, 10, 0), E);   // not N (0) onto the ally's last open side
+    // control: with the friendly check off the same board walks N
+    hp::FRIENDLY_CHECK = false;
+    safety::clear_cache();
+    CHECK_EQ(merge::walk_dir(m, body.tiles, head, END, 10, 0), N);
+}
+
+// N4 edge case: every first step toward the target is avoided: no direction, so no merge move and the turn falls
+// through as today (walk returns false, nothing is sent). A second ally head (12, 10) with its body east and kelp
+// north and south has (11, 10), the E step, as its last open side too.
+PT_TEST(merge__41_walk_with_every_first_step_boxing_an_ally_makes_no_move)
+{
+    auto [ct, m, body] = setup(END, 5, BODY3, {}, [](FakeCt& c) {
+        walled_west(c);
+        ally_head(c, {10, 8}, {10, 7}, 6, {E, W});
+        ally_head(c, {12, 10}, {13, 10}, 7, {N, S});
+    });
+    const int head = m.idx(10, 10);
+    CHECK_EQ(merge::walk_dir(m, body.tiles, head, END, 10, 0), -1);
+    communication::merge_target.best = std::make_tuple(10, 0, 9, END);   // a longer ally heard just now, 10 tiles north
+    CHECK(!merge::walk(ct, m, body.tiles, head, END));
+    CHECK_EQ(ct.sent, Strs{});
+}
+
+// The enemy half of the filter is unchanged: a head shorter than us (E1, #26) next to the N step flags it.
+PT_TEST(merge__41_walk_still_avoids_a_first_step_an_enemy_reaches)
+{
+    auto [ct, m, body] = setup(END, 5, BODY3, {}, [](FakeCt& c) {
+        walled_west(c);
+        c.place({{9, 9}}, 9, Team::B, D::NORTH);   // beside (10, 9); length 1 reaches only the tiles next to it
+    });
+    const int head = m.idx(10, 10);
+    enemy_length::enemies.table.set(9, {END, true, 1});
+    CHECK_EQ(merge::walk_dir(m, body.tiles, head, END, 10, 0), E);
+    enemy_length::enemies.table.set(9, {END, true, 5});   // longer than our 3: not a threat (#26), N is fine again
+    safety::clear_cache();
+    CHECK_EQ(merge::walk_dir(m, body.tiles, head, END, 10, 0), N);
 }

@@ -93,12 +93,12 @@ std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const s
         }
     }
     if (legal.empty()) return "";
-    const int base = head * 4;
+    // N5 (spec 2026-10-06-sprint-checks-41 §8): the first legal step (heading, right, left, back) that is not an
+    // avoided portal, no enemy head reaches (E1) and does not close an ally in (F1); none passes: the first legal one.
+    const checks::Spec aside = checks::with_portal(checks::no_room(POL));
     int pick = legal[0];
     for (int d : legal) {
-        const int n = m.nbr.at(static_cast<std::size_t>(base + d));
-        if (!safety::portal_check(d) && !safety::enemy_check(m, n, now, tiles, checks::Enemy::E1)
-            && !safety::friendly_check(m, n, now, tiles, checks::Friendly::F1)) {
+        if (checks::checks(m, aside, tiles, head, d, now, POL).ok()) {
             pick = d;
             break;
         }
