@@ -98,9 +98,10 @@ std::uint64_t encode_probe(int x, int y, int length, int stuck, int intent)
     return _seal(TYPE_PORTAL_PROBE, {{x, 6}, {y, 6}, {std::min(length, MAX_LENGTH), 10}, {stuck & 1, 1}, {intent & 1, 1}});
 }
 
-std::uint64_t encode_task(int mask, bool has, int x, int y)
+std::uint64_t encode_task(int mask, bool has, int x, int y, bool atk, int ax, int ay, int aid)
 {
-    return _seal(TYPE_TASK, {{mask, 3}, {has ? 1 : 0, 1}, {has ? x : 0, 6}, {has ? y : 0, 6}});
+    return _seal(TYPE_TASK, {{mask, 3}, {has ? 1 : 0, 1}, {has ? x : 0, 6}, {has ? y : 0, 6},
+                             {atk ? 1 : 0, 1}, {atk ? ax : 0, 6}, {atk ? ay : 0, 6}, {atk ? aid : 0, 16}});
 }
 
 std::optional<Decoded> decode(std::uint64_t word)
@@ -147,7 +148,8 @@ std::optional<Decoded> decode(std::uint64_t word)
             return Decoded{PortalProbeMsg{f6(54), f6(48), static_cast<int>((word >> 38) & 0x3FF),
                                           static_cast<int>((word >> 37) & 1), static_cast<int>((word >> 36) & 1)}};
         case TYPE_TASK:
-            return Decoded{TaskMsg{static_cast<int>((word >> 57) & 7), ((word >> 56) & 1) != 0, f6(50), f6(44)}};
+            return Decoded{TaskMsg{static_cast<int>((word >> 57) & 7), ((word >> 56) & 1) != 0, f6(50), f6(44),
+                                   ((word >> 43) & 1) != 0, f6(37), f6(31), static_cast<int>((word >> 15) & 0xFFFF)}};
     }
     return std::nullopt;
 }

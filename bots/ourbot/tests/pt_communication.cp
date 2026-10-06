@@ -435,6 +435,41 @@ PT_TEST(communication__test_task_layout_and_unused_bits_zero)
     for (int bit = 0; bit < 64; ++bit) CHECK(rejected(w ^ (ONE << bit)));
 }
 
+// --- tail attack (spec 2026-10-07-tail-attack §4, C++ only): the TASK word's attack order ---
+
+PT_TEST(communication__test_task_attack_fields_round_trip)
+{
+    auto t = dec<comm::TaskMsg>(comm::encode_task(0b101, true, 7, 3, true, 63, 0, 65535));
+    CHECK_EQ(t.mask, 0b101);
+    CHECK(t.has);
+    CHECK_EQ(t.x, 7);
+    CHECK_EQ(t.y, 3);
+    CHECK(t.atk);
+    CHECK_EQ(t.ax, 63);
+    CHECK_EQ(t.ay, 0);
+    CHECK_EQ(t.aid, 65535);
+    t = dec<comm::TaskMsg>(comm::encode_task(0b111, false, 9, 9, false, 5, 5, 5));   // atk 0: ax = ay = aid = 0
+    CHECK(!t.has);
+    CHECK(!t.atk);
+    CHECK_EQ(t.ax, 0);
+    CHECK_EQ(t.ay, 0);
+    CHECK_EQ(t.aid, 0);
+    t = dec<comm::TaskMsg>(comm::encode_task(0b010, true, 1, 2));   // child-task's call: no order
+    CHECK(!t.atk);
+    CHECK_EQ(task_t(comm::encode_task(0b010, true, 1, 2)), (TaskT{0b010, true, 1, 2}));
+}
+
+PT_TEST(communication__test_task_attack_layout_and_unused_bits_zero)
+{
+    const u64 w = comm::encode_task(0b101, true, 63, 63, true, 63, 63, 0xFFFF);
+    CHECK_EQ(w >> 43 & 1, u64{1});          // atk 43
+    CHECK_EQ(w >> 37 & 0x3F, u64{63});      // ax 42..37
+    CHECK_EQ(w >> 31 & 0x3F, u64{63});      // ay 36..31
+    CHECK_EQ(w >> 15 & 0xFFFF, u64{0xFFFF});   // aid 30..15
+    CHECK_EQ(w & ((ONE << 15) - 1) & ~u64{0x3F}, u64{0});   // 14..6 zero
+    for (int bit = 0; bit < 64; ++bit) CHECK(rejected(w ^ (ONE << bit)));
+}
+
 PT_TEST(communication__test_types_nine_to_fifteen_are_rejected)
 {
     for (u64 typ = 9; typ < 16; ++typ) {
