@@ -541,11 +541,11 @@ bool portal_check(int d)
 }
 
 // safety.py:735-806. _friendly_heads is snapshot on the turn's first call; friendly_log gets a line only on a
-// cache miss with a True result (DEBUG), before the result is cached.
+// cache miss with a True result (DEBUG), before the result is cached. F0 flags nothing (the queen's level).
 bool friendly_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                    const policy::Policy& pol)
+                    checks::Friendly level)
 {
-    if (!pol.avoid_boxing_allies || !hp::FRIENDLY_CHECK || idx < 0 || m.ally_heads.empty()) return false;
+    if (level == checks::Friendly::F0 || !hp::FRIENDLY_CHECK || idx < 0 || m.ally_heads.empty()) return false;
     if (_friendly_m != &m || _friendly_now != now) {
         _friendly_cache.clear();
         _friendly_heads = _ally_heads(m, now);

@@ -61,18 +61,18 @@ TEST(safety_friendly_check_log_only_on_a_true_miss)
     for (int d = 0; d < 3; ++d) m.set_edge(H, d, 2, -1);       // kelp N, E, S: west is its last free neighbour
     m.ally_heads = {H};
     const std::vector<int> body = {m.idx(2, 5), m.idx(3, 5)};
-    const auto& N = policy::NORMAL;
+    const checks::Friendly normal = checks::Friendly::F1, queen = checks::Friendly::F0;
     std::vector<int> r;
-    r.push_back(safety::friendly_check(m, m.idx(4, 5), NOW, body, N));
+    r.push_back(safety::friendly_check(m, m.idx(4, 5), NOW, body, normal));
     r.push_back(static_cast<int>(safety::friendly_log.size()));
-    r.push_back(safety::friendly_check(m, m.idx(4, 5), NOW, body, N));   // cache hit: no new line
+    r.push_back(safety::friendly_check(m, m.idx(4, 5), NOW, body, normal));   // cache hit: no new line
     r.push_back(static_cast<int>(safety::friendly_log.size()));
-    r.push_back(safety::friendly_check(m, m.idx(3, 4), NOW, body, N));   // False: no line
+    r.push_back(safety::friendly_check(m, m.idx(3, 4), NOW, body, normal));   // False: no line
     r.push_back(static_cast<int>(safety::friendly_log.size()));
     m.last_seen.assign(static_cast<std::size_t>(m.n), NOW + 1);
-    r.push_back(safety::friendly_check(m, m.idx(4, 5), NOW + 1, body, N));   // new turn: new snapshot, a miss
+    r.push_back(safety::friendly_check(m, m.idx(4, 5), NOW + 1, body, normal));   // new turn: new snapshot, a miss
     r.push_back(static_cast<int>(safety::friendly_log.size()));
-    r.push_back(safety::friendly_check(m, m.idx(4, 5), NOW + 1, body, policy::QUEEN));   // the queen never asks
+    r.push_back(safety::friendly_check(m, m.idx(4, 5), NOW + 1, body, queen));   // the queen never asks
     r.push_back(static_cast<int>(safety::friendly_log.size()));
     // Python: [True, 1, True, 1, False, 1, True, 2, False, 2]
     CHECK(r == (std::vector<int>{1, 1, 1, 1, 0, 1, 1, 2, 0, 2}));

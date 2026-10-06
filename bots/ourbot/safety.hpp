@@ -158,7 +158,9 @@ bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<
                      bool reported = true);                                                      // safety.py:629
 std::vector<std::tuple<int, std::vector<int>>> _ally_heads(const mapping::Map& m, int now);     // safety.py:685
 bool portal_check(int d);                                                                        // safety.py:723
+// The friendly levels (spec 2026-10-06-sprint-checks-41 §3, §9): F0 never flags; F1 flags idx when the end would
+// close the last open neighbour of an ally head. hp::FRIENDLY_CHECK is the master switch: off, nothing flags.
 bool friendly_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                    const policy::Policy& pol);                                                  // safety.py:735
+                    checks::Friendly level);                                                     // safety.py:735
 
 }  // namespace safety

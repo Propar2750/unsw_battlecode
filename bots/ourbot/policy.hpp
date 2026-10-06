@@ -24,7 +24,6 @@ struct Policy {
     bool cross_unknown_portals;
     int sprint_radius;
     bool cross_portals;
-    bool avoid_boxing_allies;
     int explore_ally_penalty;
 
     // policy.py:60-76. Member functions keep Policy an aggregate; the fields above stay in _fields order.
@@ -35,7 +34,7 @@ struct Policy {
     std::string repr() const;                                                              // __repr__ policy.py:76
 };
 
-// Policy.__init__(*values) (policy.py:53): exactly 12 values in _fields order, else TypeError (std::invalid_argument).
+// Policy.__init__(*values) (policy.py:53): exactly 11 values in _fields order, else TypeError (std::invalid_argument).
 Policy init(const std::vector<PolicyValue>& values);
 // policy.for_id (policy.py:84): QUEEN for ids 0 and 1 (and below), else NORMAL. Returns the globals themselves.
 const Policy& for_id(int dragon_id);

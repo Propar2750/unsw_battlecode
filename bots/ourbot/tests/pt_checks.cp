@@ -162,3 +162,20 @@ PT_TEST(checks__reach_length_by_level)
     CHECK_EQ(safety::reach_length(m, h, Enemy::E1).value(), 5);
     CHECK_EQ(safety::reach_length(m, h, Enemy::E2).value(), 5 + hp::QUEEN_UNSURE_EXTRA);
 }
+
+// --- friendly levels (spec §3, §9): safety::friendly_check takes a checks::Friendly ---
+
+PT_TEST(checks__friendly_levels)
+{
+    mapping::Map m = open16();
+    const int H = m.idx(5, 5);
+    m.occ[static_cast<std::size_t>(H)] = static_cast<int>(mapping::pack_occ(0, 1, 0, 7));   // an ally head
+    for (int d = 0; d < 3; ++d) m.set_edge(H, d, 2, -1);       // kelp N, E, S: west is its last free side
+    m.ally_heads = {H};
+    const std::vector<int> body = {m.idx(2, 5), m.idx(3, 5)};
+    CHECK(!safety::friendly_check(m, m.idx(4, 5), NOW, body, Friendly::F0));
+    CHECK(safety::friendly_check(m, m.idx(4, 5), NOW, body, Friendly::F1));
+    hp::FRIENDLY_CHECK = false;                                 // the master switch still wins
+    safety::clear_cache();
+    CHECK(!safety::friendly_check(m, m.idx(4, 5), NOW, body, Friendly::F1));
+}

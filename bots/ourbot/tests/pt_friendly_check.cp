@@ -76,10 +76,10 @@ std::vector<int> ours(mapping::Map& m, const XYs& xys)
 
 // friendly_check from a clean cache (tests edit the board between calls).
 bool fcheck(const mapping::Map& m, std::pair<int, int> xy, const std::vector<int>& body, int now = NOW,
-           const policy::Policy& pol = NORMAL)
+           checks::Friendly level = checks::Friendly::F1)
 {
     safety::clear_cache();
-    return safety::friendly_check(m, m.idx(xy.first, xy.second), now, body, pol);
+    return safety::friendly_check(m, m.idx(xy.first, xy.second), now, body, level);
 }
 
 // Ally head on (5, 5), its body on (5, 4), kelp on its east and west: (5, 6) is its last way out.
@@ -274,7 +274,7 @@ PT_TEST(friendly_check__test_queen_policy_and_switch_off_are_always_false)
     auto m = board();
     cornered(m);
     auto body = ours(m, SOUTH);
-    CHECK(!fcheck(m, {5, 6}, body, NOW, QUEEN));
+    CHECK(!fcheck(m, {5, 6}, body, NOW, checks::Friendly::F0));
     hp::FRIENDLY_CHECK = false;
     CHECK(!fcheck(m, {5, 6}, body));
 }
@@ -301,7 +301,7 @@ PT_TEST(friendly_check__test_unknown_tile_and_empty_body)
     cornered(m);
     ours(m, SOUTH);
     safety::clear_cache();
-    CHECK(!safety::friendly_check(m, -1, NOW, tiles(m, SOUTH), NORMAL));
+    CHECK(!safety::friendly_check(m, -1, NOW, tiles(m, SOUTH), checks::Friendly::F1));
     CHECK(fcheck(m, {5, 6}, {}));   // our body after the move is just (5, 6)
 }
 
@@ -323,11 +323,11 @@ PT_TEST(friendly_check__test_cache_holds_for_the_turn_and_resets_on_a_new_round)
     cornered(m);
     auto body = ours(m, SOUTH);
     safety::clear_cache();
-    CHECK(safety::friendly_check(m, m.idx(5, 6), NOW, body, NORMAL));
+    CHECK(safety::friendly_check(m, m.idx(5, 6), NOW, body, checks::Friendly::F1));
     m.set_edge(m.idx(5, 5), E, 1, -1);   // H's east opens up mid-turn
-    CHECK(safety::friendly_check(m, m.idx(5, 6), NOW, body, NORMAL));   // same turn: cached
+    CHECK(safety::friendly_check(m, m.idx(5, 6), NOW, body, checks::Friendly::F1));   // same turn: cached
     m.last_seen.assign(static_cast<std::size_t>(m.n), NOW + 1);   // next round, everything seen again
-    CHECK(!safety::friendly_check(m, m.idx(5, 6), NOW + 1, body, NORMAL));
+    CHECK(!safety::friendly_check(m, m.idx(5, 6), NOW + 1, body, checks::Friendly::F1));
     safety::clear_cache();
     CHECK(safety::_friendly_cache.size() == 0u && safety::_friendly_heads.empty());
 }
@@ -338,7 +338,7 @@ PT_TEST(friendly_check__test_no_ally_in_view_never_touches_the_cache)
     auto m = board();
     auto body = ours(m, SOUTH);
     safety::clear_cache();
-    CHECK(!safety::friendly_check(m, m.idx(5, 6), NOW, body, NORMAL));
+    CHECK(!safety::friendly_check(m, m.idx(5, 6), NOW, body, checks::Friendly::F1));
     CHECK(safety::_friendly_m == nullptr && safety::_friendly_cache.size() == 0u);
 }
 

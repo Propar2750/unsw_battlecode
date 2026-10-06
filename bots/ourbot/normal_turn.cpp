@@ -98,7 +98,7 @@ std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const s
     for (int d : legal) {
         const int n = m.nbr.at(static_cast<std::size_t>(base + d));
         if (!safety::portal_check(d) && !safety::enemy_check(m, n, now, tiles, checks::Enemy::E1)
-            && !safety::friendly_check(m, n, now, tiles, POL)) {
+            && !safety::friendly_check(m, n, now, tiles, checks::Friendly::F1)) {
             pick = d;
             break;
         }

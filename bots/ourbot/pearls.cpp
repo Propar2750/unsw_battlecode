@@ -32,7 +32,7 @@ std::set<int> first_step_avoid(const mapping::Map& m, int head, int now, const s
         const int d = k - lo;
         const int n = m.nbr[static_cast<std::size_t>(k)];
         if (safety::portal_check(d) || safety::enemy_check(m, n, now, body_tiles, checks::fog_ok(pol).enemy)
-            || safety::friendly_check(m, n, now, body_tiles, pol))
+            || safety::friendly_check(m, n, now, body_tiles, checks::fog_ok(pol).friendly))
             avoid.insert(n);
     }
     return avoid;

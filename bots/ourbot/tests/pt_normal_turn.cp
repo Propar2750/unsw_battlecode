@@ -711,7 +711,7 @@ PT_TEST(normal_turn__test_chase_ignores_the_friendly_flag)
     body.update(ct, m);
     enemy_length::enemies.update(ct, m);
     CHECK(m.ally_heads == std::vector<int>{m.idx(11, 9)});
-    CHECK(safety::friendly_check(m, m.idx(11, 10), NOW, body.tiles, normal_turn::POL));
+    CHECK(safety::friendly_check(m, m.idx(11, 10), NOW, body.tiles, checks::Friendly::F1));
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "chase");
     CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
 }

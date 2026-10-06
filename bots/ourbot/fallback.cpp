@@ -36,12 +36,13 @@ int fallback_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int 
     for (int d : {heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3})
         if (movement::can_move(m, head, d, now, pol)) dirs.push_back(d);
     if (dirs.empty()) return -1;
-    if (pol.avoid_boxing_allies) {
+    if (checks::fog_ok(pol).friendly == checks::Friendly::F1) {
         const int base = head * 4;
         std::vector<int> unboxed;
         for (int d : dirs)
             if (!safety::portal_check(d) &&
-                !safety::friendly_check(m, m.nbr[static_cast<std::size_t>(base + d)], now, body_tiles, pol))
+                !safety::friendly_check(m, m.nbr[static_cast<std::size_t>(base + d)], now, body_tiles,
+                                        checks::fog_ok(pol).friendly))
                 unboxed.push_back(d);
         if (!unboxed.empty() && unboxed.size() < dirs.size()) {
             const auto [d, code] = _decide(m, body_tiles, head, now, unboxed, avoid_heads, pol);

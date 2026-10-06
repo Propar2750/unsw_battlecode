@@ -347,7 +347,7 @@ bool _end_ok(const mapping::Map& m, const std::vector<int>& body_tiles, const st
     const std::vector<int>& before = k >= 2 ? py_at(bodies, k - 2) : body_tiles;
     if (safety::enemy_check(m, end, now, before, checks::fog_ok(pol).enemy, ignore_heads))
         return false;
-    if (friendly && safety::friendly_check(m, end, now, before, pol))
+    if (friendly && safety::friendly_check(m, end, now, before, checks::fog_ok(pol).friendly))
         return false;                                 // the end boxes in an ally
     if (room_check && safety::safe_check(m, final, {}, now, false, pol) == safety::DEAD_END)
         return false;

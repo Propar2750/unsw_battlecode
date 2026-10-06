@@ -169,7 +169,7 @@ int _refusal(const mapping::Map& m, const std::vector<int>& body_tiles, int head
     const int nxt = m.nbr[static_cast<std::size_t>(head * 4 + d)];
     if (nxt == -2) return STEP_OK;                                   // a crossing: no safety checks
     if (safety::enemy_check(m, nxt, now, body_tiles, checks::fog_ok(pol).enemy)   // cheaper than safe_check, so first
-        || safety::friendly_check(m, nxt, now, body_tiles, pol))
+        || safety::friendly_check(m, nxt, now, body_tiles, checks::fog_ok(pol).friendly))
         return STEP_REFUSED;
     if (safety::safe_check(m, body_tiles, {nxt}, now, py_at(m.pearl, nxt) != 0, pol) == safety::DEAD_END)
         return STEP_DEAD_END;                                        // #45: a pearl on the step keeps the tail

@@ -43,7 +43,7 @@ std::tuple<std::shared_ptr<pathfinding::Search>, std::vector<int>> candidates(
         const int n = m.nbr[static_cast<std::size_t>(k)];
         if ((friendly && safety::portal_check(d)) ||
             safety::enemy_check(m, n, now, body_tiles, ::checks::fog_ok(pol).enemy) ||
-            (friendly && safety::friendly_check(m, n, now, body_tiles, pol)))
+            (friendly && safety::friendly_check(m, n, now, body_tiles, ::checks::fog_ok(pol).friendly)))
             avoid.insert(n);
     }
     std::shared_ptr<pathfinding::Search> s =

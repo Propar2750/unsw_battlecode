@@ -1,6 +1,6 @@
 // Hand tests for the policy functions with no golden cases (Policy.__hash__, Policy.__repr__), plus identity.
 // Expected repr text produced by CPython (v22's bots/ourbot/policy.py, repr(policy.NORMAL) etc.), less the four enemy
-// fields, which are checks::Enemy levels now (#41).
+// fields and avoid_boxing_allies, which are checks::Enemy / checks::Friendly levels now (#41).
 #include "check.hh"
 #include "policy.hpp"
 
@@ -8,17 +8,17 @@ TEST(policy_repr_matches_python) {
     CHECK_EQ(policy::NORMAL.repr(),
              std::string("Policy(name='NORMAL', may_split=True, may_trade=True, room_tiles=40, unseen_counts_as_room=True, "
                          "allow_unknown_no_path=True, fog_room_tiles=0, cross_unknown_portals=True, sprint_radius=3, "
-                         "cross_portals=True, avoid_boxing_allies=True, explore_ally_penalty=3)"));
+                         "cross_portals=True, explore_ally_penalty=3)"));
     CHECK_EQ(policy::QUEEN.repr(),
              std::string("Policy(name='QUEEN', may_split=True, may_trade=False, room_tiles=40, unseen_counts_as_room=False, "
                          "allow_unknown_no_path=False, fog_room_tiles=25, cross_unknown_portals=False, sprint_radius=1, "
-                         "cross_portals=False, avoid_boxing_allies=False, explore_ally_penalty=0)"));
+                         "cross_portals=False, explore_ally_penalty=0)"));
     // a quote in the name switches Python's repr to double quotes; negative ints print with their sign
     policy::Policy p = policy::NORMAL._replace({{"name", std::string("it's")}, {"room_tiles", -3}});
     CHECK_EQ(p.repr(),
              std::string("Policy(name=\"it's\", may_split=True, may_trade=True, room_tiles=-3, unseen_counts_as_room=True, "
                          "allow_unknown_no_path=True, fog_room_tiles=0, cross_unknown_portals=True, sprint_radius=3, "
-                         "cross_portals=True, avoid_boxing_allies=True, explore_ally_penalty=3)"));
+                         "cross_portals=True, explore_ally_penalty=3)"));
 }
 
 TEST(policy_equal_policies_hash_equal) {

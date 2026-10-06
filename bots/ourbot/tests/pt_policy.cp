@@ -56,7 +56,7 @@ PT_TEST(policy__test_plain_class_keeps_the_namedtuple_api)
     CHECK(p.room_tiles == 9 && policy::NORMAL.room_tiles == 40 && p.name == "NORMAL");
     CHECK(!(p == policy::NORMAL) && p._replace({{"room_tiles", 40}}) == policy::NORMAL);
     CHECK_EQ(p._replace({{"room_tiles", 40}}).hash(), policy::NORMAL.hash());
-    CHECK_EQ(policy::NORMAL._values().size(), 12u);   // #41: the four enemy fields are levels now
+    CHECK_EQ(policy::NORMAL._values().size(), 11u);   // #41: the enemy and friendly fields are levels now
     bool type_error = false;
     try { policy::init({std::string("X"), true}); } catch (const std::invalid_argument&) { type_error = true; }
     CHECK(type_error);

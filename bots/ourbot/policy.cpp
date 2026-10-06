@@ -8,9 +8,9 @@
 namespace policy {
 
 const Policy NORMAL{"NORMAL", true, true, hp::ROOM_TILES, true, true, 0, true,
-                    unswbc::Constants::VISION_RADIUS, true, true, hp::EXPLORE_ALLY_PENALTY};
+                    unswbc::Constants::VISION_RADIUS, true, hp::EXPLORE_ALLY_PENALTY};
 const Policy QUEEN{"QUEEN", true, false, hp::QUEEN_ROOM_TILES, false, false, hp::QUEEN_FOG_TILES, false,
-                   hp::QUEEN_SPRINT_RADIUS, false, false, 0};
+                   hp::QUEEN_SPRINT_RADIUS, false, 0};
 
 }  // namespace policy
 
@@ -18,12 +18,12 @@ namespace policy {
 
 namespace {
 
-constexpr int N_FIELDS = 12;
-// policy.py:34-51 (_fields), in order, less the four enemy fields (they are checks::Enemy levels now, #41).
+constexpr int N_FIELDS = 11;
+// policy.py:34-51 (_fields), in order, less the enemy and friendly rules (checks::Enemy / checks::Friendly levels
+// now, #41).
 const char* const FIELD_NAMES[N_FIELDS] = {
     "name", "may_split", "may_trade", "room_tiles", "unseen_counts_as_room", "allow_unknown_no_path",
-    "fog_room_tiles", "cross_unknown_portals", "sprint_radius", "cross_portals", "avoid_boxing_allies",
-    "explore_ally_penalty"};
+    "fog_room_tiles", "cross_unknown_portals", "sprint_radius", "cross_portals", "explore_ally_penalty"};
 
 using FieldRef = std::variant<std::string*, bool*, int*>;
 
@@ -40,8 +40,7 @@ FieldRef field_ref(Policy& p, int i)
         case 7: return &p.cross_unknown_portals;
         case 8: return &p.sprint_radius;
         case 9: return &p.cross_portals;
-        case 10: return &p.avoid_boxing_allies;
-        case 11: return &p.explore_ally_penalty;
+        case 10: return &p.explore_ally_penalty;
     }
     throw std::out_of_range("Policy field index");
 }
@@ -120,7 +119,7 @@ bool Policy::operator==(const Policy& o) const
            unseen_counts_as_room == o.unseen_counts_as_room && allow_unknown_no_path == o.allow_unknown_no_path &&
            fog_room_tiles == o.fog_room_tiles && cross_unknown_portals == o.cross_unknown_portals &&
            sprint_radius == o.sprint_radius && cross_portals == o.cross_portals &&
-           avoid_boxing_allies == o.avoid_boxing_allies && explore_ally_penalty == o.explore_ally_penalty;
+           explore_ally_penalty == o.explore_ally_penalty;
 }
 
 std::size_t Policy::hash() const
@@ -131,7 +130,7 @@ std::size_t Policy::hash() const
     mix(may_split); mix(may_trade); mix(static_cast<std::size_t>(room_tiles));
     mix(unseen_counts_as_room); mix(allow_unknown_no_path); mix(static_cast<std::size_t>(fog_room_tiles));
     mix(cross_unknown_portals); mix(static_cast<std::size_t>(sprint_radius)); mix(cross_portals);
-    mix(avoid_boxing_allies); mix(static_cast<std::size_t>(explore_ally_penalty));
+    mix(static_cast<std::size_t>(explore_ally_penalty));
     return h;
 }
 
