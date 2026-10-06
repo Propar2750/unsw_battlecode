@@ -1,11 +1,18 @@
-// The child task. Spec docs/specs/2026-10-06-child-task.md §3-4.
+// The child task. Spec docs/specs/2026-10-06-child-task.md §3-5.
 #include "childtask.hpp"
+#include "checks.hpp"
 #include "communication.hpp"
 #include "config.hpp"
 #include "fogclusters.hpp"
 #include "hyperparameters.hpp"
 #include "movement.hpp"
+#include "pathfinding.hpp"
+#include "portalprobe.hpp"
+#include "probable.hpp"
+#include "safety.hpp"
 #include "symmetry.hpp"
+#include <algorithm>
+#include <limits>
 #include <optional>
 #include <string>
 #include <variant>
@@ -13,8 +20,29 @@
 namespace childtask {
 
 namespace {
+const policy::Policy& POL = policy::NORMAL;   // the walk is for normal dragons only (bound by reference: policy.hpp)
+constexpr int INF = std::numeric_limits<int>::max();   // W of a walled target
+
 // "x,y" of tile t, or "none"
 std::string xy_or_none(const mapping::Map& m, int t) { return t >= 0 ? m.xy_str(t) : "none"; }
+
+// ceil(a / b) for a >= 0, b >= 1
+int ceil_div(int a, int b) { return (a + b - 1) / b; }
+
+// The walk has ended for good: why is "reached", "time", "wall", "late" or "blocked".
+void finish(unswbc::Controller& ct, const char* why)
+{
+    done = true;
+    blocked = 0;
+    if (config::DEBUG) ct.output_log("TASK end", why);
+}
+
+// An empty turn plan or a dragon cut-off: one more blocked run; the TASK_BLOCKED_TURNS-th in a row ends the walk.
+void count_blocked(unswbc::Controller& ct)
+{
+    blocked += 1;
+    if (blocked >= hp::TASK_BLOCKED_TURNS) finish(ct, "blocked");
+}
 }  // namespace
 
 void reset()
@@ -22,6 +50,8 @@ void reset()
     listened = false;
     target = -1;
     birth_round = -1;
+    done = false;
+    blocked = 0;
 }
 
 int facing(const mapping::Map& m, const std::vector<int>& body)
@@ -74,6 +104,124 @@ void receive(unswbc::Controller& ct, const mapping::Map& m, int now)
         return;
     }
     if (config::DEBUG) ct.output_log("TASK none");
+}
+
+int crossing_bound(int w_est, int factor, int r, int f)
+{
+    if (factor <= 0 || r <= 0 || f <= 0) return 0;
+    const long long by_time = static_cast<long long>(r) * f;
+    const long long by_walk = w_est < 0 ? by_time : (w_est - 1) / factor;   // factor * d < W  <=>  d <= (W-1)/factor
+    return static_cast<int>(std::max(0LL, std::min(by_time, by_walk)));
+}
+
+Crossing nearest_crossing(const mapping::Map& m, int head, int now, const policy::Policy& pol, int max_d)
+{
+    Crossing c;
+    if (head < 0 || max_d < 1) return c;
+    const std::vector<int>& nbr = m.nbr;
+    const std::size_t hb = static_cast<std::size_t>(head * 4);
+    for (int d = 0; d < 4; ++d) {   // d = 1: on the head tile, unless the probe refuses that side this turn
+        if (nbr[hb + static_cast<std::size_t>(d)] != -2) continue;
+        if (safety::portal_check(d) || portalprobe::probe.wall_dirs.count(d) != 0) continue;
+        c.tile = head;
+        c.dir = d;
+        c.d = 1;
+        c.path = {d};
+        return c;
+    }
+    if (max_d < 2) return c;
+    auto s = pathfinding::bfs(m, head, now, {}, 0, 0, nullptr, false, {}, nullptr, pol.cross_portals);
+    int found_dir = -1;
+    auto crossing = [&](int idx, int) -> bool {
+        const std::size_t b = static_cast<std::size_t>(idx * 4);
+        for (int d = 0; d < 4; ++d)
+            if (nbr[b + static_cast<std::size_t>(d)] == -2) {
+                found_dir = d;
+                return true;
+            }
+        return false;
+    };
+    s->run(crossing, max_d - 1);
+    if (s->found < 0) return c;
+    c.tile = s->found;
+    c.dir = found_dir;
+    c.d = s->dist.get(s->found) + 1;
+    c.path = s->path(s->found).value();
+    c.path.push_back(found_dir);
+    return c;
+}
+
+bool act(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now)
+{
+    if (!hp::CHILD_TASK || target < 0 || done || head < 0 || body_tiles.empty()) return false;
+    const int deadline = birth_round + std::max(m.w, m.h);
+    if (now > deadline) {
+        finish(ct, "time");
+        return false;
+    }
+    if (probable::in_view(m, head, target)) {
+        finish(ct, "reached");
+        return false;
+    }
+    const int f = pathfinding::free_steps(static_cast<int>(body_tiles.size()));
+    const int r = deadline - now;
+    // plan: W = the path length (walled: infinite); no node cap (A* closes each tile once)
+    auto [code, path] = pathfinding::astar(m, head, target, now, 0, -1);
+    if (code == pathfinding::TOO_COSTLY) return false;
+    int w_est = INF;
+    bool dragon_blocked = false;
+    if (code == pathfinding::FOUND) {
+        w_est = static_cast<int>(path->size());
+    } else {
+        auto [code2, path2] = pathfinding::astar(m, head, target, now, 0, -1, true);
+        if (code2 == pathfinding::TOO_COSTLY) return false;
+        if (code2 == pathfinding::FOUND) {
+            w_est = static_cast<int>(path2->size());
+            dragon_blocked = true;
+        }
+    }
+    // portal rule: the nearest unlinked crossing with factor * d < W, in time
+    if (hp::TASK_PORTAL_FACTOR > 0) {
+        const int bound = crossing_bound(w_est == INF ? -1 : w_est, hp::TASK_PORTAL_FACTOR, r, f);
+        const Crossing p = nearest_crossing(m, head, now, POL, bound);
+        if (p.tile >= 0) {
+            if (config::DEBUG) ct.output_log("TASK portal", p.tile, p.dir, p.d, w_est == INF ? -1 : w_est);
+            const movement::TurnPlan plan = movement::plan_turn(m, body_tiles, head, p.path, now, {}, checks::full(POL), POL);
+            if (!plan.steps.empty()) {
+                blocked = 0;
+                movement::sprint(ct, plan, now);
+                return true;
+            }
+            if (config::DEBUG) ct.output_log("RERANK task", now, m.xy_str(p.tile), checks::fail_str(plan.failed));
+            count_blocked(ct);
+            return false;
+        }
+    }
+    // can't get there: walled, late, or dragon-blocked TASK_BLOCKED_TURNS runs in a row
+    if (w_est == INF) {
+        finish(ct, "wall");
+        return false;
+    }
+    if (ceil_div(w_est, f) > r) {
+        finish(ct, "late");
+        return false;
+    }
+    if (dragon_blocked) {
+        if (config::DEBUG) ct.output_log("TASK blocked", m.xy_str(target), blocked + 1);
+        count_blocked(ct);
+        return false;   // wait it out: the turn falls through
+    }
+    // walk: this turn's sprint must pass full(NORMAL) = E1 F1 R1; {target}: pacing, as every other far-target sprint
+    const movement::TurnPlan plan =
+        movement::plan_turn(m, body_tiles, head, path.value(), now, {target}, checks::full(POL), POL);
+    if (!plan.steps.empty()) {
+        blocked = 0;
+        movement::sprint(ct, plan, now);
+        return true;
+    }
+    if (config::DEBUG) ct.output_log("RERANK task", now, m.xy_str(target), checks::fail_str(plan.failed));
+    count_blocked(ct);
+    return false;
 }
 
 }  // namespace childtask

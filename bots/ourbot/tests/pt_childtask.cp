@@ -7,6 +7,7 @@
 #include "childtask.hpp"
 #include "communication.hpp"
 #include "config.hpp"
+#include "enemy_length.hpp"
 #include "hyperparameters.hpp"
 #include "mapping.hpp"
 #include "selfbody.hpp"
@@ -241,4 +242,240 @@ PT_TEST(childtask__receive_a_target_off_the_map_is_dropped)
     childtask::receive(ct, m, NOW);
     CHECK_EQ(childtask::target, -1);
     CHECK_EQ(symmetry::sym.candidates, 0b001);
+}
+
+// ---- the walk (act) ----
+
+namespace {
+
+struct Board {
+    FakeCt ct;            // only collects what act() sends
+    mapping::Map m;
+    std::vector<int> body;   // tail first
+    int head;
+};
+
+// 30 x 30, every edge seen and open, all seen in round now, nothing spawning; our length-3 dragon with its head on
+// (10, 10) facing north (neck (10, 11), tail (10, 12)). We are team 0, id 5. The walk's target is (20, 10), heard in
+// round `born`.
+Board walk_board(int born = NOW, int now = NOW)
+{
+    Board b{FakeCt(30, 30, {10, 10}, 3, 5), see_all(blank(30, 30, now)), {}, 0};
+    b.m.my_id = 5;
+    b.m.my_team = 0;
+    b.body = tiles(b.m, {{10, 12}, {10, 11}, {10, 10}});
+    stamp_self(b.m, b.body);
+    b.head = b.m.idx(10, 10);
+    childtask::target = b.m.idx(20, 10);
+    childtask::birth_round = born;
+    return b;
+}
+
+void kelp(mapping::Map& m, int x, int y, int d) { m.set_edge(m.idx(x, y), d, 2, -1); }
+
+// A dragon body segment (id 9, team B) on (x, y), seen this round.
+void dragon(mapping::Map& m, int x, int y)
+{
+    const int i = m.idx(x, y);
+    m.occ.at(static_cast<std::size_t>(i)) = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
+    m.last_seen.at(static_cast<std::size_t>(i)) = NOW;
+}
+
+// Kelp round (20, 10) on N, E, S: the only way in is from (19, 10).
+void pocket(mapping::Map& m)
+{
+    kelp(m, 20, 10, N);
+    kelp(m, 20, 10, E);
+    kelp(m, 20, 10, S);
+}
+
+bool act(Board& b, int now = NOW) { return childtask::act(b.ct, b.m, b.body, b.head, now); }
+
+}  // namespace
+
+PT_TEST(childtask__act_off_cases_touch_nothing)
+{
+    auto b = walk_board();
+    childtask::blocked = 2;
+    CHECK(!childtask::act(b.ct, b.m, b.body, -1, NOW));
+    CHECK(!childtask::act(b.ct, b.m, {}, b.head, NOW));
+    hp::CHILD_TASK = false;
+    CHECK(!act(b));
+    hp::CHILD_TASK = true;
+    childtask::done = true;
+    CHECK(!act(b));
+    childtask::done = false;
+    const int t = childtask::target;
+    childtask::target = -1;
+    CHECK(!act(b));
+    childtask::target = t;
+    CHECK_EQ(childtask::blocked, 2);
+    CHECK(!childtask::done);
+    CHECK(actions::take() == std::nullopt);
+}
+
+PT_TEST(childtask__act_walks_towards_the_target)
+{
+    auto b = walk_board();
+    childtask::blocked = 3;
+    CHECK(act(b));
+    CHECK_EQ(actions::take(), move_action({D::EAST}));
+    CHECK_EQ(childtask::blocked, 0);
+    CHECK(!childtask::done);
+}
+
+PT_TEST(childtask__act_reached_once_in_view)
+{
+    auto b = walk_board();
+    childtask::target = b.m.idx(13, 13);   // 3 away on both axes: in the 7x7 view
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK end reached"}));
+    CHECK(!act(b));                        // a done walk never restarts
+    CHECK_EQ(b.ct.logs, (Strs{"TASK end reached"}));
+    CHECK(actions::take() == std::nullopt);
+}
+
+PT_TEST(childtask__act_time_runs_out_after_max_w_h_rounds)
+{
+    auto b = walk_board(NOW - 20);         // deadline = NOW + 10: 10 rounds left, W = 10: walks this round
+    CHECK(act(b));
+    actions::take();
+    config::DEBUG = true;
+    CHECK(!act(b, NOW + 11));              // now > birth_round + max(w, h)
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK end time"}));
+}
+
+PT_TEST(childtask__act_walled_target_ends_at_once)
+{
+    auto b = walk_board();
+    pocket(b.m);
+    kelp(b.m, 20, 10, W);
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK end wall"}));
+    CHECK(actions::take() == std::nullopt);
+}
+
+PT_TEST(childtask__act_late_when_the_path_needs_more_rounds_than_are_left)
+{
+    // W = 10 at 1 free step a round, 5 rounds left
+    auto b = walk_board(NOW - 25);
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK end late"}));
+    // 10 rounds left: on time
+    pt::reset();
+    auto c = walk_board(NOW - 20);
+    CHECK(act(c));
+}
+
+PT_TEST(childtask__act_dragon_blocked_waits_then_ends_on_the_fifth_run)
+{
+    auto b = walk_board();
+    pocket(b.m);
+    dragon(b.m, 19, 10);   // the only way in
+    for (int run = 1; run < hp::TASK_BLOCKED_TURNS; ++run) {
+        CHECK(!act(b));
+        CHECK_EQ(childtask::blocked, run);
+        CHECK(!childtask::done);
+    }
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK blocked 20,10 5", "TASK end blocked"}));
+    CHECK(actions::take() == std::nullopt);
+}
+
+PT_TEST(childtask__act_found_path_resets_blocked)
+{
+    auto b = walk_board();
+    pocket(b.m);
+    dragon(b.m, 19, 10);
+    for (int run = 1; run <= 3; ++run) CHECK(!act(b));
+    CHECK_EQ(childtask::blocked, 3);
+    b.m.occ.at(static_cast<std::size_t>(b.m.idx(19, 10))) = 0;   // it moved away
+    CHECK(act(b));
+    CHECK_EQ(childtask::blocked, 0);
+}
+
+PT_TEST(childtask__act_empty_plan_counts_as_blocked)
+{
+    // the one free step east ends on (11, 10), next to a length-1 enemy head on (11, 9) we outsize (E1): the plan is
+    // empty, nothing is sent, the run counts as blocked; the TASK_BLOCKED_TURNS-th run in a row ends the walk
+    auto b = walk_board();
+    const int e = b.m.idx(11, 9);
+    b.m.occ.at(static_cast<std::size_t>(e)) = static_cast<int>(mapping::pack_occ(1, 1, 3, 9));
+    b.m.enemy_view.push_back(e);
+    enemy_length::enemies.table.set(9, std::make_tuple(NOW, true, 1));
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK_EQ(childtask::blocked, 1);
+    CHECK_EQ(b.ct.logs, (Strs{"RERANK task 100 20,10 enemy"}));
+    for (int run = 2; run <= hp::TASK_BLOCKED_TURNS; ++run) CHECK(!act(b));
+    CHECK(childtask::done);
+    CHECK(actions::take() == std::nullopt);
+}
+
+PT_TEST(childtask__act_portal_rule_takes_a_near_unlinked_portal)
+{
+    // an unlinked portal on our west side: d = 1, 2 * 1 < W = 10, in time: the blind step west
+    auto b = walk_board();
+    const std::size_t slot = static_cast<std::size_t>(b.head * 4 + W);
+    b.m.edge[slot] = 3;
+    b.m.nbr[slot] = -2;
+    CHECK(act(b));
+    CHECK_EQ(actions::take(), move_action({D::WEST}));
+    // off: the walk goes east
+    pt::reset();
+    auto c = walk_board();
+    c.m.edge[static_cast<std::size_t>(c.head * 4 + W)] = 3;
+    c.m.nbr[static_cast<std::size_t>(c.head * 4 + W)] = -2;
+    hp::TASK_PORTAL_FACTOR = 0;
+    CHECK(act(c));
+    CHECK_EQ(actions::take(), move_action({D::EAST}));
+}
+
+PT_TEST(childtask__act_portal_rule_skips_a_crossing_not_worth_it)
+{
+    // the target 4 east (just out of view), W = 4; an unlinked portal on the west side, d = 1: with factor 4,
+    // 4 * 1 < 4 fails, so the walk goes east
+    auto b = walk_board();
+    childtask::target = b.m.idx(14, 10);
+    b.m.edge[static_cast<std::size_t>(b.head * 4 + W)] = 3;
+    b.m.nbr[static_cast<std::size_t>(b.head * 4 + W)] = -2;
+    hp::TASK_PORTAL_FACTOR = 4;
+    CHECK(act(b));
+    CHECK_EQ(actions::take(), move_action({D::EAST}));
+}
+
+PT_TEST(childtask__crossing_bound_rules)
+{
+    CHECK_EQ(childtask::crossing_bound(10, 2, 100, 1), 4);    // 2 * d < 10
+    CHECK_EQ(childtask::crossing_bound(-1, 2, 7, 2), 14);     // walled: the time bound only
+    CHECK_EQ(childtask::crossing_bound(10, 2, 3, 1), 3);      // the time bound is tighter
+    CHECK_EQ(childtask::crossing_bound(10, 0, 3, 1), 0);
+    CHECK_EQ(childtask::crossing_bound(10, 2, 0, 1), 0);
+    CHECK_EQ(childtask::crossing_bound(1, 2, 5, 1), 0);
+}
+
+PT_TEST(childtask__act_portal_rule_empty_plan_counts_as_blocked)
+{
+    // the crossing is our self_wall slot (our unseen neck lies behind it): nearest_crossing still offers it, plan_turn
+    // refuses it (FAIL_NO_STEP): nothing is sent, the run counts as blocked like an empty walk plan
+    auto b = walk_board();
+    const std::size_t slot = static_cast<std::size_t>(b.head * 4 + W);
+    b.m.edge[slot] = 3;
+    b.m.nbr[slot] = -2;
+    b.m.self_wall = static_cast<int>(slot);
+    config::DEBUG = true;
+    CHECK(!act(b));
+    CHECK_EQ(childtask::blocked, 1);
+    CHECK(!childtask::done);
+    CHECK(actions::take() == std::nullopt);
+    CHECK_EQ(b.ct.logs, (Strs{"TASK portal " + std::to_string(b.head) + " 3 1 10", "RERANK task 100 10,10 no_step"}));
 }

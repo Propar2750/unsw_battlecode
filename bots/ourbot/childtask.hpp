@@ -1,9 +1,12 @@
-// The child task (spec docs/specs/2026-10-06-child-task.md §3-4): on a split turn the parent sends its split child
+// The child task (spec docs/specs/2026-10-06-child-task.md §3-5): on a split turn the parent sends its split child
 // one TASK word (its symmetry candidates and an unexplored target from fogclusters); the child, on its process's first
-// turn, adopts the symmetry and keeps the target for its walk. C++ only: no Python counterpart.
+// turn, adopts the symmetry and keeps the target, then walks to it (act: normal dragons, after the remembered pearl and
+// before explore) for at most max(w, h) rounds. The walker is the reverted v29 push walker (tag v29, push.cpp) cut
+// down to one goal, on the #41 movement API. C++ only: no Python counterpart.
 #pragma once
 #include "helper.hpp"
 #include "mapping.hpp"
+#include "policy.hpp"
 #include "selfbody.hpp"
 #include <cstdint>
 #include <vector>
@@ -14,6 +17,8 @@ namespace childtask {
 inline bool listened = false;   // receive() has run once (the process's first turn)
 inline int target = -1;         // the tile heard from the parent; -1 none
 inline int birth_round = -1;    // the round the target was heard
+inline bool done = false;       // the walk has ended for good (never restarts)
+inline int blocked = 0;         // consecutive walk runs cut off by dragons or with an empty turn plan
 
 // Puts the state above back to its start values.
 void reset();
@@ -43,5 +48,44 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
 // with x or y off the map: no target). DEBUG: "TASK heard <mask> <x,y|none>", or "TASK none" when no TASK word came.
 // Not gated by hp::CHILD_TASK (with it off no parent sends one).
 void receive(unswbc::Controller& ct, const mapping::Map& m, int now);
+
+// A portal rule crossing (v29 push::Crossing): the path (BFS steps, then the crossing direction), the tile it is
+// crossed from, the direction and d = path length (BFS distance + 1; 1 on the head tile). tile -1: none.
+struct Crossing {
+    int tile = -1;
+    int dir = -1;
+    int d = -1;
+    std::vector<int> path;
+};
+// v29 push::nearest_crossing, unchanged. The nearest unlinked portal crossing (a side with nbr == -2) at most max_d
+// steps away (d as above), on the cached explorer BFS (pathfinding::bfs, fog open, pol.cross_portals). Nearest = BFS
+// order; on a tile, the lowest direction. On the head tile a direction the portal probe refuses this turn
+// (safety::portal_check, or portalprobe::probe.wall_dirs) is skipped (the next direction there, or a farther tile,
+// may still qualify); other tiles are not probe-checked (plan_turn checks the steps). max_d < 1 or head < 0: none.
+// The BFS runs only to max_d - 1 (the crossing step is the +1).
+Crossing nearest_crossing(const mapping::Map& m, int head, int now, const policy::Policy& pol, int max_d);
+// v29 push::crossing_bound, unchanged. The largest d the portal rule can take: factor * d < w_est (strict) and
+// ceil(d / f) <= r, i.e. min((w_est - 1) / factor, r * f); w_est < 0 means W = infinity (only the time bound). 0
+// (none) when factor <= 0, r <= 0 or f <= 0.
+int crossing_bound(int w_est, int factor, int r, int f);
+
+// One run of the walk (normal dragons; spec §5); true iff a move was sent (the turn returns "task"). False with no
+// change: hp::CHILD_TASK off, no target, done, head < 0 or an empty body. Then, in order:
+// - time: now > birth_round + max(w, h): done ("time"), false;
+// - reached: the target in the 7x7 view (probable::in_view; a fog tile that turned out kelp counts): done, false;
+// - plan: A* to the target (no node cap; it crosses linked portals, as NORMAL's cross_portals) gives W = the path
+//   length; not found, the ignore_dragons re-run tells dragon-blocked (W = its length) from walled (W = infinity);
+// - portal rule (TASK_PORTAL_FACTOR > 0): the nearest unlinked crossing with factor * d < W and ceil(d / f) <= R (R =
+//   birth_round + max(w, h) - now, f = free steps) is sprinted to: movement::plan_turn on its path with
+//   checks::full(NORMAL) (the crossing itself is plan_turn's blind first step when it is next to the head; farther
+//   away the sprint stops before it); a non-empty plan is sent (blocked = 0, true); an empty one counts as blocked
+//   as the walk's does;
+// - can't get there: walled ("wall"), late (ceil(W / f) > R: "late"), or dragon-blocked: blocked += 1, false, and the
+//   TASK_BLOCKED_TURNS-th run in a row is done ("blocked");
+// - walk: plan_turn(path, {target}, checks::full(NORMAL)); non-empty: sent, blocked = 0, true; empty: counts as
+//   blocked (DEBUG "RERANK task <now> <x,y> <failed checks>"), the TASK_BLOCKED_TURNS-th run in a row is done.
+// A* TOO_COSTLY (no cap: can't happen): false, state unchanged. DEBUG: "TASK end <reached|time|wall|late|blocked>"
+// once, when it ends.
+bool act(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now);
 
 }  // namespace childtask
