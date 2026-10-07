@@ -267,3 +267,59 @@ TEST(pathfinding_can_enter_negative_idx_wraps_like_python) {
     m.reserved = {-1};                       // m.reserved sees the raw idx
     CHECK(!pathfinding::can_enter(m, -1, 3, 10));
 }
+
+// Spec 2026-10-07-queen-room-allies: can_enter's allies_open. A tile of our team seen within max_age blocks
+// without it and not with it; an enemy tile blocks either way; a stale sighting never blocked; m.reserved and our
+// own body still block with it.
+TEST(pathfinding_can_enter_allies_open_lets_only_allies_through) {
+    Map m = make();
+    m.my_team = 0;
+    const int ally = m.idx(3, 3), enemy = m.idx(6, 6), stale = m.idx(1, 8);
+    m.occ[static_cast<std::size_t>(ally)] = static_cast<int>(mapping::pack_occ(0, 0, 0, 7));
+    m.occ[static_cast<std::size_t>(enemy)] = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
+    m.occ[static_cast<std::size_t>(stale)] = static_cast<int>(mapping::pack_occ(0, 1, 2, 8));
+    m.last_seen[static_cast<std::size_t>(stale)] = 0;          // seen last round; now = 1, max_age 0
+    CHECK(!pathfinding::can_enter(m, ally, 1, 1));
+    CHECK(pathfinding::can_enter(m, ally, 1, 1, 0, nullptr, true));
+    CHECK(!pathfinding::can_enter(m, enemy, 1, 1));
+    CHECK(!pathfinding::can_enter(m, enemy, 1, 1, 0, nullptr, true));
+    CHECK(pathfinding::can_enter(m, stale, 1, 1));
+    CHECK(pathfinding::can_enter(m, stale, 1, 1, 0, nullptr, true));
+    CHECK(!pathfinding::can_enter(m, stale, 1, 1, 1));         // max_age 1: the stale ally blocks again
+    CHECK(pathfinding::can_enter(m, stale, 1, 1, 1, nullptr, true));
+    m.my_team = 1;                                             // the team bit decides, not the id
+    CHECK(!pathfinding::can_enter(m, ally, 1, 1, 0, nullptr, true));
+    CHECK(pathfinding::can_enter(m, enemy, 1, 1, 0, nullptr, true));
+    m.my_team = 0;
+    m.reserved = {ally};
+    CHECK(!pathfinding::can_enter(m, ally, 1, 1, 0, nullptr, true));
+    m.reserved.clear();
+    const pathfinding::VirtualBody vb(std::vector<int>{m.idx(3, 2), ally});   // our own body on the ally tile
+    CHECK(!pathfinding::can_enter(m, ally, 1, 1, 0, &vb, true));
+}
+
+// Search's allies_open: run() (inlined occupancy test) and _expand_start (through can_enter) both pass through a
+// ring of allies round the start; without it, or with enemies in the ring, the start is boxed.
+TEST(pathfinding_search_allies_open_runs_through_allies) {
+    for (int team : {0, 1}) {
+        Map m = make();
+        m.my_team = 0;
+        const int s = m.idx(5, 5);
+        for (int d = 0; d < 4; ++d)
+            m.occ[static_cast<std::size_t>(nb(m, s, d))] = static_cast<int>(mapping::pack_occ(team, 0, d, 20 + d));
+        const bool through = team == 0;
+        pathfinding::Search plain(m, s, 1);
+        plain.run();
+        CHECK_EQ(plain.dist.size(), static_cast<std::size_t>(1));
+        CHECK(!plain.allies_open);
+        pathfinding::Search open(m, s, 1, 0, nullptr, false, nullptr, true, true);
+        open.run();
+        CHECK_EQ(open.dist.size(), static_cast<std::size_t>(through ? m.n : 1));
+        const std::set<int> far{m.idx(0, 0)};                   // a truthy avoid_first: _expand_start runs
+        pathfinding::Search first(m, s, 1, 0, nullptr, false, &far, true, true);
+        CHECK_EQ(first.dist.size(), static_cast<std::size_t>(through ? 5 : 1));
+        for (int d = 0; d < 4; ++d) CHECK_EQ(first.dist.contains(nb(m, s, d)), through);
+        pathfinding::Search first_plain(m, s, 1, 0, nullptr, false, &far, true);
+        CHECK_EQ(first_plain.dist.size(), static_cast<std::size_t>(1));
+    }
+}

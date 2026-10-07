@@ -40,7 +40,10 @@ public:
 };
 
 // pathfinding.py:57: True if the head can step onto idx as step t of a path started in round now.
-bool can_enter(const mapping::Map& m, int idx, int t, int now, int max_age = 0, const VirtualBody* body = nullptr);
+// allies_open (C++ only, spec 2026-10-07-queen-room-allies): a dragon tile seen within max_age blocks only if it
+// is not on our team ((occ >> 1) & 1 != m.my_team); false is the old rule (every dragon blocks).
+bool can_enter(const mapping::Map& m, int idx, int t, int now, int max_age = 0, const VirtualBody* body = nullptr,
+               bool allies_open = false);
 
 // goal(idx, t) and cross(cur, nxt) (pathfinding.py:227); an empty function is None.
 using Goal = std::function<bool(int, int)>;
@@ -48,12 +51,15 @@ using Cross = std::function<bool(int, int)>;
 
 // pathfinding.py:107-317, __slots__ order. A Search stores no callable: goal and cross are arguments of
 // run() only. m and body are references the caller keeps alive while it uses the Search.
+// allies_open (C++ only, spec 2026-10-07-queen-room-allies; last, after the Python slots): run() and
+// _expand_start let it through an ally tile seen within max_age, as can_enter's allies_open. bfs() never sets it.
 class Search {
 public:
     Search() = default;                            // the world codec's empty shell
     // pathfinding.py:135
     Search(const mapping::Map& m, int start, int now, int max_age = 0, const VirtualBody* body = nullptr,
-           bool known_only = false, const std::set<int>* avoid_first = nullptr, bool portals = true);
+           bool known_only = false, const std::set<int>* avoid_first = nullptr, bool portals = true,
+           bool allies_open = false);
 
     void _expand_start(const std::set<int>& avoid);                     // pathfinding.py:154
     bool reached(int idx) const;                                        // pathfinding.py:185
@@ -77,6 +83,7 @@ public:
     std::deque<int> queue;                   // collections.deque, the frontier (pyval: a list)
     int found = -1;
     bool unseen_skipped = false;
+    bool allies_open = false;                // C++ only: allies seen within max_age don't block
 };
 
 // pathfinding.py:323-327: one turn's searches, keyed by (start, max_age, portals), reset whenever the Map
