@@ -50,8 +50,10 @@ says so. Run from the repo root, on the commit to ship, with `env -u PYTHONPATH 
      `ladder_replays/<new>/analysis/push-and-test/compare.md`. It drops new games requested before `send` ran
      (`challenges.json` `active_at`), because the old bot may have played them. The headline table mixes in
      opponent strength, since the challenges go to the top 12. Read the **same-opponents** table instead.
-   - Split the same-opponent W-L by end reason: elimination vs round limit (r500, decided by the longest dragon).
-     The two respond to different changes. In v33 the whole drop was in round-limit games.
+   - Split the same-opponent W-L by end reason: elimination vs round limit. The two respond to different changes.
+     At r500 the tiebreaks are, in order (`documentation/official/structure.md`): the longer queen (a dead queen is
+     0), then the longest living dragon, then the total length. So also split round-limit games by which tiebreak
+     decided them. In v33 the whole drop was in round-limit games.
    - **What changed:** `git log --first-parent --oneline <old tag>..<new tag>` and each change's spec in
      `bots/ourbot/docs/specs/`. For each change, take what its spec says should happen in a game and measure it
      from the replays (`tools.replayview.decode`), for example splits by round or deaths by team size. If it can't
