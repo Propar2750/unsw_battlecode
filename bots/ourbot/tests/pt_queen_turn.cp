@@ -523,6 +523,83 @@ PT_TEST(queen_turn__test_trapped_queen_still_splits_from_round_350)
     CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN fallback " + std::to_string(cutoff) + " split 2 4");   // 4.3
 }
 
+// --- the length gate (spec docs/specs/2026-10-08-queen-split-gate.md) ---
+
+PT_TEST(queen_turn__test_queen_may_split_edges)
+{
+    // before round 25: SPLIT_MIN_LEN (4)
+    CHECK(queen_turn::queen_may_split(24, 4));
+    CHECK(!queen_turn::queen_may_split(24, 3));
+    // from round 25: QUEEN_SPLIT_MIN_LEN (7)
+    CHECK(!queen_turn::queen_may_split(25, 4));
+    CHECK(!queen_turn::queen_may_split(25, 6));
+    CHECK(queen_turn::queen_may_split(25, 7));
+    // until round 350
+    CHECK(queen_turn::queen_may_split(349, 7));
+    CHECK(!queen_turn::queen_may_split(350, 7));
+    CHECK(!queen_turn::queen_may_split(350, 20));
+    // variant (i): today's rule until r250
+    hp::QUEEN_SPLIT_UNTIL_ROUND = 250;
+    hp::QUEEN_SPLIT_MIN_LEN = 4;
+    CHECK(queen_turn::queen_may_split(100, 4));
+    CHECK(queen_turn::queen_may_split(249, 4));
+    CHECK(!queen_turn::queen_may_split(250, 4));
+    CHECK(!queen_turn::queen_may_split(100, 3));
+}
+
+PT_TEST(queen_turn__test_length_4_queen_splits_in_round_24)
+{
+    config::DEBUG = true;
+    const int now = hp::QUEEN_SPLIT_EARLY_ROUND - 1;
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, {}, now);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, now), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN split " + std::to_string(now) + " 2 4");
+}
+
+PT_TEST(queen_turn__test_length_6_queen_does_not_split_from_round_25)
+{
+    // no "SPLIT ..." log line: step 1b never asked decide (decide on this board logs, see the last call)
+    config::DEBUG = true;
+    const int now = hp::QUEEN_SPLIT_EARLY_ROUND;
+    const std::vector<XY> queen6(QUEEN7.begin(), QUEEN7.end() - 1);
+    {
+        auto [ct, m, body] = setup(20, 20, queen6, std::nullopt, {}, now);
+        CHECK(queen_turn::execute_turn(ct, m, body, now) != "split");
+        CHECK(!any_split(ct.sent));
+        for (const auto& l : ct.logs) CHECK(!startswith(l, "SPLIT "));
+    }
+    actions::take();
+    safety::clear_cache();
+    pathfinding::clear_cache();
+    auto [ct, m, body] = setup(20, 20, queen6, std::nullopt, {}, now);
+    CHECK_EQ(splitting::decide(ct, m, body, now, policy::NORMAL), 2);
+    CHECK(!ct.logs.empty() && startswith(ct.logs.back(), "SPLIT rule1"));
+}
+
+PT_TEST(queen_turn__test_length_7_queen_splits_2_in_round_25)
+{
+    config::DEBUG = true;
+    const int now = hp::QUEEN_SPLIT_EARLY_ROUND;
+    auto [ct, m, body] = setup(20, 20, QUEEN7, std::nullopt, {}, now);
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, now), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN split " + std::to_string(now) + " 2 7");
+}
+
+PT_TEST(queen_turn__test_boxed_length_4_queen_still_splits_by_the_fallback_in_round_100)
+{
+    // the gate is step 1b's only: movement::trapped_split (her fallback split) ignores it
+    config::DEBUG = true;
+    const int now = 100;
+    const std::set<XYD> box = {{10, 10, N}, {10, 10, E}, {10, 10, W}};   // kelp on three sides, neck south
+    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, box, now);
+    CHECK(!queen_turn::queen_may_split(now, 4));
+    CHECK_EQ(queen_turn::execute_turn(ct, m, body, now), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN fallback " + std::to_string(now) + " split 2 4");
+}
+
 // #9: rewritten. Python's first turn never took the split step ("first", MOVE N). The first turn now runs the
 // normal chain, step 1b included: at length 4 in round 5 she splits (#9 spec §3: the queen can split on
 // round 0).
