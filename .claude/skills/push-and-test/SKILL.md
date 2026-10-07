@@ -35,9 +35,12 @@ says so. Run from the repo root, on the commit to ship, with `env -u PYTHONPATH 
    user chose to re-upload the same commit as v27b.
 4. **Challenge:** `ranked.py targets`, keeping the list for the report, then `ranked.py send`. The script sends ranked
    only, to the top 12 by Elo, and skips us, dev teams, teams without a bot and teams with ranked off. 12 series of 5
-   games is 60 games, the hourly limit. If it stops on a 429, tell the user and re-run `send` after the hour (it
-   continues from `challenges.json`). If it stops on "no answer", check `GET /api/v1/battles` before re-running:
-   that challenge may have gone out.
+   games is 60 games, the hourly limit. If the previous run's challenges went out less than an hour ago (the last
+   `at` in its `challenges.json`), run `send` in the background after `sleep` until that time + 61 min, chained with
+   `wait`. If it stops on a 429, tell the user and re-run `send` after the hour (it continues from
+   `challenges.json`). If it stops on "no answer" or a 5xx, check `GET /api/v1/battles` for a series against that
+   team before re-running: that challenge may have gone out. In v34's run a 502 had created nothing, and the
+   re-run sent the rest.
 5. **Wait for the games:** `ranked.py wait` with `run_in_background`. It polls every 2 min and exits when every
    series is finished (in v33's run, 7 of 12 were done within 6 minutes).
 6. **Pull and analyse:**
