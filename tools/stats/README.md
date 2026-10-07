@@ -33,7 +33,8 @@ env -u PYTHONPATH PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest to
 
 1. Install the Tailscale app on the phone and sign in with the same account as the laptop.
 2. On the laptop, with the server running: `tailscale serve --bg 8787`
-   (once, if it asks for root: `sudo tailscale set --operator=$USER`).
+   (once, if it asks for root: `sudo tailscale set --operator=$USER`; the first time it may also print a
+   link to turn on HTTPS certificates for the tailnet: open it and enable, then run the command again).
 3. On the phone open `https://<machine>.<tailnet>.ts.net` (shown by `tailscale serve status`), then
    browser menu -> "Install app" / "Add to Home screen".
 4. If it does not load and ufw is on: `sudo ufw allow in on tailscale0`.
