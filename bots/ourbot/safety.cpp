@@ -65,7 +65,7 @@ PyDict<SafetyKey, SafetyVal, SafetyKey::Hash>& _turn_cache(const mapping::Map& m
 
 // safety.py:101-136. trail counts every goal call (count += 1 first); the count is returned (it stops at need).
 std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::VirtualBody& vb, int head, int now,
-                                  int max_age, int room, bool portals)
+                                  int max_age, int room, bool portals, bool allies_open)
 {
     const int gap = hp::TRAIL_GAP;
     const int length = vb.length;
@@ -87,7 +87,7 @@ std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::Virt
         return count >= need;
     };
 
-    pathfinding::Search search(m, head, now, max_age, &vb, true, nullptr, portals);
+    pathfinding::Search search(m, head, now, max_age, &vb, true, nullptr, portals, allies_open);
     search.run(trail);
     int code;
     if (search.found >= 0)
@@ -112,6 +112,7 @@ std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body
 }
 
 // safety.py:158-176. The early returns come before _turn_cache (no reset). The tile goal is the level's.
+// The queen (&pol == &policy::QUEEN) searches with allies_open, keyed apart (SafetyKey::allies_open).
 std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now, checks::Room level,
                           const policy::Policy& pol)
 {
@@ -124,9 +125,11 @@ std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, 
     key.body = final;
     key.room_tiles = room;
     key.cross_portals = pol.cross_portals;
+    const bool allies_open = &pol == &policy::QUEEN;
+    key.allies_open = allies_open;
     if (cache.contains(key)) return std::get<std::tuple<int, int>>(cache.get(key));
     const pathfinding::VirtualBody vb(final);
-    const std::tuple<int, int> res = _room_search(m, vb, head, now, 0, room, pol.cross_portals);
+    const std::tuple<int, int> res = _room_search(m, vb, head, now, 0, room, pol.cross_portals, allies_open);
     cache.set(key, SafetyVal(res));
     return res;
 }

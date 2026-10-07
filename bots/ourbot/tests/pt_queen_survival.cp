@@ -116,6 +116,7 @@ std::tuple<int, int, int, int> fake_choose(const mapping::Map& m,
         key.body = {t};
         key.room_tiles = checks::room_tiles(checks::Room::R3);   // #41: the level defense reads trap classes at
         key.cross_portals = defense::POL.cross_portals;
+        key.allies_open = &defense::POL == &policy::QUEEN;   // _raw's key for the queen
         cache.set(key, safety::SafetyVal(std::make_tuple(code, reached)));
         ends.set(t, defense::End{std::vector<int>(static_cast<std::size_t>(steps), N), {}, {t}});
         dist.set(t, d);
