@@ -42,9 +42,15 @@ encoding:
 
 > Ask me about how each of queens step is planning to use it nd ill decide
 
-Per-step answers: own body "wall" = today's rule; defense: room slot = tier rank; routes: budget per tier; pearls:
+Per-step answers (first round): own body "wall" = today's rule; defense: room slot = tier rank; routes: budget per tier; pearls:
 "Veto only at tier 3 and only for queen"; explore: blacklist only at tier 3; idle: tier beats spare; fallback: tiers,
 then most room at tier 3; least risky: leave it.
+
+On the written spec (this revision applies it):
+
+> Go ahead and implant and dont apply tiers on explore it must pass tier 1 so that the early death nd not needed
+> exploration dont happen.. also dont apply it in pearl finding and route finding work on tier 1 blacklist and js
+> tier 1 handling only
 
 ## Part A: targeted distress
 
@@ -123,8 +129,9 @@ matter there.
 - `checks::Spec` gets `int tier = 0`. `checks::checks` passes it to the room search.
 - `_safety`, `_raw`, `safe_check` and `trap_class` get a trailing `int tier = 0`.
 - `_raw`, for `&pol == &policy::QUEEN`:
-  - tier 1 → allies wall, own frees
-  - tier 0 or 2 → allies open, own frees (v39, kept as the default for direct calls)
+  - tier 0 or 1 → allies wall, own frees (v38's rule; the queen's default, so every room check that passes no
+    tier, routes, pearls and explore among them, is tier 1)
+  - tier 2 → allies open, own frees (v39's rule)
   - tier 3 → allies open, own open
   - Other policies ignore the tier.
 - `_room_search(..., portals, allies_open, own_open = false)`. With own_open it searches with a copy of the
@@ -144,21 +151,11 @@ permutations, route walks) is computed once and reused.
    - The returned code and reached are the winning end's tier-3 values when rank > 3. The DEBUG trap line adds the
      rank.
 2. **split (round < 75):** unchanged (the child's room).
-3. **routes::plan:** loop the tiers around the ranked-route loop.
-   - Each tier gets its own budget: ROUTE_CHECKS checks, 24 walks and its own `seen` set.
-   - Walks are memoized per sequence across tiers.
-   - P2's `safe_check` and the `full` spec given to `plan_turn` carry the tier.
-   - The first tier that yields a best route returns it.
-   - `routes::checks` counts all tiers. RERANK log lines carry the tier.
-4. **pearls:** `find_nearest_pearl` at tiers 1, 2, 3, then `find_remembered_pearl` at tiers 1, 2, 3.
-   - `room_only` and the `full` spec carry the tier.
-   - The `rule` cache (per first direction) is per tier.
-   - **Queen vetoes are written only for tier-3 failures.** A tier-1 or tier-2 failure is a skip for that pass.
-   - Normal dragons' veto rules are unchanged.
-5. **explore_dir:** the kept target, then the sorted list, at tier 1, then the same at tiers 2 and 3.
-   - `_refusal` and `_try` carry the tier, and `rejected` is per tier.
-   - **The dead-end blacklist is written only for a tier-3 STEP_DEAD_END.**
-   - The probe blacklist (STEP_PROBE) doesn't depend on the tier and is written as today.
+3. **routes::plan, pearls (nearest and remembered), explore_dir: tier 1 only, no ladder.** No code change: they
+   pass no tier, so they get the queen's default (tier 1). Their vetoes and the dead-end blacklist are written on
+   tier-1 failures, as in v38. This reverts v39's allies-open rule for these steps.
+4. (removed)
+5. (removed)
 6. **_idle:** tier 1: the first ROOM dir that is not an unspawned-pearl tile, else the spare (a pearl-tile ROOM dir).
    Then the same at tier 2, then at tier 3. A tier-1 spare beats a tier-2 normal dir.
 7. **fallback `_pick`:**
@@ -171,13 +168,14 @@ permutations, route walks) is computed once and reused.
 ### B4. Edge cases
 
 - **The queen in open space** passes tier 1 at the first candidate, so behaviour and CPU match v38.
-- **The queen among our own dragons:** tier 1 fails, tier 2 passes. That is v39's behaviour, but only after every
-  step's tier-1 candidates fail. A tier-1 explore step therefore still loses to a tier-2 pearl (step order kept).
+- **The queen among our own dragons:** routes, pearls and explore see allies as walls (tier 1), as in v38. Only
+  defense (hiding tiles), idle and fallback can use tier 2 or 3, so allies count as room only once those steps are
+  reached.
 - **A coiled queen** with little free space: tiers 1 and 2 pass through the trail rule as today. Tier 3 is reached
   only when the trail doesn't help, and there her own tiles count toward `need = max(40, L+10)`.
 - **CPU:** extra searches happen only when tier 1 fails. Worst case is about 3x the queen's room-search share; her
   max is ~40M of 100M today. Check with `lab/cpucheck/run.py` before shipping.
-- **Vetoes and blacklists are written less often than in v39** (only for tier-3 failures, the loosest rule).
+- **Vetoes and blacklists** follow tier 1 (v38): written more often than in v39, which had allies open.
 
 ## Tests (run_tests.sh is the gate)
 
@@ -193,8 +191,7 @@ permutations, route walks) is computed once and reused.
   - A coil where only tier 3 passes.
   - Cache keys keep the tiers apart.
   - The defense key ranks by tier.
-  - Routes, pearls and explore take a tier-1 candidate over an earlier tier-2 one within the same step.
-  - Veto and blacklist are written only at tier 3.
+  - The queen's default (no tier) equals tier 1: an ally-plugged pocket is DEAD_END (the v39 tests flip).
   - Idle: a spare beats a tier-2 dir.
   - Fallback tier ladder.
 - The existing tests listed by the inventory (defense cache seeding, queen counts, RERANK and blacklist logs) follow
