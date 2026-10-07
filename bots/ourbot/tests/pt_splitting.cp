@@ -58,9 +58,9 @@ PT_TEST(splitting__test_queen_splits_by_the_same_rules_as_a_normal_dragon)
     // spec 2026-10-03-split-rule-v2.md: at any round (her round-75 cutoff lives in queen_turn)
     const std::vector<XY> long7 = column(7), long8 = column(8);
     const std::vector<std::tuple<std::vector<XY>, int, std::set<XY>>> cases{
-        {STRAIGHT4, 10, {}},  {STRAIGHT3, 10, {}},  {long7, 100, {}},  {long7, 350, {}},
+        {STRAIGHT4, 10, {}},  {STRAIGHT3, 10, {}},  {long7, 100, {}},  {long7, 400, {}},
         {COIL5, 100, {}},     {COIL5, 100, {{13, 10}}}, {long8, 10, {{10, 9}, {10, 8}}},
-        {STRAIGHT4, 75, {}},  {STRAIGHT4, 200, {}}, {STRAIGHT4, 349, {}}};
+        {STRAIGHT4, 75, {}},  {STRAIGHT4, 200, {}}, {STRAIGHT4, 399, {}}};
     for (const auto& [xys, now, pearls] : cases) {
         std::vector<int> got;
         for (const auto& [pol, dragon_id] : {std::pair<const policy::Policy*, int>{&policy::NORMAL, 5},
@@ -77,17 +77,17 @@ PT_TEST(splitting__test_queen_splits_by_the_same_rules_as_a_normal_dragon)
     CHECK_EQ(splitting::decide(ct, m, body, 10, policy::QUEEN), 2);   // rule 1 at length 4
 }
 
-PT_TEST(splitting__test_rule1_split_at_length_4_until_round_350)
+PT_TEST(splitting__test_rule1_split_at_length_4_until_round_400)
 {
-    for (int now : {10, 124, 125, 200, 349}) {   // no band at 125 any more (v2)
+    for (int now : {10, 124, 125, 200, 349, 399}) {   // no band at 125 any more (v2)
         safety::clear_cache();
         pathfinding::clear_cache();
         auto [ct, m, body] = setup(STRAIGHT4, now);
         CHECK_EQ(splitting::decide(ct, m, body, now, policy::NORMAL), 2);
     }
     {
-        auto [ct, m, body] = setup(STRAIGHT4, 350);   // no splits from round 350
-        CHECK_EQ(splitting::decide(ct, m, body, 350, policy::NORMAL), 0);
+        auto [ct, m, body] = setup(STRAIGHT4, 400);   // no splits from round 400
+        CHECK_EQ(splitting::decide(ct, m, body, 400, policy::NORMAL), 0);
     }
     {
         auto [ct, m, body] = setup(STRAIGHT3, 10);    // length 3: nothing
