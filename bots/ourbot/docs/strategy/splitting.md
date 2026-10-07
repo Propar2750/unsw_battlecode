@@ -3,7 +3,7 @@
 Date: 2026-10-01 (updated the same day with handwritten page 2 of 3, then the six follow-ups below)
 Status: implemented in `splitting.py` (decide) and used by `normal_turn.py`; spec [../specs/2026-10-02-splitting.md](../specs/2026-10-02-splitting.md).
 
-**Superseded in part (2026-10-03, botv8):** split rule v2, spec [../specs/2026-10-03-split-rule-v2.md](../specs/2026-10-03-split-rule-v2.md). Split at length >= 4 until round 350, the >= 7 rule and the tail-pearl race are removed, rule E stays, and the queen's strategic split stops at round 75. The rules below are the botv5-botv7 history.
+**Superseded in part (2026-10-03, botv8):** split rule v2, spec [../specs/2026-10-03-split-rule-v2.md](../specs/2026-10-03-split-rule-v2.md). Split at length >= 4 until round 350, the >= 7 rule and the tail-pearl race are removed, rule E stays, and the queen's strategic split stops at round 75. The rules below are the botv5-botv7 history. **2026-10-07:** `SPLIT_UNTIL_ROUND` is 400 (was 350). The user's words: "tune the hyperparameter for unconditional split to be 400."
 
 ## What the user said (verbatim)
 
