@@ -47,7 +47,9 @@ says so. Run from the repo root, on the commit to ship, with `env -u PYTHONPATH 
    `wait`. If it stops on a 429, tell the user and re-run `send` after the hour (it continues from
    `challenges.json`). If it stops on "no answer" or a 5xx, check `GET /api/v1/battles` for a series against that
    team before re-running: that challenge may have gone out. In v34's run a 502, and in v35's a 500, had created
-   nothing, and the re-run sent the rest.
+   nothing, and the re-run sent the rest. A repeat batch against the same teams with the same version (the user
+   asked for one on v36) needs its own record: `send --record challenges-2.json`, then
+   `wait --record challenges-2.json`.
 5. **Wait for the games:** `ranked.py wait` with `run_in_background`. It polls every 2 min and exits when every
    series is finished (in v33's run, 7 of 12 were done within 6 minutes).
 6. **Pull and analyse:**
