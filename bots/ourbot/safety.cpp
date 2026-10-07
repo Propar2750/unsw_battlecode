@@ -64,9 +64,16 @@ PyDict<SafetyKey, SafetyVal, SafetyKey::Hash>& _turn_cache(const mapping::Map& m
 }
 
 // safety.py:101-136. trail counts every goal call (count += 1 first); the count is returned (it stops at need).
-std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::VirtualBody& vb, int head, int now,
-                                  int max_age, int room, bool portals, bool allies_open)
+// own_open: a copy of vb with an empty seg (length kept) is searched, never nullptr (that is our real body).
+std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::VirtualBody& vb_in, int head, int now,
+                                  int max_age, int room, bool portals, bool allies_open, bool own_open)
 {
+    pathfinding::VirtualBody open_vb;
+    if (own_open) {
+        open_vb.length = vb_in.length;
+        open_vb.known_prefix = vb_in.known_prefix;
+    }
+    const pathfinding::VirtualBody& vb = own_open ? open_vb : vb_in;
     const int gap = hp::TRAIL_GAP;
     const int length = vb.length;
     const PyDict<int, int>& seg = vb.seg;
@@ -104,17 +111,18 @@ std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::Virt
 // (R2: fog is ROOM from QUEEN_FOG_TILES tiles, else DEAD_END) or checks::room_ok.
 std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body_tiles,
                              const std::vector<int>& path_tiles, int now, bool eat, checks::Room level,
-                             const policy::Policy& pol)
+                             const policy::Policy& pol, int tier)
 {
     if (body_tiles.empty()) return {DEAD_END, 0};
     // raw: the level's pass rule is the caller's
-    return _raw(m, final_body(body_tiles, path_tiles, eat), now, level, pol);
+    return _raw(m, final_body(body_tiles, path_tiles, eat), now, level, pol, tier);
 }
 
 // safety.py:158-176. The early returns come before _turn_cache (no reset). The tile goal is the level's.
-// The queen (&pol == &policy::QUEEN) searches with allies_open, keyed apart (SafetyKey::allies_open).
+// The queen (&pol == &policy::QUEEN) searches with allies_open from tier 2 and own_open at tier 3, keyed apart
+// (SafetyKey::allies_open / own_open); her tier 0 / 1 key equals any other pol's.
 std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now, checks::Room level,
-                          const policy::Policy& pol)
+                          const policy::Policy& pol, int tier)
 {
     if (final.empty()) return {DEAD_END, 0};
     const int head = final.back();
@@ -125,27 +133,31 @@ std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, 
     key.body = final;
     key.room_tiles = room;
     key.cross_portals = pol.cross_portals;
-    const bool allies_open = &pol == &policy::QUEEN;
+    const bool queen = &pol == &policy::QUEEN;
+    const bool allies_open = queen && tier >= 2;
+    const bool own_open = queen && tier >= 3;
     key.allies_open = allies_open;
+    key.own_open = own_open;
     if (cache.contains(key)) return std::get<std::tuple<int, int>>(cache.get(key));
     const pathfinding::VirtualBody vb(final);
-    const std::tuple<int, int> res = _room_search(m, vb, head, now, 0, room, pol.cross_portals, allies_open);
+    const std::tuple<int, int> res =
+        _room_search(m, vb, head, now, 0, room, pol.cross_portals, allies_open, own_open);
     cache.set(key, SafetyVal(res));
     return res;
 }
 
 // safety.py:179-194
 std::tuple<int, int> trap_class(const mapping::Map& m, const std::vector<int>& body_tiles, int now,
-                                checks::Room level, const policy::Policy& pol)
+                                checks::Room level, const policy::Policy& pol, int tier)
 {
-    return _raw(m, body_tiles, now, level, pol);
+    return _raw(m, body_tiles, now, level, pol, tier);
 }
 
 // safety.py:197-226. The raw code.
 int safe_check(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles,
-               int now, bool eat, checks::Room level, const policy::Policy& pol)
+               int now, bool eat, checks::Room level, const policy::Policy& pol, int tier)
 {
-    return std::get<0>(_safety(m, body_tiles, path_tiles, now, eat, level, pol));
+    return std::get<0>(_safety(m, body_tiles, path_tiles, now, eat, level, pol, tier));
 }
 
 // safety.py:234-304. Direction order heading, +1, +3, +2. A fog end with ESCAPE_FOG_TILES+ tiles is a way out at R1

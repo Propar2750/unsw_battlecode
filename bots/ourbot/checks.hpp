@@ -20,6 +20,7 @@ struct Spec {
     Friendly friendly = Friendly::F0;
     Room room = Room::R0;
     bool portal = false;   // the move's first step must not be one of portalprobe's avoid_dirs
+    int tier = 0;          // the queen's room tier (safety::_raw): 0 = her default, tier 1; other dragons ignore it
     bool operator==(const Spec&) const = default;
 };
 
@@ -46,7 +47,7 @@ struct Result {
 // first_dir = the move's first step from the head, or -1 (then no portal check). Every requested check runs, none is
 // skipped after a failure, in this order: enemy, friendly, portal (spec.portal and first_dir >= 0), room. end < 0
 // (kelp, an unlinked portal): enemy and friendly pass, and the room check sees a negative head: DEAD_END, which R1-R3
-// fail. pol is read for cross_portals (the room search) only.
+// fail. pol is read for cross_portals (the room search) and, with spec.tier, the queen's room tier only.
 Result checks(const mapping::Map& m, const Spec& spec, int end, const std::vector<int>& before,
               const std::vector<int>& after, int first_dir, int now, const policy::Policy& pol);
 // One step from head in direction d: end = m.nbr[head * 4 + d], before = body, after = body + [end] minus the tail
