@@ -164,7 +164,7 @@ std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vec
     const std::optional<int> a = hit_length(m, body_tiles, path);
     if (!a) return std::nullopt;
     // lead change if our side eats every drop (a dead dragon of length L drops ceil(L/2))
-    if (b + (b + 1) / 2 + (*a + 1) / 2 - my_length <= 0) return std::nullopt;
+    if (b + (b + 1) / 2 + (*a + 1) / 2 - my_length < 0) return std::nullopt;   // a zero lead change trades too
     return dirs;
 }
 

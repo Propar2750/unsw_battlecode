@@ -343,13 +343,21 @@ PT_TEST(attacking__test_find_trade_8_into_3_with_an_ally_in_view)
     CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 8) == std::nullopt);   // not longer
 }
 
-PT_TEST(attacking__test_find_trade_not_10_into_3)
+PT_TEST(attacking__test_find_trade_10_into_3_zero_payoff)
 {
-    auto b = tall(10);   // 3 + 2 + 5 - 10 = 0
+    auto b = tall(10);   // 3 + 2 + 5 - 10 = 0: trades
+    enemy_in_view(b.m, 5, 6, 11, 3);
+    ally_in_view(b.m, 8, 10);
+    CHECK(trade(b, 10) == std::optional<Dirs>(Dirs{N}));
+}
+
+PT_TEST(attacking__test_find_trade_not_12_into_3)
+{
+    auto b = tall(12);   // 3 + 2 + 6 - 12 = -1
     const int t = enemy_in_view(b.m, 5, 6, 11, 3);
     ally_in_view(b.m, 8, 10);
     CHECK(viable(b, t) == std::optional<Dirs>(Dirs{N}));   // the path is there; the payoff is not
-    CHECK(trade(b, 10) == std::nullopt);
+    CHECK(trade(b, 12) == std::nullopt);
 }
 
 PT_TEST(attacking__test_find_trade_5_into_5)
@@ -419,18 +427,20 @@ PT_TEST(attacking__test_find_trade_off_switch)
 
 PT_TEST(attacking__test_find_trade_sprint_cost_flips_it)
 {
-    // 8 into 3 five steps north: 2 free steps, steps 3 and 4 paid, so we hit at 6: 3 + 2 + 3 - 8 = 0
-    auto b = tall(8);
+    // 11 into 3 five steps north: 3 free steps, step 4 paid, so we hit at 10: 3 + 2 + 5 - 11 = -1
+    auto b = tall(11);
     const int t = enemy_in_view(b.m, 5, 2, 11, 3);
     ally_in_view(b.m, 8, 10);
     CHECK(viable(b, t) == std::optional<Dirs>(Dirs(5, N)));
     Dirs path;
     for (int y : {6, 5, 4, 3, 2}) path.push_back(b.m.idx(5, y));
-    CHECK(attacking::hit_length(b.m, b.body, path) == std::optional<int>(6));
-    CHECK(trade(b, 8) == std::nullopt);
+    CHECK(attacking::hit_length(b.m, b.body, path) == std::optional<int>(10));
+    CHECK(trade(b, 11) == std::nullopt);
     fresh_board();
-    b = eight_into_three();   // next to us it trades
-    CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
+    b = tall(11);   // next to us it trades: 3 + 2 + 6 - 11 = 0
+    enemy_in_view(b.m, 5, 6, 11, 3);
+    ally_in_view(b.m, 8, 10);
+    CHECK(trade(b, 11) == std::optional<Dirs>(Dirs{N}));
 }
 
 // --- tail attack (spec 2026-10-07-tail-attack §2): the split child's sprint ---
