@@ -204,8 +204,10 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
     }
     if (head >= 0 && !tiles.empty()) {
         if (hp::ROUTES) {
-            const std::optional<routes::Route> r =
-                routes::plan(m, head, now, tiles, false, hp::POCKET_ROUTES && _below_limit(ct), POL);
+            // spec 2026-10-07-pocket-unit-cap: no new pocket route above POCKET_MAX_UNITS dragons
+            const bool can_split_later =
+                hp::POCKET_ROUTES && _below_limit(ct) && ct.get_unit_count() <= hp::POCKET_MAX_UNITS;
+            const std::optional<routes::Route> r = routes::plan(m, head, now, tiles, false, can_split_later, POL);
             if (config::DEBUG) checks::flush_log();   // RERANK route ... (spec 2026-10-06-sprint-checks-41 §11)
             if (_send_route(ct, now, r)) return "route";
         }

@@ -63,6 +63,9 @@ inline int ROUTE_LEG_SLACK = 4;   // hyperparameters.py:75
 inline int ROUTE_LEG_MAX_TILES = 40;   // hyperparameters.py:76
 inline bool POCKET_ROUTES = true;   // hyperparameters.py:77
 inline int POCKET_MIN_PEARLS = 3;   // hyperparameters.py:78
+// C++ only, spec 2026-10-07-pocket-unit-cap: a normal dragon starts a pocket route only while our team has at most
+// this many dragons; a dragon already on one is not capped
+inline int POCKET_MAX_UNITS = 60;
 inline int ESCAPE_FOG_TILES = 8;   // hyperparameters.py:79
 // C++ only, spec 2026-10-04-probable-pearl: find_nearest_probable_pearl (module probable)
 inline bool PROBABLE_PEARL = true;   // the step after explore on/off
