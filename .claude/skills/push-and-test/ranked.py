@@ -3,8 +3,8 @@ challenges, wait until they are played.
 
 usage: python .claude/skills/push-and-test/ranked.py build   [--sub ID] [--timeout MIN]
        python .claude/skills/push-and-test/ranked.py targets [--n 12]
-       python .claude/skills/push-and-test/ranked.py send    [--n 12] [--sub ID]
-       python .claude/skills/push-and-test/ranked.py wait    [--sub ID] [--every SEC] [--timeout MIN]
+       python .claude/skills/push-and-test/ranked.py send    [--n 12] [--sub ID] [--record FILE]
+       python .claude/skills/push-and-test/ranked.py wait    [--sub ID] [--every SEC] [--timeout MIN] [--record FILE]
 
 build    polls GET /submissions/:id every 30 s until the build leaves "processing". Exit 0 when it is "active";
          exit 1 when it is anything else (the build log tail is printed) or still processing after --timeout
@@ -18,6 +18,8 @@ send     refuses unless the submission is "active". POSTs /battles {teamId, rank
          ladder_replays/<subid>-<subname>/challenges.json after each POST, and a re-run continues from it
          (already challenged teams count toward --n and are not sent again). Its active_at is when send first ran,
          so it is at or after the moment the build went active: compare.py drops games requested before it.
+--record  the record file in the submission folder (default challenges.json). A repeat batch against the same teams
+         needs its own file (e.g. challenges-2.json), since send skips teams already in the record.
 wait     polls each recorded series (GET /battles/:id) every --every (default 120) s until none of its games is
          pending, and the queue no longer lists it. Exit 0 when all are finished; exit 1 after --timeout
          (default 240) minutes.
@@ -67,8 +69,8 @@ def submission(sub_id):
     return pull.pick_submission(get("/submissions"), sub_id)[0]
 
 
-def record_path(sub):
-    return os.path.join(pull.OUT, f"{sub['id']}-{sub['name']}", "challenges.json")
+def record_path(sub, name="challenges.json"):
+    return os.path.join(pull.OUT, f"{sub['id']}-{sub['name']}", name)
 
 
 def eligible():
@@ -105,7 +107,7 @@ def cmd_send(a):
     status = get(f"/submissions/{sub['id']}").get("status")
     if status != "active":
         sys.exit(f"{sub['name']} is {status}, not active: wait for the build (ranked.py build) first")
-    path = record_path(sub)
+    path = record_path(sub, a.record)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     rec = json.load(open(path)) if os.path.exists(path) else {
         "submission": sub["id"], "name": sub["name"], "active_at": now(), "sent": [], "skipped": []}
@@ -145,7 +147,7 @@ def cmd_send(a):
 
 def cmd_wait(a):
     sub = submission(a.sub)
-    rec = json.load(open(record_path(sub)))
+    rec = json.load(open(record_path(sub, a.record)))
     ids = [b["ids"][0] for b in rec["sent"] if b.get("ids")]
     if not ids:
         sys.exit("no challenge ids recorded")
@@ -178,10 +180,12 @@ def main():
     s = sp.add_parser("send")
     s.add_argument("--n", type=int, default=12)
     s.add_argument("--sub", type=int, help="submission id (default: newest upload)")
+    s.add_argument("--record", default="challenges.json", help="record file in the submission folder")
     w = sp.add_parser("wait")
     w.add_argument("--sub", type=int, help="submission id (default: newest upload)")
     w.add_argument("--every", type=int, default=120, help="seconds between polls")
     w.add_argument("--timeout", type=int, default=240, help="minutes")
+    w.add_argument("--record", default="challenges.json", help="record file in the submission folder")
     a = ap.parse_args()
     {"build": cmd_build, "targets": cmd_targets, "send": cmd_send, "wait": cmd_wait}[a.cmd](a)
 
