@@ -168,13 +168,22 @@ PT_TEST(attacking__test_simulate_own_body)
 
 // --- find_attack / attack ---
 
-PT_TEST(attacking__test_find_attack_only_definitely_longer_enemies)
+PT_TEST(attacking__test_find_attack_only_longer_or_equal_enemies)
 {
     auto b = board(LEN3);
-    enemy_in_view(b.m, 5, 3, 11, 3);   // same length: no
+    enemy_in_view(b.m, 5, 3, 11, 2);   // shorter: no
     CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::nullopt);
+    enemy_length::enemies.table.set(11, {NOW, false, 3});   // same length: yes (payoff 3 - 3 = 0)
+    CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::optional<Dirs>(Dirs{N, N}));
     enemy_length::enemies.table.set(11, {NOW, false, 4});
     CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::optional<Dirs>(Dirs{N, N}));
+}
+
+PT_TEST(attacking__test_find_attack_2_into_2)
+{
+    auto b = board({{5, 6}, {5, 5}});   // length 2, head (5, 5) facing north
+    enemy_in_view(b.m, 5, 4, 11, 2);    // right in front, no ally needed
+    CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 2) == std::optional<Dirs>(Dirs{N}));
 }
 
 PT_TEST(attacking__test_find_attack_needs_a_length_record)

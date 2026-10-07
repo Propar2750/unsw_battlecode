@@ -27,7 +27,7 @@ bool simulate(const mapping::Map& m, const std::vector<int>& body_tiles, const s
 // dragons die at the destination check. Empty path_tiles: len(body_tiles).
 std::optional<int> hit_length(const mapping::Map& m, const std::vector<int>& body_tiles,
                               const std::vector<int>& path_tiles);
-// attacking.py:103. A sprint into the head of a definitely longer enemy, or None.
+// attacking.py:103. A sprint into the head of an enemy at least as long as us (est_length_min >= my_length), or None.
 std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int my_length);
 // #37 (spec 2026-10-04-trade-attack-37 §4): a sprint into the head of an enemy no longer than us (est_length_min
