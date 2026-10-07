@@ -170,7 +170,8 @@ TEST(queen_turn_first_call_of_a_fresh_process_plans_to_a_pearl)
     fresh();
 }
 
-// Spec 2026-10-07-queen-room-tiers-distress B3.6-7: _idle and fallback::_pick try the queen's room tiers 1, 2, 3.
+// Spec 2026-10-07-queen-room-tiers-distress B3.6-7 (revisions 3-4): _idle stays at tier 1; fallback::_pick tries
+// the queen's room tier 1, then takes tier 2's whole pick (no tier 3).
 // Plug board: open_board(), head H (5,5) facing N, tail (5,6). North of H a 2-tile corridor (5,4), (5,3), kelp W
 // and E of it, plugged at (5,2) by a body tile of ours (team 0) or the enemy's; beyond it the open board. Kelp W of
 // H; E of H (6,5) is open unless east_kelp. Step N: tier 1 walls the ally (DEAD_END, 1 tile), tier 2 runs through
@@ -244,40 +245,26 @@ TEST(queen_turn_fallback_pick_tier_ladder)
         CHECK(fallback::_pick(m, tiles, H, NOW, {0, 1, 3}, policy::NORMAL) == (P{0, TRAPPED}));
     }
     {
-        // tier 3 only: a queen of length 10 in a sealed corridor (1,2)-(10,2), tail (1,2), stepping E into a 5x7
-        // pocket x 11..15, y 0..6: 34 pocket tiles at tiers 1-2 (< 40), + her 9 other tiles at tier 3: ROOM
+        // no tier passes: the most tiles counted at tier 2. A sealed region: H (5,5), tail (5,6), a north column
+        // (5,4), (5,3), an ally body tile (5,2), (5,1), (5,0), and a west pocket (4,5)..(1,5). N reaches 1 tile at
+        // tier 1 (the ally walls) and 4 at tier 2 (through the ally); W reaches 3 at both. W is first in dirs: at
+        // tier 1's counts it would win (3 > 1), at tier 2's N wins (4 > 3). A normal dragon takes W.
         fresh();
         mapping::Map m = open_board();
-        std::set<int> region;
-        std::vector<int> tiles;
-        for (int x = 1; x <= 10; ++x) {
-            region.insert(m.idx(x, 2));
-            tiles.push_back(m.idx(x, 2));
-        }
-        for (int x = 11; x <= 15; ++x)
-            for (int y = 0; y <= 6; ++y) region.insert(m.idx(x, y));
+        std::set<int> region = {m.idx(5, 5), m.idx(5, 6), m.idx(4, 5), m.idx(3, 5), m.idx(2, 5), m.idx(1, 5)};
+        for (int y = 0; y <= 4; ++y) region.insert(m.idx(5, y));
         seal(m, region);
-        const int H = tiles.back();
-        CHECK(fallback::_pick(m, tiles, H, NOW, {1}, policy::QUEEN) == (P{1, ROOM}));
-        CHECK(fallback::_pick(m, tiles, H, NOW, {1}, policy::NORMAL) == (P{1, TRAPPED}));
-    }
-    {
-        // no tier passes: the most tiles counted at tier 3. A sealed 8-tile region: H (5,5), tail (5,6), a north
-        // pocket (5,4), (5,3) and a west one (4,5)..(1,5). Tiers 1-2: N reaches 1 tile, W 3; tier 3 opens H, so
-        // both reach the other 7: a tie, the first dir (N) wins. A normal dragon takes W (3 > 1).
-        fresh();
-        mapping::Map m = open_board();
-        const std::set<int> region = {m.idx(5, 5), m.idx(5, 6), m.idx(5, 4), m.idx(5, 3),
-                                      m.idx(4, 5), m.idx(3, 5), m.idx(2, 5), m.idx(1, 5)};
-        seal(m, region);
+        m.occ[static_cast<std::size_t>(m.idx(5, 2))] = static_cast<int>(mapping::pack_occ(0, 0, mapping::N, 30));
         const int H = m.idx(5, 5);
         const std::vector<int> tiles = {m.idx(5, 6), H};
-        CHECK(fallback::_pick(m, tiles, H, NOW, {0, 3}, policy::QUEEN) == (P{0, TRAPPED}));
-        CHECK(fallback::_pick(m, tiles, H, NOW, {0, 3}, policy::NORMAL) == (P{3, TRAPPED}));
-        CHECK((safety::_safety(m, tiles, {m.idx(5, 4)}, NOW, false, checks::Room::R2, policy::QUEEN, 3)
-               == std::make_tuple(TRAPPED, 7)));
-        CHECK((safety::_safety(m, tiles, {m.idx(4, 5)}, NOW, false, checks::Room::R2, policy::QUEEN, 1)
+        CHECK((safety::_safety(m, tiles, {m.idx(5, 4)}, NOW, false, checks::Room::R2, policy::QUEEN, 1)
+               == std::make_tuple(TRAPPED, 1)));
+        CHECK((safety::_safety(m, tiles, {m.idx(5, 4)}, NOW, false, checks::Room::R2, policy::QUEEN, 2)
+               == std::make_tuple(TRAPPED, 4)));
+        CHECK((safety::_safety(m, tiles, {m.idx(4, 5)}, NOW, false, checks::Room::R2, policy::QUEEN, 2)
                == std::make_tuple(TRAPPED, 3)));
+        CHECK(fallback::_pick(m, tiles, H, NOW, {3, 0}, policy::QUEEN) == (P{0, TRAPPED}));
+        CHECK(fallback::_pick(m, tiles, H, NOW, {3, 0}, policy::NORMAL) == (P{3, TRAPPED}));
     }
     fresh();
 }

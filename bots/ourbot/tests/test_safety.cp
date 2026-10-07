@@ -224,7 +224,8 @@ TEST(safety_enemy_check_pre_agrees_with_enemy_check)
 }
 
 // Spec 2026-10-07-queen-room-allies (v39) and its tiers (spec 2026-10-07-queen-room-tiers-distress B1): the queen's
-// room search looks through our own dragons at tier 2 and 3 only; her default (tier 0) is tier 1, allies wall.
+// room search looks through our own dragons at tier 2 only (no tier 3, revision 4); her default (tier 0) is tier 1,
+// allies wall.
 // Board: open_board() with a 1-wide corridor (2,5)-(6,5), kelp N and S of it and W of (2,5); its only way out is
 // east from (6,5) through (7,5), where a vertical dragon (7,4) head, (7,5), (7,6) stands, our team or the enemy's. Our body (2,5)-(4,5) steps east to (5,5) (no pearl): final (3,5), (4,5), (5,5). Beyond (7,5) the
 // open board is far more than the R2 goal (max(40, 3 + 10)).
@@ -257,7 +258,7 @@ constexpr checks::Room R2 = checks::Room::R2;
 }  // namespace
 
 // Tiers on the ally plug: the queen's default and tier 1 wall the ally (DEAD_END, one tile (6,5) reached); tier 2
-// and tier 3 run through it (ROOM). A normal dragon ignores the tier.
+// runs through it (ROOM). A normal dragon ignores the tier.
 TEST(safety_queen_room_tiers_on_an_ally_plug)
 {
     safety::clear_cache();
@@ -267,12 +268,10 @@ TEST(safety_queen_room_tiers_on_an_ally_plug)
     CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, Q), safety::DEAD_END);
     CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, Q, 1), safety::DEAD_END);
     CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, Q, 2), safety::ROOM);
-    CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, Q, 3), safety::ROOM);
     CHECK((safety::trap_class(b.m, b.final, NOW, R2, Q) == std::make_tuple(safety::DEAD_END, 1)));
     CHECK((safety::trap_class(b.m, b.final, NOW, R2, Q, 1) == std::make_tuple(safety::DEAD_END, 1)));
     CHECK((safety::trap_class(b.m, b.final, NOW, R2, Q, 2) == std::make_tuple(safety::ROOM, 40)));
-    CHECK((safety::trap_class(b.m, b.final, NOW, R2, Q, 3) == std::make_tuple(safety::ROOM, 40)));
-    for (int tier = 0; tier <= 3; ++tier) {
+    for (int tier = 0; tier <= 2; ++tier) {
         CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, policy::NORMAL, tier), safety::DEAD_END);
         CHECK_EQ(std::get<1>(safety::trap_class(b.m, b.final, NOW, R2, policy::NORMAL, tier)), 1);
     }
@@ -281,7 +280,6 @@ TEST(safety_queen_room_tiers_on_an_ally_plug)
     const int head = b.final.back();
     CHECK_EQ(std::get<0>(safety::_room_search(b.m, vb, head, NOW, 0, 40)), safety::DEAD_END);
     CHECK_EQ(std::get<0>(safety::_room_search(b.m, vb, head, NOW, 0, 40, true, true)), safety::ROOM);
-    CHECK_EQ(std::get<0>(safety::_room_search(b.m, vb, head, NOW, 0, 40, true, false, true)), safety::DEAD_END);
 }
 
 // checks::checks passes Spec::tier to the room search: R2 on the ally plug fails at the default, passes at tier 2.
@@ -303,7 +301,7 @@ TEST(safety_queen_room_still_blocked_by_an_enemy_body)
 {
     safety::clear_cache();
     AllyPlug b = ally_plug(1);
-    for (int tier = 0; tier <= 3; ++tier) {
+    for (int tier = 0; tier <= 2; ++tier) {
         CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, policy::QUEEN, tier), safety::DEAD_END);
         CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, policy::NORMAL, tier), safety::DEAD_END);
     }
@@ -321,9 +319,9 @@ TEST(safety_queen_room_stale_ally_open_for_both)
     CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, policy::NORMAL), safety::ROOM);
 }
 
-// The turn cache keys the tiers apart (SafetyKey::allies_open / own_open): the queen's default and tier 1 share
-// one entry, which is also a normal dragon's key when cross_portals match (a NORMAL copy with QUEEN's
-// cross_portals); tier 2 and tier 3 get their own entries; repeats are hits.
+// The turn cache keys the tiers apart (SafetyKey::allies_open): the queen's default and tier 1 share one entry,
+// which is also a normal dragon's key when cross_portals match (a NORMAL copy with QUEEN's cross_portals); tier 2
+// gets its own entry, which a tier 3 call also hits (no tier 3: a tier >= 3 is tier 2); repeats are hits.
 TEST(safety_queen_room_cache_keeps_the_tiers_apart)
 {
     AllyPlug b = ally_plug(0);
@@ -339,7 +337,7 @@ TEST(safety_queen_room_cache_keeps_the_tiers_apart)
     CHECK_EQ(std::get<0>(safety::_raw(b.m, b.final, NOW, R2, Q, 3)), safety::ROOM);
     CHECK_EQ(std::get<0>(safety::_raw(b.m, b.final, NOW, R2, Q, 2)), safety::ROOM);
     CHECK_EQ(std::get<0>(safety::_raw(b.m, b.final, NOW, R2, Q, 1)), safety::DEAD_END);
-    CHECK_EQ(safety::_safety_cache.size(), static_cast<std::size_t>(3));
+    CHECK_EQ(safety::_safety_cache.size(), static_cast<std::size_t>(2));
     safety::SafetyKey key;
     key.body = b.final;
     key.room_tiles = checks::room_tiles(R2);
@@ -347,17 +345,13 @@ TEST(safety_queen_room_cache_keeps_the_tiers_apart)
     CHECK((std::get<std::tuple<int, int>>(safety::_safety_cache.get(key)) == std::make_tuple(safety::DEAD_END, 1)));
     key.allies_open = true;
     CHECK((std::get<std::tuple<int, int>>(safety::_safety_cache.get(key)) == std::make_tuple(safety::ROOM, 40)));
-    key.own_open = true;
-    CHECK(safety::_safety_cache.contains(key));
-    key.allies_open = false;
-    CHECK(!safety::_safety_cache.contains(key));
     safety::clear_cache();
 }
 
-// Tier 3 (own body open): a queen of length 10 in a kelp-sealed corridor (1,2)-(10,2), tail (1,2), head (10,2),
-// whose only free room is a 5x7 pocket x 11..15, y 0..6 off her head: 35 tiles < max(40, 10 + 10). Her neck is
-// blocked at step 1 and never reached again, so tiers 1 and 2 count the pocket only (DEAD_END, 35); tier 3 opens
-// her 9 other tiles too: 44 >= 40, ROOM. No tier helps a normal dragon.
+// No tier 3 (revision 4): her own body never opens. A queen of length 10 in a kelp-sealed corridor (1,2)-(10,2),
+// tail (1,2), head (10,2), whose only free room is a 5x7 pocket x 11..15, y 0..6 off her head: 35 tiles
+// < max(40, 10 + 10). Her neck is blocked at step 1 and never reached again, so every tier counts the pocket only
+// (DEAD_END, 35); a tier 3 call is tier 2 (one cache entry for both).
 namespace {
 mapping::Map corridor_pocket(std::vector<int>& body)
 {
@@ -380,7 +374,7 @@ mapping::Map corridor_pocket(std::vector<int>& body)
 }
 }  // namespace
 
-TEST(safety_queen_room_tier3_opens_her_own_body)
+TEST(safety_queen_room_no_tier3_her_body_stays_closed)
 {
     safety::clear_cache();
     std::vector<int> body;
@@ -390,15 +384,7 @@ TEST(safety_queen_room_tier3_opens_her_own_body)
     CHECK((safety::trap_class(m, body, NOW, R3, Q) == std::make_tuple(safety::DEAD_END, 35)));
     CHECK((safety::trap_class(m, body, NOW, R3, Q, 1) == std::make_tuple(safety::DEAD_END, 35)));
     CHECK((safety::trap_class(m, body, NOW, R3, Q, 2) == std::make_tuple(safety::DEAD_END, 35)));
-    CHECK((safety::trap_class(m, body, NOW, R3, Q, 3) == std::make_tuple(safety::ROOM, 40)));
-    CHECK((safety::trap_class(m, body, NOW, R3, policy::NORMAL, 3) == std::make_tuple(safety::DEAD_END, 35)));
-    CHECK_EQ(safety::_safety_cache.size(), static_cast<std::size_t>(4));   // tier 1, 2, 3, NORMAL's cross_portals
-    // need reads the kept length: at length 40 the goal is max(40, 40 + 10) = 50 > the 44 tiles she can reach
-    pathfinding::VirtualBody vb(body);
-    CHECK_EQ(std::get<0>(safety::_room_search(m, vb, body.back(), NOW, 0, 40, true, false, true)), safety::ROOM);
-    vb.length = 40;
-    CHECK((safety::_room_search(m, vb, body.back(), NOW, 0, 40, true, false, true)
-           == std::make_tuple(safety::DEAD_END, 44)));
-    CHECK_EQ(vb.seg.size(), static_cast<std::size_t>(10));   // the caller's VirtualBody is untouched
+    CHECK((safety::trap_class(m, body, NOW, R3, Q, 3) == std::make_tuple(safety::DEAD_END, 35)));
+    CHECK_EQ(safety::_safety_cache.size(), static_cast<std::size_t>(2));   // tier 1; tier 2 = tier 3
     safety::clear_cache();
 }
