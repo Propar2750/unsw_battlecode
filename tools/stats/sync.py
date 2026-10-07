@@ -1,7 +1,7 @@
 """One full sync: Battlecode API (+ local ladder_replays) -> store. One sync at a time.
 
-Order: /submissions -> /leaderboard -> importer -> /battles?limit=200 -> details of listed series not stored
-complete (4 threads) -> recompute sub_id -> last_sync / last_error.
+Order: importer (local files first, so the pages fill at once) -> /submissions -> /leaderboard -> /battles?limit=200 -> details of listed series not stored
+complete (WORKERS threads) -> recompute sub_id -> last_sync / last_error.
 """
 import bisect
 import concurrent.futures as cf
@@ -142,9 +142,9 @@ class Syncer:
                 errors.append(f"{name}: {e}")
             return None
 
+        summary["imported"] = importer.import_dir(self.store, self.replays_dir, self.team_id)
         summary["submissions"] = api_step("submissions", self._sync_submissions)
         summary["teams"] = api_step("leaderboard", self._sync_leaderboard)
-        summary["imported"] = importer.import_dir(self.store, self.replays_dir, self.team_id)
         ids = api_step("battles", self._list_battles)
         summary["details"] = self._sync_details(ids or [], errors)
         summary["attributed"] = self.recompute_sub_ids()

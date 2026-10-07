@@ -43,9 +43,9 @@ Only devices on your tailnet can reach it; HTTPS from `tailscale serve` is what 
 ## Behaviour and edge cases
 
 **Sync** (`sync.py`): runs once at server start (background thread) and on `POST /api/sync` (the refresh
-button). Order: `/submissions` -> `/leaderboard` (teams + every team's Elo history) -> importer (local
-`ladder_replays/*/series/*.json`) -> `/battles?limit=200` -> details of every listed series not already
-stored complete (4 threads, pull.py's retries and shared 429 cool-down) -> recompute each series' version.
+button). Order: importer (local `ladder_replays/*/series/*.json`, first so the pages fill at once) ->
+`/submissions` -> `/leaderboard` (teams + every team's Elo history) -> `/battles?limit=200` -> details of
+every listed series not already stored complete (8 threads, pull.py's retries and shared 429 cool-down) -> recompute each series' version.
 - One sync at a time: a refresh while one runs answers `{started: false, reason: "already syncing"}` and
   does nothing.
 - A failing step is recorded and the remaining steps still run on what is stored; stored data is never

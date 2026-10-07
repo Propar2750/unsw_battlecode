@@ -73,7 +73,7 @@ real rating).
 
 ## Sync (sync.py)
 
-Order: `/submissions` -> `/leaderboard` -> importer (local series JSONs) -> `/battles?limit=200` -> detail of
+Order: importer (local series JSONs, first so the pages fill at once) -> `/submissions` -> `/leaderboard` -> `/battles?limit=200` -> detail of
 every listed series that is not in the store or not complete (8 worker threads) -> recompute sub_id -> write
 `last_sync` (UTC ISO) and clear `last_error`.
 
