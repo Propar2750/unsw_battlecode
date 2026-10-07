@@ -71,7 +71,7 @@ std::tuple<int, int, int, int> seeded_choose(const mapping::Map& m,
         key.body = {t};
         key.room_tiles = checks::room_tiles(checks::Room::R3);   // #41: the level defense reads trap classes at
         key.cross_portals = defense::POL.cross_portals;
-        // allies_open / own_open stay false: _raw's key for the queen's default room tier (1)
+        // allies_open stays false: _raw's key for the queen's default room tier (1)
         cache.set(key, safety::SafetyVal(std::make_tuple(code, reached)));
         ends.set(t, defense::End{std::vector<int>(static_cast<std::size_t>(steps), N), {}, {t}});
         dist.set(t, d);

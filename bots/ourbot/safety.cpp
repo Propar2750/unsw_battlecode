@@ -64,16 +64,9 @@ PyDict<SafetyKey, SafetyVal, SafetyKey::Hash>& _turn_cache(const mapping::Map& m
 }
 
 // safety.py:101-136. trail counts every goal call (count += 1 first); the count is returned (it stops at need).
-// own_open: a copy of vb with an empty seg (length kept) is searched, never nullptr (that is our real body).
-std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::VirtualBody& vb_in, int head, int now,
-                                  int max_age, int room, bool portals, bool allies_open, bool own_open)
+std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::VirtualBody& vb, int head, int now,
+                                  int max_age, int room, bool portals, bool allies_open)
 {
-    pathfinding::VirtualBody open_vb;
-    if (own_open) {
-        open_vb.length = vb_in.length;
-        open_vb.known_prefix = vb_in.known_prefix;
-    }
-    const pathfinding::VirtualBody& vb = own_open ? open_vb : vb_in;
     const int gap = hp::TRAIL_GAP;
     const int length = vb.length;
     const PyDict<int, int>& seg = vb.seg;
@@ -119,8 +112,8 @@ std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body
 }
 
 // safety.py:158-176. The early returns come before _turn_cache (no reset). The tile goal is the level's.
-// The queen (&pol == &policy::QUEEN) searches with allies_open from tier 2 and own_open at tier 3, keyed apart
-// (SafetyKey::allies_open / own_open); her tier 0 / 1 key equals any other pol's.
+// The queen (&pol == &policy::QUEEN) searches with allies_open from tier 2 (a tier >= 3 is tier 2: no tier 3, spec
+// revision 4), keyed apart (SafetyKey::allies_open); her tier 0 / 1 key equals any other pol's.
 std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now, checks::Room level,
                           const policy::Policy& pol, int tier)
 {
@@ -135,13 +128,11 @@ std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, 
     key.cross_portals = pol.cross_portals;
     const bool queen = &pol == &policy::QUEEN;
     const bool allies_open = queen && tier >= 2;
-    const bool own_open = queen && tier >= 3;
     key.allies_open = allies_open;
-    key.own_open = own_open;
     if (cache.contains(key)) return std::get<std::tuple<int, int>>(cache.get(key));
     const pathfinding::VirtualBody vb(final);
     const std::tuple<int, int> res =
-        _room_search(m, vb, head, now, 0, room, pol.cross_portals, allies_open, own_open);
+        _room_search(m, vb, head, now, 0, room, pol.cross_portals, allies_open);
     cache.set(key, SafetyVal(res));
     return res;
 }
