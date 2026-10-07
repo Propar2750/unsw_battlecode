@@ -12,6 +12,12 @@ Answer to "Which check: find_attack (> to >=), find_trade (> 0 to >= 0), or both
 
 > After that push and test
 
+> Then evaluate if I shd turn both on , one on one off or both off
+
+> Doesn't "nearby" ally come under find_trade?
+
+> Yes findtrade>0. And no push rn
+
 ## Change
 
 1. `attacking::find_attack` (attacking.cpp): candidates are enemy heads with `est_length_min >= my_length` (was `>`).
@@ -34,3 +40,10 @@ Tail attack (`find_tail`'s payoff check and its k cap) is unchanged.
 - **Order unchanged:** kill_queen > tail attack > find_attack > find_trade > chase.
 - **child_sure** (tail attack) still requires the child to see more than k enemy segments. With the new >= it is
   more conservative than the child's find_attack. Left as is.
+
+## Revision (2026-10-07, after the v38 ladder run)
+
+find_trade is back to `> 0`; find_attack stays `>=`. v38 report: `ladder_replays/19642-v38/analysis/push-and-test/report.md`.
+- Zero-payoff trades fired 0.53 per game and lost 1.34 length per ram. We ate 84% of the drops, and the zero needs 100%.
+- find_attack >= is still open. Its new rams are all cases find_trade refused: ally in view but 2+ enemies (6.2 per
+  game, +0.31 per ram) and no ally (5.3 per game, −0.84 per ram). Same-opponent W-L 18-42 → 23-37 (p 0.44).
