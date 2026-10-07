@@ -1,0 +1,9 @@
+{"match": {"id": 1001, "teamAId": 178, "teamBId": 70, "ranked": true, "status": "completed", "winner": "a",
+  "eloChangeA": 12, "eloChangeB": -12, "requestedAt": "2026-10-02T10:00:00.000Z", "completedAt": "2026-10-02T10:05:00.000Z"},
+ "teamAName": "Kaizen", "teamBName": "cheji bt", "teamAElo": 2000, "teamBElo": 2100,
+ "games": [
+  {"id": 1001, "status": "completed", "winner": "a", "hasReplay": true, "mapName": "Autarky"},
+  {"id": 1002, "status": "completed", "winner": "a", "hasReplay": true, "mapName": "Schooltime"},
+  {"id": 1003, "status": "completed", "winner": "b", "hasReplay": true, "mapName": "Portals"},
+  {"id": 1004, "status": "completed", "winner": null, "hasReplay": true, "mapName": "Slithery Fight"},
+  {"id": 1005, "status": "completed", "winner": "a", "hasReplay": true, "mapName": "Prisoners Dilemma"}]}
