@@ -42,7 +42,7 @@ inline int EXPLORE_BLACKLIST_ROUNDS = 20;   // a dead-end refused candidate is s
 inline int EXPLORE_STICKY_MARGIN = 3;   // last round's target is dropped for one this many steps closer; 0 = off
 // C++ only, spec 2026-10-05-explore-probe-blacklist (explorer)
 inline int EXPLORE_PROBE_BLACKLIST_ROUNDS = 10;   // a step the portal probe refuses is skipped this many rounds; 0 = off
-inline int MERGE_ROUNDS = 125;   // hyperparameters.py:52 (75; 125 since plan 2026-10-08-overnight-tuning)
+inline int MERGE_ROUNDS = 50;   // hyperparameters.py:52 (75; 125 in v41, 50 since plan 2026-10-08-overnight-tuning)
 inline int MERGE_TARGET_MAX_AGE = 7;   // hyperparameters.py:53
 inline int MERGE_WALK_MAX_NODES = 200;   // hyperparameters.py:54
 inline int QUEEN_POS_MAX_AGE = 2;   // hyperparameters.py:57

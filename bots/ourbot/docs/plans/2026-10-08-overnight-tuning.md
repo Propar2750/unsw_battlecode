@@ -69,3 +69,14 @@ whether a room change is worth an upload.
 
 A dedicated research agent works out why `safety::split_trapped` (#28) hasn't closed the newborn and no-legal-move
 death gap that why41 found, and proposes improvements. It reports only; nothing is implemented without the user.
+
+## Results log
+
+- **v41 (MERGE_ROUNDS 125), rejected.** Same 10 opponents, games reaching r375: we were eliminated after r375 in
+  8 of 30 against 1 of 52 for v40 (p = 0.001), and ate 61 spawned pearls after r375 against 131. The longest
+  non-queen at r500 didn't move (30.3 vs 30.9). About 80% of merge suicides happen in the first 30 rounds of the
+  window at either value, so a longer window only adds rounds as a ~4-dragon team. Report:
+  ladder_replays/19973-v41/analysis/push-and-test/report.md.
+- **v42 = MERGE_ROUNDS 50** (merge from r450), replacing 125: keeps ~22 eating dragons 25 rounds longer, with 30
+  rounds left for the merge to finish. Edge case: a longest dragon still growing at r500 may end shorter than with
+  75 (v40's longest was 21.5 at r450, 27.8 at r475).
