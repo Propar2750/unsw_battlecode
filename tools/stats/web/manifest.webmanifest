@@ -1,0 +1,14 @@
+{
+  "name": "Kaizen Stats",
+  "short_name": "Kaizen",
+  "description": "Ladder rating, maps and opponents for team Kaizen.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0d2731",
+  "background_color": "#0d2731",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
