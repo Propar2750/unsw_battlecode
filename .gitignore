@@ -29,3 +29,6 @@ arena/results/*
 ladder_replays/*
 !ladder_replays/README.md
 !ladder_replays/CLAUDE.md
+
+# stats site cache (tools/stats)
+tools/stats/stats.db*
