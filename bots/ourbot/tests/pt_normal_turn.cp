@@ -34,7 +34,7 @@ using namespace pt;
 
 namespace {
 
-const int NOW = 325;     // SPLIT_UNTIL_ROUND (325): split rule 1 is off
+const int NOW = 350;     // SPLIT_UNTIL_ROUND (350): split rule 1 is off
 const int EARLY = 20;    // round < SPLIT_UNTIL_ROUND: split rule 1 is on
 
 const std::vector<XY> BODY3{{10, 10}, {10, 11}, {10, 12}};   // head (10, 10) facing north
@@ -272,7 +272,7 @@ PT_TEST(normal_turn__test_defend_queen_before_pearls)
 PT_TEST(normal_turn__test_pearl_when_no_split)
 {
     fresh();
-    auto [ct, m, body] = setup(BODY3, {{10, 8}});   // length 3, round 325: no split rule
+    auto [ct, m, body] = setup(BODY3, {{10, 8}});   // length 3, round 350: no split rule
     CHECK(in(normal_turn::execute_turn(ct, m, body, NOW), {"route", "pearl"}));
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
 }
@@ -395,7 +395,7 @@ PT_TEST(normal_turn__test_first_turn_of_the_game_is_cheap_too)
     // split, so it plans to the pearl 2 north.
     fresh();
     auto [ct, m, body] = setup(BODY3, {{10, 8}});
-    // #41: the view is seen in this turn's round. setup() sees it in round NOW (325); a sprint only walks tiles seen
+    // #41: the view is seen in this turn's round. setup() sees it in round NOW (350); a sprint only walks tiles seen
     // this round, so a round-0 turn plans no step: the route was skipped (RERANK route ... no_step) and the pearl only
     // moved by the step(dirs[0]) override, which the pearl's turn plan replaces (spec 2026-10-06-sprint-checks-41
     // §6.2, §7). The assertions below are unchanged.
@@ -556,7 +556,7 @@ PT_TEST(normal_turn__test_pocket_of_two_is_not_taken)
 
 PT_TEST(normal_turn__test_tagged_takes_the_last_pearl_without_asking_splitting)
 {
-    // control: untagged, the same board splits by rule 1 (length 4, round < 325)
+    // control: untagged, the same board splits by rule 1 (length 4, round < 350)
     fresh();
     {
         auto [ct, m, body] = pocket_setup(IN_4, {{10, 7}});
@@ -592,7 +592,7 @@ PT_TEST(normal_turn__test_tagged_trapped_with_no_pearl_left_does_the_planned_spl
 
 PT_TEST(normal_turn__test_tagged_not_trapped_clears_the_tag_and_runs_the_ordinary_turn)
 {
-    // no pearls, open ground: no route, safe_check is ROOM -> untagged turn, where split rule 1 (round < 325)
+    // no pearls, open ground: no route, safe_check is ROOM -> untagged turn, where split rule 1 (round < 350)
     // gives 2 segments, not the planned split's L - 2 = 3
     fresh();
     const std::vector<XY> body5{{10, 10}, {10, 11}, {10, 12}, {10, 13}, {10, 14}};
