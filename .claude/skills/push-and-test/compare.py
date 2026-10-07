@@ -106,6 +106,11 @@ def main():
     pooled_o = [r for o in both for r in by_o[o]]
     pooled_n = [r for o in both for r in by_n[o]]
     out.append(f"| **all of them** | {wl(pooled_o)} | {wl(pooled_n)} |")
+    # the headline table mixes opponent strength in (challenges go to the top teams); this one doesn't
+    po, pn = metrics(pooled_o), metrics(pooled_n)
+    out += ["", "### The same metrics on those opponents only", "",
+            f"| metric | {names[0]} | {names[1]} |", "|---|---|---|"]
+    out += [f"| {k} | {po[k]} | {pn[k]} |" for k in po]
 
     maps_o, maps_n = (subs.get(i, {}).get("byMap") or {} for i in ids)
     games_n = collections.defaultdict(list)
