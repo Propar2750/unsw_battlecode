@@ -3,6 +3,9 @@
 // turn, adopts the symmetry and keeps the target, then walks to it (act: normal dragons, after the remembered pearl and
 // before explore) for at most TASK_TIME_FACTOR * max(w, h) rounds. The walker is the reverted v29 push walker (tag v29, push.cpp) cut
 // down to one goal, on the #41 movement API. C++ only: no Python counterpart.
+// Spec docs/specs/2026-10-07-child-task-memory.md: the word also carries the sender's birth tile and the team spawn's
+// 8x8 block, and the target skips 8x8 boxes round the targets this process sent, its parent's birth tile and (early)
+// the enemy spawn.
 #pragma once
 #include "helper.hpp"
 #include "mapping.hpp"
@@ -31,6 +34,12 @@ struct Order {
 inline Order outgoing;   // normal_turn sets it on a tail-attack split; send() adds it to the TASK word that round
 inline Order heard_order;   // receive() sets it from the first TASK word when that word has atk = 1 and an on-map tile
 
+// spec 2026-10-07-child-task-memory §Per-process state (reset() clears them too)
+inline int birth = -1;          // our head on the process's first turn (receive); the queen: her start tile
+inline int team_spawn = -1;     // the queen: her start tile; a child: block_centre of the heard spawn block; -1 unknown
+inline int parent_birth = -1;   // the birth tile heard in our own TASK word; -1 none
+inline std::vector<int> sent;   // every target a TASK word of ours carried, in send order (never cleared in a game)
+
 // Puts the state above back to its start values.
 void reset();
 
@@ -58,7 +67,28 @@ int ray_hits_child(const mapping::Map& m, const std::vector<int>& tiles, int k, 
 // The TASK word: mask = candidates (0, symmetry off, is sent as 0b111: no information), the target's (x, y) if
 // target >= 0, else has = 0. order (spec 2026-10-07-tail-attack §4): atk = 1 with its tile's (x, y) and id; nullptr
 // or a target < 0: atk = 0.
-std::uint64_t word(const mapping::Map& m, int candidates, int target, const Order* order = nullptr);
+// spec 2026-10-07-child-task-memory §TASK word: atk = 0 and birth_tile >= 0: born = 1 with ax, ay = birth_tile's
+// (x, y); atk = 1 or birth_tile < 0: born = 0 (a tail-attack word never carries the birth tile). spawn_tile >= 0:
+// spawn_known = 1, sbx = x / 8, sby = y / 8 (its 8x8 block); else spawn_known = sbx = sby = 0.
+std::uint64_t word(const mapping::Map& m, int candidates, int target, const Order* order = nullptr,
+                   int birth_tile = -1, int spawn_tile = -1);
+
+// spec 2026-10-07-child-task-memory §Per-process state: the centre tile of 8x8 block (bx, by),
+// (min(8 bx + 4, w - 1), min(8 by + 4, h - 1)), so fogclusters::in_box round it is the block (a block cut short by
+// the map's right or bottom edge: the clipped centre's box also takes the column or row before the block). bx or
+// by < 0: -1.
+int block_centre(const mapping::Map& m, int bx, int by);
+
+// spec 2026-10-07-child-task-memory §Boxes 3: the enemy spawn box centres, mirror_idx(m, c, spawn) for every
+// symmetry c (0..2, in order) whose bit is set in candidates (0 = symmetry off: all three): one when resolved, up to
+// three before. None when now >= hp::ENEMY_IGNORE_ROUNDS or spawn < 0 (team spawn unknown). Not deduplicated (two
+// symmetries can mirror spawn onto the same tile; the box drops its points once).
+std::vector<int> enemy_boxes(const mapping::Map& m, int spawn, int candidates, int now);
+
+// spec 2026-10-07-child-task-memory §Boxes: the excluded box centres for a send in round now: every tile in sent
+// (in order), parent_birth if >= 0, then enemy_boxes(m, team_spawn, symmetry::sym.candidates, now). Reads the
+// per-process state above; empty when nothing was sent, no parent birth tile was heard and no enemy box applies.
+std::vector<int> excluded_boxes(const mapping::Map& m, int now);
 
 // main.cpp, after body.predict and the intel / probe send (spec §3c): if hp::CHILD_TASK and this turn's action
 // (body.last_action, so every split path counts: rule 1, pocket, POCKET, HEAD, queen) was a split of k, send the TASK
@@ -71,6 +101,11 @@ std::uint64_t word(const mapping::Map& m, int candidates, int target, const Orde
 // spec 2026-10-07-tail-attack §4: when outgoing.round == now the word carries that order, and it is sent even with
 // hp::CHILD_TASK off (then has = 0: no fog target is computed, no "TASK map" line; DEBUG also "TAIL sent <slots> <id>
 // <x,y>").
+// spec 2026-10-07-child-task-memory: the target skips excluded_boxes(m, now) (all fog boxed: has = 0); the word
+// carries word()'s birth = birth and spawn = team_spawn (also with hp::CHILD_TASK off). A sent word with a target
+// appends it to sent; a miss or has = 0 records nothing. DEBUG (hp::CHILD_TASK only), after "TASK sent": "TASK boxes
+// <n sent before this one> <parent x,y|none> <spawn x,y|none> <enemy box centres x,y;x,y|-> <points before> <points
+// after>".
 bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 
 // main.cpp, between m.update and symmetry::sym.update, every turn; only the process's first call does anything (later
@@ -81,6 +116,11 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
 // Not gated by hp::CHILD_TASK (with it off no parent sends one).
 // spec 2026-10-07-tail-attack §5: that word's atk = 1 with ax < w and ay < h: heard_order = {now, m.idx(ax, ay), aid},
 // DEBUG "TAIL heard <id> <x,y>".
+// spec 2026-10-07-child-task-memory: first, birth = our head (ct.get_position()), and the queen (policy::for_id:
+// id <= 1) sets team_spawn = birth. From the word: born = 1 (so atk = 0) with ax < w and ay < h: parent_birth =
+// m.idx(ax, ay) (off the map: none); spawn_known = 1: a child's team_spawn = block_centre(sbx, sby) (spawn_known = 0:
+// -1; the queen keeps her own). No TASK word: parent_birth = team_spawn = -1 for a child. "TASK heard" gains
+// "<birth x,y|none> <spawn x,y|none>" (as heard: the parent's birth tile, the heard block's centre).
 void receive(unswbc::Controller& ct, const mapping::Map& m, int now);
 
 // A portal rule crossing (v29 push::Crossing): the path (BFS steps, then the crossing direction), the tile it is

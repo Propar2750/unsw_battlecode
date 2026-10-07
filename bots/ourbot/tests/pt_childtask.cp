@@ -1,5 +1,6 @@
 // Tests for childtask.cpp (spec docs/specs/2026-10-06-child-task.md §3-5): the facing / send direction, the TASK
-// word, the child's first-turn receive and the walker.
+// word, the child's first-turn receive and the walker; spec 2026-10-07-child-task-memory: birth / spawn in the word,
+// the excluded boxes and the per-process memory.
 #include "check.hh"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
@@ -8,6 +9,7 @@
 #include "communication.hpp"
 #include "config.hpp"
 #include "enemy_length.hpp"
+#include "fogclusters.hpp"
 #include "hyperparameters.hpp"
 #include "mapping.hpp"
 #include "pathfinding.hpp"
@@ -227,7 +229,7 @@ PT_TEST(childtask__send_on_every_slot_whose_ray_hits)
     // the DEBUG map: 12 rows of 3 hex digits; the one unexplored tile (10, 10) is bit 2 of row 10's last digit
     std::string rows;
     for (int y = 0; y < 12; ++y) rows += std::string(y ? "/" : "") + (y == 10 ? "002" : "000");
-    CHECK_EQ(ct.logs, (Strs{"TASK sent NS 10,10 5", "TASK map 12 12 1 1 " + rows}));
+    CHECK_EQ(ct.logs, (Strs{"TASK sent NS 10,10 5", "TASK boxes 0 none none - 1 1", "TASK map 12 12 1 1 " + rows}));
 }
 
 PT_TEST(childtask__send_only_on_hitting_slots_and_no_fog_sends_no_target)
@@ -323,7 +325,7 @@ PT_TEST(childtask__receive_ands_the_mask_and_keeps_the_target)
     CHECK_EQ(symmetry::sym.candidates, 0b010);
     CHECK_EQ(childtask::target, m.idx(9, 4));
     CHECK_EQ(childtask::birth_round, NOW);
-    CHECK_EQ(ct.logs, (Strs{"TASK heard 6 9,4"}));
+    CHECK_EQ(ct.logs, (Strs{"TASK heard 6 9,4 none none"}));
     // a one-bit mask resolves in this turn's sym.update
     symmetry::sym.update(m, NOW);
     CHECK_EQ(symmetry::sym.resolved(), symmetry::FLIP_TB);
@@ -341,7 +343,7 @@ PT_TEST(childtask__receive_a_contradicting_mask_keeps_our_own)
     CHECK_EQ(symmetry::sym.candidates, 0b011);
     CHECK_EQ(childtask::target, -1);   // has = 0
     CHECK_EQ(childtask::birth_round, -1);
-    CHECK_EQ(ct.logs, (Strs{"TASK heard 4 none"}));
+    CHECK_EQ(ct.logs, (Strs{"TASK heard 4 none none none"}));
 }
 
 PT_TEST(childtask__receive_first_turn_only)
@@ -824,7 +826,7 @@ PT_TEST(childtask__receive_keeps_the_order)
     CHECK_EQ(childtask::heard_order.round, NOW);
     CHECK_EQ(childtask::heard_order.target, m.idx(9, 4));
     CHECK_EQ(childtask::heard_order.id, 300);
-    CHECK_EQ(ct.logs, (Strs{"TASK heard 7 none", "TAIL heard 300 9,4"}));
+    CHECK_EQ(ct.logs, (Strs{"TASK heard 7 none none none", "TAIL heard 300 9,4"}));
 }
 
 PT_TEST(childtask__receive_no_order_and_an_order_off_the_map)
@@ -842,4 +844,338 @@ PT_TEST(childtask__receive_no_order_and_an_order_off_the_map)
     ct.sonar_in = {comm::encode_task(0b111, false, 0, 0, true, 40, 3, 9)};   // x 40 off a 12-wide map
     childtask::receive(ct, m, NOW);
     CHECK_EQ(childtask::heard_order.round, -1);
+}
+
+// ---- target memory (spec 2026-10-07-child-task-memory) ----
+
+namespace {
+// The north-facing length-4 body (5, 8) .. (5, 5) split 2: the S tail slot always hits the child.
+const std::vector<std::pair<int, int>> SPLIT4{{5, 8}, {5, 7}, {5, 6}, {5, 5}};
+}  // namespace
+
+PT_TEST(childtask__memory_defaults)
+{
+    CHECK_EQ(hp::ENEMY_IGNORE_ROUNDS, 75);
+    CHECK_EQ(childtask::birth, -1);
+    CHECK_EQ(childtask::team_spawn, -1);
+    CHECK_EQ(childtask::parent_birth, -1);
+    CHECK(childtask::sent.empty());
+    childtask::birth = childtask::team_spawn = childtask::parent_birth = 3;
+    childtask::sent = {1, 2};
+    childtask::reset();
+    CHECK_EQ(childtask::birth, -1);
+    CHECK_EQ(childtask::team_spawn, -1);
+    CHECK_EQ(childtask::parent_birth, -1);
+    CHECK(childtask::sent.empty());
+}
+
+PT_TEST(childtask__word_carries_birth_and_spawn_block)
+{
+    const mapping::Map m = seen_board(30, 30);
+    // atk 0: born with the birth tile in ax, ay; spawn (13, 20) is block (1, 2)
+    auto t = std::get<comm::TaskMsg>(
+        *comm::decode(childtask::word(m, 0b010, m.idx(7, 3), nullptr, m.idx(25, 4), m.idx(13, 20))));
+    CHECK(t.has);
+    CHECK(!t.atk);
+    CHECK(t.born);
+    CHECK_EQ(t.ax, 25);
+    CHECK_EQ(t.ay, 4);
+    CHECK(t.spawn_known);
+    CHECK_EQ(t.sbx, 1);
+    CHECK_EQ(t.sby, 2);
+    // no birth, no spawn
+    t = std::get<comm::TaskMsg>(*comm::decode(childtask::word(m, 0b010, -1)));
+    CHECK(!t.born);
+    CHECK_EQ(t.ax, 0);
+    CHECK_EQ(t.ay, 0);
+    CHECK(!t.spawn_known);
+    CHECK_EQ(t.sbx, 0);
+    CHECK_EQ(t.sby, 0);
+    // atk 1: the order's tile in ax, ay, born = 0; the spawn still rides
+    const childtask::Order o{NOW, m.idx(9, 4), 300};
+    t = std::get<comm::TaskMsg>(*comm::decode(childtask::word(m, 0b010, -1, &o, m.idx(25, 4), m.idx(29, 29))));
+    CHECK(t.atk);
+    CHECK(!t.born);
+    CHECK_EQ(t.ax, 9);
+    CHECK_EQ(t.ay, 4);
+    CHECK_EQ(t.aid, 300);
+    CHECK(t.spawn_known);
+    CHECK_EQ(t.sbx, 3);
+    CHECK_EQ(t.sby, 3);
+}
+
+PT_TEST(childtask__block_centre_and_its_box)
+{
+    const mapping::Map m = seen_board(30, 30);
+    const int c = childtask::block_centre(m, 1, 2);
+    CHECK_EQ(c, m.idx(12, 20));
+    int n = 0;   // its box is the block x 8..15, y 16..23
+    for (int i = 0; i < m.n; ++i)
+        if (fogclusters::in_box(m, c, i)) {
+            ++n;
+            CHECK(i % m.w / 8 == 1 && i / m.w / 8 == 2);
+        }
+    CHECK_EQ(n, 64);
+    CHECK_EQ(childtask::block_centre(m, 3, 3), m.idx(28, 28));   // 8 * 3 + 4 = 28 <= w - 1: not clipped
+    CHECK_EQ(childtask::block_centre(m, -1, 0), -1);
+    const mapping::Map s = seen_board(12, 12);
+    CHECK_EQ(childtask::block_centre(s, 1, 1), s.idx(11, 11));   // block 8..11: the clipped box is x, y 7..11
+}
+
+PT_TEST(childtask__enemy_boxes_per_candidate_and_only_early)
+{
+    const mapping::Map m = seen_board(30, 20);
+    const int spawn = m.idx(2, 3);
+    const int lr = m.idx(27, 3), tb = m.idx(2, 16), rot = m.idx(27, 16);
+    CHECK_EQ(childtask::enemy_boxes(m, spawn, 1 << symmetry::FLIP_LR, 0), (std::vector<int>{lr}));   // resolved
+    CHECK_EQ(childtask::enemy_boxes(m, spawn, 1 << symmetry::ROT180, 74), (std::vector<int>{rot}));
+    CHECK_EQ(childtask::enemy_boxes(m, spawn, 0b110, 10), (std::vector<int>{tb, rot}));            // unresolved
+    CHECK_EQ(childtask::enemy_boxes(m, spawn, 0b111, 10), (std::vector<int>{lr, tb, rot}));
+    CHECK_EQ(childtask::enemy_boxes(m, spawn, 0, 10), (std::vector<int>{lr, tb, rot}));             // off: all three
+    CHECK(childtask::enemy_boxes(m, spawn, 0b111, 75).empty());                                    // now >= 75
+    CHECK(childtask::enemy_boxes(m, -1, 0b111, 10).empty());                                       // spawn unknown
+    hp::ENEMY_IGNORE_ROUNDS = 0;
+    CHECK(childtask::enemy_boxes(m, spawn, 0b111, 0).empty());
+}
+
+PT_TEST(childtask__excluded_boxes_sent_then_parent_then_enemy)
+{
+    const mapping::Map m = seen_board(30, 20);
+    CHECK(childtask::excluded_boxes(m, 10).empty());   // fresh: nothing
+    childtask::sent = {m.idx(10, 10), m.idx(4, 4)};
+    childtask::parent_birth = m.idx(1, 1);
+    childtask::team_spawn = m.idx(2, 3);
+    symmetry::sym.candidates = 1 << symmetry::FLIP_TB;
+    CHECK_EQ(childtask::excluded_boxes(m, 10),
+             (std::vector<int>{m.idx(10, 10), m.idx(4, 4), m.idx(1, 1), m.idx(2, 16)}));
+    CHECK_EQ(childtask::excluded_boxes(m, 75), (std::vector<int>{m.idx(10, 10), m.idx(4, 4), m.idx(1, 1)}));
+}
+
+PT_TEST(childtask__send_records_only_a_sent_target_and_the_next_skips_its_box)
+{
+    // fog: a 12 x 12 block (36 points) on a 30 x 30 board
+    FakeCt ct(30, 30, {5, 5}, 4);
+    std::vector<std::pair<int, int>> fog;
+    for (int y = 14; y < 26; ++y)
+        for (int x = 14; x < 26; ++x) fog.push_back({x, y});
+    const mapping::Map m = seen_board(30, 30, fog);
+    CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    CHECK_EQ(childtask::sent.size(), std::size_t{1});
+    const int first = childtask::sent.at(0);
+    CHECK(sonars(ct).at(0).msg.has);
+    CHECK_EQ(m.idx(sonars(ct).at(0).msg.x, sonars(ct).at(0).msg.y), first);
+    // a miss (the bent cut: no ray hits) records nothing
+    CHECK(!childtask::send(ct, m, split_body(tiles(m, {{4, 7}, {5, 7}, {5, 6}, {5, 5}}), 1), NOW));
+    CHECK_EQ(childtask::sent.size(), std::size_t{1});
+    // the next send skips box(first)
+    ct.sent.clear();
+    config::DEBUG = true;
+    CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    CHECK_EQ(childtask::sent.size(), std::size_t{2});
+    CHECK(!fogclusters::in_box(m, first, childtask::sent.at(1)));
+    CHECK_EQ(ct.logs.at(1).rfind("TASK boxes 1 none none - 36 ", 0), std::size_t{0});
+}
+
+PT_TEST(childtask__send_no_target_records_nothing)
+{
+    // nothing unexplored: has = 0, nothing recorded
+    {
+        FakeCt ct(12, 12, {5, 5}, 4);
+        const mapping::Map m = seen_board(12, 12);
+        CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), NOW));
+        CHECK(childtask::sent.empty());
+    }
+    // the child task off (a tail-attack order still sends): no target, nothing recorded
+    pt::reset();
+    FakeCt ct(12, 12, {5, 5}, 4);
+    const mapping::Map m = seen_board(12, 12, {{10, 10}});
+    hp::CHILD_TASK = false;
+    childtask::outgoing = childtask::Order{NOW, m.idx(5, 10), 77};
+    CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    CHECK(childtask::sent.empty());
+}
+
+PT_TEST(childtask__send_all_fog_boxed_sends_no_target)
+{
+    // fog (20..23, 20..23): 4 points, all inside the box of any one of them
+    FakeCt ct(30, 30, {5, 5}, 4);
+    std::vector<std::pair<int, int>> fog;
+    for (int y = 20; y < 24; ++y)
+        for (int x = 20; x < 24; ++x) fog.push_back({x, y});
+    const mapping::Map m = seen_board(30, 30, fog);
+    CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    CHECK_EQ(childtask::sent.size(), std::size_t{1});
+    ct.sent.clear();
+    config::DEBUG = true;
+    CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), NOW));   // still sent: the symmetry, no target
+    for (const auto& x : sonars(ct)) CHECK(!x.msg.has);
+    CHECK_EQ(childtask::sent.size(), std::size_t{1});
+    CHECK_EQ(ct.logs.at(0), std::string("TASK sent NS none 7"));
+    CHECK_EQ(ct.logs.at(1), std::string("TASK boxes 1 none none - 4 0"));
+}
+
+PT_TEST(childtask__send_skips_the_parent_birth_box)
+{
+    // fog: two 4-point blobs; the parent's birth box covers the one the target would be in
+    FakeCt ct(30, 30, {5, 5}, 4);
+    const mapping::Map m = seen_board(30, 30, {{20, 20}, {22, 20}, {20, 22}, {22, 22}, {0, 20}});
+    hp::TASK_K = 1;
+    CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    const int unboxed = childtask::sent.at(0);
+    CHECK(unboxed % m.w >= 20);
+    pt::reset();
+    FakeCt ct2(30, 30, {5, 5}, 4);
+    hp::TASK_K = 1;
+    childtask::parent_birth = m.idx(21, 21);
+    config::DEBUG = true;
+    CHECK(childtask::send(ct2, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    CHECK_EQ(childtask::sent.at(0), m.idx(0, 20));
+    CHECK_EQ(ct2.logs.at(1), std::string("TASK boxes 0 21,21 none - 5 1"));
+}
+
+PT_TEST(childtask__send_skips_the_enemy_spawn_box_only_before_ignore_rounds)
+{
+    // our team spawn (2, 2); FLIP_LR resolved: the enemy's is (27, 2), its box x 23..29, y 0..5 holds the 9-point
+    // fog blob; a lone fog point (0, 20) is the only other. Their mirrors (odd x: never points) are fog too, so the
+    // resolved symmetry keeps them.
+    std::vector<std::pair<int, int>> fog{{0, 20}, {29, 20}};
+    for (int y = 0; y < 6; ++y)
+        for (int x = 24; x < 30; ++x) fog.push_back({x, y});
+    for (int y : {0, 2, 4})
+        for (int x : {1, 3, 5}) fog.push_back({x, y});
+    for (int now : {50, 74, 75}) {
+        pt::reset();
+        FakeCt ct(30, 30, {5, 5}, 4);
+        const mapping::Map m = seen_board(30, 30, fog, now);
+        symmetry::sym.candidates = 1 << symmetry::FLIP_LR;
+        childtask::team_spawn = m.idx(2, 2);
+        config::DEBUG = true;
+        CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), now));
+        if (now < 75) {
+            CHECK_EQ(childtask::sent.at(0), m.idx(0, 20));
+            CHECK_EQ(ct.logs.at(1), std::string("TASK boxes 0 none 2,2 27,2 10 1"));
+        } else {
+            CHECK(childtask::sent.at(0) % m.w >= 24);
+            CHECK_EQ(ct.logs.at(1), std::string("TASK boxes 0 none 2,2 - 10 10"));
+        }
+    }
+    // unresolved (FLIP_LR or ROT180): both mirrors boxed; ROT180's (27, 27) holds no fog here
+    pt::reset();
+    FakeCt ct(30, 30, {5, 5}, 4);
+    const mapping::Map m = seen_board(30, 30, fog, 50);
+    symmetry::sym.candidates = (1 << symmetry::FLIP_LR) | (1 << symmetry::ROT180);
+    childtask::team_spawn = m.idx(2, 2);
+    config::DEBUG = true;
+    CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), 50));
+    CHECK_EQ(ct.logs.at(1), std::string("TASK boxes 0 none 2,2 27,2;27,27 10 1"));
+    // symmetry off (candidates 0): all three
+    pt::reset();
+    FakeCt ct3(30, 30, {5, 5}, 4);
+    symmetry::sym.candidates = 0;
+    childtask::team_spawn = m.idx(2, 2);
+    config::DEBUG = true;
+    CHECK(childtask::send(ct3, m, split_body(tiles(m, SPLIT4), 2), 50));
+    CHECK_EQ(ct3.logs.at(1), std::string("TASK boxes 0 none 2,2 27,2;2,27;27,27 10 1"));
+}
+
+PT_TEST(childtask__send_carries_our_birth_and_spawn_also_with_child_task_off)
+{
+    FakeCt ct(30, 30, {5, 5}, 4);
+    const mapping::Map m = seen_board(30, 30);
+    childtask::birth = m.idx(5, 9);
+    childtask::team_spawn = m.idx(17, 9);
+    hp::CHILD_TASK = false;
+    childtask::outgoing = childtask::Order{NOW, m.idx(5, 10), 77};
+    CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    for (const auto& x : sonars(ct)) {
+        CHECK(x.msg.atk);     // the order wins ax, ay: no birth tile
+        CHECK(!x.msg.born);
+        CHECK(x.msg.spawn_known);
+        CHECK_EQ(x.msg.sbx, 2);
+        CHECK_EQ(x.msg.sby, 1);
+    }
+    pt::reset();
+    FakeCt ct2(30, 30, {5, 5}, 4);
+    childtask::birth = m.idx(5, 9);   // a child that heard no TASK: no spawn
+    CHECK(childtask::send(ct2, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    for (const auto& x : sonars(ct2)) {
+        CHECK(x.msg.born);
+        CHECK_EQ(x.msg.ax, 5);
+        CHECK_EQ(x.msg.ay, 9);
+        CHECK(!x.msg.spawn_known);
+    }
+}
+
+PT_TEST(childtask__receive_child_keeps_birth_parent_birth_and_spawn_block)
+{
+    FakeCt ct(30, 30, {7, 9}, 3, 5);   // id 5: not the queen
+    const mapping::Map m = seen_board(30, 30);
+    ct.sonar_in = {childtask::word(m, 0b111, m.idx(9, 4), nullptr, m.idx(20, 21), m.idx(13, 20))};
+    config::DEBUG = true;
+    childtask::receive(ct, m, NOW);
+    CHECK_EQ(childtask::birth, m.idx(7, 9));
+    CHECK_EQ(childtask::parent_birth, m.idx(20, 21));
+    CHECK_EQ(childtask::team_spawn, m.idx(12, 20));   // the centre of block (1, 2)
+    CHECK(childtask::sent.empty());                    // a child does not inherit its parent's sent
+    CHECK_EQ(ct.logs, (Strs{"TASK heard 7 9,4 20,21 12,20"}));
+}
+
+PT_TEST(childtask__receive_child_with_no_task_or_an_order_word)
+{
+    {
+        FakeCt ct(30, 30, {7, 9}, 3, 5);
+        const mapping::Map m = seen_board(30, 30);
+        childtask::receive(ct, m, 10);
+        CHECK_EQ(childtask::birth, m.idx(7, 9));
+        CHECK_EQ(childtask::parent_birth, -1);
+        CHECK_EQ(childtask::team_spawn, -1);
+        CHECK(childtask::excluded_boxes(m, 10).empty());   // no parent box, no enemy boxes
+    }
+    // a tail-attack word: ax, ay are the order, no parent birth; the spawn still counts
+    pt::reset();
+    FakeCt ct(30, 30, {7, 9}, 3, 5);
+    const mapping::Map m = seen_board(30, 30);
+    const childtask::Order o{NOW, m.idx(9, 4), 300};
+    ct.sonar_in = {childtask::word(m, 0b111, -1, &o, m.idx(20, 21), m.idx(13, 20))};
+    config::DEBUG = true;
+    childtask::receive(ct, m, NOW);
+    CHECK_EQ(childtask::parent_birth, -1);
+    CHECK_EQ(childtask::team_spawn, m.idx(12, 20));
+    CHECK_EQ(ct.logs, (Strs{"TASK heard 7 none none 12,20", "TAIL heard 300 9,4"}));
+    // spawn unknown in the word: -1
+    pt::reset();
+    FakeCt ct2(30, 30, {7, 9}, 3, 5);
+    ct2.sonar_in = {childtask::word(m, 0b111, -1, nullptr, m.idx(20, 21), -1)};
+    childtask::receive(ct2, m, NOW);
+    CHECK_EQ(childtask::parent_birth, m.idx(20, 21));
+    CHECK_EQ(childtask::team_spawn, -1);
+}
+
+PT_TEST(childtask__receive_birth_tile_off_the_map_is_none)
+{
+    FakeCt ct(12, 12, {5, 5}, 3, 5);
+    const mapping::Map m = seen_board(12, 12);
+    ct.sonar_in = {comm::encode_task(0b111, false, 0, 0, false, 40, 3, 0, true, false, 0, 0)};
+    childtask::receive(ct, m, NOW);
+    CHECK_EQ(childtask::parent_birth, -1);
+}
+
+PT_TEST(childtask__receive_queen_spawn_is_her_start_tile)
+{
+    for (int id : {0, 1}) {
+        pt::reset();
+        FakeCt ct(30, 30, {3, 4}, 3, id);
+        const mapping::Map m = seen_board(30, 30);
+        childtask::receive(ct, m, 0);   // no TASK word
+        CHECK_EQ(childtask::birth, m.idx(3, 4));
+        CHECK_EQ(childtask::team_spawn, m.idx(3, 4));
+        CHECK_EQ(childtask::parent_birth, -1);
+    }
+    // a heard spawn block does not replace hers
+    pt::reset();
+    FakeCt ct(30, 30, {3, 4}, 3, 0);
+    const mapping::Map m = seen_board(30, 30);
+    ct.sonar_in = {childtask::word(m, 0b111, -1, nullptr, -1, m.idx(13, 20))};
+    childtask::receive(ct, m, 0);
+    CHECK_EQ(childtask::team_spawn, m.idx(3, 4));
 }

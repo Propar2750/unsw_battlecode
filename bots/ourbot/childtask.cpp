@@ -1,4 +1,4 @@
-// The child task. Spec docs/specs/2026-10-06-child-task.md §3-5.
+// The child task. Spec docs/specs/2026-10-06-child-task.md §3-5; target memory: spec 2026-10-07-child-task-memory.
 #include "childtask.hpp"
 #include "checks.hpp"
 #include "communication.hpp"
@@ -7,6 +7,7 @@
 #include "hyperparameters.hpp"
 #include "movement.hpp"
 #include "pathfinding.hpp"
+#include "policy.hpp"
 #include "portalprobe.hpp"
 #include "probable.hpp"
 #include "safety.hpp"
@@ -42,6 +43,14 @@ std::string fog_hex(const mapping::Map& m, int resolved)
         }
     }
     return out;
+}
+
+// "x,y;x,y" of the tiles, "-" if none (DEBUG "TASK boxes")
+std::string tiles_str(const mapping::Map& m, const std::vector<int>& ts)
+{
+    std::string s;
+    for (std::size_t i = 0; i < ts.size(); ++i) s += (i ? ";" : "") + m.xy_str(ts[i]);
+    return s.empty() ? "-" : s;
 }
 
 // "a,b,c" of the cluster sizes, "-" if none
@@ -82,6 +91,10 @@ void reset()
     retargets = 0;
     outgoing = Order{};
     heard_order = Order{};
+    birth = -1;
+    team_spawn = -1;
+    parent_birth = -1;
+    sent.clear();
 }
 
 int facing(const mapping::Map& m, const std::vector<int>& body)
@@ -131,15 +144,45 @@ int ray_hits_child(const mapping::Map& m, const std::vector<int>& tiles, int k, 
     return mask;
 }
 
-std::uint64_t word(const mapping::Map& m, int candidates, int t, const Order* order)
+std::uint64_t word(const mapping::Map& m, int candidates, int t, const Order* order, int birth_tile, int spawn_tile)
 {
     const int mask = candidates == 0 ? 0b111 : candidates;
     const bool atk = order != nullptr && order->target >= 0;   // spec 2026-10-07-tail-attack §4
-    const int ax = atk ? order->target % m.w : 0;
-    const int ay = atk ? order->target / m.w : 0;
+    // spec 2026-10-07-child-task-memory: without an order, ax, ay carry our birth tile
+    const bool born = !atk && birth_tile >= 0;
+    const int a = atk ? order->target : born ? birth_tile : -1;
+    const int ax = a >= 0 ? a % m.w : 0;
+    const int ay = a >= 0 ? a / m.w : 0;
     const int aid = atk ? order->id : 0;
-    if (t < 0) return communication::encode_task(mask, false, 0, 0, atk, ax, ay, aid);
-    return communication::encode_task(mask, true, t % m.w, t / m.w, atk, ax, ay, aid);
+    const bool spawn = spawn_tile >= 0;
+    const int sbx = spawn ? spawn_tile % m.w / fogclusters::TASK_BOX : 0;
+    const int sby = spawn ? spawn_tile / m.w / fogclusters::TASK_BOX : 0;
+    if (t < 0) return communication::encode_task(mask, false, 0, 0, atk, ax, ay, aid, born, spawn, sbx, sby);
+    return communication::encode_task(mask, true, t % m.w, t / m.w, atk, ax, ay, aid, born, spawn, sbx, sby);
+}
+
+int block_centre(const mapping::Map& m, int bx, int by)
+{
+    if (bx < 0 || by < 0) return -1;
+    const int side = fogclusters::TASK_BOX, half = side / 2;
+    return m.idx(std::min(side * bx + half, m.w - 1), std::min(side * by + half, m.h - 1));
+}
+
+std::vector<int> enemy_boxes(const mapping::Map& m, int spawn, int candidates, int now)
+{
+    std::vector<int> out;
+    if (now >= hp::ENEMY_IGNORE_ROUNDS || spawn < 0) return out;
+    for (int c = 0; c < 3; ++c)
+        if (candidates == 0 || (candidates & (1 << c)) != 0) out.push_back(symmetry::mirror_idx(m, c, spawn));
+    return out;
+}
+
+std::vector<int> excluded_boxes(const mapping::Map& m, int now)
+{
+    std::vector<int> out = sent;
+    if (parent_birth >= 0) out.push_back(parent_birth);
+    for (int c : enemy_boxes(m, team_spawn, symmetry::sym.candidates, now)) out.push_back(c);
+    return out;
 }
 
 bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
@@ -153,19 +196,24 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
         return false;
     }
     fogclusters::Target t;
-    if (hp::CHILD_TASK) t = fogclusters::target(m, symmetry::sym.resolved());
-    const std::uint64_t w = word(m, symmetry::sym.candidates, t.tile, order ? &outgoing : nullptr);
+    if (hp::CHILD_TASK) t = fogclusters::target(m, symmetry::sym.resolved(), excluded_boxes(m, now));
+    const std::uint64_t w = word(m, symmetry::sym.candidates, t.tile, order ? &outgoing : nullptr, birth, team_spawn);
     std::string names;
     for (int d = 0; d < 4; ++d)
         if (slots & (1 << d)) {
             ct.send_sonar(movement::DIRS[static_cast<std::size_t>(d)], w);
             names += "NESW"[d];
         }
+    const int n_sent = static_cast<int>(sent.size());   // the boxes this target skipped (DEBUG)
+    if (t.tile >= 0) sent.push_back(t.tile);   // spec 2026-10-07-child-task-memory: only a sent word with a target
     const int mask = symmetry::sym.candidates == 0 ? 0b111 : symmetry::sym.candidates;
     if (config::DEBUG) {
         ct.output_log("TASK sent", names, xy_or_none(m, t.tile), mask);
-        if (hp::CHILD_TASK)
+        if (hp::CHILD_TASK) {
+            ct.output_log("TASK boxes", n_sent, xy_or_none(m, parent_birth), xy_or_none(m, team_spawn),
+                          tiles_str(m, enemy_boxes(m, team_spawn, symmetry::sym.candidates, now)), t.before, t.after);
             ct.output_log("TASK map", m.w, m.h, t.k, sizes_str(t.sizes), fog_hex(m, symmetry::sym.resolved()));
+        }
         if (order) ct.output_log("TAIL sent", names, outgoing.id, xy_or_none(m, outgoing.target));
     }
     return true;
@@ -175,6 +223,11 @@ void receive(unswbc::Controller& ct, const mapping::Map& m, int now)
 {
     if (listened) return;
     listened = true;
+    // spec 2026-10-07-child-task-memory: our birth tile; the queen's is the team spawn
+    const unswbc::Position pos = ct.get_position();
+    birth = m.idx(pos.x, pos.y);
+    const bool queen = &policy::for_id(ct.get_id()) == &policy::QUEEN;
+    if (queen) team_spawn = birth;
     for (std::uint64_t w : ct.get_sonar_messages()) {
         const std::optional<communication::Decoded> dec = communication::decode(w);
         if (!dec || !std::holds_alternative<communication::TaskMsg>(*dec)) continue;
@@ -186,7 +239,12 @@ void receive(unswbc::Controller& ct, const mapping::Map& m, int now)
             heard = target;
             birth_round = now;
         }
-        if (config::DEBUG) ct.output_log("TASK heard", msg.mask, xy_or_none(m, target));
+        if (msg.born && msg.ax < m.w && msg.ay < m.h) parent_birth = m.idx(msg.ax, msg.ay);   // off the map: none
+        const int spawn = msg.spawn_known ? block_centre(m, msg.sbx, msg.sby) : -1;
+        if (!queen) team_spawn = spawn;
+        if (config::DEBUG)
+            ct.output_log("TASK heard", msg.mask, xy_or_none(m, target), xy_or_none(m, parent_birth),
+                          xy_or_none(m, spawn));
         if (msg.atk && msg.ax < m.w && msg.ay < m.h) {   // spec 2026-10-07-tail-attack §5
             heard_order = Order{now, m.idx(msg.ax, msg.ay), msg.aid};
             if (config::DEBUG) ct.output_log("TAIL heard", heard_order.id, xy_or_none(m, heard_order.target));
