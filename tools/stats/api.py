@@ -11,6 +11,7 @@ import threading
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PULL = os.path.join(ROOT, ".claude", "skills", "ladder-pull", "pull.py")
 
+API_TIMEOUT = 45
 _lock = threading.Lock()
 _pull = None
 
@@ -36,6 +37,8 @@ def _load_pull():
             spec.loader.exec_module(mod)
         except (SystemExit, FileNotFoundError):
             raise KeyMissing(f"BC_API_KEY not set (env or {os.path.join(ROOT, '.env')})") from None
+        # The API sometimes takes 20-25 s on /submissions and /battles; pull.py's 8 s would time out every try.
+        mod.API_TIMEOUT = API_TIMEOUT
         _pull = mod
         return mod
 
