@@ -71,11 +71,8 @@ std::tuple<int, int, int, int> seeded_choose(const mapping::Map& m,
         key.body = {t};
         key.room_tiles = checks::room_tiles(checks::Room::R3);   // #41: the level defense reads trap classes at
         key.cross_portals = defense::POL.cross_portals;
-        for (int tier = 1; tier <= 3; ++tier) {   // the same class at every room tier: rank follows the class
-            key.allies_open = tier >= 2;           // _raw's key for the queen at this tier
-            key.own_open = tier == 3;
-            cache.set(key, safety::SafetyVal(std::make_tuple(code, reached)));
-        }
+        // allies_open / own_open stay false: _raw's key for the queen's default room tier (1)
+        cache.set(key, safety::SafetyVal(std::make_tuple(code, reached)));
         ends.set(t, defense::End{std::vector<int>(static_cast<std::size_t>(steps), N), {}, {t}});
         dist.set(t, d);
     }
@@ -248,9 +245,9 @@ PT_TEST(defense__test_debug_line)
     CHECK(!ct.logs.empty());
     if (ct.logs.empty()) return;
     // defense-r05: N (see test_hides_on_a_safe_tile); an unflagged end's dist is NO_REACH (6). Her trail gives
-    // N room before 40 tiles, at room tier 1 (rank 1). Every end is checked (3), none is dead.
+    // N room before 40 tiles. Every end is checked (3), none is dead.
     CHECK_EQ(ct.logs.back(), "DEFENSE " + std::to_string(NOW) + " " + std::to_string(m.idx(10, 9)) +
-                                 " safe=1 trap=ROOM rank=1 reached=32 dist=6 steps=1 checked=3 dead=0");
+                                 " safe=1 trap=ROOM reached=32 dist=6 steps=1 checked=3 dead=0");
 }
 
 // --- sonar reports (spec docs/specs/2026-10-02-sonar.md §6) ---
