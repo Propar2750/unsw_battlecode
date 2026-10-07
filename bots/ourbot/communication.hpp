@@ -8,7 +8,7 @@
 // | type 4 |              payload 54               | check 6 |
 // +--------+---------------------------------------+---------+
 // Payload bits per type: ENEMIES 54 (all of it), QUEEN_CLAIM 52, DISTRESS 50, PEARL_CLAIM 50, PORTAL_PROBE 24,
-// STATUS 22, TASK 45, QUEEN_POS 14. Types 0 and 9..15 are never sent and decode to nothing.
+// STATUS 22, TASK 53, QUEEN_POS 14. Types 0 and 9..15 are never sent and decode to nothing.
 #pragma once
 #include "helper.hpp"
 #include <cstdint>
@@ -56,7 +56,11 @@ std::uint64_t encode_probe(int x, int y, int length, int stuck, int intent);    
 // mask is masked to 3 bits, x and y to 6. has = false sends x = y = 0 whatever x and y are (no target).
 // Spec 2026-10-07-tail-attack §4: then atk (1), ax (6), ay (6), aid (16): the tail-attack order (E's head at plan
 // time and E's id). atk = false sends ax = ay = aid = 0.
-std::uint64_t encode_task(int mask, bool has, int x, int y, bool atk = false, int ax = 0, int ay = 0, int aid = 0);
+// Spec 2026-10-07-child-task-memory (TASK word): then born (1), spawn_known (1), sbx (3), sby (3), after aid (bits
+// 14, 13, 12..10, 9..7; bit 6 stays 0). born = true with atk = false sends ax, ay = the sender's birth tile; atk = true
+// sends born = 0 (ax, ay are the order's). spawn_known = false sends sbx = sby = 0; sbx, sby are masked to 3 bits.
+std::uint64_t encode_task(int mask, bool has, int x, int y, bool atk = false, int ax = 0, int ay = 0, int aid = 0,
+                          bool born = false, bool spawn_known = false, int sbx = 0, int sby = 0);
 
 // decode's result: Python's tuple per type, one struct each (the type is the variant's index + 1).
 struct QueenPosMsg { int x, y, r4; };                                                // (1, x, y, r4)
@@ -66,12 +70,16 @@ struct DistressMsg { std::vector<int> ids; };                                   
 struct PearlClaimMsg { std::vector<std::pair<int, int>> xys; };                       // (5, [(x,y)..])
 struct QueenClaimMsg { int qx, qy, qr4; std::vector<std::pair<int, int>> xys; };     // (6, qx, qy, qr4, [(x,y)..])
 struct PortalProbeMsg { int x, y, length, stuck, intent; };                          // (7, x, y, length, stuck, intent)
-struct TaskMsg { int mask; bool has; int x, y; bool atk = false; int ax = 0, ay = 0, aid = 0; };   // (8, ...), C++ only
+struct TaskMsg {   // (8, ...), C++ only
+    int mask; bool has; int x, y; bool atk = false; int ax = 0, ay = 0, aid = 0;
+    bool born = false, spawn_known = false; int sbx = 0, sby = 0;   // spec 2026-10-07-child-task-memory
+};
 using Decoded = std::variant<QueenPosMsg, EnemiesMsg, StatusMsg, DistressMsg, PearlClaimMsg, QueenClaimMsg,
                              PortalProbeMsg, TaskMsg>;
 
 // communication.py:169. Empty if the word isn't ours: check mismatch, n-1 == 3 for ENEMIES / DISTRESS /
-// QUEEN_CLAIM, or type 0 or 9..15. A TASK word decodes whatever its has bit says (x, y as sent).
+// QUEEN_CLAIM, or type 0 or 9..15. A TASK word decodes whatever its has bit says (x, y as sent); its born bit is
+// read only when atk = 0 (atk = 1: born = false), sbx / sby as sent whatever spawn_known says.
 // Python's `word < 0` and `word >> 64` rejections cannot happen for a uint64 (the case adapter returns None for
 // a negative recorded word).
 std::optional<Decoded> decode(std::uint64_t word);

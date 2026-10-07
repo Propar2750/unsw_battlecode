@@ -470,6 +470,64 @@ PT_TEST(communication__test_task_attack_layout_and_unused_bits_zero)
     for (int bit = 0; bit < 64; ++bit) CHECK(rejected(w ^ (ONE << bit)));
 }
 
+// --- child-task memory (spec 2026-10-07-child-task-memory, C++ only): birth tile and team spawn block ---
+
+PT_TEST(communication__test_task_birth_and_spawn_round_trip)
+{
+    // atk 0, born: ax, ay carry the birth tile; spawn known
+    auto t = dec<comm::TaskMsg>(comm::encode_task(0b011, true, 7, 3, false, 63, 1, 0, true, true, 7, 0));
+    CHECK_EQ(task_t(comm::encode_task(0b011, true, 7, 3, false, 63, 1, 0, true, true, 7, 0)), (TaskT{0b011, true, 7, 3}));
+    CHECK(!t.atk);
+    CHECK(t.born);
+    CHECK_EQ(t.ax, 63);
+    CHECK_EQ(t.ay, 1);
+    CHECK_EQ(t.aid, 0);
+    CHECK(t.spawn_known);
+    CHECK_EQ(t.sbx, 7);
+    CHECK_EQ(t.sby, 0);
+    // atk 0, not born: ax = ay = 0; spawn unknown: sbx = sby = 0 whatever is passed
+    t = dec<comm::TaskMsg>(comm::encode_task(0b111, false, 0, 0, false, 9, 9, 9, false, false, 5, 6));
+    CHECK(!t.born);
+    CHECK_EQ(t.ax, 0);
+    CHECK_EQ(t.ay, 0);
+    CHECK(!t.spawn_known);
+    CHECK_EQ(t.sbx, 0);
+    CHECK_EQ(t.sby, 0);
+    // atk 1: the order keeps ax, ay, aid; born is sent (and read) as 0 even when asked for; the spawn still rides
+    t = dec<comm::TaskMsg>(comm::encode_task(0b101, true, 1, 2, true, 40, 41, 300, true, true, 3, 4));
+    CHECK(t.atk);
+    CHECK(!t.born);
+    CHECK_EQ(t.ax, 40);
+    CHECK_EQ(t.ay, 41);
+    CHECK_EQ(t.aid, 300);
+    CHECK(t.spawn_known);
+    CHECK_EQ(t.sbx, 3);
+    CHECK_EQ(t.sby, 4);
+    // sbx, sby masked to 3 bits
+    t = dec<comm::TaskMsg>(comm::encode_task(0b111, false, 0, 0, false, 0, 0, 0, false, true, 8 + 2, 8 + 5));
+    CHECK_EQ(t.sbx, 2);
+    CHECK_EQ(t.sby, 5);
+}
+
+PT_TEST(communication__test_task_memory_layout_and_unused_bit_zero)
+{
+    const u64 w = comm::encode_task(0b101, true, 63, 63, false, 63, 63, 0, true, true, 7, 7);
+    CHECK_EQ(w >> 43 & 1, u64{0});          // atk 43
+    CHECK_EQ(w >> 37 & 0x3F, u64{63});      // ax 42..37 = birth x
+    CHECK_EQ(w >> 31 & 0x3F, u64{63});      // ay 36..31 = birth y
+    CHECK_EQ(w >> 15 & 0xFFFF, u64{0});     // aid 30..15
+    CHECK_EQ(w >> 14 & 1, u64{1});          // born 14
+    CHECK_EQ(w >> 13 & 1, u64{1});          // spawn_known 13
+    CHECK_EQ(w >> 10 & 7, u64{7});          // sbx 12..10
+    CHECK_EQ(w >> 7 & 7, u64{7});           // sby 9..7
+    CHECK_EQ(w >> 6 & 1, u64{0});           // bit 6: unused
+    for (int bit = 0; bit < 64; ++bit) CHECK(rejected(w ^ (ONE << bit)));
+    // a word with atk = 1 and bit 14 set (not ours to send) decodes born = false
+    const u64 a = comm::encode_task(0b101, true, 1, 1, true, 2, 2, 2) | (ONE << 14);
+    const u64 sealed = (a & ~u64{0x3F}) | static_cast<u64>(comm::checksum(a));
+    CHECK(!dec<comm::TaskMsg>(sealed).born);
+}
+
 PT_TEST(communication__test_types_nine_to_fifteen_are_rejected)
 {
     for (u64 typ = 9; typ < 16; ++typ) {
