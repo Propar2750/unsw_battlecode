@@ -224,9 +224,9 @@ TEST(safety_enemy_check_pre_agrees_with_enemy_check)
 }
 
 // Spec 2026-10-07-queen-room-allies (v39) and its tiers (spec 2026-10-07-queen-room-tiers-distress B1): the queen's
-// room search looks through our own dragons at tier 2 and 3 only; her default (tier 0) is tier 1, allies wall. Board: open_board() with a 1-wide corridor (2,5)-(6,5), kelp N and S of it and W of (2,5); its only
-// way out is east from (6,5) through (7,5), where a vertical dragon (7,4) head, (7,5), (7,6) stands, our team or
-// the enemy's. Our body (2,5)-(4,5) steps east to (5,5) (no pearl): final (3,5), (4,5), (5,5). Beyond (7,5) the
+// room search looks through our own dragons at tier 2 and 3 only; her default (tier 0) is tier 1, allies wall.
+// Board: open_board() with a 1-wide corridor (2,5)-(6,5), kelp N and S of it and W of (2,5); its only way out is
+// east from (6,5) through (7,5), where a vertical dragon (7,4) head, (7,5), (7,6) stands, our team or the enemy's. Our body (2,5)-(4,5) steps east to (5,5) (no pearl): final (3,5), (4,5), (5,5). Beyond (7,5) the
 // open board is far more than the R2 goal (max(40, 3 + 10)).
 namespace {
 struct AllyPlug {
