@@ -15,6 +15,7 @@ ladder_replays/
 │   ├── games/<gameid>.json        the game's API record (match, seed, teams, Elo at download time)
 │   ├── series/<battleid>.json     the battle/series API record (lists its 5 games)
 │   ├── analysis/<old folder>/     outputs earlier sessions wrote next to the replays (summary.json, deep.txt, ...)
+│   ├── challenges.json            the ranked challenges push-and-test sent for it (since 19232-v33)
 │   └── submission.zip             the uploaded bot zip, where we kept it (14734, 14780)
 ├── _analysis/pool_v7v8/           analysis over games of 15166 + 15202 together
 └── _api/                          API dumps: battles.json, battle_ids.txt, maps*.json, ratings.json
