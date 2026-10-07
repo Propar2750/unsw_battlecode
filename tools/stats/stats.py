@@ -16,8 +16,9 @@ def is_hidden(name):
 
 
 def visible_subs(subs):
-    """Non-hidden submissions, oldest upload first. Edge cases: missing uploaded_at sorts first, ties by id."""
-    return sorted((s for s in subs if not is_hidden(s.get("name"))),
+    """Non-hidden submissions, oldest upload first. Edge cases: missing uploaded_at sorts first, ties by id;
+    failed builds (status 'failed') are left out: they never played and have no ratings."""
+    return sorted((s for s in subs if not is_hidden(s.get("name")) and s.get("status") != "failed"),
                   key=lambda s: (s.get("uploaded_at") or "", s["id"]))
 
 

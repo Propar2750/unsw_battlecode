@@ -64,8 +64,8 @@ Series record (detail `GET /battles/{id}` and the on-disk `series/<id>.json` hav
 - Each entry of `games[]`: result = 'pending' unless status is 'completed'; then 'win' if winner == our side,
   'loss' if it is the other side, 'draw' otherwise (winner null/other).
 - `complete` = every game completed. Incomplete series are re-fetched by every sync until complete.
-- `sub_id` (version) = the newest submission whose `uploaded_at <= match.requestedAt`. None if before the first
-  upload. Recomputed after every submissions sync.
+- `sub_id` (version) = the newest non-failed submission (status != 'failed') whose `uploaded_at <= match.requestedAt`.
+  None if before the first upload. Failed builds are not shown anywhere. Recomputed after every submissions sync.
 
 Hidden versions: submission names starting with `claude` (case-insensitive). They are left out of every version
 table, the heatmap, the version filter, and the opponents totals; they stay in the Elo curve (they moved the
@@ -74,7 +74,7 @@ real rating).
 ## Sync (sync.py)
 
 Order: `/submissions` -> `/leaderboard` -> importer (local series JSONs) -> `/battles?limit=200` -> detail of
-every listed series that is not in the store or not complete (4 worker threads) -> recompute sub_id -> write
+every listed series that is not in the store or not complete (8 worker threads) -> recompute sub_id -> write
 `last_sync` (UTC ISO) and clear `last_error`.
 
 Edge cases:

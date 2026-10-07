@@ -101,3 +101,12 @@ def test_one_sync_at_a_time(tmp_path):
             break
         threading.Event().wait(0.05)
     assert not sy.running
+
+
+def test_failed_build_is_not_a_version():
+    subs = [{"id": 1, "uploaded_at": "2026-10-05T14:00:00Z", "status": "active"},
+            {"id": 2, "uploaded_at": "2026-10-05T14:20:00Z", "status": "failed"},
+            {"id": 3, "uploaded_at": "2026-10-05T14:26:00Z", "status": "active"}]
+    idx = version_index(subs)
+    assert version_at(idx, "2026-10-05T14:22:00Z") == 1
+    assert version_at(idx, "2026-10-05T14:26:00Z") == 3

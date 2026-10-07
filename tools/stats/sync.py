@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from . import api, importer
 
-WORKERS = 4
+WORKERS = 8
 MAX_ERROR = 400  # last_error is one line, cut to this many characters
 
 
@@ -35,8 +35,10 @@ def parse_ts(s):
 
 
 def version_index(subs):
-    """Sorted [(uploaded_at datetime, sub_id)] for version_at. Edge cases: subs without a parseable upload time are left out."""
-    return sorted((t, s["id"]) for s in subs if (t := parse_ts(s.get("uploaded_at"))) is not None)
+    """Sorted [(uploaded_at datetime, sub_id)] for version_at. Edge cases: subs without a parseable upload time are left out;
+    failed builds (status 'failed', e.g. v27) are left out because the ladder kept playing the previous active bot."""
+    return sorted((t, s["id"]) for s in subs
+                  if s.get("status") != "failed" and (t := parse_ts(s.get("uploaded_at"))) is not None)
 
 
 def version_at(index, requested_at):

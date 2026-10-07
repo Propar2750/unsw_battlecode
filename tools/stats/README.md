@@ -61,8 +61,8 @@ stored complete (4 threads, pull.py's retries and shared 429 cool-down) -> recom
 
 **Version of a series**: the newest submission with `uploaded_at <= requestedAt` (a series requested at
 exactly the upload instant belongs to the new upload); none before our first upload. Recomputed after
-every sync. A build that failed (e.g. v27) still counts as a version by this rule, so the few series
-requested in the minutes between its upload and the next one are attributed to it.
+every sync. A build that failed (status `failed`, e.g. v27) is not a version: the ladder kept playing the
+previous active bot, so its series go to that one, and it has no row/column on the pages.
 
 **Coverage limit**: `/battles` lists only our newest 200 series. Anything older is in the site only if it
 was pulled into `ladder_replays/` (by `/ladder-pull`). The opponents page shows the covered date range.
