@@ -15,8 +15,11 @@ User (verbatim):
 > Also a general thing to note is that sometimes when you try to upload, it fails and does not give any output. You can know that in less than 15 seconds. You don't need to buffer it for a lot of time and wait for its response. It will definitely tell you that it is uploaded in less than 15 seconds.
 >
 > It generally takes 5 to 6 minutes to build it on their side. That is how much time you will need to at least wait before sending the rank battles.
+>
+> And pushandtest should push to github aswell
 
-Invoking this skill is the go-ahead for the upload and the 12 ranked challenges. Stop and ask only where a step
+Invoking this skill is the go-ahead for the upload, the GitHub push of the shipped branch, and the 12 ranked
+challenges. Stop and ask only where a step
 says so. Run from the repo root, on the commit to ship, with `env -u PYTHONPATH .venv/bin/python` for the scripts
 (`ranked.py`, `compare.py` here; `pull.py`, `analyze.py` in `.claude/skills/ladder-pull/`).
 
@@ -29,8 +32,11 @@ says so. Run from the repo root, on the commit to ship, with `env -u PYTHONPATH 
    `submitted <name> as <name> (processing)` within 15 s, then tags HEAD and pushes the tag. No such line within
    15 s means a silent failure. Don't wait longer: run `ranked.py build` once, which prints the newest upload. If
    `<name>` is missing, upload again. If it's there but untagged (the timeout cut submit.sh short), tag and push the
-   tag by hand as submit.sh would. The limit is 12 uploads an hour. On 2026-10-07 the first try hung in two of
-   three uploads (v34, v35), and the retry went through within 5 s each time.
+   tag by hand as submit.sh would. The limit is 12 uploads an hour. On 2026-10-07 the first try hung in three of
+   four uploads (v34-v36), and the retry went through within 5 s each time.
+   **Then push to GitHub:** `git fetch -q origin`. If `origin/<branch>` is an ancestor of HEAD (usually `main`),
+   run `git push origin HEAD:<branch>`. submit.sh has already pushed the tag. Never force: if it isn't a
+   fast-forward, tell the user and carry on with the test.
 3. **Wait for the build:** `ranked.py build`, run in the foreground with a 10-minute tool timeout. It takes 5-6
    minutes. Exit 1 means the build failed: show the log tail and stop. v27 once failed on a server glitch, and the
    user chose to re-upload the same commit as v27b.
