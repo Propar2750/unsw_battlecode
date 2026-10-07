@@ -29,7 +29,8 @@ says so. Run from the repo root, on the commit to ship, with `env -u PYTHONPATH 
    `submitted <name> as <name> (processing)` within 15 s, then tags HEAD and pushes the tag. No such line within
    15 s means a silent failure. Don't wait longer: run `ranked.py build` once, which prints the newest upload. If
    `<name>` is missing, upload again. If it's there but untagged (the timeout cut submit.sh short), tag and push the
-   tag by hand as submit.sh would. The limit is 12 uploads an hour.
+   tag by hand as submit.sh would. The limit is 12 uploads an hour. On 2026-10-07 the first try hung in two of
+   three uploads (v34, v35), and the retry went through within 5 s each time.
 3. **Wait for the build:** `ranked.py build`, run in the foreground with a 10-minute tool timeout. It takes 5-6
    minutes. Exit 1 means the build failed: show the log tail and stop. v27 once failed on a server glitch, and the
    user chose to re-upload the same commit as v27b.
@@ -39,8 +40,8 @@ says so. Run from the repo root, on the commit to ship, with `env -u PYTHONPATH 
    `at` in its `challenges.json`), run `send` in the background after `sleep` until that time + 61 min, chained with
    `wait`. If it stops on a 429, tell the user and re-run `send` after the hour (it continues from
    `challenges.json`). If it stops on "no answer" or a 5xx, check `GET /api/v1/battles` for a series against that
-   team before re-running: that challenge may have gone out. In v34's run a 502 had created nothing, and the
-   re-run sent the rest.
+   team before re-running: that challenge may have gone out. In v34's run a 502, and in v35's a 500, had created
+   nothing, and the re-run sent the rest.
 5. **Wait for the games:** `ranked.py wait` with `run_in_background`. It polls every 2 min and exits when every
    series is finished (in v33's run, 7 of 12 were done within 6 minutes).
 6. **Pull and analyse:**
