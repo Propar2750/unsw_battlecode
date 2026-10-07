@@ -146,27 +146,19 @@ bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>
     const std::vector<int>& nbr = m.nbr;
     const std::vector<int>& pearl = m.pearl;
     const std::set<int>& pearl_tiles = m.pearl_tiles;
-    // tier-independent, worked out once per dir on first use (so tier 1 runs exactly v38's checks): can_move and
-    // clear of enemies (E4); -1 not yet known
-    int usable[4] = {-1, -1, -1, -1};
     int spare = -1;
-    for (int tier = 1; tier <= 3 && spare < 0; ++tier) {   // the queen's room tiers: the next only if none passed
-        for (int d : {heading, (heading + 1) & 3, (heading + 3) & 3}) {
-            if (usable[d] < 0)
-                usable[d] = movement::can_move(m, head, d, now, POL)
-                            && !safety::enemy_check(m, py_at(nbr, head * 4 + d), now, tiles, checks::Enemy::E4);
-            if (!usable[d]) continue;
-            const int n = py_at(nbr, head * 4 + d);
-            const auto [code, cnt] =
-                safety::_safety(m, tiles, {n}, now, py_at(pearl, n) != 0, checks::Room::R2, POL, tier);
-            if (!checks::room_ok(checks::Room::R2, code, cnt)) continue;   // R2: fog is room from QUEEN_FOG_TILES tiles
-            if (pearl_tiles.count(n) != 0 && py_at(pearl, n) == 0) {
-                if (spare < 0) spare = d;
-                continue;
-            }
-            spare = d;
-            break;
+    for (int d : {heading, (heading + 1) & 3, (heading + 3) & 3}) {
+        if (!movement::can_move(m, head, d, now, POL)) continue;
+        const int n = py_at(nbr, head * 4 + d);
+        if (safety::enemy_check(m, n, now, tiles, checks::Enemy::E4)) continue;
+        const auto [code, cnt] = safety::_safety(m, tiles, {n}, now, py_at(pearl, n) != 0, checks::Room::R2, POL);
+        if (!checks::room_ok(checks::Room::R2, code, cnt)) continue;   // R2: fog is room from QUEEN_FOG_TILES tiles
+        if (pearl_tiles.count(n) != 0 && py_at(pearl, n) == 0) {
+            if (spare < 0) spare = d;
+            continue;
         }
+        spare = d;
+        break;
     }
     if (spare < 0) return false;
     if (config::DEBUG) ct.output_log("IDLE", now, spare);

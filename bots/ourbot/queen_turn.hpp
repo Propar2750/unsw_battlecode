@@ -19,12 +19,8 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
 // DEBUG after a call: "QUEEN early distress <round> <id> <side>", or "... <round> none" when no ally is next to her.
 void _early_distress(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now);
 bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head, int k, int now);       // :166
-// :217. Dirs heading, +1, +3 that can_move and pass enemy_check E4, R2 room-checked at the queen's room tier 1,
-// then 2, then 3 (spec 2026-10-07-queen-room-tiers-distress B3.6): at each tier the first ROOM dir that is not an
-// unspawned-pearl tile, else the first such pearl tile (the spare); the next tier only if this one has neither, so a
-// tier-1 spare beats a tier-2 dir. None at tier 3: false, nothing sent.
 bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
-           int heading);
+           int heading);                                                                                 // :217
 std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
                       int now, int heading);                                                             // :281
 int _least_risky(const mapping::Map& m, const std::vector<int>& tiles, int head, int now);              // :300

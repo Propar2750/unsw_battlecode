@@ -199,8 +199,9 @@ void seal(mapping::Map& m, const std::set<int>& region)
 }
 }  // namespace
 
-TEST(queen_turn_idle_tier1_spare_beats_a_tier2_dir)
+TEST(queen_turn_idle_stays_at_tier_1)
 {
+    // spec 2026-10-07-queen-room-tiers-distress, revision 3: idle has no tier ladder (the queen's default, tier 1)
     const bool debug = config::DEBUG;
     config::DEBUG = true;
     unswbc::Controller ct = fake_ct();
@@ -208,22 +209,14 @@ TEST(queen_turn_idle_tier1_spare_beats_a_tier2_dir)
     mapping::Map m = plug_board(0, false);
     const int H = m.idx(5, 5);
     const std::vector<int> tiles = {m.idx(5, 6), H};
-    // E is an unspawned-pearl tile: the tier-1 spare beats N, which passes only at tier 2
+    // E is an unspawned-pearl tile: the spare, since N (ally plug) fails tier 1
     m.pearl_tiles.insert(m.idx(6, 5));
     CHECK_EQ(captured([&] { CHECK(queen_turn::_idle(ct, m, tiles, H, NOW, 0)); }), idle_out(1));
-    // E kelped: nothing at tier 1, N at tier 2
+    // E kelped: N passes only at tier 2, which idle never tries
     fresh();
     m = plug_board(0, true);
-    CHECK_EQ(captured([&] { CHECK(queen_turn::_idle(ct, m, tiles, H, NOW, 0)); }), idle_out(0));
-    // the plug is an enemy body: N passes only at tier 3, back through her own head tile and tail to the board
-    fresh();
-    m = plug_board(1, true);
-    CHECK_EQ(captured([&] { CHECK(queen_turn::_idle(ct, m, tiles, H, NOW, 0)); }), idle_out(0));
     CHECK_EQ(std::get<0>(safety::_safety(m, tiles, {m.idx(5, 4)}, NOW, false, checks::Room::R2, policy::QUEEN, 2)),
-             safety::DEAD_END);
-    // and her tail sealed off too: no tier passes, nothing sent
-    fresh();
-    for (int d : {mapping::E, mapping::S, mapping::W}) m.set_edge(m.idx(5, 6), d, 2, -1);
+             safety::ROOM);
     CHECK_EQ(captured([&] { CHECK(!queen_turn::_idle(ct, m, tiles, H, NOW, 0)); }), std::string());
     config::DEBUG = debug;
     fresh();
