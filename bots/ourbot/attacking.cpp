@@ -121,7 +121,7 @@ std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::ve
         const int id = v >> 5;
         if (table.contains(id)) {
             const int len_min = std::get<2>(table.get(id));
-            if (len_min > my_length) cands.emplace_back(len_min, t);
+            if (len_min >= my_length) cands.emplace_back(len_min, t);   // payoff b - a >= 0: equal lengths too
         }
     }
     std::stable_sort(cands.begin(), cands.end(), [](const auto& a, const auto& b) { return a > b; });   // sort(reverse=True)
@@ -164,7 +164,7 @@ std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vec
     const std::optional<int> a = hit_length(m, body_tiles, path);
     if (!a) return std::nullopt;
     // lead change if our side eats every drop (a dead dragon of length L drops ceil(L/2))
-    if (b + (b + 1) / 2 + (*a + 1) / 2 - my_length <= 0) return std::nullopt;
+    if (b + (b + 1) / 2 + (*a + 1) / 2 - my_length < 0) return std::nullopt;   // a zero lead change trades too
     return dirs;
 }
 
