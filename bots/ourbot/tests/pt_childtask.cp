@@ -1160,22 +1160,50 @@ PT_TEST(childtask__receive_birth_tile_off_the_map_is_none)
     CHECK_EQ(childtask::parent_birth, -1);
 }
 
-PT_TEST(childtask__receive_queen_spawn_is_her_start_tile)
+PT_TEST(childtask__receive_starter_spawn_is_its_own_start_tile)
 {
-    for (int id : {0, 1}) {
+    // revision 2: a starter (first turn at round 0, no TASK word) is its lineage's root: the queen and any other id
+    for (int id : {0, 1, 5}) {
         pt::reset();
         FakeCt ct(30, 30, {3, 4}, 3, id);
         const mapping::Map m = seen_board(30, 30);
-        childtask::receive(ct, m, 0);   // no TASK word
+        childtask::receive(ct, m, 0);
         CHECK_EQ(childtask::birth, m.idx(3, 4));
         CHECK_EQ(childtask::team_spawn, m.idx(3, 4));
         CHECK_EQ(childtask::parent_birth, -1);
     }
-    // a heard spawn block does not replace hers
+}
+
+PT_TEST(childtask__receive_no_word_after_round_zero_has_no_spawn)
+{
+    // the rule is round-based: a non-queen at round 5, and the queen at a later first turn (not in games), both -1
+    for (int id : {5, 0}) {
+        pt::reset();
+        FakeCt ct(30, 30, {3, 4}, 3, id);
+        const mapping::Map m = seen_board(30, 30);
+        childtask::receive(ct, m, 5);
+        CHECK_EQ(childtask::birth, m.idx(3, 4));
+        CHECK_EQ(childtask::team_spawn, -1);
+    }
+}
+
+PT_TEST(childtask__receive_round_zero_word_takes_the_spawn_from_the_word)
+{
+    // a round-0 dragon that hears a TASK word behaves like a child, the queen included
+    for (int id : {0, 5}) {
+        pt::reset();
+        FakeCt ct(30, 30, {3, 4}, 3, id);
+        const mapping::Map m = seen_board(30, 30);
+        ct.sonar_in = {childtask::word(m, 0b111, -1, nullptr, -1, m.idx(13, 20))};
+        childtask::receive(ct, m, 0);
+        CHECK_EQ(childtask::team_spawn, m.idx(12, 20));
+    }
+    // spawn unknown in the word: -1, not the birth tile
     pt::reset();
-    FakeCt ct(30, 30, {3, 4}, 3, 0);
+    FakeCt ct(30, 30, {3, 4}, 3, 5);
     const mapping::Map m = seen_board(30, 30);
-    ct.sonar_in = {childtask::word(m, 0b111, -1, nullptr, -1, m.idx(13, 20))};
+    ct.sonar_in = {childtask::word(m, 0b111, -1, nullptr, m.idx(20, 21), -1)};
     childtask::receive(ct, m, 0);
-    CHECK_EQ(childtask::team_spawn, m.idx(3, 4));
+    CHECK_EQ(childtask::team_spawn, -1);
+    CHECK_EQ(childtask::parent_birth, m.idx(20, 21));
 }

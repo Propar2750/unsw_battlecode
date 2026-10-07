@@ -7,7 +7,6 @@
 #include "hyperparameters.hpp"
 #include "movement.hpp"
 #include "pathfinding.hpp"
-#include "policy.hpp"
 #include "portalprobe.hpp"
 #include "probable.hpp"
 #include "safety.hpp"
@@ -223,11 +222,9 @@ void receive(unswbc::Controller& ct, const mapping::Map& m, int now)
 {
     if (listened) return;
     listened = true;
-    // spec 2026-10-07-child-task-memory: our birth tile; the queen's is the team spawn
+    // spec 2026-10-07-child-task-memory: our birth tile
     const unswbc::Position pos = ct.get_position();
     birth = m.idx(pos.x, pos.y);
-    const bool queen = &policy::for_id(ct.get_id()) == &policy::QUEEN;
-    if (queen) team_spawn = birth;
     for (std::uint64_t w : ct.get_sonar_messages()) {
         const std::optional<communication::Decoded> dec = communication::decode(w);
         if (!dec || !std::holds_alternative<communication::TaskMsg>(*dec)) continue;
@@ -241,7 +238,7 @@ void receive(unswbc::Controller& ct, const mapping::Map& m, int now)
         }
         if (msg.born && msg.ax < m.w && msg.ay < m.h) parent_birth = m.idx(msg.ax, msg.ay);   // off the map: none
         const int spawn = msg.spawn_known ? block_centre(m, msg.sbx, msg.sby) : -1;
-        if (!queen) team_spawn = spawn;
+        team_spawn = spawn;   // revision 2: a heard word sets the spawn, also at round 0
         if (config::DEBUG)
             ct.output_log("TASK heard", msg.mask, xy_or_none(m, target), xy_or_none(m, parent_birth),
                           xy_or_none(m, spawn));
@@ -251,6 +248,7 @@ void receive(unswbc::Controller& ct, const mapping::Map& m, int now)
         }
         return;
     }
+    if (now == 0) team_spawn = birth;   // revision 2: a starter (no word at round 0): its own start tile
     if (config::DEBUG) ct.output_log("TASK none");
 }
 

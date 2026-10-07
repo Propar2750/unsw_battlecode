@@ -35,8 +35,9 @@ inline Order outgoing;   // normal_turn sets it on a tail-attack split; send() a
 inline Order heard_order;   // receive() sets it from the first TASK word when that word has atk = 1 and an on-map tile
 
 // spec 2026-10-07-child-task-memory §Per-process state (reset() clears them too)
-inline int birth = -1;          // our head on the process's first turn (receive); the queen: her start tile
-inline int team_spawn = -1;     // the queen: her start tile; a child: block_centre of the heard spawn block; -1 unknown
+inline int birth = -1;          // our head on the process's first turn (receive); a starter: its start tile
+inline int team_spawn = -1;     // our lineage's root spawn (revision 2): a starter: birth; a child: the heard block's
+                                // block_centre; -1 unknown
 inline int parent_birth = -1;   // the birth tile heard in our own TASK word; -1 none
 inline std::vector<int> sent;   // every target a TASK word of ours carried, in send order (never cleared in a game)
 
@@ -116,11 +117,14 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
 // Not gated by hp::CHILD_TASK (with it off no parent sends one).
 // spec 2026-10-07-tail-attack §5: that word's atk = 1 with ax < w and ay < h: heard_order = {now, m.idx(ax, ay), aid},
 // DEBUG "TAIL heard <id> <x,y>".
-// spec 2026-10-07-child-task-memory: first, birth = our head (ct.get_position()), and the queen (policy::for_id:
-// id <= 1) sets team_spawn = birth. From the word: born = 1 (so atk = 0) with ax < w and ay < h: parent_birth =
-// m.idx(ax, ay) (off the map: none); spawn_known = 1: a child's team_spawn = block_centre(sbx, sby) (spawn_known = 0:
-// -1; the queen keeps her own). No TASK word: parent_birth = team_spawn = -1 for a child. "TASK heard" gains
-// "<birth x,y|none> <spawn x,y|none>" (as heard: the parent's birth tile, the heard block's centre).
+// spec 2026-10-07-child-task-memory: first, birth = our head (ct.get_position()). From the word: born = 1 (so
+// atk = 0) with ax < w and ay < h: parent_birth = m.idx(ax, ay) (off the map: none); team_spawn = block_centre(sbx,
+// sby) when spawn_known = 1, else -1. Revision 2 (no queen special case; the queen is one starter): a starter (first
+// turn at now == 0 and no TASK word heard) sets team_spawn = birth, its own start tile, so each starting dragon's
+// lineage excludes the mirror of its own root. No TASK word at now > 0: parent_birth = team_spawn = -1. Edge cases: a
+// round-0 child whose parent's ray missed hears nothing, so it counts as a starter and uses its birth tile (within a
+// body length of its root's start); a round-0 dragon that hears a TASK word takes the word's spawn like any child.
+// "TASK heard" gains "<birth x,y|none> <spawn x,y|none>" (as heard: the parent's birth tile, the heard block's centre).
 void receive(unswbc::Controller& ct, const mapping::Map& m, int now);
 
 // A portal rule crossing (v29 push::Crossing): the path (BFS steps, then the crossing direction), the tile it is
