@@ -34,7 +34,7 @@ inline int NO_REACH() { return hp::SPRINT_ATTACK_MAX_STEPS + 1; }
 // (flag_ends' reached_by_head; sonar reports and portal sides alone never trigger): false. Then (spec defense-r05
 // §4) ends on a safety::certain_death tile are dropped, flagged or not; none left: false (the queen chain goes on to
 // split, route, pearl, explore, idle, fallback). choose picks among the rest and she walks its path. DEBUG:
-// DEFENSE <now> <e> safe=<0|1> trap=<ROOM|MAYBE|TRAPPED> reached=<n> dist=<1..NO_REACH> steps=<n>
+// DEFENSE <now> <e> safe=<0|1> trap=<ROOM|MAYBE|TRAPPED> rank=<1..5> reached=<n> dist=<1..NO_REACH> steps=<n>
 // checked=<ends left after the dead drop> dead=<ends dropped>.
 bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 // defense.py:99. Every tile the queen can end a sprint of free_steps(length) steps on (spec defense-r05 §1: no
@@ -57,14 +57,18 @@ struct Flags {
 // e is also flagged (dist NO_REACH() unless a head reaches it) if reported_danger(e, after) or portal_side(e).
 // Unflagged ends have dist NO_REACH(). No heads in view: flags from reports / portal sides only.
 Flags flag_ends(const mapping::Map& m, const Ends& ends, int now);
-// defense.py:199, reworked by spec defense-r05 §4.3: (hiding tile, its trap class, tiles its room search reached,
-// room searches run). Every end gets trap_class(after-body, R3) (raw code; no cap). Smallest key wins:
-// (flagged, code, code == ROOM ? 0 : -reached, -dist, len(path), BFS order): unflagged first, whatever its code;
-// then ROOM < fog (UNCERTAIN_DEAD_END) < DEAD_END; more tiles reached when not ROOM (a ROOM search stops early, so
-// its count says nothing); farther from the threat (only flagged ends have a dist below NO_REACH); fewer steps;
-// BFS order. No ends: (-1, DEAD_END, 0, 0).
+// defense.py:199, reworked by spec defense-r05 §4.3 and the queen's room tiers (spec
+// 2026-10-07-queen-room-tiers-distress B3.1): (hiding tile, its trap class, tiles its room search reached, ends
+// checked). Every end gets trap_class(after-body, R3) (raw codes; no cap) at tiers 1, 2, 3 in turn, stopping at the
+// first ROOM; rank = that tier, else 4 for fog (UNCERTAIN_DEAD_END) at tier 3, 5 for DEAD_END at tier 3. A POL that is
+// not the queen's has one check (tier 0): rank 1 ROOM, 4 fog, 5 DEAD_END. Smallest key wins:
+// (flagged, rank, rank <= 3 ? 0 : -reached, -dist, len(path), BFS order): unflagged first, whatever its rank; then
+// the lowest tier with ROOM < fog < DEAD_END; more tiles reached when not ROOM (a ROOM search stops early, so its
+// count says nothing); farther from the threat (only flagged ends have a dist below NO_REACH); fewer steps; BFS
+// order. The code and reached returned are the winning tier's ROOM search, or tier 3's. rank (if not null) gets the
+// winner's rank. No ends: (-1, DEAD_END, 0, 0), rank 0.
 std::tuple<int, int, int, int> choose(const mapping::Map& m, const Ends& ends, const std::set<int>& flagged,
-                                      const Dist& dist, int now);
+                                      const Dist& dist, int now, int* rank = nullptr);
 
 // defense.py:233, a constant dict: TRAP_NAMES[code] for safety's codes; any other code throws (KeyError).
 struct TrapNames {

@@ -39,11 +39,13 @@ bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfB
         else alive.set(t, end);
     }
     if (alive.size() == 0) return false;
-    const auto [e, code, reached, checked] = choose(m, alive, flagged, dist, now);
+    int rank = 0;
+    const auto [e, code, reached, checked] = choose(m, alive, flagged, dist, now, &rank);
     const std::vector<int>& path = std::get<0>(alive.get(e));
     if (config::DEBUG)
         ct.output_log("DEFENSE", now, e, "safe=" + std::to_string(flagged.count(e) == 0 ? 1 : 0),
-                      "trap=" + TRAP_NAMES[code], "reached=" + std::to_string(reached),
+                      "trap=" + TRAP_NAMES[code], "rank=" + std::to_string(rank),
+                      "reached=" + std::to_string(reached),
                       "dist=" + std::to_string(dist.get(e)), "steps=" + std::to_string(path.size()),
                       "checked=" + std::to_string(checked), "dead=" + std::to_string(n_dead));
     if (path.size() == 1) {
@@ -128,17 +130,28 @@ Flags flag_ends(const mapping::Map& m, const Ends& ends, int now)
 }
 
 std::tuple<int, int, int, int> choose(const mapping::Map& m, const Ends& ends, const std::set<int>& flagged,
-                                      const Dist& dist, int now)
+                                      const Dist& dist, int now, int* rank)
 {
-    // spec 2026-10-06-defense-r05 §4.3: every end is checked; key (flagged, code, code == ROOM ? 0 : -reached,
-    // -dist, len(path), order), smallest first. order (the BFS order) is unique, so the key is total.
+    // spec 2026-10-06-defense-r05 §4.3 + queen room tiers B3.1: every end is checked; key (flagged, rank,
+    // rank <= 3 ? 0 : -reached, -dist, len(path), order), smallest first. order (the BFS order) is unique, so the
+    // key is total.
     using Key = std::tuple<bool, int, int, int, int, int>;
-    int best = -1, best_code = safety::DEAD_END, best_reached = 0;
+    const bool queen = &POL == &policy::QUEEN;
+    const int first_tier = queen ? 1 : 0, last_tier = queen ? 3 : 0;   // any other POL: its one check
+    int best = -1, best_code = safety::DEAD_END, best_reached = 0, best_rank = 0;
     std::optional<Key> best_key;
     int checked = 0;
     for (const auto& [e, end] : ends) {
-        const auto [code, reached] = safety::trap_class(m, std::get<2>(end), now, checks::Room::R3, POL);   // raw codes
-        const Key key{flagged.count(e) != 0, code, code == safety::ROOM ? 0 : -reached, -dist.get(e),
+        int code = safety::DEAD_END, reached = 0, r = 0;
+        for (int t = first_tier; t <= last_tier; ++t) {
+            std::tie(code, reached) = safety::trap_class(m, std::get<2>(end), now, checks::Room::R3, POL, t);   // raw
+            if (code == safety::ROOM) {
+                r = std::max(t, 1);
+                break;
+            }
+        }
+        if (r == 0) r = code == safety::UNCERTAIN_DEAD_END ? 4 : 5;   // the last tier's code and reached
+        const Key key{flagged.count(e) != 0, r, r <= 3 ? 0 : -reached, -dist.get(e),
                       static_cast<int>(std::get<0>(end).size()), checked};
         checked += 1;
         if (!best_key.has_value() || key < *best_key) {
@@ -146,8 +159,10 @@ std::tuple<int, int, int, int> choose(const mapping::Map& m, const Ends& ends, c
             best_key = key;
             best_code = code;
             best_reached = reached;
+            best_rank = r;
         }
     }
+    if (rank != nullptr) *rank = best_rank;
     return {best, best_code, best_reached, checked};
 }
 

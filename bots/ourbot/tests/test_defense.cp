@@ -30,8 +30,11 @@ std::tuple<int, int, int, int> fake_choose(const mapping::Map& m,
         key.body = {t};
         key.room_tiles = checks::room_tiles(checks::Room::R3);   // #41: the level defense reads trap classes at
         key.cross_portals = defense::POL.cross_portals;
-        // allies_open / own_open stay false: _raw's key for the queen's default room tier (1)
-        cache.set(key, safety::SafetyVal(std::make_tuple(code, reached)));
+        for (int tier = 1; tier <= 3; ++tier) {   // the same class at every room tier: rank follows the class
+            key.allies_open = tier >= 2;           // _raw's key for the queen at this tier
+            key.own_open = tier == 3;
+            cache.set(key, safety::SafetyVal(std::make_tuple(code, reached)));
+        }
         ends.set(t, defense::End{std::vector<int>(static_cast<std::size_t>(steps), 0), {}, {t}});
         dist.set(t, d);
     }
@@ -75,6 +78,72 @@ TEST(defense_choose_ranking_like_fake_choose)
     const std::vector<std::tuple<int, int, int, int, int>> cands = {
         {1, 9, 1, TRAPPED, 3}, {2, 5, 2, MAYBE, 7}, {3, 5, 1, MAYBE, 4}, {4, 1, 1, ROOM, 75}};
     CHECK(fake_choose(m, cands, {3}) == (C{4, ROOM, 75, 4}));
+    safety::clear_cache();
+}
+
+// Spec 2026-10-07-queen-room-tiers-distress B3.1: choose ranks each end by the first room tier (1, 2, 3) whose
+// trap class is ROOM, else 4 (fog at tier 3) / 5 (DEAD_END at tier 3). Each tier's class is seeded on its own key.
+// cands: (tile, dist, steps, {(code, reached) at tiers 1, 2, 3}); tile t's after-body is [t].
+namespace {
+using Tiers = std::vector<std::tuple<int, int>>;
+std::tuple<int, int, int, int> tiered_choose(const mapping::Map& m,
+                                             const std::vector<std::tuple<int, int, int, Tiers>>& cands,
+                                             const std::set<int>& flagged, int* rank)
+{
+    safety::clear_cache();
+    auto& cache = safety::_turn_cache(m, NOW);
+    defense::Ends ends;
+    defense::Dist dist;
+    for (const auto& [t, d, steps, tiers] : cands) {
+        safety::SafetyKey key;
+        key.body = {t};
+        key.room_tiles = checks::room_tiles(checks::Room::R3);
+        key.cross_portals = defense::POL.cross_portals;
+        for (int tier = 1; tier <= 3; ++tier) {
+            key.allies_open = tier >= 2;
+            key.own_open = tier == 3;
+            cache.set(key, safety::SafetyVal(tiers[static_cast<std::size_t>(tier - 1)]));
+        }
+        ends.set(t, defense::End{std::vector<int>(static_cast<std::size_t>(steps), 0), {}, {t}});
+        dist.set(t, d);
+    }
+    return defense::choose(m, ends, flagged, dist, NOW, rank);
+}
+}  // namespace
+
+TEST(defense_choose_ranks_by_room_tier)
+{
+    const mapping::Map m(16, 16);
+    const int ROOM = safety::ROOM, MAYBE = safety::UNCERTAIN_DEAD_END, TRAPPED = safety::DEAD_END;
+    const std::tuple<int, int> room40{ROOM, 40};
+    int rank = -1;
+    // both flagged: end 1 is ROOM at tier 1; end 2 only at tier 2 but farther from the threat and nearer to her
+    CHECK(tiered_choose(m, {{1, 2, 2, {room40, room40, room40}}, {2, 5, 1, {{TRAPPED, 3}, {ROOM, 33}, room40}}},
+                        {1, 2}, &rank) == (C{1, ROOM, 40, 2}));
+    CHECK_EQ(rank, 1);
+    // tier 2 beats tier 3; the code and reached returned are the winning tier's
+    CHECK(tiered_choose(m, {{1, 2, 2, {{TRAPPED, 3}, {TRAPPED, 3}, room40}}, {2, 1, 2, {{TRAPPED, 1}, {ROOM, 21},
+                        room40}}}, {1, 2}, &rank) == (C{2, ROOM, 21, 2}));
+    CHECK_EQ(rank, 2);
+    // ROOM at tier 3 beats fog at tier 3 (rank 4) however many tiles the fog end reached
+    CHECK(tiered_choose(m, {{1, 9, 1, {{MAYBE, 39}, {MAYBE, 39}, {MAYBE, 39}}}, {2, 1, 3, {{TRAPPED, 2},
+                        {TRAPPED, 2}, room40}}}, {1, 2}, &rank) == (C{2, ROOM, 40, 2}));
+    CHECK_EQ(rank, 3);
+    // no ROOM anywhere: tier 3's class and reached rank them (fog 4 < DEAD_END 5), whatever tiers 1 and 2 said
+    CHECK(tiered_choose(m, {{1, 9, 1, {{MAYBE, 30}, {MAYBE, 30}, {TRAPPED, 30}}}, {2, 1, 1, {{TRAPPED, 3},
+                        {TRAPPED, 5}, {MAYBE, 7}}}}, {1, 2}, &rank) == (C{2, MAYBE, 7, 2}));
+    CHECK_EQ(rank, 4);
+    // two tier-3 dead ends: more tiles reached at tier 3 wins
+    CHECK(tiered_choose(m, {{1, 9, 1, {{TRAPPED, 30}, {TRAPPED, 30}, {TRAPPED, 8}}}, {2, 1, 1, {{TRAPPED, 3},
+                        {TRAPPED, 5}, {TRAPPED, 9}}}}, {1, 2}, &rank) == (C{2, TRAPPED, 9, 2}));
+    CHECK_EQ(rank, 5);
+    // unflagged first, whatever its rank
+    CHECK(tiered_choose(m, {{1, 9, 1, {room40, room40, room40}}, {2, 6, 1, {{TRAPPED, 3}, {TRAPPED, 3},
+                        {TRAPPED, 3}}}}, {1}, &rank) == (C{2, TRAPPED, 3, 2}));
+    CHECK_EQ(rank, 5);
+    // no ends: rank 0
+    CHECK(tiered_choose(m, {}, {}, &rank) == (C{-1, TRAPPED, 0, 0}));
+    CHECK_EQ(rank, 0);
     safety::clear_cache();
 }
 
