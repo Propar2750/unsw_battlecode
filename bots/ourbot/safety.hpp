@@ -28,6 +28,8 @@ inline constexpr int BLOCKED = -(1 << 30);
 //   escape_check (safety.py:269):  ("escape", tuple(final_tiles), room goal, fog counts, pol.cross_portals)
 // The room goal is checks::room_tiles(level) and "fog counts" is level == R1 (spec 2026-10-06-sprint-checks-41 §9):
 // levels with one goal share entries, since the cache holds raw codes.
+// allies_open (C++ only, spec 2026-10-07-queen-room-allies): a room key's search looked through our own dragons
+// (_raw with policy::QUEEN); always false in an escape key.
 // The world encoding writes them in insertion order, interleaved, so C++ holds ONE PyDict with this tagged
 // key, never two maps (task-7b-addendum ruling 2; it overrides spec §6.3's "two maps": two maps cannot
 // reproduce the interleaved order byte for byte).
@@ -37,12 +39,13 @@ struct SafetyKey {
     int room_tiles = 0;                  // the level's tile goal: checks::room_tiles(level)
     bool unseen_counts_as_room = false;  // escape keys only (level R1); always false in a room key
     bool cross_portals = false;
+    bool allies_open = false;            // room keys only: _raw's pol is QUEEN
     bool operator==(const SafetyKey&) const = default;
     struct Hash {
         std::size_t operator()(const SafetyKey& k) const
         {
             return PyHash{}(std::make_tuple(k.escape, PyHash{}(k.body), k.room_tiles, k.unseen_counts_as_room,
-                                            k.cross_portals));
+                                            k.cross_portals, k.allies_open));
         }
     };
 };
@@ -106,11 +109,16 @@ std::vector<int> body_after(const mapping::Map& m, const std::vector<int>& body_
                             const std::vector<int>& path_tiles, int now);
 void clear_cache();                                                                              // safety.py:72
 PyDict<SafetyKey, SafetyVal, SafetyKey::Hash>& _turn_cache(const mapping::Map& m, int now);     // safety.py:91
+// safety.py:101. allies_open (spec 2026-10-07-queen-room-allies): passed to the Search, so an ally tile seen
+// within max_age is open room, not a wall; an enemy still blocks.
 std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::VirtualBody& vb, int head, int now,
-                                  int max_age, int room, bool portals = true);                  // safety.py:101
+                                  int max_age, int room, bool portals = true, bool allies_open = false);
 // The room checks take a checks::Room level for the tile goal (checks::room_tiles) and return RAW codes: nothing
 // rewrites fog any more. A site that reads codes applies its level's pass rule itself, through checks::level_code
-// (R2: fog is ROOM from QUEEN_FOG_TILES tiles, else DEAD_END) or checks::room_ok. pol is read for cross_portals only.
+// (R2: fog is ROOM from QUEEN_FOG_TILES tiles, else DEAD_END) or checks::room_ok. pol is read for cross_portals, and
+// (_raw, so safe_check / trap_class / checks) &pol == &policy::QUEEN searches with allies_open: the queen's room
+// counts our own dragons' tiles (distress can clear them; spec 2026-10-07-queen-room-allies). escape_check and
+// split_trapped don't.
 // (code, tiles reached); an empty body is (DEAD_END, 0).
 std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body_tiles,
                              const std::vector<int>& path_tiles, int now, bool eat, checks::Room level,

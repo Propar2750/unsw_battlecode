@@ -222,3 +222,105 @@ TEST(safety_enemy_check_pre_agrees_with_enemy_check)
     enemy_length::enemies.table = {};
     safety::clear_cache();
 }
+
+// Spec 2026-10-07-queen-room-allies: the queen's room search (_raw with policy::QUEEN) looks through our own
+// dragons. Board: open_board() with a 1-wide corridor (2,5)-(6,5), kelp N and S of it and W of (2,5); its only
+// way out is east from (6,5) through (7,5), where a vertical dragon (7,4) head, (7,5), (7,6) stands, our team or
+// the enemy's. Our body (2,5)-(4,5) steps east to (5,5) (no pearl): final (3,5), (4,5), (5,5). Beyond (7,5) the
+// open board is far more than the R2 goal (max(40, 3 + 10)).
+namespace {
+struct AllyPlug {
+    mapping::Map m;
+    std::vector<int> body;                   // tail first, head (4,5)
+    std::vector<int> path;                   // the step to (5,5)
+    std::vector<int> final;                  // final_body(body, path, false)
+};
+AllyPlug ally_plug(int team)
+{
+    AllyPlug b{open_board(), {}, {}, {}};
+    mapping::Map& m = b.m;
+    m.my_team = 0;
+    for (int x = 2; x <= 6; ++x) {
+        m.set_edge(m.idx(x, 5), mapping::N, 2, -1);
+        m.set_edge(m.idx(x, 5), mapping::S, 2, -1);
+    }
+    m.set_edge(m.idx(2, 5), mapping::W, 2, -1);
+    m.occ[static_cast<std::size_t>(m.idx(7, 4))] = occ_of(team, 1, mapping::N, 30);
+    m.occ[static_cast<std::size_t>(m.idx(7, 5))] = occ_of(team, 0, mapping::N, 30);
+    m.occ[static_cast<std::size_t>(m.idx(7, 6))] = occ_of(team, 0, mapping::N, 30);
+    b.body = {m.idx(2, 5), m.idx(3, 5), m.idx(4, 5)};
+    b.path = {m.idx(5, 5)};
+    b.final = {m.idx(3, 5), m.idx(4, 5), m.idx(5, 5)};
+    return b;
+}
+constexpr checks::Room R2 = checks::Room::R2;
+}  // namespace
+
+TEST(safety_queen_room_runs_through_an_ally_body)
+{
+    safety::clear_cache();
+    AllyPlug b = ally_plug(0);
+    CHECK(safety::final_body(b.body, b.path, false) == b.final);
+    CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, policy::QUEEN), safety::ROOM);
+    CHECK_EQ(std::get<0>(safety::trap_class(b.m, b.final, NOW, R2, policy::QUEEN)), safety::ROOM);
+    CHECK_EQ(std::get<1>(safety::trap_class(b.m, b.final, NOW, R2, policy::QUEEN)), 40);
+    // a normal dragon on the same board: the ally is a wall, one tile (6,5) reached
+    CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, policy::NORMAL), safety::DEAD_END);
+    CHECK_EQ(std::get<1>(safety::trap_class(b.m, b.final, NOW, R2, policy::NORMAL)), 1);
+    // _room_search itself: the flag alone decides
+    const pathfinding::VirtualBody vb(b.final);
+    const int head = b.final.back();
+    CHECK_EQ(std::get<0>(safety::_room_search(b.m, vb, head, NOW, 0, 40)), safety::DEAD_END);
+    CHECK_EQ(std::get<0>(safety::_room_search(b.m, vb, head, NOW, 0, 40, true, true)), safety::ROOM);
+}
+
+TEST(safety_queen_room_still_blocked_by_an_enemy_body)
+{
+    safety::clear_cache();
+    AllyPlug b = ally_plug(1);
+    CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, policy::QUEEN), safety::DEAD_END);
+    CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, policy::NORMAL), safety::DEAD_END);
+    const pathfinding::VirtualBody vb(b.final);
+    CHECK_EQ(std::get<0>(safety::_room_search(b.m, vb, b.final.back(), NOW, 0, 40, true, true)), safety::DEAD_END);
+}
+
+// An ally seen in an earlier round never blocked the room search (max_age 0): both policies get ROOM.
+TEST(safety_queen_room_stale_ally_open_for_both)
+{
+    safety::clear_cache();
+    AllyPlug b = ally_plug(0);
+    for (int y = 4; y <= 6; ++y) b.m.last_seen[static_cast<std::size_t>(b.m.idx(7, y))] = NOW - 1;
+    CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, policy::QUEEN), safety::ROOM);
+    CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, policy::NORMAL), safety::ROOM);
+}
+
+// The turn cache keys the two rules apart (SafetyKey::allies_open): the same final body checked with NORMAL then
+// QUEEN in one turn gets each its own answer, in either order, and a repeat is a hit on its own entry. NORMAL and
+// QUEEN also differ in cross_portals, so a NORMAL copy with QUEEN's cross_portals (not &QUEEN: allies_open false)
+// checks that allies_open alone separates the keys.
+TEST(safety_queen_room_cache_keeps_the_rules_apart)
+{
+    AllyPlug b = ally_plug(0);
+    policy::Policy normal_no_portals = policy::NORMAL;
+    normal_no_portals.cross_portals = policy::QUEEN.cross_portals;
+    safety::clear_cache();
+    CHECK_EQ(std::get<0>(safety::_raw(b.m, b.final, NOW, R2, normal_no_portals)), safety::DEAD_END);
+    CHECK_EQ(std::get<0>(safety::_raw(b.m, b.final, NOW, R2, policy::QUEEN)), safety::ROOM);
+    CHECK_EQ(std::get<0>(safety::_raw(b.m, b.final, NOW, R2, normal_no_portals)), safety::DEAD_END);
+    CHECK_EQ(safety::_safety_cache.size(), static_cast<std::size_t>(2));
+    safety::clear_cache();
+    CHECK_EQ(std::get<0>(safety::_raw(b.m, b.final, NOW, R2, policy::NORMAL)), safety::DEAD_END);
+    CHECK_EQ(std::get<0>(safety::_raw(b.m, b.final, NOW, R2, policy::QUEEN)), safety::ROOM);
+    CHECK_EQ(std::get<0>(safety::_raw(b.m, b.final, NOW, R2, policy::NORMAL)), safety::DEAD_END);
+    CHECK_EQ(safety::_safety_cache.size(), static_cast<std::size_t>(2));
+    safety::SafetyKey key;
+    key.body = b.final;
+    key.room_tiles = checks::room_tiles(R2);
+    key.cross_portals = policy::QUEEN.cross_portals;
+    key.allies_open = true;
+    CHECK(safety::_safety_cache.contains(key));
+    CHECK((std::get<std::tuple<int, int>>(safety::_safety_cache.get(key)) == std::make_tuple(safety::ROOM, 40)));
+    safety::clear_cache();
+    CHECK_EQ(std::get<0>(safety::_raw(b.m, b.final, NOW, R2, policy::QUEEN)), safety::ROOM);
+    CHECK_EQ(std::get<0>(safety::_raw(b.m, b.final, NOW, R2, policy::NORMAL)), safety::DEAD_END);
+}

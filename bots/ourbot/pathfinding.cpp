@@ -17,7 +17,9 @@ namespace pathfinding {
 // pathfinding.py:57-74. A negative idx wraps once like Python list indexing (idx -1 is the last tile); still out
 // of range throws (IndexError). The wrapped index goes to is_self / self_index / occ / last_seen, while
 // body.seg.get and m.reserved see the raw idx, as in Python. Real callers pass idx >= 0 (a tile from nbr).
-bool can_enter(const mapping::Map& m, int idx, int t, int now, int max_age, const VirtualBody* body)
+// allies_open: a dragon tile seen within max_age blocks only if its team bit is not m.my_team.
+bool can_enter(const mapping::Map& m, int idx, int t, int now, int max_age, const VirtualBody* body,
+               bool allies_open)
 {
     const int n = static_cast<int>(m.occ.size());
     const int w = idx < 0 ? idx + n : idx;           // py_at's wrap, shared by the four per-tile arrays
@@ -32,7 +34,9 @@ bool can_enter(const mapping::Map& m, int idx, int t, int now, int max_age, cons
     }
     if (w < 0 || w >= n) throw std::out_of_range("can_enter");       // m.occ[idx]
     const std::size_t i = static_cast<std::size_t>(w);
-    return !(m.occ[i] != 0 && now - m.last_seen[i] <= max_age) && m.reserved.count(idx) == 0;
+    const int v = m.occ[i];
+    if (v != 0 && now - m.last_seen[i] <= max_age && !(allies_open && ((v >> 1) & 1) == m.my_team)) return false;
+    return m.reserved.count(idx) == 0;
 }
 
 // pathfinding.py:94-104. dict(zip(tiles, range(L - 1, -1, -1))): a repeated tile keeps its first slot and
@@ -68,8 +72,9 @@ bool in_skip(const Skip& skip, int code) { return (code == 0 && skip.unseen) || 
 // pathfinding.py:135-152. start = -1 still writes key -1 into dist / parent / first / order; the queue
 // stays empty. avoid_first is used only if truthy (non-empty) and start >= 0.
 Search::Search(const mapping::Map& m, int start, int now, int max_age, const VirtualBody* body, bool known_only,
-               const std::set<int>* avoid_first, bool portals)
-    : m(&m), start(start), now(now), max_age(max_age), body(body), known_only(known_only), portals(portals)
+               const std::set<int>* avoid_first, bool portals, bool allies_open)
+    : m(&m), start(start), now(now), max_age(max_age), body(body), known_only(known_only), portals(portals),
+      allies_open(allies_open)
 {
     dist.set(start, 0);
     parent.set(start, std::tuple<int, int>(-1, -1));
@@ -100,7 +105,8 @@ void Search::_expand_start(const std::set<int>& avoid)
             if (py_at(*edge, base + d) == 0) unseen_skipped = true;    // only known_only skips code 0
             continue;
         }
-        if (avoid.count(nxt) != 0 || dist.contains(nxt) || !can_enter(mm, nxt, 1, now, max_age, body)) continue;
+        if (avoid.count(nxt) != 0 || dist.contains(nxt) || !can_enter(mm, nxt, 1, now, max_age, body, allies_open))
+            continue;
         dist.set(nxt, 1);
         parent.set(nxt, std::tuple<int, int>(start, d));
         first.set(nxt, d);
@@ -190,6 +196,8 @@ Search& Search::run(const Goal& goal, int max_dist, const Cross& cross)
     const std::vector<int>& self_seq = mm.self_seq;
     const int head_seq = mm.head_seq, my_len = mm.my_length;
     const int blen = real ? 0 : body->length;
+    const int my_team = mm.my_team;
+    const bool open_allies = allies_open;
     while (!queue.empty()) {
         const int cur = queue.front();
         const int t = dist.get(cur) + 1;
@@ -220,7 +228,9 @@ Search& Search::run(const Goal& goal, int max_dist, const Cross& cross)
                 const int k = body->seg.get(nxt);
                 if (blen - k > tm1) continue;
             }
-            if (occ[ni] != 0 && now - last_seen[ni] <= max_age) continue;
+            if (occ[ni] != 0 && now - last_seen[ni] <= max_age &&
+                !(open_allies && ((occ[ni] >> 1) & 1) == my_team))
+                continue;                                                   // allies_open: only an enemy blocks
             if (!reserved.empty() && reserved.count(nxt) != 0) continue;   // the ring round our queen's head
             dist.set(nxt, t);
             parent.set(nxt, std::tuple<int, int>(cur, d));

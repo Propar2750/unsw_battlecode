@@ -262,3 +262,20 @@ TEST(splitting_decide_skips_a_trapped_child)
     CHECK_EQ(open, 2);
     CHECK_EQ(open_log, std::string("LOG SPLIT rule1 300 2 5 H=0 T=0\n"));
 }
+
+// Spec 2026-10-07-queen-room-allies: split_trapped is unchanged next to an ally, for the queen too. The child's
+// head (2,3) has one free side, west to (1,3), and (1,3) opens south down column 1 to the big region; an ally seen
+// this round on (1,3) blocks that first step, so the child is surely trapped with NORMAL and QUEEN alike. Without
+// the ally the way out is there for both.
+TEST(split_trapped_unchanged_next_to_an_ally)
+{
+    Map m = walled();
+    m.my_team = 0;
+    open_edge(m, 2, 3, mapping::W);
+    for (int y = 3; y <= 7; ++y) open_edge(m, 1, y, mapping::S);
+    CHECK(!safety::split_trapped(m, body5(m), 2, NOW28, ROOM28, policy::NORMAL));
+    CHECK(!safety::split_trapped(m, body5(m), 2, NOW28, ROOM28, policy::QUEEN));
+    m.occ[static_cast<std::size_t>(m.idx(1, 3))] = static_cast<int>(mapping::pack_occ(0, 0, mapping::S, 40));
+    CHECK(safety::split_trapped(m, body5(m), 2, NOW28, ROOM28, policy::NORMAL));
+    CHECK(safety::split_trapped(m, body5(m), 2, NOW28, ROOM28, policy::QUEEN));
+}
