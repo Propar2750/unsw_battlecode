@@ -210,3 +210,12 @@ Known behaviour of tier 3, found during implementation: "own body open" also ope
 after a step the search can run back through her own head and tail to wherever she came from. With open space behind
 her, almost every legal step is ROOM at tier 3, so fallback's tier-3 pick is close to "the first legal direction"
 whenever tiers 1 and 2 fail.
+
+## Revision 4 (2026-10-07): no tier 3
+
+The user's answer, verbatim, to "(c) drop tier 3: go straight from tier 2 to the most-room pick": "C)"
+
+Tier 3 is removed: no own_open in `_room_search` or `SafetyKey`; a tier >= 3 room check is tier 2 (allies open, own
+body frees). Fallback's `_pick` for the queen = the first ROOM dir at tier 1, else tier 2's whole pick (its first ROOM
+dir, else its first fog dir, else the DEAD_END dir with the most tiles counted at tier 2). B1's tier 3, B2's
+own_open, B3.7's tier-3 step and the tier-3 test cases no longer apply.
