@@ -129,7 +129,9 @@ def cmd_send(a):
             skips += 1
             print(f"skip  {t['name']} (team {t['id']}): {row['error']}", flush=True)
         else:
-            what = "no answer: check GET /battles before re-running" if code == 0 else f"{code}"
+            # no answer or a 5xx: the challenge may or may not exist (v34's run: a 502 had created nothing)
+            what = ("no answer" if code == 0 else f"{code}") + \
+                (": check GET /battles before re-running" if code == 0 or code >= 500 else "")
             print(f"STOP  {t['name']} (team {t['id']}): {what} {body.get('error', '')}", flush=True)
             pull.write_atomic(path, json.dumps(rec, indent=1).encode())
             break
