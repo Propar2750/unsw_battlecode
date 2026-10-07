@@ -26,7 +26,7 @@ using namespace pt;
 
 namespace {
 
-const int END = 450;   // inside the last MERGE_ROUNDS (75) rounds of 500
+const int END = 450;   // inside the last MERGE_ROUNDS (125) rounds of 500
 const std::vector<XY> BODY3{{10, 10}, {10, 11}, {10, 12}};
 
 struct Setup {
@@ -93,9 +93,9 @@ PT_TEST(merge__test_queen_broadcasts_her_position_in_the_endgame_heard_as_the_ma
 
 PT_TEST(merge__test_normal_dragon_sends_no_status_before_the_endgame)
 {
-    auto [ct, m, body] = setup(400);
+    auto [ct, m, body] = setup(370);   // the endgame starts at 500 - MERGE_ROUNDS (125) = 375
     after_a_move(ct, m, body);
-    intel::board.send(ct, m, body, 400, policy::NORMAL);
+    intel::board.send(ct, m, body, 370, policy::NORMAL);
     CHECK_EQ(ct.sent, Strs{});
 }
 
