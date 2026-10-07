@@ -32,6 +32,13 @@ bits = "Reuse tail-attack fields". Then:
 
 After the simulation below: memory rule = "Keep 8×8 as approved".
 
+After the first behaviour check (team spawn known in only 118 of 1926 sends: teams start with 2-4 dragons and only
+the queen knew a spawn):
+
+> My team spawns. I meant that there are some 4 dragons that initially spawn, right? Each of those dragons will have
+> the same dragons of the opponent spawn on a similar symmetric side. Those are the symmetric sides we are targeting
+> not the queen-specific tiles. The corresponding dragon of the first parent.
+
 ## Why (measured on the current bot, ct34: 14 DEBUG games, main 6cf3213 behaviour)
 
 - Speaking shares no explored area: `last_seen` is written only from a dragon's own 7×7 view; heard words never mark
@@ -70,12 +77,16 @@ Excluded boxes at a send (round `now`):
 ### Per-process state (childtask, cleared by `reset()`)
 
 - `birth`: this process's head on its first turn (the queen: her start tile).
-- `team_spawn`: the queen: her start tile (exact). A child: the centre tile of the heard block,
+- `team_spawn` (revision 2: the lineage's **root spawn**, not the queen's): a **starter** (first turn at round 0 and
+  no TASK word heard) uses its own start tile (exact), so each of our 2-4 starting dragons' lineages excludes the
+  mirror of its own root, the matching enemy starter's start. A child: the centre tile of the heard block,
   (min(8·bx+4, w-1), min(8·by+4, h-1)), so box(centre) is the block itself; -1 if no TASK heard or spawn_known = 0.
 - `parent_birth`: heard birth tile, -1 none.
 - `sent`: list of target tiles sent.
 
-Queen = id 0/1 (the existing rule).
+Revision 2 drops the queen special case: the queen is one of the starters. Edge cases: a child born at round 0 whose
+ray missed (no TASK) counts as a starter and uses its birth tile, which is within a body length of its root's start;
+a starter that does hear a TASK word at round 0 takes the word's spawn like a child.
 
 ### TASK word (45 → 53 of 54 payload bits)
 
