@@ -52,6 +52,10 @@ On the written spec (this revision applies it):
 > exploration dont happen.. also dont apply it in pearl finding and route finding work on tier 1 blacklist and js
 > tier 1 handling only
 
+Revision 3:
+
+> One change idw any change in defense asw so this is only used in fallback
+
 ## Part A: targeted distress
 
 ### A1. The word (communication.cpp/.hpp)
@@ -196,3 +200,13 @@ permutations, route walks) is computed once and reused.
   - Fallback tier ladder.
 - The existing tests listed by the inventory (defense cache seeding, queen counts, RERANK and blacklist logs) follow
   the new behaviour.
+
+## Revision 3 (2026-10-07): tiers only in fallback
+
+The tier ladder is used only by fallback's `_pick`. defense::choose and `_idle` go back to one room check at the
+queen's default (tier 1: allies wall, own body frees: v38's rule). B3 items 1 (defense) and 6 (_idle) no longer apply.
+
+Known behaviour of tier 3, found during implementation: "own body open" also opens the tile her head stands on, so
+after a step the search can run back through her own head and tail to wherever she came from. With open space behind
+her, almost every legal step is ROOM at tier 3, so fallback's tier-3 pick is close to "the first legal direction"
+whenever tiers 1 and 2 fail.
