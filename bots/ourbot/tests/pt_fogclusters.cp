@@ -1,5 +1,6 @@
 // Tests for fogclusters.cpp (spec docs/specs/2026-10-06-child-task.md §2, revision 2: fixed k = TASK_K on stride-2
-// points; revision 3: the seed is the point nearest the map centre). Boards are a Map whose last_seen is set
+// points; revision 3: the seed is the point nearest the map centre; spec 2026-10-07-child-task-memory: excluded
+// boxes). Boards are a Map whose last_seen is set
 // directly: every tile seen (round 0) except the fog tiles a test leaves at -1.
 #include "check.hh"
 #include "fogclusters.hpp"
@@ -7,6 +8,7 @@
 #include "mapping.hpp"
 #include "pt_fake.hh"
 #include "symmetry.hpp"
+#include <algorithm>
 
 using namespace pt;
 
@@ -186,4 +188,90 @@ PT_TEST(fogclusters__default_k_is_three_and_iters_ten)
 {
     CHECK_EQ(hp::TASK_K, 3);
     CHECK_EQ(hp::TASK_KMEANS_ITERS, 10);
+}
+
+// ---- excluded boxes (spec 2026-10-07-child-task-memory §Boxes) ----
+
+PT_TEST(fogclusters__box_is_eight_by_eight_from_minus_four_to_plus_three)
+{
+    CHECK_EQ(fogclusters::TASK_BOX, 8);
+    const mapping::Map m = board(30, 30, {});
+    const int c = m.idx(10, 12);
+    int n = 0;
+    for (int i = 0; i < m.n; ++i) n += fogclusters::in_box(m, c, i) ? 1 : 0;
+    CHECK_EQ(n, 64);
+    CHECK(fogclusters::in_box(m, c, m.idx(6, 8)));     // the top-left corner (cx - 4, cy - 4)
+    CHECK(fogclusters::in_box(m, c, m.idx(13, 15)));   // the bottom-right corner (cx + 3, cy + 3)
+    CHECK(!fogclusters::in_box(m, c, m.idx(5, 12)));   // cx - 5
+    CHECK(!fogclusters::in_box(m, c, m.idx(14, 12)));  // cx + 4
+    CHECK(!fogclusters::in_box(m, c, m.idx(10, 7)));   // cy - 5
+    CHECK(!fogclusters::in_box(m, c, m.idx(10, 16)));  // cy + 4
+    CHECK(!fogclusters::in_box(m, -1, c));             // no centre
+    CHECK(!fogclusters::in_box(m, c, -1));
+}
+
+PT_TEST(fogclusters__box_is_clipped_at_the_map_edges_no_wrap)
+{
+    const mapping::Map m = board(12, 10, {});
+    auto count = [&](int c) {
+        int n = 0;
+        for (int i = 0; i < m.n; ++i) n += fogclusters::in_box(m, c, i) ? 1 : 0;
+        return n;
+    };
+    CHECK_EQ(count(m.idx(0, 0)), 4 * 4);     // x -4..3 -> 0..3, y -4..3 -> 0..3
+    CHECK_EQ(count(m.idx(1, 1)), 5 * 5);     // x -3..4 -> 0..4, y -3..4 -> 0..4
+    CHECK_EQ(count(m.idx(11, 9)), 5 * 5);    // x 7..14 -> 7..11, y 5..12 -> 5..9
+    CHECK(!fogclusters::in_box(m, m.idx(1, 1), m.idx(11, 1)));   // x -3 would wrap to 9: no wrap
+    CHECK(!fogclusters::in_box(m, m.idx(1, 1), m.idx(1, 9)));
+    CHECK(!fogclusters::in_box(m, m.idx(11, 9), m.idx(0, 9)));   // x 12 would wrap to 0
+}
+
+PT_TEST(fogclusters__drop_boxed_removes_points_in_any_box)
+{
+    // points (stride 2) of a 20 x 20 fog-everywhere map: 100
+    const mapping::Map m = board(20, 20, rect(0, 0, 19, 19));
+    const std::vector<int> pts = fogclusters::points(m, -1);
+    CHECK_EQ(pts.size(), std::size_t{100});
+    CHECK_EQ(fogclusters::drop_boxed(m, pts, {}), pts);                 // no boxes: unchanged
+    CHECK_EQ(fogclusters::drop_boxed(m, pts, {-1}), pts);               // a -1 centre is skipped
+    // box((10, 10)) = x 6..13, y 6..13: even x, y in {6, 8, 10, 12}: 16 points gone
+    const std::vector<int> one = fogclusters::drop_boxed(m, pts, {m.idx(10, 10)});
+    CHECK_EQ(one.size(), std::size_t{84});
+    for (int i : one) CHECK(!fogclusters::in_box(m, m.idx(10, 10), i));
+    CHECK(std::is_sorted(one.begin(), one.end()));                      // order kept
+    // the same box twice, and an overlapping box ((12, 10): x 8..15 adds x = 14 for 4 rows): a point drops once
+    CHECK_EQ(fogclusters::drop_boxed(m, pts, {m.idx(10, 10), m.idx(10, 10)}).size(), std::size_t{84});
+    CHECK_EQ(fogclusters::drop_boxed(m, pts, {m.idx(10, 10), m.idx(12, 10)}).size(), std::size_t{80});
+}
+
+PT_TEST(fogclusters__target_skips_boxed_fog_and_counts_points)
+{
+    // two fog blobs: 9 points round (14, 22) and 4 round (0, 0) .. (2, 2); boxing the big one sends the target
+    // to the small one
+    const mapping::Map m = board(30, 30, rect(0, 0, 3, 3) + rect(12, 20, 17, 25));
+    fogclusters::Target t = fogclusters::target(m, -1);
+    CHECK(fogclusters::in_box(m, m.idx(14, 22), t.tile));   // unboxed: in the big blob
+    CHECK_EQ(t.before, 13);
+    CHECK_EQ(t.after, 13);
+    t = fogclusters::target(m, -1, {m.idx(14, 22)});   // box x 10..17, y 18..25: the whole big blob
+    CHECK_EQ(t.before, 13);
+    CHECK_EQ(t.after, 4);
+    CHECK(t.tile >= 0);
+    CHECK(!fogclusters::in_box(m, m.idx(14, 22), t.tile));
+    CHECK(t.tile % m.w <= 2 && t.tile / m.w <= 2);
+}
+
+PT_TEST(fogclusters__every_point_boxed_no_target_and_no_fallback)
+{
+    const mapping::Map m = board(30, 30, rect(12, 20, 17, 25));
+    const fogclusters::Target t = fogclusters::target(m, -1, {m.idx(14, 22)});
+    CHECK_EQ(t.tile, -1);
+    CHECK_EQ(t.k, 0);
+    CHECK(t.sizes.empty());
+    CHECK_EQ(t.before, 9);
+    CHECK_EQ(t.after, 0);
+    const fogclusters::Target none = fogclusters::target(board(10, 10, {}), -1, {0});   // no points at all
+    CHECK_EQ(none.tile, -1);
+    CHECK_EQ(none.before, 0);
+    CHECK_EQ(none.after, 0);
 }

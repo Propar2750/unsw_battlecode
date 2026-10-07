@@ -64,7 +64,7 @@ int main()
     while (unswbc::update(ct, game)) {
         int now = game.get_round_num();
         m.update(ct, now);                                // vision -> map (pearls, edges, other dragons)
-        childtask::receive(ct, m, now);                   // first turn only: the parent's TASK word (symmetry, target)
+        childtask::receive(ct, m, now);                   // first turn only: birth tile, the parent's TASK word
         symmetry::sym.update(m, now);                     // narrow down the map's symmetry; once known, mirror-fill
         bodytrack::update(m, now);                        // other dragons' cells -> the round each is free (vacate)
         body.update(ct, m);                               // last turn's prediction, checked -> self layer
