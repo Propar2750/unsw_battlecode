@@ -26,8 +26,8 @@ TEST(intel_init_equals_reset) {
     used.probes = {{1, 2, 3, 0, 1}};
     used.queen = std::make_tuple(4, 5, 6);
     used.reported = {7, 8};
-    used.distress = {2};
-    used.doomed = true;
+    used.distress = intel::DistressCall{2, 1, 3, 4};
+    used.distress_order = intel::DistressOrder{3, 4, 1};
     used.claims = {9, 11};
     used.last_claims = {10};
     used.reset();
@@ -37,7 +37,7 @@ TEST(intel_init_equals_reset) {
     CHECK(used.queen == fresh.queen);
     CHECK(used.reported == fresh.reported);
     CHECK(used.distress == fresh.distress);
-    CHECK_EQ(used.doomed, fresh.doomed);
+    CHECK(used.distress_order == fresh.distress_order);
     CHECK(used.claims == fresh.claims);
     CHECK(used.last_claims == fresh.last_claims);
 }

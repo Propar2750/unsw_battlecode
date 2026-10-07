@@ -274,6 +274,11 @@ PT_TEST(queen_turn__test_queens_first_turn_splits_only_with_no_legal_step)
 
 // --- trapped: split, and the distress call (spec docs/specs/2026-10-02-distress.md) ---
 
+namespace {
+// The id the queen's distress call names (spec 2026-10-07-queen-room-tiers-distress A2: one ally), or -1 for none.
+int called() { return intel::board.distress ? intel::board.distress->id : -1; }
+}  // namespace
+
 PT_TEST(queen_turn__test_trapped_by_a_friendly_splits_and_calls_distress_on_it)
 {
     no_rule_split();
@@ -285,7 +290,7 @@ PT_TEST(queen_turn__test_trapped_by_a_friendly_splits_and_calls_distress_on_it)
     intel::board.update(ct, m, NOW, policy::QUEEN);
     CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
-    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));
+    CHECK_EQ(called(), 7);
     body.predict(ct, m);
     ct.sent.clear();
     intel::board.send(ct, m, body, NOW, policy::QUEEN);
@@ -297,8 +302,10 @@ PT_TEST(queen_turn__test_trapped_by_a_friendly_splits_and_calls_distress_on_it)
         CHECK(dec.has_value());
         if (dec) {
             CHECK_EQ(static_cast<int>(dec->index()) + 1, communication::TYPE_DISTRESS);
-            if (const auto* msg = std::get_if<communication::DistressMsg>(&*dec))
-                CHECK_EQ(msg->ids, (std::vector<int>{7}));
+            if (const auto* msg = std::get_if<communication::DistressMsg>(&*dec)) {
+                CHECK_EQ(msg->id, 7);                                   // ally 7's (11, 10) is her east side
+                CHECK_EQ(std::make_tuple(msg->qx, msg->qy, msg->side), std::make_tuple(10, 10, 1));
+            }
         }
     }
 }
@@ -313,7 +320,7 @@ PT_TEST(queen_turn__test_trapped_by_enemies_only_splits_without_distress)
     intel::board.update(ct, m, NOW, policy::QUEEN);
     CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
-    CHECK_EQ(intel::board.distress, std::vector<int>{});
+    CHECK_EQ(called(), -1);
 }
 
 // #9: the first turn runs the normal chain: at length 4 in round 5 step 1b splits first (her tile is safe
@@ -327,7 +334,7 @@ PT_TEST(queen_turn__test_first_turn_trapped_by_a_friendly_calls_distress)
     m.update(ct, NOW);
     CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
-    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));
+    CHECK_EQ(called(), 7);
 }
 
 // Not in Python (spec docs/specs/2026-10-04-queen-ally-distress.md): the same box on a later turn, her body
@@ -352,7 +359,7 @@ PT_TEST(queen_turn__test_later_turn_trapped_by_a_friendly_calls_distress)
     CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
     CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN split 5 2 4");   // step 1b, not movement::trapped
-    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));
+    CHECK_EQ(called(), 7);
 }
 
 PT_TEST(queen_turn__test_no_split_possible_means_no_distress)
@@ -362,7 +369,7 @@ PT_TEST(queen_turn__test_no_split_possible_means_no_distress)
     ct.place({{11, 10}, {12, 10}}, 7, Team::A);
     m.update(ct, NOW);
     CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "none");
-    CHECK(ct.sent.empty() && intel::board.distress.empty());
+    CHECK(ct.sent.empty() && called() == -1);
 }
 
 // --- step 1b: she splits by the normal rules (spec docs/specs/2026-10-02-queen-split.md) ---
@@ -661,8 +668,8 @@ PT_TEST(queen_turn__test_early_distress_move_into_a_pocket_closed_by_an_ally)
     const std::string did = queen_turn::execute_turn(s.ct, s.m, s.body, NOW);
     CHECK(did != "split");
     CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
-    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));   // the ally next to her new head
-    CHECK(!s.ct.logs.empty() && s.ct.logs.back() == "QUEEN early distress 5 [7]");
+    CHECK_EQ(called(), 7);   // the ally next to her new head
+    CHECK(!s.ct.logs.empty() && s.ct.logs.back() == "QUEEN early distress 5 7 1");   // id 7, east side
     CHECK_EQ(sonar_type(s), communication::TYPE_DISTRESS);    // replaces her position this turn
 }
 
@@ -671,7 +678,7 @@ PT_TEST(queen_turn__test_early_distress_box_of_kelp_and_her_body_sends_her_posit
     Setup s = pocket(false, true);
     queen_turn::execute_turn(s.ct, s.m, s.body, NOW);
     CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
-    CHECK(intel::board.distress.empty());                     // boxed, but no ally to call
+    CHECK_EQ(called(), -1);                     // boxed, but no ally to call
     CHECK_EQ(sonar_type(s), communication::TYPE_QUEEN_POS);
 }
 
@@ -681,7 +688,7 @@ PT_TEST(queen_turn__test_early_distress_not_called_with_a_side_left_free)
     Setup s = pocket(false, false);                           // (11, 9) open
     queen_turn::execute_turn(s.ct, s.m, s.body, NOW);
     CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
-    CHECK(intel::board.distress.empty());
+    CHECK_EQ(called(), -1);
     for (const auto& l : s.ct.logs) CHECK(!startswith(l, "QUEEN early distress"));
     CHECK_EQ(sonar_type(s), communication::TYPE_QUEEN_POS);
 }
@@ -702,7 +709,7 @@ PT_TEST(queen_turn__test_early_distress_a_pearl_eaten_keeps_the_tail_blocking)
         CHECK_EQ(m.pearl[static_cast<std::size_t>(m.idx(10, 9))] != 0, pearl);
         actions::move(ct, D::NORTH);
         queen_turn::_early_distress(ct, m, body.tiles, m.idx(10, 10), NOW);
-        CHECK_EQ(intel::board.distress, pearl ? std::vector<int>{7} : std::vector<int>{});   // no pearl: W free
+        CHECK_EQ(called(), pearl ? 7 : -1);   // no pearl: W free
     }
 }
 
@@ -717,7 +724,7 @@ PT_TEST(queen_turn__test_early_distress_a_sprint_checks_the_final_head)
     m.update(ct, NOW);
     actions::moves(ct, {D::NORTH, D::NORTH});
     queen_turn::_early_distress(ct, m, body.tiles, m.idx(10, 10), NOW);
-    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));
+    CHECK_EQ(called(), 7);
 }
 
 PT_TEST(queen_turn__test_early_distress_no_call_on_a_split_no_action_or_unknown_head)
@@ -729,10 +736,10 @@ PT_TEST(queen_turn__test_early_distress_no_call_on_a_split_no_action_or_unknown_
     m.update(ct, NOW);
     const int head = m.idx(10, 10);
     queen_turn::_early_distress(ct, m, body.tiles, head, NOW);   // no action
-    CHECK(intel::board.distress.empty());
+    CHECK_EQ(called(), -1);
     actions::split(ct, 2);                                       // a split: the split-time call is not this one
     queen_turn::_early_distress(ct, m, body.tiles, head, NOW);
-    CHECK(intel::board.distress.empty());
+    CHECK_EQ(called(), -1);
     // a move into a box with an ally (kelp N and W of (10, 9), dragon 7 east), but head unknown or no tiles
     pt::fresh_board();
     const std::set<XYD> kelp2 = {{10, 9, N}, {10, 9, W}};
@@ -741,11 +748,11 @@ PT_TEST(queen_turn__test_early_distress_no_call_on_a_split_no_action_or_unknown_
     m2.update(ct2, NOW);
     actions::move(ct2, D::NORTH);
     queen_turn::_early_distress(ct2, m2, body2.tiles, m2.idx(10, 10), NOW);
-    CHECK_EQ(intel::board.distress, (std::vector<int>{7}));   // the same move with her head known: called
-    intel::board.distress.clear();
+    CHECK_EQ(called(), 7);   // the same move with her head known: called
+    intel::board.distress.reset();
     queen_turn::_early_distress(ct2, m2, body2.tiles, -1, NOW);
     queen_turn::_early_distress(ct2, m2, {}, m2.idx(10, 10), NOW);
-    CHECK(intel::board.distress.empty());
+    CHECK_EQ(called(), -1);
 }
 
 PT_TEST(queen_turn__test_early_distress_no_call_through_an_unknown_portal_exit)
@@ -759,5 +766,5 @@ PT_TEST(queen_turn__test_early_distress_no_call_through_an_unknown_portal_exit)
     CHECK_EQ(m.nbr[static_cast<std::size_t>(head * 4 + N)], -2);
     actions::move(ct, D::NORTH);
     queen_turn::_early_distress(ct, m, body.tiles, head, NOW);
-    CHECK(intel::board.distress.empty());
+    CHECK_EQ(called(), -1);
 }

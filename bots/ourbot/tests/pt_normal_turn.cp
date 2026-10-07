@@ -12,6 +12,7 @@
 #include "pyfmt.hpp"
 #include "communication.hpp"
 #include "config.hpp"
+#include "distress.hpp"
 #include "enemy_length.hpp"
 #include "hyperparameters.hpp"
 #include "intel.hpp"
@@ -434,17 +435,164 @@ PT_TEST(normal_turn__test_first_turn_with_no_legal_step_splits)
     CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
 }
 
-PT_TEST(normal_turn__test_doomed_by_the_queens_distress_sends_nothing)
+// --- distress: the named ally clears the queen's square or dies (spec 2026-10-07-queen-room-tiers-distress A3) ---
+
+namespace {
+// Our dragon (id 5, body_xys head first) hears the queen's distress word naming it: her head queen_xys[0] (her body
+// placed as dragon 0 of our team), the square on `side` of her head. An enemy (id 11) is placed when given.
+Setup distress_setup(const std::vector<XY>& body_xys, const std::vector<XY>& queen_xys, int side,
+                     const std::set<XYD>& kelp = {}, const std::set<XY>& pearls = {},
+                     const std::vector<XY>& enemy_xys = {})
 {
-    // #9: Python also set _first = True ("before the first-turn step too"); there is no first-turn step now.
+    Setup s{make_ct(20, 20, body_xys[0]), mapping::Map(20, 20), selfbody::SelfBody()};
+    s.ct.set_body(body_xys);
+    s.ct.place(queen_xys, 0, Team::A);
+    if (!enemy_xys.empty()) s.ct.place(enemy_xys, 11, Team::B);
+    s.ct.kelp.insert(kelp.begin(), kelp.end());
+    s.ct.pearls.insert(pearls.begin(), pearls.end());
+    s.ct.sonar_in = {communication::encode_distress(5, queen_xys[0].first, queen_xys[0].second, side)};
+    s.m.update(s.ct, NOW);
+    s.body.update(s.ct, s.m);
+    enemy_length::enemies.update(s.ct, s.m);
+    intel::board.update(s.ct, s.m, NOW, normal_turn::POL);
+    return s;
+}
+bool known(const std::vector<int>& tiles) { return std::count(tiles.begin(), tiles.end(), -1) == 0; }
+// Length 5, bent so every tile is in view (known): head (10, 10) facing north, tail (9, 13).
+const std::vector<XY> BENT5{{10, 10}, {10, 11}, {10, 12}, {10, 13}, {9, 13}};
+const std::set<XYD> HEAD_EW_KELP{{10, 10, 1}, {10, 10, 3}};   // only north is open from our head
+std::string log_back(const FakeCt& ct) { return ct.logs.empty() ? "" : ct.logs.back(); }
+}  // namespace
+
+PT_TEST(normal_turn__test_distress_tail_square_one_step_clears_it)
+{
+    // BODY3, the queen's head (11, 12) east of our tail: her W side is our tail. f = 1: MOVE N frees it.
     fresh();
     config::DEBUG = true;
-    auto [ct, m, body] = setup(BODY3, {{10, 9}});
-    ct.sonar_in = {communication::encode_distress({5})};   // setup's dragon is id 5
-    intel::board.update(ct, m, NOW, normal_turn::POL);
-    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "distress-die");
-    CHECK_EQ(ct.sent, Strs{});
-    CHECK(!ct.logs.empty() && ct.logs.back() == "DISTRESS die " + std::to_string(NOW) + " 5");
+    auto s = distress_setup(BODY3, {{11, 12}, {12, 12}, {13, 12}}, 3);
+    CHECK(intel::board.distress_order.has_value());
+    CHECK_EQ(normal_turn::execute_turn(s.ct, s.m, s.body, NOW), "distress-clear");
+    CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(log_back(s.ct), "DISTRESS clear " + std::to_string(NOW) + " 1 1");
+}
+
+PT_TEST(normal_turn__test_distress_square_two_from_the_tail_sprints_two_free_steps)
+{
+    // BENT5 (f = 2): the square (10, 13) is next to the tail, on the queen's W side ((11, 13) her head). One step
+    // drops only the tail; two steps (N, N: the first in BFS order) free it.
+    fresh();
+    config::DEBUG = true;
+    auto s = distress_setup(BENT5, {{11, 13}, {12, 13}, {13, 13}}, 3);
+    CHECK(known(s.body.tiles));
+    CHECK_EQ(normal_turn::execute_turn(s.ct, s.m, s.body, NOW), "distress-clear");
+    CHECK_EQ(s.ct.sent, (Strs{"MOVE NN"}));
+    CHECK_EQ(log_back(s.ct), "DISTRESS clear " + std::to_string(NOW) + " 2 1");
+}
+
+PT_TEST(normal_turn__test_distress_a_pearl_on_the_path_needs_one_more_step)
+{
+    // Only north is open; a pearl on (10, 9) keeps the tail in place for that step.
+    // BODY3 (f = 1): the tail can't be freed: die. BENT5 (f = 2): N, N frees it (no pearl: N alone).
+    for (bool pearl : {false, true}) {
+        pt::reset();
+        fresh();
+        config::DEBUG = true;
+        const std::set<XY> pearls = pearl ? std::set<XY>{{10, 9}} : std::set<XY>{};
+        auto s = distress_setup(BODY3, {{11, 12}, {12, 12}, {13, 12}}, 3, HEAD_EW_KELP, pearls);
+        CHECK_EQ(s.m.pearl[static_cast<std::size_t>(s.m.idx(10, 9))] != 0, pearl);
+        CHECK_EQ(normal_turn::execute_turn(s.ct, s.m, s.body, NOW), pearl ? "distress-die" : "distress-clear");
+        CHECK_EQ(s.ct.sent, pearl ? Strs{} : Strs{"MOVE N"});
+        if (pearl) CHECK_EQ(log_back(s.ct), "DISTRESS die " + std::to_string(NOW) + " no-path");
+    }
+    for (bool pearl : {false, true}) {
+        pt::reset();
+        fresh();
+        const std::set<XY> pearls = pearl ? std::set<XY>{{10, 9}} : std::set<XY>{};
+        auto s = distress_setup(BENT5, {{8, 13}, {7, 13}, {6, 13}}, 1, HEAD_EW_KELP, pearls);   // tail on her E
+        CHECK(known(s.body.tiles));
+        CHECK_EQ(normal_turn::execute_turn(s.ct, s.m, s.body, NOW), "distress-clear");
+        CHECK_EQ(s.ct.sent, pearl ? Strs{"MOVE NN"} : Strs{"MOVE N"});
+    }
+}
+
+PT_TEST(normal_turn__test_distress_head_square_dies)
+{
+    // The queen's head (11, 10) east of ours: her W side is our head, which no path of f < L steps frees.
+    fresh();
+    config::DEBUG = true;
+    auto s = distress_setup(BODY3, {{11, 10}, {12, 10}, {13, 10}}, 3);
+    CHECK_EQ(normal_turn::execute_turn(s.ct, s.m, s.body, NOW), "distress-die");
+    CHECK_EQ(s.ct.sent, Strs{});
+    CHECK_EQ(log_back(s.ct), "DISTRESS die " + std::to_string(NOW) + " no-path");
+}
+
+PT_TEST(normal_turn__test_distress_an_unknown_body_tile_dies)
+{
+    // Length 5 straight south: the tail (10, 14) is out of view on a fresh process, so it is -1. We die even
+    // though the square (our (10, 12), the queen's W side) could be freed.
+    fresh();
+    config::DEBUG = true;
+    auto s = distress_setup({{10, 10}, {10, 11}, {10, 12}, {10, 13}, {10, 14}}, {{11, 12}, {12, 12}, {13, 12}}, 3);
+    CHECK(!known(s.body.tiles));
+    CHECK_EQ(normal_turn::execute_turn(s.ct, s.m, s.body, NOW), "distress-die");
+    CHECK_EQ(s.ct.sent, Strs{});
+    CHECK_EQ(log_back(s.ct), "DISTRESS die " + std::to_string(NOW) + " unsure");
+}
+
+PT_TEST(normal_turn__test_distress_a_square_not_ours_plays_a_normal_turn)
+{
+    // The queen's head (15, 15): her N side (15, 14) is not ours. The order is ignored: the normal chain runs.
+    fresh();
+    config::DEBUG = true;
+    auto s = distress_setup(BODY3, {{15, 15}, {15, 16}, {15, 17}}, 0);
+    CHECK(intel::board.distress_order.has_value());
+    const std::string did = normal_turn::execute_turn(s.ct, s.m, s.body, NOW);
+    CHECK(did != "distress-die" && did != "distress-clear");
+    CHECK(!s.ct.sent.empty());
+    for (const auto& l : s.ct.logs) CHECK(!startswith(l, "DISTRESS"));
+}
+
+PT_TEST(normal_turn__test_distress_a_path_through_a_queen_side_is_refused)
+{
+    // A U of length 4 (f = 1): head (10, 10), (10, 11), (9, 11), tail (9, 10). The queen's head (9, 9): her S side
+    // is our tail, her E side (10, 9) is north of our head. N would free the tail first in BFS order, but it enters
+    // her side: E is taken. With kelp east of our head, no path is left: die. m.reserved (the ring the queen's
+    // position adds) is cleared, so only the escape search's own rule refuses N.
+    for (bool east_kelp : {false, true}) {
+        pt::reset();
+        fresh();
+        const std::set<XYD> kelp = east_kelp ? std::set<XYD>{{10, 10, 1}} : std::set<XYD>{};
+        auto s = distress_setup({{10, 10}, {10, 11}, {9, 11}, {9, 10}}, {{9, 9}, {9, 8}, {9, 7}}, 2, kelp);
+        CHECK(known(s.body.tiles));
+        s.m.reserved.clear();
+        const distress::Escape e = distress::plan(s.m, s.body.tiles, 4, *intel::board.distress_order, NOW);
+        CHECK(e.verdict == (east_kelp ? distress::Verdict::DIE_NO_PATH : distress::Verdict::CLEAR));
+        CHECK_EQ(e.dirs, east_kelp ? std::vector<int>{} : std::vector<int>{1});
+    }
+}
+
+PT_TEST(normal_turn__test_distress_a_longer_safe_path_beats_a_shorter_unsafe_one)
+{
+    // BENT5 (f = 2), the tail on the queen's E side ((8, 13) her head), only north open. A length-2 enemy head on
+    // (10, 8) can reach (10, 9) (E1: we are longer): N alone is unsafe. N, E ends on (11, 9), out of its reach: taken.
+    fresh();
+    config::DEBUG = true;
+    auto s = distress_setup(BENT5, {{8, 13}, {7, 13}, {6, 13}}, 1, HEAD_EW_KELP, {}, {{10, 8}, {10, 7}});
+    CHECK(known(s.body.tiles));
+    CHECK_EQ(normal_turn::execute_turn(s.ct, s.m, s.body, NOW), "distress-clear");
+    CHECK_EQ(s.ct.sent, (Strs{"MOVE NE"}));
+    CHECK_EQ(log_back(s.ct), "DISTRESS clear " + std::to_string(NOW) + " 2 1");
+}
+
+PT_TEST(normal_turn__test_distress_with_no_safe_path_the_shortest_unsafe_one_is_taken)
+{
+    // BODY3 (f = 1), the tail on the queen's W side, only north open, the length-2 enemy reaching (10, 9).
+    fresh();
+    config::DEBUG = true;
+    auto s = distress_setup(BODY3, {{11, 12}, {12, 12}, {13, 12}}, 3, HEAD_EW_KELP, {}, {{10, 8}, {10, 7}});
+    CHECK_EQ(normal_turn::execute_turn(s.ct, s.m, s.body, NOW), "distress-clear");
+    CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(log_back(s.ct), "DISTRESS clear " + std::to_string(NOW) + " 1 0");
 }
 
 // --- attack: the enemy queen (head only), then a definitely-longer enemy, then the chase

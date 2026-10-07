@@ -48,16 +48,16 @@ void Intel::reset()
     probes.clear();
     queen.reset();
     reported.clear();
-    distress.clear();
-    doomed = false;
+    distress.reset();
+    distress_order.reset();
     claims.clear();
     last_claims.clear();
 }
 
 void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const policy::Policy& pol)
 {
-    distress.clear();
-    doomed = false;
+    distress.reset();
+    distress_order.reset();
     last_claims = claims;                                // a new turn: no claim yet (normal_turn sets it)
     claims.clear();
     const bool is_queen = &pol == &policy::QUEEN;        // identity: a _replace copy of QUEEN is not her
@@ -104,10 +104,10 @@ void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const polic
             qp_x = q.x; qp_y = q.y; qp_r4 = q.r4;
         }
         if (typ == communication::TYPE_DISTRESS) {
-            if (!is_queen) {
-                const std::vector<int>& ids = std::get<communication::DistressMsg>(msg).ids;
-                if (std::find(ids.begin(), ids.end(), ct.get_id()) != ids.end()) doomed = true;
-            }
+            // spec 2026-10-07-queen-room-tiers-distress A3: only the named ally keeps the order; off-map garbage dropped
+            const auto& dm = std::get<communication::DistressMsg>(msg);
+            if (!is_queen && dm.id == ct.get_id() && dm.qx < w && dm.qy < h)
+                distress_order = DistressOrder{dm.qx, dm.qy, dm.side};
             continue;
         }
         if (typ == communication::TYPE_STATUS) {
@@ -189,24 +189,25 @@ void Intel::_look(const mapping::Map& m, int now)
 
 void Intel::call_distress(unswbc::Controller& ct, const mapping::Map& m, int head, int now)
 {
-    std::vector<int> ids;
-    if (head >= 0) {
-        const std::vector<int>& nbr = m.nbr;
-        const std::vector<int>& occ = m.occ;
-        const std::vector<int>& last_seen = m.last_seen;
-        const int team = m.my_team, me = ct.get_id();
-        for (int d = 0; d < 4; ++d) {
-            const int t = nbr[static_cast<std::size_t>(head * 4 + d)];
-            if (t < 0) continue;
-            const int v = occ[static_cast<std::size_t>(t)];
-            // Python: (v >> 1) & 1 == team is ((v >> 1) & 1) == team (& binds tighter there, not in C++)
-            if (v != 0 && last_seen[static_cast<std::size_t>(t)] == now && ((v >> 1) & 1) == team) {
-                const int did = v >> 5;
-                if (did != me && std::find(ids.begin(), ids.end(), did) == ids.end()) ids.push_back(did);
-            }
-        }
+    distress.reset();
+    if (head < 0) return;
+    const std::vector<int>& nbr = m.nbr;
+    const std::vector<int>& occ = m.occ;
+    const std::vector<int>& last_seen = m.last_seen;
+    const int team = m.my_team, me = ct.get_id();
+    std::vector<std::pair<int, int>> cands;   // (dragon id, side), N E S W
+    for (int d = 0; d < 4; ++d) {
+        const int t = nbr[static_cast<std::size_t>(head * 4 + d)];
+        if (t < 0) continue;
+        const int v = occ[static_cast<std::size_t>(t)];
+        // Python: (v >> 1) & 1 == team is ((v >> 1) & 1) == team (& binds tighter there, not in C++)
+        if (v != 0 && last_seen[static_cast<std::size_t>(t)] == now && ((v >> 1) & 1) == team && (v >> 5) != me)
+            cands.emplace_back(v >> 5, d);
     }
-    distress = std::move(ids);
+    if (cands.empty()) return;
+    const auto& [id, side] = cands[static_cast<std::size_t>(py_mod(now, static_cast<int>(cands.size())))];
+    const auto [qx, qy] = m.xy(head);
+    distress = DistressCall{id, side, qx, qy};
 }
 
 std::optional<std::tuple<int, int>> Intel::queen_xy(int now)
@@ -251,8 +252,9 @@ void Intel::send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::
     const bool known = body.predicted.has_value() && !body.predicted->empty();     // `if tiles`: None and [] alike
     const int head = known ? body.predicted->back() : -1;
     if (&pol == &policy::QUEEN) {
-        if (!distress.empty()) {
-            communication::send_all(ct, communication::encode_distress(distress));
+        if (distress.has_value()) {
+            communication::send_all(ct, communication::encode_distress(distress->id, distress->qx, distress->qy,
+                                                                       distress->side));
         } else if (head >= 0) {
             const auto [x, y] = m.xy(head);
             communication::send_all(ct, communication::encode_queen(x, y, now));

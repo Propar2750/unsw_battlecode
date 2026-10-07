@@ -1,6 +1,8 @@
 // Port of v22 tests/test_communication.py (37 tests; 37 ported, 0 not ported: see NOT_PORTED).
 // Spec 2026-10-06-child-task §1: the type is 4 bits (63..60), so every hand-built offset here is one lower than the
-// Python's; the TASK tests at the end are C++ only.
+// Python's; the TASK tests at the end are C++ only. Spec 2026-10-07-queen-room-tiers-distress A1 replaced the
+// 3-id DISTRESS word: its three Python tests (round trip, first three packed, four rejected) became the two
+// C++-only distress tests below.
 // Differences of mechanics only: decode takes a uint64_t, so Python's decode(-1) has no C++ counterpart (the
 // negative word is dropped from test_foreign_words_are_rejected); SonarCt is replaced by FakeCt, whose sent
 // lists the "SONAR <dir> <word>" lines.
@@ -34,7 +36,8 @@ template <class T> T dec(u64 w)
 QueenT queen_t(u64 w) { auto m = dec<comm::QueenPosMsg>(w); return {m.x, m.y, m.r4}; }
 EnemiesT enemies_t(u64 w) { auto m = dec<comm::EnemiesMsg>(w); return {m.xys, m.r4, m.qx, m.qy, m.qr4}; }
 StatusT status_t(u64 w) { auto m = dec<comm::StatusMsg>(w); return {m.x, m.y, m.length}; }
-std::vector<int> distress_t(u64 w) { return dec<comm::DistressMsg>(w).ids; }
+using DistressT = std::tuple<int, int, int, int>;
+DistressT distress_t(u64 w) { auto m = dec<comm::DistressMsg>(w); return {m.id, m.qx, m.qy, m.side}; }
 XYs claim_t(u64 w) { return dec<comm::PearlClaimMsg>(w).xys; }
 QueenClaimT qclaim_t(u64 w) { auto m = dec<comm::QueenClaimMsg>(w); return {m.qx, m.qy, m.qr4, m.xys}; }
 ProbeT probe_t(u64 w) { auto m = dec<comm::PortalProbeMsg>(w); return {m.x, m.y, m.length, m.stuck, m.intent}; }
@@ -113,25 +116,17 @@ PT_TEST(communication__test_enemies_queen_part_does_not_spill_into_the_enemy_par
     CHECK_EQ(b.r4, 1);
 }
 
-PT_TEST(communication__test_distress_round_trips_one_to_three_ids)
+// Spec 2026-10-07-queen-room-tiers-distress A1 (C++ only): one id, the queen's head and the side.
+PT_TEST(communication__test_distress_round_trips_id_queen_head_and_side)
 {
-    const std::vector<int> ids{2, 65535, 37};
-    for (int n = 1; n < 4; ++n) {
-        std::vector<int> head(ids.begin(), ids.begin() + n);
-        CHECK_EQ(distress_t(comm::encode_distress(head)), head);
-    }
+    for (const DistressT& t : {DistressT{2, 0, 0, 0}, DistressT{65535, 63, 63, 3}, DistressT{37, 10, 20, 1},
+                               DistressT{5, 63, 0, 2}})
+        CHECK_EQ(distress_t(comm::encode_distress(std::get<0>(t), std::get<1>(t), std::get<2>(t), std::get<3>(t))), t);
 }
 
-PT_TEST(communication__test_distress_packs_the_first_three_and_masks_ids_to_16_bits)
+PT_TEST(communication__test_distress_masks_each_field_to_its_width)
 {
-    CHECK_EQ(distress_t(comm::encode_distress({4, 5, 6, 7})), (std::vector<int>{4, 5, 6}));
-    CHECK_EQ(distress_t(comm::encode_distress({65536 + 9})), (std::vector<int>{9}));
-}
-
-PT_TEST(communication__test_distress_with_four_ids_is_rejected)
-{
-    u64 w = (u64{static_cast<u64>(comm::TYPE_DISTRESS)} << 60) | (u64{3} << 58) | (ONE << 42);   // n-1 = 3
-    CHECK(rejected(w | comm::checksum(w)));
+    CHECK_EQ(distress_t(comm::encode_distress(65536 + 9, 64 + 3, 64 + 4, 4 + 1)), (DistressT{9, 3, 4, 1}));
 }
 
 PT_TEST(communication__test_words_fit_u64_type_on_top_check_at_the_bottom)
@@ -140,7 +135,7 @@ PT_TEST(communication__test_words_fit_u64_type_on_top_check_at_the_bottom)
              {comm::encode_queen(63, 63, 3), 1},
              {comm::encode_enemies({{63, 63}, {63, 63}, {63, 63}}, 3, 63, 63, 3), 2},
              {comm::encode_status(63, 63, 5000), 3},
-             {comm::encode_distress({65535, 65535, 65535}), 4}}) {
+             {comm::encode_distress(65535, 63, 63, 3), 4}}) {
         CHECK_EQ(static_cast<int>(w >> 60), typ);
         CHECK_EQ(static_cast<int>(w & 0x3F), comm::checksum(w));
     }
@@ -152,13 +147,13 @@ PT_TEST(communication__test_unused_low_payload_bits_are_zero)
     CHECK(low(comm::encode_queen(63, 63, 3), 46));
     CHECK(low(comm::encode_enemies({{63, 63}, {63, 63}, {63, 63}}, 3, 63, 63, 3), 6));
     CHECK(low(comm::encode_status(63, 63, 1023), 38));
-    CHECK(low(comm::encode_distress({65535, 65535, 65535}), 10));
+    CHECK(low(comm::encode_distress(65535, 63, 63, 3), 30));
 }
 
 PT_TEST(communication__test_a_flipped_bit_fails_the_check)
 {
     for (u64 w : {comm::encode_queen(10, 20, 1), comm::encode_enemies({{3, 4}, {5, 6}}, 2, 7, 8, 1),
-                  comm::encode_status(1, 2, 3), comm::encode_distress({7, 300})})
+                  comm::encode_status(1, 2, 3), comm::encode_distress(300, 7, 8, 2)})
         for (int bit = 0; bit < 64; ++bit) CHECK(rejected(w ^ (ONE << bit)));
 }
 
@@ -394,7 +389,7 @@ PT_TEST(communication__test_type_is_four_bits_and_task_is_eight)
     CHECK_EQ(comm::TYPE_TASK, 8);
     for (auto [w, typ] : std::vector<std::pair<u64, int>>{
              {comm::encode_queen(63, 63, 3), 1}, {comm::encode_enemies({{63, 63}}, 3, 63, 63, 3), 2},
-             {comm::encode_status(63, 63, 1023), 3}, {comm::encode_distress({65535}), 4},
+             {comm::encode_status(63, 63, 1023), 3}, {comm::encode_distress(65535, 63, 63, 3), 4},
              {comm::encode_claim({{63, 63}}), 5}, {comm::encode_queen_claim(63, 63, 3, {{63, 63}}), 6},
              {comm::encode_probe(63, 63, 1023, 1, 1), 7}, {comm::encode_task(7, true, 63, 63), 8}}) {
         CHECK_EQ(static_cast<int>(w >> 60), typ);

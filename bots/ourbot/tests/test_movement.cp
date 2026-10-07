@@ -146,28 +146,28 @@ TEST(movement_trapped_queen_is_identity_not_value)
         int length;
         std::tuple<std::string, int> result;
         std::string out;
-        std::vector<int> distress;
+        int distress;   // the called id (99: the call set before the test, untouched)
     };
     // Python: QUEEN 6 ('split', -1) ['SPLIT 2'] [5]; QUEEN 3 ('portal', 3) ['MOVE W'] ['QUEEN portal 7 3'] [99];
     //         copy 6 ('split', -1) ['SPLIT 4'] [99]; copy 3 ('none', -1) [] [99]
     const std::vector<Row> rows = {
-        {&policy::QUEEN, 6, {"split", -1}, "SPLIT 2\n", {5}},
-        {&policy::QUEEN, 3, {"portal", 3}, "LOG QUEEN portal 7 3\nMOVE W\n", {99}},
-        {&copy, 6, {"split", -1}, "SPLIT 4\n", {99}},
-        {&copy, 3, {"none", -1}, "", {99}}};
+        {&policy::QUEEN, 6, {"split", -1}, "SPLIT 2\n", 5},
+        {&policy::QUEEN, 3, {"portal", 3}, "LOG QUEEN portal 7 3\nMOVE W\n", 99},
+        {&copy, 6, {"split", -1}, "SPLIT 4\n", 99},
+        {&copy, 3, {"none", -1}, "", 99}};
     for (const Row& row : rows) {
         fresh();
         mapping::Map m = open_board();
         const int H = m.idx(5, 5);
         m.occ[static_cast<std::size_t>(m.idx(5, 4))] = occ_of(0, 1, 0, 5);   // a friendly head north of hers
         m.set_edge(H, 3, 3, 4);                                              // a portal west, exit unknown
-        intel::board.distress = {99};
+        intel::board.distress = intel::DistressCall{99, 2, 0, 0};
         unswbc::Controller ct = fake_ct(row.length, 0);
         std::tuple<std::string, int> r;
         const std::string out = captured([&] { r = movement::_trapped(ct, m, H, NOW, *row.pol); });
         CHECK(r == row.result);
         CHECK_EQ(out, row.out);
-        CHECK(intel::board.distress == row.distress);
+        CHECK(intel::board.distress.has_value() && intel::board.distress->id == row.distress);
     }
     intel::board.reset();
     config::DEBUG = debug;
