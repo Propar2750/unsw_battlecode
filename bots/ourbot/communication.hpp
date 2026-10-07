@@ -7,7 +7,7 @@
 // +--------+---------------------------------------+---------+
 // | type 4 |              payload 54               | check 6 |
 // +--------+---------------------------------------+---------+
-// Payload bits per type: ENEMIES 54 (all of it), QUEEN_CLAIM 52, DISTRESS 50, PEARL_CLAIM 50, PORTAL_PROBE 24,
+// Payload bits per type: ENEMIES 54 (all of it), QUEEN_CLAIM 52, PEARL_CLAIM 50, DISTRESS 34, PORTAL_PROBE 24,
 // STATUS 22, TASK 53, QUEEN_POS 14. Types 0 and 9..15 are never sent and decode to nothing.
 #pragma once
 #include "helper.hpp"
@@ -30,7 +30,6 @@ constexpr int TYPE_PORTAL_PROBE = 7;
 constexpr int TYPE_TASK = 8;          // spec 2026-10-06-child-task §1: parent -> its split child, the split turn only
 constexpr int MAX_LENGTH = (1 << 10) - 1;   // communication.py:76
 constexpr int MAX_REPORTED = 3;
-constexpr int MAX_DISTRESS = 3;
 constexpr int MAX_CLAIMS = 4;         // issue #43: PEARL_CLAIM tile slots
 constexpr int MAX_QUEEN_CLAIMS = 3;   // issue #43: QUEEN_CLAIM tile slots
 
@@ -44,7 +43,11 @@ std::uint64_t _seal(int typ, const std::vector<std::pair<std::int64_t, int>>& fi
 std::uint64_t encode_queen(int x, int y, int rnd);                                              // :102
 std::uint64_t encode_enemies(const std::vector<std::pair<int, int>>& xys, int rnd, int qx, int qy, int qrnd);  // :107
 std::uint64_t encode_status(int x, int y, int length);                                          // :130
-std::uint64_t encode_distress(const std::vector<int>& ids);                                     // :135
+// Spec 2026-10-07-queen-room-tiers-distress A1: the queen names one ally and the square it must clear. From the
+// top: id (16), her head x (6), y (6), side (2: 0 N, 1 E, 2 S, 3 W, m.nbr order); the square is her head's `side`
+// neighbour, which the receiver reads from its own m.nbr (portals, wrap). Bits 29..6 stay 0. Each field is masked
+// to its width (an id >= 65536 wraps, as before).
+std::uint64_t encode_distress(int id, int qx, int qy, int side);
 // Issue #43: claim words carry a tile list. PEARL_CLAIM = count (n-1, 2 bits) then MAX_CLAIMS (x6, y6) slots;
 // QUEEN_CLAIM = qx6, qy6, qrnd2, count (n-1, 2 bits) then MAX_QUEEN_CLAIMS (x6, y6) slots. Unused slots are zero;
 // tiles past the slot limit are dropped (the first ones are kept). An empty list (callers never pass one) sends
@@ -66,7 +69,7 @@ std::uint64_t encode_task(int mask, bool has, int x, int y, bool atk = false, in
 struct QueenPosMsg { int x, y, r4; };                                                // (1, x, y, r4)
 struct EnemiesMsg { std::vector<std::pair<int, int>> xys; int r4, qx, qy, qr4; };   // (2, [(x,y)..], r4, qx, qy, qr4)
 struct StatusMsg { int x, y, length; };                                              // (3, x, y, length)
-struct DistressMsg { std::vector<int> ids; };                                        // (4, [id..])
+struct DistressMsg { int id, qx, qy, side; };                                       // C++ only: (4, id, qx, qy, side)
 struct PearlClaimMsg { std::vector<std::pair<int, int>> xys; };                       // (5, [(x,y)..])
 struct QueenClaimMsg { int qx, qy, qr4; std::vector<std::pair<int, int>> xys; };     // (6, qx, qy, qr4, [(x,y)..])
 struct PortalProbeMsg { int x, y, length, stuck, intent; };                          // (7, x, y, length, stuck, intent)
@@ -77,7 +80,7 @@ struct TaskMsg {   // (8, ...), C++ only
 using Decoded = std::variant<QueenPosMsg, EnemiesMsg, StatusMsg, DistressMsg, PearlClaimMsg, QueenClaimMsg,
                              PortalProbeMsg, TaskMsg>;
 
-// communication.py:169. Empty if the word isn't ours: check mismatch, n-1 == 3 for ENEMIES / DISTRESS /
+// communication.py:169. Empty if the word isn't ours: check mismatch, n-1 == 3 for ENEMIES /
 // QUEEN_CLAIM, or type 0 or 9..15. A TASK word decodes whatever its has bit says (x, y as sent); its born bit is
 // read only when atk = 0 (atk = 1: born = false), sbx / sby as sent whatever spawn_known says.
 // Python's `word < 0` and `word >> 64` rejections cannot happen for a uint64 (the case adapter returns None for

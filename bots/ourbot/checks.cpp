@@ -43,7 +43,7 @@ Result checks(const mapping::Map& m, const Spec& spec, int end, const std::vecto
     if (safety::friendly_check(m, end, now, before, spec.friendly)) r.failed |= FAIL_FRIENDLY;
     if (spec.portal && first_dir >= 0 && safety::portal_check(first_dir)) r.failed |= FAIL_PORTAL;
     if (spec.room != Room::R0) {
-        const auto [code, count] = safety::_safety(m, after, {}, now, false, spec.room, pol);
+        const auto [code, count] = safety::_safety(m, after, {}, now, false, spec.room, pol, spec.tier);
         r.room_code = code;
         r.room_count = count;
         if (!room_ok(spec.room, code, count)) r.failed |= FAIL_ROOM;

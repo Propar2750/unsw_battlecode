@@ -120,8 +120,12 @@ void _early_distress(unswbc::Controller& ct, const mapping::Map& m, const std::v
     }
     if (!movement::boxed_after(m, post, now))
         return;
-    intel::board.call_distress(ct, m, cur, now);      // the allies next to her new head; none: nothing is sent
-    if (config::DEBUG) ct.output_log("QUEEN early distress", now, py_str(intel::board.distress));
+    intel::board.call_distress(ct, m, cur, now);      // one ally next to her new head; none: nothing is sent
+    if (config::DEBUG) {
+        const auto& call = intel::board.distress;
+        if (call.has_value()) ct.output_log("QUEEN early distress", now, call->id, call->side);
+        else ct.output_log("QUEEN early distress", now, "none");
+    }
 }
 
 bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head, int k, int now)

@@ -91,7 +91,7 @@ struct Saved {
     int pocket = normal_turn::pocket_left, checks = routes::checks, fails = routes::escape_fails;
     bool no_pearl = routes::no_pearl;
     std::vector<int> claims_v = intel::board.claims;
-    bool doomed = intel::board.doomed;
+    std::optional<intel::DistressOrder> order = intel::board.distress_order;
     ~Saved()
     {
         config::DEBUG = debug;
@@ -102,7 +102,7 @@ struct Saved {
         routes::escape_fails = fails;
         routes::no_pearl = no_pearl;
         intel::board.claims = claims_v;
-        intel::board.doomed = doomed;
+        intel::board.distress_order = order;
         portalprobe::probe.peers.clear();
         explorer::ally_log.clear();
         actions::take();

@@ -28,8 +28,9 @@ inline constexpr int BLOCKED = -(1 << 30);
 //   escape_check (safety.py:269):  ("escape", tuple(final_tiles), room goal, fog counts, pol.cross_portals)
 // The room goal is checks::room_tiles(level) and "fog counts" is level == R1 (spec 2026-10-06-sprint-checks-41 §9):
 // levels with one goal share entries, since the cache holds raw codes.
-// allies_open (C++ only, spec 2026-10-07-queen-room-allies): a room key's search looked through our own dragons
-// (_raw with policy::QUEEN); always false in an escape key.
+// allies_open (C++ only, spec 2026-10-07-queen-room-allies) and own_open (spec 2026-10-07-queen-room-tiers-distress
+// B2): a room key's search looked through our own dragons / her own body (_raw with policy::QUEEN at tier 2 / tier
+// 3); both always false in an escape key.
 // The world encoding writes them in insertion order, interleaved, so C++ holds ONE PyDict with this tagged
 // key, never two maps (task-7b-addendum ruling 2; it overrides spec §6.3's "two maps": two maps cannot
 // reproduce the interleaved order byte for byte).
@@ -39,13 +40,14 @@ struct SafetyKey {
     int room_tiles = 0;                  // the level's tile goal: checks::room_tiles(level)
     bool unseen_counts_as_room = false;  // escape keys only (level R1); always false in a room key
     bool cross_portals = false;
-    bool allies_open = false;            // room keys only: _raw's pol is QUEEN
+    bool allies_open = false;            // room keys only: _raw's pol is QUEEN, tier 2 or 3
+    bool own_open = false;               // room keys only: _raw's pol is QUEEN, tier 3
     bool operator==(const SafetyKey&) const = default;
     struct Hash {
         std::size_t operator()(const SafetyKey& k) const
         {
             return PyHash{}(std::make_tuple(k.escape, PyHash{}(k.body), k.room_tiles, k.unseen_counts_as_room,
-                                            k.cross_portals, k.allies_open));
+                                            k.cross_portals, k.allies_open, k.own_open));
         }
     };
 };
@@ -110,25 +112,29 @@ std::vector<int> body_after(const mapping::Map& m, const std::vector<int>& body_
 void clear_cache();                                                                              // safety.py:72
 PyDict<SafetyKey, SafetyVal, SafetyKey::Hash>& _turn_cache(const mapping::Map& m, int now);     // safety.py:91
 // safety.py:101. allies_open (spec 2026-10-07-queen-room-allies): passed to the Search, so an ally tile seen
-// within max_age is open room, not a wall; an enemy still blocks.
+// within max_age is open room, not a wall; an enemy still blocks. own_open (spec 2026-10-07-queen-room-tiers-distress
+// B2): the search runs on a copy of vb with seg cleared and length kept, so every tile of the checked body is open
+// from step 1 and no trail tile counts as room; need still reads vb.length.
 std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::VirtualBody& vb, int head, int now,
-                                  int max_age, int room, bool portals = true, bool allies_open = false);
+                                  int max_age, int room, bool portals = true, bool allies_open = false,
+                                  bool own_open = false);
 // The room checks take a checks::Room level for the tile goal (checks::room_tiles) and return RAW codes: nothing
 // rewrites fog any more. A site that reads codes applies its level's pass rule itself, through checks::level_code
 // (R2: fog is ROOM from QUEEN_FOG_TILES tiles, else DEAD_END) or checks::room_ok. pol is read for cross_portals, and
-// (_raw, so safe_check / trap_class / checks) &pol == &policy::QUEEN searches with allies_open: the queen's room
-// counts our own dragons' tiles (distress can clear them; spec 2026-10-07-queen-room-allies). escape_check and
-// split_trapped don't.
+// (_raw, so safe_check / trap_class / checks) for the queen's room tier (spec 2026-10-07-queen-room-tiers-distress
+// B1): &pol == &policy::QUEEN at tier 0 or 1 (the default) walls allies and frees her own body as she moves (v38's
+// rule); tier 2 also looks through allies (allies_open, v39's rule); tier 3 also opens every tile of her own body
+// (own_open). Any other pol ignores tier (allies wall, own body frees). escape_check and split_trapped have no tier.
 // (code, tiles reached); an empty body is (DEAD_END, 0).
 std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body_tiles,
                              const std::vector<int>& path_tiles, int now, bool eat, checks::Room level,
-                             const policy::Policy& pol);                                         // safety.py:139
+                             const policy::Policy& pol, int tier = 0);                           // safety.py:139
 std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now, checks::Room level,
-                          const policy::Policy& pol);                                            // safety.py:158
+                          const policy::Policy& pol, int tier = 0);                              // safety.py:158
 std::tuple<int, int> trap_class(const mapping::Map& m, const std::vector<int>& body_tiles, int now,
-                                checks::Room level, const policy::Policy& pol);                  // safety.py:179
+                                checks::Room level, const policy::Policy& pol, int tier = 0);    // safety.py:179
 int safe_check(const mapping::Map& m, const std::vector<int>& body_tiles, const std::vector<int>& path_tiles,
-               int now, bool eat, checks::Room level, const policy::Policy& pol);                // safety.py:197
+               int now, bool eat, checks::Room level, const policy::Policy& pol, int tier = 0);  // safety.py:197
 // escape_check: a fog end with ESCAPE_FOG_TILES+ tiles counts as a way out at R1 (and R0, which counts as R1) only;
 // R2 and R3 need ROOM.
 bool escape_check(const mapping::Map& m, const std::vector<int>& final_tiles, int now, checks::Room level,

@@ -6,17 +6,20 @@
 
 namespace fallback {
 
-std::tuple<int, int> _pick(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now,
-                           const std::vector<int>& dirs, const policy::Policy& pol)
+namespace {
+// fallback.py:15's pick with every room check at the queen's room tier `tier` (0: the default; any other pol
+// ignores it): the first ROOM dir, else the first fog dir, else the DEAD_END dir with the most tiles counted
+std::tuple<int, int> _pick_at(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now,
+                              const std::vector<int>& dirs, const policy::Policy& pol, int tier)
 {
-    if (body_tiles.empty()) return {dirs.at(0), -1};
     int unknown = -1;
     int best = dirs.at(0), best_room = -1;
     const checks::Room rl = checks::fog_ok(pol).room;   // the queen's R2 reads fog as ROOM / DEAD_END
     for (int d : dirs) {
         const int nxt = m.nbr[static_cast<std::size_t>(head * 4 + d)];
         if (nxt < 0) continue;
-        auto [code, room] = safety::_safety(m, body_tiles, {nxt}, now, py_at(m.pearl, nxt) != 0, rl, pol);   // #45
+        auto [code, room] =
+            safety::_safety(m, body_tiles, {nxt}, now, py_at(m.pearl, nxt) != 0, rl, pol, tier);   // #45
         code = checks::level_code(rl, code, room);
         if (code == safety::ROOM) return {d, code};
         if (code == safety::UNCERTAIN_DEAD_END) {
@@ -28,6 +31,21 @@ std::tuple<int, int> _pick(const mapping::Map& m, const std::vector<int>& body_t
     }
     if (unknown >= 0) return {unknown, safety::UNCERTAIN_DEAD_END};
     return {best, best_room >= 0 ? safety::DEAD_END : -1};
+}
+}  // namespace
+
+std::tuple<int, int> _pick(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now,
+                           const std::vector<int>& dirs, const policy::Policy& pol)
+{
+    if (body_tiles.empty()) return {dirs.at(0), -1};
+    if (&pol != &policy::QUEEN) return _pick_at(m, body_tiles, head, now, dirs, pol, 0);
+    // the queen's room tiers (spec 2026-10-07-queen-room-tiers-distress B3.7): a ROOM dir at tier 1, else 2;
+    // else tier 3's whole pick (ROOM, fog, the most tiles)
+    for (int tier = 1; tier <= 2; ++tier) {
+        const std::tuple<int, int> r = _pick_at(m, body_tiles, head, now, dirs, pol, tier);
+        if (std::get<1>(r) == safety::ROOM) return r;
+    }
+    return _pick_at(m, body_tiles, head, now, dirs, pol, 3);
 }
 
 int fallback_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now, int heading,
