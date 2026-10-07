@@ -2,6 +2,8 @@
 // second column and row: stride 2), k = min(TASK_K, points), and the biggest cluster's centre snapped to one of its
 // tiles (revision 2: a fixed k replaces the elbow). Pure functions on the Map: no state, no controller. Plain (x, y)
 // coordinates: no wrap, so a fog area cut by the map edge counts as two. C++ only: no Python counterpart.
+// Spec docs/specs/2026-10-07-child-task-memory.md: points inside excluded 8x8 boxes are dropped before k-means runs (the
+// caller passes the box centres; this module keeps no state).
 #pragma once
 #include "mapping.hpp"
 #include <vector>
@@ -18,12 +20,25 @@ struct Run {
 };
 
 // The chosen target: tile (-1 none), the k used (0 when there are no points) and the run's cluster sizes (empty
-// when there are no points; DEBUG logs only).
+// when there are no points; DEBUG logs only). before / after: the number of points before and after the excluded
+// boxes dropped theirs (spec 2026-10-07-child-task-memory; DEBUG logs only).
 struct Target {
     int tile = -1;
     int k = 0;
     std::vector<int> sizes;
+    int before = 0, after = 0;
 };
+
+// spec 2026-10-07-child-task-memory §Boxes: the side of an excluded box, in tiles (half = TASK_BOX / 2 = 4).
+inline constexpr int TASK_BOX = 8;
+
+// Tile i is in box(c), c = (cx, cy): cx - 4 <= x <= cx + 3 and cy - 4 <= y <= cy + 3 (half = TASK_BOX / 2), plain
+// coordinates: no wrap, so a box by the map edge is clipped there (it holds fewer tiles). c < 0 or i < 0: false.
+bool in_box(const mapping::Map& m, int c, int i);
+
+// pts without the tiles inside box(c) for any c in centres (spec 2026-10-07-child-task-memory: "weight 0"), order
+// kept. Centres < 0 are skipped; no centres: pts unchanged. Overlapping or repeated boxes drop a point once.
+std::vector<int> drop_boxed(const mapping::Map& m, const std::vector<int>& pts, const std::vector<int>& centres);
 
 // Tile i is unexplored: last_seen == -1 and, with resolved >= 0, its mirror's last_seen == -1 too (any x, y).
 bool unexplored(const mapping::Map& m, int resolved, int i);
@@ -52,9 +67,11 @@ Run kmeans(const mapping::Map& m, const std::vector<int>& pts, int k);
 // empty or out of range.
 int snap(const mapping::Map& m, const std::vector<int>& pts, const Run& r, int c);
 
-// The whole §2: points(m, resolved); none: {-1, 0}. k = min(hp::TASK_K, number of points) (TASK_K < 1 counts as 1);
-// one k-means run (seeded at the map centre); the biggest cluster (most points, ties to the lower cluster index) snapped to its
-// member nearest the centroid. The tile is always an unexplored tile with even x and y.
-Target target(const mapping::Map& m, int resolved);
+// The whole §2: points(m, resolved), then drop_boxed(boxes) (spec 2026-10-07-child-task-memory; no boxes: every
+// point stays); none left: tile -1, k 0 (no fallback to the unfiltered points). k = min(hp::TASK_K, number of points)
+// (TASK_K < 1 counts as 1); one k-means run (seeded at the map centre); the biggest cluster (most points, ties to the
+// lower cluster index) snapped to its member nearest the centroid. The tile is always an unexplored tile with even x
+// and y, outside every box. before / after are filled in every case.
+Target target(const mapping::Map& m, int resolved, const std::vector<int>& boxes = {});
 
 }  // namespace fogclusters

@@ -156,16 +156,41 @@ int snap(const mapping::Map& m, const std::vector<int>& pts, const Run& r, int c
     return best;
 }
 
-Target target(const mapping::Map& m, int resolved)
+bool in_box(const mapping::Map& m, int c, int i)
 {
-    const std::vector<int> pts = points(m, resolved);
-    if (pts.empty()) return {};
+    if (c < 0 || i < 0) return false;
+    constexpr int half = TASK_BOX / 2;
+    const int dx = i % m.w - c % m.w, dy = i / m.w - c / m.w;
+    return -half <= dx && dx < half && -half <= dy && dy < half;
+}
+
+std::vector<int> drop_boxed(const mapping::Map& m, const std::vector<int>& pts, const std::vector<int>& centres)
+{
+    if (centres.empty()) return pts;
+    std::vector<int> out;
+    out.reserve(pts.size());
+    for (int i : pts)
+        if (std::none_of(centres.begin(), centres.end(), [&](int c) { return in_box(m, c, i); })) out.push_back(i);
+    return out;
+}
+
+Target target(const mapping::Map& m, int resolved, const std::vector<int>& boxes)
+{
+    const std::vector<int> all = points(m, resolved);
+    const std::vector<int> pts = drop_boxed(m, all, boxes);   // spec 2026-10-07-child-task-memory: "weight 0"
+    Target t;
+    t.before = static_cast<int>(all.size());
+    t.after = static_cast<int>(pts.size());
+    if (pts.empty()) return t;
     const int k = std::min(std::max(1, hp::TASK_K), static_cast<int>(pts.size()));
     const Run r = kmeans_xy(m, Coords(m, pts), k);
     int big = 0;
     for (int c = 1; c < k; ++c)   // strict >: the lower cluster index on a tie
         if (r.sizes[static_cast<std::size_t>(c)] > r.sizes[static_cast<std::size_t>(big)]) big = c;
-    return {snap(m, pts, r, big), k, r.sizes};
+    t.tile = snap(m, pts, r, big);
+    t.k = k;
+    t.sizes = r.sizes;
+    return t;
 }
 
 }  // namespace fogclusters
