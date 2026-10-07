@@ -22,7 +22,9 @@ inline const policy::Policy& POL = policy::NORMAL;   // normal_turn.py:105
 // normal_turn.py:131. "portal-suicide", "portal-aside" or "" (the turn goes on).
 std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
                           int now, int heading);
-// normal_turn.py:165. What the turn did ("attack", ..., "none"). After the remembered pearl and before explore,
+// normal_turn.py:165. What the turn did ("attack", ..., "none"). First, a distress order naming us
+// (intel::board.distress_order) runs distress::obey: "distress-clear" or "distress-die", or, when the square is not
+// ours, the normal chain. After the remembered pearl and before explore,
 // childtask::act ("task", spec 2026-10-06-child-task); after explore, probable::act ("probable", spec
 // 2026-10-04-probable-pearl) before _fallback.
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);

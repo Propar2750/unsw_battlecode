@@ -6,6 +6,7 @@
 #include "childtask.hpp"
 #include "config.hpp"
 #include "defendqueen.hpp"
+#include "distress.hpp"
 #include "explorer.hpp"
 #include "fallback.hpp"
 #include "hyperparameters.hpp"
@@ -111,9 +112,9 @@ std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const s
 
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
 {
-    if (intel::board.distress_order.has_value()) {
-        if (config::DEBUG) ct.output_log("DISTRESS die", now, ct.get_id());
-        return "distress-die";   // no action: we die and the queen gets room
+    if (intel::board.distress_order.has_value()) {   // spec 2026-10-07-queen-room-tiers-distress A3
+        const std::string did = distress::obey(ct, m, body.tiles, *intel::board.distress_order, now);
+        if (!did.empty()) return did;   // "distress-clear" or "distress-die"; "": not our square, a normal turn
     }
     if (merge::merging(now) && merge::suicide_now(ct, m, now)) return "merge-suicide";
     const unswbc::Position pos = ct.get_position();
