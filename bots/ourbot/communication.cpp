@@ -54,14 +54,9 @@ std::uint64_t encode_status(int x, int y, int length)
     return _seal(TYPE_STATUS, {{x, 6}, {y, 6}, {std::min(length, MAX_LENGTH), 10}});
 }
 
-std::uint64_t encode_distress(const std::vector<int>& ids_in)
+std::uint64_t encode_distress(int id, int qx, int qy, int side)
 {
-    std::vector<int> ids(ids_in.begin(), ids_in.begin() + std::min<std::size_t>(ids_in.size(), MAX_DISTRESS));
-    std::vector<std::pair<std::int64_t, int>> fields;
-    fields.push_back({static_cast<std::int64_t>(ids.size()) - 1, 2});
-    for (int i = 0; i < MAX_DISTRESS; ++i)
-        fields.push_back({i < static_cast<int>(ids.size()) ? ids[static_cast<std::size_t>(i)] : 0, 16});
-    return _seal(TYPE_DISTRESS, fields);
+    return _seal(TYPE_DISTRESS, {{id, 16}, {qx, 6}, {qy, 6}, {side, 2}});
 }
 
 namespace {
@@ -128,13 +123,8 @@ std::optional<Decoded> decode(std::uint64_t word)
         }
         case TYPE_STATUS:
             return Decoded{StatusMsg{f6(54), f6(48), static_cast<int>((word >> 38) & 0x3FF)}};
-        case TYPE_DISTRESS: {
-            const int n = f2(58) + 1;
-            if (n > MAX_DISTRESS) return std::nullopt;
-            DistressMsg m;
-            for (int i = 0; i < n; ++i) m.ids.push_back(static_cast<int>((word >> (42 - 16 * i)) & 0xFFFF));
-            return Decoded{m};
-        }
+        case TYPE_DISTRESS:   // every field value is valid: no count to reject
+            return Decoded{DistressMsg{static_cast<int>((word >> 44) & 0xFFFF), f6(38), f6(32), f2(30)}};
         case TYPE_PEARL_CLAIM: {
             const int n = f2(58) + 1;                  // 1..4: every count fits MAX_CLAIMS
             PearlClaimMsg m;

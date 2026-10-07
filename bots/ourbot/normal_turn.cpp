@@ -111,7 +111,7 @@ std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const s
 
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
 {
-    if (intel::board.doomed) {
+    if (intel::board.distress_order.has_value()) {
         if (config::DEBUG) ct.output_log("DISTRESS die", now, ct.get_id());
         return "distress-die";   // no action: we die and the queen gets room
     }

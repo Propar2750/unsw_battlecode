@@ -85,11 +85,8 @@ std::string rs(const comm::Decoded& d)
             if constexpr (std::is_same_v<T, comm::QueenPosMsg>) return "(1" + n(v.x, v.y, v.r4) + ")";
             else if constexpr (std::is_same_v<T, comm::EnemiesMsg>) return "(2, " + xs(v.xys) + n(v.r4, v.qx, v.qy, v.qr4) + ")";
             else if constexpr (std::is_same_v<T, comm::StatusMsg>) return "(3" + n(v.x, v.y, v.length) + ")";
-            else if constexpr (std::is_same_v<T, comm::DistressMsg>) {
-                std::string s = "(4, [";
-                for (std::size_t i = 0; i < v.ids.size(); ++i) s += (i ? ", " : "") + std::to_string(v.ids[i]);
-                return s + "])";
-            } else if constexpr (std::is_same_v<T, comm::PearlClaimMsg>) return "(5, " + xs(v.xys) + ")";
+            else if constexpr (std::is_same_v<T, comm::DistressMsg>) return "(4" + n(v.id, v.qx, v.qy, v.side) + ")";
+            else if constexpr (std::is_same_v<T, comm::PearlClaimMsg>) return "(5, " + xs(v.xys) + ")";
             else if constexpr (std::is_same_v<T, comm::QueenClaimMsg>) return "(6" + n(v.qx, v.qy, v.qr4) + ", " + xs(v.xys) + ")";
             else if constexpr (std::is_same_v<T, comm::PortalProbeMsg>) return "(7" + n(v.x, v.y, v.length, v.stuck, v.intent) + ")";
             else return "(8" + n(v.mask, v.has ? 1 : 0, v.x, v.y) + ")";   // TASK (spec 2026-10-06-child-task)
@@ -411,51 +408,77 @@ PT_TEST(intel__test_endgame_with_unknown_head_falls_through_to_the_relay)
     CHECK_EQ(sent_words(s.ct), R(comm::QueenPosMsg{20, 21, END % 4}));
 }
 
-// --- distress (spec docs/specs/2026-10-02-distress.md 2) ---
+// --- distress (spec docs/specs/2026-10-02-distress.md 2; one ally and a square since spec
+// 2026-10-07-queen-room-tiers-distress A1-A3) ---
 
-PT_TEST(intel__test_named_normal_dragon_is_doomed)
+namespace {
+// The heard order (qx, qy, side), or (-1, -1, -1) when none.
+std::tuple<int, int, int> order()
 {
-    update(100, sonar({comm::encode_distress({7, 5})}));            // we are id 5
-    CHECK(intel::board.doomed);
+    const auto& o = intel::board.distress_order;
+    return o ? std::make_tuple(o->qx, o->qy, o->side) : std::make_tuple(-1, -1, -1);
+}
+// The queen's call (id, side, qx, qy), or (-1, -1, -1, -1) when none.
+std::tuple<int, int, int, int> call()
+{
+    const auto& c = intel::board.distress;
+    return c ? std::make_tuple(c->id, c->side, c->qx, c->qy) : std::make_tuple(-1, -1, -1, -1);
+}
+}  // namespace
+
+PT_TEST(intel__test_named_normal_dragon_stores_the_order)
+{
+    update(100, sonar({comm::encode_distress(5, 11, 12, 3)}));      // we are id 5
+    CHECK_EQ(order(), std::make_tuple(11, 12, 3));
 }
 
-PT_TEST(intel__test_a_distress_naming_others_dooms_nobody)
+PT_TEST(intel__test_a_distress_naming_others_orders_nobody)
 {
-    update(100, sonar({comm::encode_distress({7, 9})}));
-    CHECK(!intel::board.doomed);
+    update(100, sonar({comm::encode_distress(7, 11, 12, 3)}));
+    CHECK(!intel::board.distress_order.has_value());
+}
+
+PT_TEST(intel__test_an_off_map_distress_square_is_dropped)
+{
+    update(100, sonar({comm::encode_distress(5, W, 12, 3), comm::encode_distress(5, 11, H, 3)}));
+    CHECK(!intel::board.distress_order.has_value());
 }
 
 PT_TEST(intel__test_the_queen_ignores_distress)
 {
-    update(100, policy::QUEEN, sonar({comm::encode_distress({0})}));   // even one naming her id
-    CHECK(!intel::board.doomed);
+    update(100, policy::QUEEN, sonar({comm::encode_distress(0, 11, 12, 3)}));   // even one naming her id
+    CHECK(!intel::board.distress_order.has_value());
 }
 
-PT_TEST(intel__test_doomed_and_distress_are_cleared_each_turn)
+PT_TEST(intel__test_order_and_distress_are_cleared_each_turn)
 {
-    update(100, sonar({comm::encode_distress({5}), comm::encode_distress({5})}));
-    CHECK(intel::board.doomed);
-    intel::board.distress = {9};
+    update(100, sonar({comm::encode_distress(5, 11, 12, 3), comm::encode_distress(5, 11, 12, 3)}));
+    CHECK(intel::board.distress_order.has_value());
+    intel::board.distress = intel::DistressCall{9, 0, 1, 2};
     update(101);
-    CHECK(!intel::board.doomed && intel::board.distress.empty());
+    CHECK(!intel::board.distress_order.has_value() && !intel::board.distress.has_value());
 }
 
 PT_TEST(intel__test_queen_sends_distress_instead_of_queen_pos)
 {
     auto s = update(100, policy::QUEEN);
-    intel::board.distress = {7, 9};
-    CHECK_EQ(send(s, 100, policy::QUEEN), R(comm::DistressMsg{{7, 9}}));
+    intel::board.distress = intel::DistressCall{7, 2, 10, 10};
+    CHECK_EQ(send(s, 100, policy::QUEEN), R(comm::DistressMsg{7, 10, 10, 2}));
 }
 
-PT_TEST(intel__test_call_distress_names_friendly_neighbours_seen_now_in_nesw_order)
+PT_TEST(intel__test_call_distress_names_candidate_now_mod_n_in_nesw_order)
 {
-    // queen (id 0) head (10, 10) facing north, neck south; ally 9 west, ally 7 north, enemy 11 east
+    // queen (id 0) head (10, 10) facing north, neck south; ally 9 west, ally 7 north, enemy 11 east.
+    // Candidates N (7), W (9): round 100 names 100 % 2 = 0 (7 north), round 101 names 1 (9 west).
     Opt o;
     o.allies = {{{{9, 10}, {8, 10}}, 9}, {{{10, 9}, {10, 8}}, 7}};
     o.enemies = {{{{11, 10}, {12, 10}}, 11}};
     auto s = update(100, policy::QUEEN, o);
     intel::board.call_distress(s.ct, s.m, s.m.idx(10, 10), 100);
-    CHECK_EQ(intel::board.distress, (std::vector<int>{7, 9}));
+    CHECK_EQ(call(), std::make_tuple(7, 0, 10, 10));
+    auto s2 = update(101, policy::QUEEN, o);
+    intel::board.call_distress(s2.ct, s2.m, s2.m.idx(10, 10), 101);
+    CHECK_EQ(call(), std::make_tuple(9, 3, 10, 10));
 }
 
 PT_TEST(intel__test_call_distress_skips_enemies_her_own_body_and_old_sightings)
@@ -466,19 +489,23 @@ PT_TEST(intel__test_call_distress_skips_enemies_her_own_body_and_old_sightings)
     auto s = update(100, policy::QUEEN, o);
     s.m.last_seen[static_cast<std::size_t>(s.m.idx(9, 10))] = 99;   // the ally was seen last round
     intel::board.call_distress(s.ct, s.m, s.m.idx(10, 10), 100);
-    CHECK(intel::board.distress.empty());
-    intel::board.call_distress(s.ct, s.m, -1, 100);                 // head unknown
-    CHECK(intel::board.distress.empty());
+    CHECK(!intel::board.distress.has_value());
+    intel::board.distress = intel::DistressCall{9, 3, 10, 10};
+    intel::board.call_distress(s.ct, s.m, -1, 100);                 // head unknown: cleared, nothing is sent
+    CHECK(!intel::board.distress.has_value());
 }
 
-PT_TEST(intel__test_call_distress_names_a_dragon_once)
+PT_TEST(intel__test_call_distress_one_dragon_on_two_sides_is_two_candidates)
 {
-    // one ally wrapped round her head: its body on two of her neighbours
+    // one ally wrapped round her head: its body on her N (10, 9) and W (9, 10) sides
     Opt o;
     o.allies = {{{{11, 9}, {10, 9}, {9, 9}, {9, 10}}, 9}};
     auto s = update(100, policy::QUEEN, o);
     intel::board.call_distress(s.ct, s.m, s.m.idx(10, 10), 100);
-    CHECK_EQ(intel::board.distress, (std::vector<int>{9}));
+    CHECK_EQ(call(), std::make_tuple(9, 0, 10, 10));
+    auto s2 = update(101, policy::QUEEN, o);
+    intel::board.call_distress(s2.ct, s2.m, s2.m.idx(10, 10), 101);
+    CHECK_EQ(call(), std::make_tuple(9, 3, 10, 10));
 }
 
 // --- pearl claims: receiving (spec docs/specs/2026-10-02-pearl-claims.md 4) ---
@@ -720,7 +747,7 @@ PT_TEST(intel__test_task_words_are_ignored_by_normal_dragons_and_the_queen)
         CHECK_EQ(intel::board.queen, std::nullopt);
         CHECK(intel::board.merge_msgs.empty());
         CHECK(intel::board.probes.empty());
-        CHECK(!intel::board.doomed);
+        CHECK(!intel::board.distress_order.has_value());
         claimed_is({});
     }
     // the words after a TASK word are still read

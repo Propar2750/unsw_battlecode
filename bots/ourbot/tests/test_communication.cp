@@ -24,13 +24,24 @@ TEST(communication_seal_masks_negative_as_twos_complement) {
     CHECK_EQ(_seal(TYPE_QUEEN_POS, {{-1, 6}, {0, 6}, {0, 2}}), _seal(TYPE_QUEEN_POS, {{63, 6}, {0, 6}, {0, 2}}));
 }
 
-TEST(communication_enemies_and_distress_n_minus_1_equals_3_rejected) {
+TEST(communication_enemies_n_minus_1_equals_3_rejected) {
     // an empty report packs n-1 = -1 -> 3: four entries, dropped by decode
     CHECK(!decode(encode_enemies({}, 0, 0, 0, 0)).has_value());
-    CHECK(!decode(encode_distress({})).has_value());
     auto d = decode(encode_enemies({{1, 2}, {3, 4}, {5, 6}, {7, 8}}, 1, 9, 10, 2));   // first 3 packed
     CHECK(d.has_value());
     CHECK_EQ(std::get<EnemiesMsg>(*d).xys.size(), std::size_t{3});
+}
+
+// Spec 2026-10-07-queen-room-tiers-distress A1: id 59..44, qx 43..38, qy 37..32, side 31..30, bits 29..6 zero.
+TEST(communication_distress_layout) {
+    const std::uint64_t w = encode_distress(0xABCD, 37, 21, 2);
+    CHECK_EQ(static_cast<int>(w >> 60), TYPE_DISTRESS);
+    CHECK_EQ(static_cast<int>((w >> 44) & 0xFFFF), 0xABCD);
+    CHECK_EQ(static_cast<int>((w >> 38) & 0x3F), 37);
+    CHECK_EQ(static_cast<int>((w >> 32) & 0x3F), 21);
+    CHECK_EQ(static_cast<int>((w >> 30) & 3), 2);
+    CHECK_EQ(w & ((std::uint64_t{1} << 30) - 1) & ~std::uint64_t{0x3F}, std::uint64_t{0});
+    CHECK_EQ(static_cast<int>(w & 0x3F), checksum(w));
 }
 
 TEST(communication_type7_decodes_and_type8_sets_the_top_bit) {

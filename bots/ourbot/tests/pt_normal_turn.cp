@@ -440,7 +440,7 @@ PT_TEST(normal_turn__test_doomed_by_the_queens_distress_sends_nothing)
     fresh();
     config::DEBUG = true;
     auto [ct, m, body] = setup(BODY3, {{10, 9}});
-    ct.sonar_in = {communication::encode_distress({5})};   // setup's dragon is id 5
+    ct.sonar_in = {communication::encode_distress(5, 11, 12, 3)};   // setup's dragon is id 5
     intel::board.update(ct, m, NOW, normal_turn::POL);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "distress-die");
     CHECK_EQ(ct.sent, Strs{});
