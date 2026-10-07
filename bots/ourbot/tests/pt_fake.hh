@@ -334,6 +334,7 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, ROOM_TILES) X(int, QUEEN_ROOM_TILES) X(int, ROOM_LENGTH_MARGIN) X(int, QUEEN_UNSURE_EXTRA)              \
     X(int, QUEEN_FOG_TILES)                                                                                        \
     X(int, QUEEN_SPRINT_RADIUS) X(int, QUEEN_FALLBACK_SPLIT) X(int, QUEEN_SPLIT_UNTIL_ROUND)                       \
+    X(int, QUEEN_SPLIT_MIN_LEN) X(int, QUEEN_SPLIT_EARLY_ROUND)                                                    \
     X(int, SPLIT_UNTIL_ROUND) X(int, SPLIT_MIN_LEN) X(int, SPLIT_CHILD_LEN) X(int, EAT_FIRST_MARGIN)               \
     X(int, PAST_FEW_ROUNDS) X(int, EAT_FIRST_MAX_STEPS) X(int, TRAIL_GAP) X(bool, IDLE_SPLIT)                      \
     X(int, SPLIT_BEFORE_ROUND) X(int, SPLIT_MIN_LENGTH) X(int, SPRINT_ATTACK_MAX_STEPS) X(int, CHASE_RADIUS)       \

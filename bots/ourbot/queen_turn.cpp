@@ -37,6 +37,13 @@ int _code_rank(int code)
 }
 }  // namespace
 
+// Spec 2026-10-08-queen-split-gate: step 1b's round and length gate.
+bool queen_may_split(int now, int length)
+{
+    const int min_len = now < hp::QUEEN_SPLIT_EARLY_ROUND ? hp::SPLIT_MIN_LEN : hp::QUEEN_SPLIT_MIN_LEN;
+    return now < hp::QUEEN_SPLIT_UNTIL_ROUND && length >= min_len;
+}
+
 // The whole chain: defense, step 1b split, route, pearl, explore, idle, fallback. execute_turn adds the early
 // distress call after it.
 static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
@@ -47,7 +54,7 @@ static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const s
     const int heading = movement::DIR_INT[ct.get_dir()];
     if (defense::defend(ct, m, body, now)) return "defense";
     if (head >= 0 && !tiles.empty()) {
-        if (now < hp::QUEEN_SPLIT_UNTIL_ROUND) {
+        if (queen_may_split(now, ct.get_length())) {
             const int k = splitting::decide(ct, m, body, now, POL);
             if (k != 0 && _split_safe(m, tiles, head, k, now)) {
                 if (config::DEBUG) ct.output_log("QUEEN split", now, k, ct.get_length());

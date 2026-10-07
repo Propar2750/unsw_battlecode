@@ -468,30 +468,38 @@ PT_TEST(queen_turn__test_split_guard_without_head_or_body_is_false)
 
 // NOT PORTED: test_defense_acting_wins_over_the_split (see docs/specs/port-pytests/NOT_PORTED.md)
 
-// --- step 1b's round cutoff (spec docs/specs/2026-10-03-split-rule-v2.md §2) ---
+// --- step 1b's round cutoff (spec docs/specs/2026-10-03-split-rule-v2.md §2; since spec
+// docs/specs/2026-10-08-queen-split-gate.md: QUEEN_SPLIT_UNTIL_ROUND 350 and length 7 from round 25) ---
 
-PT_TEST(queen_turn__test_strategic_split_until_round_74)
+namespace {
+// A length-7 queen, head (10, 10) facing N, body straight south.
+const std::vector<XY> QUEEN7 = {{10, 10}, {10, 11}, {10, 12}, {10, 13}, {10, 14}, {10, 15}, {10, 16}};
+}  // namespace
+
+PT_TEST(queen_turn__test_strategic_split_until_round_349)
 {
     config::DEBUG = true;
     const int last = hp::QUEEN_SPLIT_UNTIL_ROUND - 1;
-    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, {}, last);
+    auto [ct, m, body] = setup(20, 20, QUEEN7, std::nullopt, {}, last);
     CHECK_EQ(queen_turn::execute_turn(ct, m, body, last), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
-    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN split " + std::to_string(last) + " 2 4");
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN split " + std::to_string(last) + " 2 7");
 }
 
-PT_TEST(queen_turn__test_no_strategic_split_from_round_75)
+PT_TEST(queen_turn__test_no_strategic_split_from_round_350)
 {
     // Python spies on splitting.decide to show step 1b never calls it. No C++ seam: with DEBUG on, decide on
-    // this board (QUEEN4, round < SPLIT_UNTIL_ROUND) always logs "SPLIT rule1" or "SPLIT eat-first", so no
-    // "SPLIT ..." log line means it was never called. The last call below shows decide does log here.
+    // this board (QUEEN7, round < SPLIT_UNTIL_ROUND) always logs "SPLIT rule1" or "SPLIT eat-first", so no
+    // "SPLIT ..." log line means it was never called. decide's own cutoff (SPLIT_UNTIL_ROUND) is also 350, so it
+    // is raised here: the queen's gate alone stops step 1b. The last call below shows decide does log here.
     config::DEBUG = true;
+    hp::SPLIT_UNTIL_ROUND = 1000;
     const int cutoff = hp::QUEEN_SPLIT_UNTIL_ROUND;
-    for (int now : {cutoff, 200}) {
+    for (int now : {cutoff, 400}) {
         actions::take();
         safety::clear_cache();
         pathfinding::clear_cache();
-        auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, {}, now);
+        auto [ct, m, body] = setup(20, 20, QUEEN7, std::nullopt, {}, now);
         CHECK(queen_turn::execute_turn(ct, m, body, now) != "split");
         CHECK(!any_split(ct.sent));
         for (const auto& l : ct.logs) CHECK(!startswith(l, "SPLIT "));   // step 1b never asks decide
@@ -499,12 +507,12 @@ PT_TEST(queen_turn__test_no_strategic_split_from_round_75)
     // a normal dragon at the same round still gets k = 2 from decide (the cutoff is the queen's)
     safety::clear_cache();
     pathfinding::clear_cache();
-    auto [ct, m, body] = setup(20, 20, QUEEN4, std::nullopt, {}, cutoff);
+    auto [ct, m, body] = setup(20, 20, QUEEN7, std::nullopt, {}, cutoff);
     CHECK_EQ(splitting::decide(ct, m, body, cutoff, policy::NORMAL), 2);
     CHECK(!ct.logs.empty() && startswith(ct.logs.back(), "SPLIT rule1"));
 }
 
-PT_TEST(queen_turn__test_trapped_queen_still_splits_from_round_75)
+PT_TEST(queen_turn__test_trapped_queen_still_splits_from_round_350)
 {
     config::DEBUG = true;
     const int cutoff = hp::QUEEN_SPLIT_UNTIL_ROUND;

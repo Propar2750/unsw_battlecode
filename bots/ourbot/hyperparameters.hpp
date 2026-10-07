@@ -16,7 +16,9 @@ inline int QUEEN_UNSURE_EXTRA = 4;   // hyperparameters.py:13
 inline int QUEEN_FOG_TILES = 25;   // hyperparameters.py:14
 inline int QUEEN_SPRINT_RADIUS = 1;   // hyperparameters.py:15
 inline int QUEEN_FALLBACK_SPLIT = 2;   // hyperparameters.py:16
-inline int QUEEN_SPLIT_UNTIL_ROUND = 75;   // hyperparameters.py:17
+inline int QUEEN_SPLIT_UNTIL_ROUND = 350;   // hyperparameters.py:17 (75; 350 since spec 2026-10-08-queen-split-gate)
+inline int QUEEN_SPLIT_MIN_LEN = 7;   // spec 2026-10-08-queen-split-gate: from QUEEN_SPLIT_EARLY_ROUND on, step 1b needs length >= this
+inline int QUEEN_SPLIT_EARLY_ROUND = 25;   // spec 2026-10-08-queen-split-gate: before this round step 1b needs only SPLIT_MIN_LEN
 inline int SPLIT_UNTIL_ROUND = 350;   // hyperparameters.py:24 (400 in v33, 360 in v34, 325 in v35)
 inline int SPLIT_MIN_LEN = 4;   // hyperparameters.py:25
 inline int SPLIT_CHILD_LEN = 2;   // hyperparameters.py:26

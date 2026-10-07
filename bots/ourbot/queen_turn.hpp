@@ -18,6 +18,10 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
 // call: a split or no action, head < 0, no tiles, or a step onto an unknown tile (nbr < 0, e.g. an unknown portal).
 // DEBUG after a call: "QUEEN early distress <round> <id> <side>", or "... <round> none" when no ally is next to her.
 void _early_distress(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now);
+// Spec docs/specs/2026-10-08-queen-split-gate.md: may step 1b (splitting::decide + _split_safe) run this turn?
+// now < QUEEN_SPLIT_UNTIL_ROUND and length >= SPLIT_MIN_LEN before round QUEEN_SPLIT_EARLY_ROUND, else
+// >= QUEEN_SPLIT_MIN_LEN. length = her length at the start of the turn. The trapped/fallback split doesn't use it.
+bool queen_may_split(int now, int length);
 bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head, int k, int now);       // :166
 bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
            int heading);                                                                                 // :217
