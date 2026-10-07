@@ -43,16 +43,20 @@ says so. Run from the repo root, on the commit to ship, with `env -u PYTHONPATH 
 6. **Pull and analyse:**
    - Run ladder-pull's `pull.py`, then `analyze.py`, for the new submission. Run `analyze.py` on the previous
      version's folder too if it has no `analysis/ladder-pull/summary.json`.
-   - Run `compare.py ladder_replays/<old> ladder_replays/<new>`. It gives the headline metrics, the opponents both
-     versions played, and the API's per-map ratings. It drops new games requested before the build went active
-     (`challenges.json` `active_at`), because the old bot may have played them.
+   - Run `compare.py ladder_replays/<old> ladder_replays/<new>` and save its output as
+     `ladder_replays/<new>/analysis/push-and-test/compare.md`. It drops new games requested before `send` ran
+     (`challenges.json` `active_at`), because the old bot may have played them. The headline table mixes in
+     opponent strength, since the challenges go to the top 12. Read the **same-opponents** table instead.
+   - Split the same-opponent W-L by end reason: elimination vs round limit (r500, decided by the longest dragon).
+     The two respond to different changes. In v33 the whole drop was in round-limit games.
    - **What changed:** `git log --first-parent --oneline <old tag>..<new tag>` and each change's spec in
      `bots/ourbot/docs/specs/`. For each change, take what its spec says should happen in a game and measure it
      from the replays (`tools.replayview.decode`), for example splits by round or deaths by team size. If it can't
      be seen in replays, say so: it needs the ladder re-run bench, and you ask before running that.
-   - Write `ladder_replays/<new>/analysis/push-and-test.md`. It opens with the user's request verbatim, then covers
-     what changed, the compare tables, the findings for each change, and the caveats: 60 games is a small sample,
-     opponents update their bots, and map ratings are inherited. Give the user the headline in chat.
+   - Write `ladder_replays/<new>/analysis/push-and-test/report.md`. It opens with the user's request verbatim, then
+     covers what changed, the tables, the findings for each change, a recommendation, and the caveats: 60 games is
+     a small sample, opponents update their bots, and map ratings are inherited. Give the user the headline in
+     chat. Example: `ladder_replays/19232-v33/analysis/push-and-test/report.md`.
 
 ## Common mistakes
 
