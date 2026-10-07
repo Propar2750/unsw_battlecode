@@ -640,6 +640,45 @@ PT_TEST(normal_turn__test_pocket_routes_off_gives_room_routes_only)
     CHECK_EQ(normal_turn::pocket_left, 0);
 }
 
+// --- pocket unit cap (spec docs/specs/2026-10-07-pocket-unit-cap.md)
+
+PT_TEST(normal_turn__test_pocket_route_at_the_pocket_unit_cap)
+{
+    fresh();
+    normal_turn::unit_limit = 64;
+    auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
+    ct.unit_limit = 64;
+    ct.unit_count = hp::POCKET_MAX_UNITS;
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(normal_turn::pocket_left, 4);   // 3 steps + the split turn
+}
+
+PT_TEST(normal_turn__test_no_pocket_route_over_the_pocket_unit_cap)
+{
+    fresh();
+    normal_turn::unit_limit = 64;
+    auto [ct, m, body] = pocket_setup(AT_MOUTH, DEAD_END);
+    ct.unit_limit = 64;
+    ct.unit_count = hp::POCKET_MAX_UNITS + 1;   // _below_limit (team < 63) still holds: only the cap stops the route
+    CHECK(normal_turn::execute_turn(ct, m, body, EARLY) != "route");
+    CHECK(!ct.sent.empty() && ct.sent[0] != "MOVE N");
+    CHECK_EQ(normal_turn::pocket_left, 0);
+}
+
+PT_TEST(normal_turn__test_tagged_over_the_pocket_unit_cap_keeps_its_pocket_route)
+{
+    fresh();
+    normal_turn::unit_limit = 64;
+    normal_turn::pocket_left = 2;
+    auto [ct, m, body] = pocket_setup(IN_4, {{10, 7}});
+    ct.unit_limit = 64;
+    ct.unit_count = hp::POCKET_MAX_UNITS + 1;
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, EARLY), "route");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(normal_turn::pocket_left, 2);   // re-planned as a POCKET route: 1 step + the split turn (ROOM sets 0)
+}
+
 // --- pocket early split (issue #36, spec docs/specs/2026-10-04-pocket-early-split.md): a tagged dragon of length
 // L >= 4 with 2+ pearls still ahead on its re-planned route splits off L - 2 instead of sending the route
 
