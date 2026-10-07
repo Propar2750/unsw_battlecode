@@ -16,7 +16,8 @@ send     refuses unless the submission is "active". POSTs /battles {teamId, rank
          skips in a row stop. A 429 (60 games an hour), a 5xx or a network error stops at once. A POST is never
          retried: a retry could send the same challenge twice. Everything is recorded in
          ladder_replays/<subid>-<subname>/challenges.json after each POST, and a re-run continues from it
-         (already challenged teams count toward --n and are not sent again).
+         (already challenged teams count toward --n and are not sent again). Its active_at is when send first ran,
+         so it is at or after the moment the build went active: compare.py drops games requested before it.
 wait     polls each recorded series (GET /battles/:id) every --every (default 120) s until none of its games is
          pending, and the queue no longer lists it. Exit 0 when all are finished; exit 1 after --timeout
          (default 240) minutes.
