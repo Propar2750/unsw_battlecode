@@ -61,6 +61,10 @@ Edge cases:
   responses fail right away. Timeouts and 5xx are retried. 8 tries per request.
 - **Hanging requests:** API calls time out after 8 s (normal is ~1 s; some stall 30 s+) and are retried. R2
   downloads time out after 60 s.
+- **Dead Cloudflare IP:** game.battlecode.au resolves to two IPs and 172.67.187.154 never answers from the campus
+  network. The stdlib waited the full 8 s on it before trying the other one (most of the old "stalls": ~9 s per
+  call). pull.py replaces `socket.create_connection` (process-wide, so ranked.py and compare.py get it too) with one
+  that gives each address 3 s to connect: ~1 s per call, ~4 s when the dead IP comes first.
 - **No half-written files:** writes go to `<file>.part` and are renamed into place, so a killed run leaves no
   truncated replay that would later be skipped as "already here".
 - **Listing cap:** `GET /api/v1/battles` returns at most 200 series (no pagination). If the oldest listed series

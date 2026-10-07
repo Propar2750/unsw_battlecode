@@ -15,6 +15,7 @@ import gzip
 import json
 import os
 import random
+import socket
 import sys
 import threading
 import time
@@ -28,6 +29,38 @@ API = "https://game.battlecode.au/api/v1"
 # The replay itself (1-2 MB from R2) gets longer.
 API_TIMEOUT, R2_TIMEOUT = 8, 60
 TRIES = 8
+# Per address. game.battlecode.au resolves to two Cloudflare IPs and 172.67.187.154 never answers from the
+# campus network; a reachable one connects in ~0.2 s.
+CONNECT_TIMEOUT = 3
+
+
+def fast_create_connection(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None, **_):
+    """socket.create_connection, but each resolved address gets at most CONNECT_TIMEOUT s to connect.
+
+    The stdlib waits the full request timeout on a dead address before trying the next, so every call that
+    resolved the dead IP first cost ~8 s (the old "stalls"). Edge cases: the connected socket gets `timeout`
+    back for the reads (None/default = blocking); addresses are tried in getaddrinfo order; when all fail the
+    last OSError is raised; DNS errors propagate as from the stdlib; extra keywords (all_errors) are ignored."""
+    host, port = address
+    blocking = timeout is None or timeout is socket._GLOBAL_DEFAULT_TIMEOUT
+    err = OSError(f"no addresses for {host}")
+    for family, kind, proto, _, addr in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM):
+        sock = socket.socket(family, kind, proto)
+        try:
+            sock.settimeout(CONNECT_TIMEOUT if blocking else min(timeout, CONNECT_TIMEOUT))
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(addr)
+            sock.settimeout(None if blocking else timeout)
+            return sock
+        except OSError as e:
+            err = e
+            sock.close()
+    raise err
+
+
+# Process-wide: also covers ranked.py's POSTs and compare.py, which import this module.
+socket.create_connection = fast_create_connection
 
 
 def api_key():
