@@ -39,13 +39,11 @@ std::tuple<int, int> _pick(const mapping::Map& m, const std::vector<int>& body_t
 {
     if (body_tiles.empty()) return {dirs.at(0), -1};
     if (&pol != &policy::QUEEN) return _pick_at(m, body_tiles, head, now, dirs, pol, 0);
-    // the queen's room tiers (spec 2026-10-07-queen-room-tiers-distress B3.7): a ROOM dir at tier 1, else 2;
-    // else tier 3's whole pick (ROOM, fog, the most tiles)
-    for (int tier = 1; tier <= 2; ++tier) {
-        const std::tuple<int, int> r = _pick_at(m, body_tiles, head, now, dirs, pol, tier);
-        if (std::get<1>(r) == safety::ROOM) return r;
-    }
-    return _pick_at(m, body_tiles, head, now, dirs, pol, 3);
+    // the queen's room tiers (spec 2026-10-07-queen-room-tiers-distress B3.7, revision 4: no tier 3): a ROOM dir
+    // at tier 1; else tier 2's whole pick (ROOM, fog, the most tiles counted at tier 2)
+    const std::tuple<int, int> r = _pick_at(m, body_tiles, head, now, dirs, pol, 1);
+    if (std::get<1>(r) == safety::ROOM) return r;
+    return _pick_at(m, body_tiles, head, now, dirs, pol, 2);
 }
 
 int fallback_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now, int heading,
