@@ -18,6 +18,12 @@ Answers to the follow-up questions (verbatim):
 > not apply to quuen
 > Skipping routes for now since i need to figure out how to properly implement it there, lets start with fallback
 
+After the first implementation the tests showed that boxing in an ally can cost nothing: the boxed ally counts toward
+the crowd term, which cancels its friend term, and the total clamps to 0. Two fixes were offered: (a) an ally this
+move boxes in doesn't count toward the crowd; (b) the crowd term only offsets our own death terms. The user (verbatim):
+
+> Yeah go with a)
+
 Scope: **normal dragons' fallback only.** Routes are out of scope (the user is still designing that). The queen's
 fallback is unchanged: `fallback_dir` keeps today's code for `&pol == &policy::QUEEN`.
 
@@ -60,6 +66,13 @@ Behaviour to expect:
 - With more allies than enemies in view, the crowd term often brings every option to 0. The tie then goes to today's
   room order, and the split rule (strict `<`) never fires.
 - A step into kelp is never legal (`can_move`), so T1 = L only comes from the timed trap check.
+
+## 2b. Crowd count leaves out allies this end state boxes in (user: "go with a)")
+
+ENOPTL's T5 counts ally heads in view (spec 2026-10-09-enoptl §6). An ally head that T4 counts as closed in by this end
+state (every open neighbour in our end body) is left out of that count: it is about to die, so it won't eat our
+pearls. This is part of `enoptl::terms()` itself, so every caller gets it, not just fallback. Example: the only ally in
+view is boxed in by the step, no enemy in view → allies 0, enemies 0 → no crowd term; the step pays T4 in full.
 
 ## 3. split_value: each half sees the other as an ally body (user answer 6)
 
