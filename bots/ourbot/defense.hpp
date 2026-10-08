@@ -33,31 +33,15 @@ inline int NO_REACH() { return hp::SPRINT_ATTACK_MAX_STEPS + 1; }
 // defense.py:53. True if an action was sent. head < 0, an empty body, no ends, or no end reached by an enemy head
 // (flag_ends' reached_by_head; sonar reports and portal sides alone never trigger): false. Then (spec defense-r05
 // §4) ends on a safety::certain_death tile are dropped, flagged or not; none left: false (the queen chain goes on to
-// split, route, pearl, explore, idle, fallback). choose picks among the rest and she walks its path.
-// Paid escapes (spec 2026-10-08-queen-safety-bundle P3): only when the chosen end is flagged (so every live free end
-// is), paid_ends are built too; those not on a certain_death tile and not flagged by flag_ends join the free ends and
-// choose ranks them all (an unflagged paid end beats every flagged free end; among unflagged ends the usual key).
-// No paid end is unflagged: the flagged free end stands (never a flagged paid end, which pays length for nothing).
-// A length-2 queen has no paid ends, a length-3 one at most one paid step (unless a pearl on it keeps her length).
-// DEBUG: DEFENSE <now> <e> safe=<0|1> trap=<ROOM|MAYBE|TRAPPED> reached=<n> dist=<1..NO_REACH> steps=<n>
-// checked=<ends ranked by the last choose> dead=<free ends dropped> paid=<paid steps in the chosen path>
-// paid_ends=<paid ends paid_ends built, before the dead and flag drops; 0 when not built>.
+// split, route, pearl, explore, idle, fallback). choose picks among the rest and she walks its path. DEBUG:
+// DEFENSE <now> <e> safe=<0|1> trap=<ROOM|MAYBE|TRAPPED> reached=<n> dist=<1..NO_REACH> steps=<n>
+// checked=<ends left after the dead drop> dead=<ends dropped>.
 bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 // defense.py:99. Every tile the queen can end a sprint of free_steps(length) steps on (spec defense-r05 §1: no
 // other cap), by BFS from head: tiles seen this round only, never across a portal, an unknown edge only on the
 // first step, never her own body (as it is before that step) or an occupied tile, never the head. First (shortest)
 // path per tile wins. The after-body appends each step's tile and drops the tail unless the tile has a pearl.
-// sprint_ends(..., 0).
 Ends end_tiles(const mapping::Map& m, const std::vector<int>& tiles, int head, int now, int length);
-// Spec 2026-10-08-queen-safety-bundle P3: end_tiles' BFS, free_steps(length) + paid_max steps deep. A paid step
-// (past free_steps(length)) needs her body longer than 2 before it, and its after-body is the engine-true one
-// (safety::sprint_body: one more tail segment goes; a pearl on it keeps her length). Same tile rules and BFS order as
-// end_tiles, first (shortest) path per tile, so the ends with free steps are exactly end_tiles'. paid_max <= 0:
-// end_tiles.
-Ends sprint_ends(const mapping::Map& m, const std::vector<int>& tiles, int head, int now, int length, int paid_max);
-// P3: the ends of sprint_ends(..., 2) whose path has 1 or 2 paid steps, in BFS order. Empty for length <= 2 (she
-// can't pay) or when no such tile is reachable.
-Ends paid_ends(const mapping::Map& m, const std::vector<int>& tiles, int head, int now, int length);
 
 // flag_ends' result. reached_by_head: ends some enemy head reaches; flagged: those plus the E4 extras
 // (reported_danger, portal_side); dist: as Dist above, for every end.

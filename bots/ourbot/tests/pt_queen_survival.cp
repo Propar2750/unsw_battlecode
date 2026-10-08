@@ -678,11 +678,9 @@ PT_TEST(queen_survival__test_defense_takes_a_flagged_room_tile_over_an_unflagged
     // W is a one-tile pocket (kelp all round): unflagged but definitely trapped. N has a portal on its
     // north side (flagged, portal-side) but room. E is next to the enemy's reach. Old order: W.
     // defense-r05: W is certain death (R0.5, 3 kelp sides) and dropped; of the flagged N and E, N is farther.
-    // spec 2026-10-08-queen-safety-bundle P3: was MOVE N; both live free ends are flagged, so the paid ends join and
-    // NE (11, 9), out of the length-2 head's one step, is unflagged and wins
     const std::set<XYD> pocket{{9, 10, N}, {9, 10, W}, {9, 10, S}};
     DefenseSetup s(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, pocket, {{9, {true, 2}}});
     s.m.set_edge(s.m.idx(10, 9), N, 3, 4);
     CHECK(defense::defend(s.ct, s.m, s.body, DNOW) == true);
-    CHECK_EQ(s.ct.sent, (Strs{"MOVE NE"}));
+    CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
 }

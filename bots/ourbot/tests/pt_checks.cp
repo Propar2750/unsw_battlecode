@@ -283,26 +283,3 @@ PT_TEST(checks__one_step_overload_grows_on_a_pearl)
     CHECK_EQ(r.room_code, code);
     CHECK_EQ(r.room_count, count);
 }
-
-// spec 2026-10-08-queen-safety-bundle P2: checks() walls the enemy check with `after`, the true body after the move.
-// The 1448647 shape (see pt_safety's two-step test): NE for a length-3 queen with before = her start body.
-PT_TEST(checks__queen_safety_p2_enemy_check_reads_the_after_body)
-{
-    mapping::Map m = open16();
-    m.my_team = 0;
-    const std::vector<std::pair<int, int>> enemy = {{5, 5}, {4, 5}, {3, 5}};
-    for (std::size_t i = 0; i < enemy.size(); ++i) {
-        const int t = m.idx(enemy[i].first, enemy[i].second);
-        m.occ[static_cast<std::size_t>(t)] = static_cast<int>(mapping::pack_occ(1, i == 0 ? 1 : 0, 0, 7));
-        m.enemy_view.push_back(t);
-    }
-    enemy_length::enemies.table.set(7, {NOW, true, 3});
-    const std::vector<int> start = {m.idx(7, 7), m.idx(6, 7), m.idx(6, 6)};   // head (6, 6)
-    stamp_self(m, start);
-    const std::vector<int> after = safety::sprint_body(m, start, {m.idx(6, 5), m.idx(7, 5)});
-    const Spec e4{Enemy::E4, Friendly::F0, Room::R0, false};
-    CHECK(checks::checks(m, e4, m.idx(7, 5), start, after, N, NOW, policy::QUEEN).ok());
-    // the one-step body (start + the end) leaves her neck tile open: flagged
-    const std::vector<int> one_step = safety::final_body(start, {m.idx(7, 5)}, false);
-    CHECK_EQ(checks::checks(m, e4, m.idx(7, 5), start, one_step, N, NOW, policy::QUEEN).failed, checks::FAIL_ENEMY);
-}

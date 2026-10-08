@@ -353,8 +353,7 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, PROBABLE_SPAWN_HORIZON) X(int, PROBABLE_STALE_ROUNDS) X(int, PROBABLE_BLACKLIST_ROUNDS)                 \
     X(int, PROBABLE_BLOCKED_TURNS) X(bool, CHILD_TASK) X(int, TASK_K) X(int, TASK_KMEANS_ITERS)                \
     X(int, TASK_BLOCKED_TURNS) X(int, TASK_PORTAL_FACTOR)                    \
-    X(int, TASK_RETARGET_RADIUS) X(int, TASK_RETARGETS) X(int, TASK_TIME_FACTOR)                   \
-    X(int, QUEEN_PLY3_MAX_NODES)
+    X(int, TASK_RETARGET_RADIUS) X(int, TASK_RETARGETS) X(int, TASK_TIME_FACTOR)
 
 // Every hp:: value and config::DEBUG, as they are when it is made.
 struct HpSnapshot {

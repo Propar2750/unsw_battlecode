@@ -2,7 +2,7 @@
 
 Date: 2026-10-08
 Branch: `feat/queen-safety-bundle` (worktree `../unsw_battlecode-queen-safety`), off main b4d1dde
-Status: approved by the user in chat. **Never merge into main without the user's explicit review.**
+Status: merged 64b5dd7 on the user's OK, shipped as v50 (sub 20987), REVERTED (ffef20c) after the ladder result below.
 
 ## What the user said (verbatim)
 
@@ -177,3 +177,22 @@ queen with unknown tail tiles (-1) in her body.
   (P1/P2/P3/P4), and is the new move ORACLE-safe (lab/queensearch model); queen death round before/after
   (biased counterfactual: the puppet can't react — report as "situations that change", not a win rate); also
   list games where the branch's queen now dies EARLIER than on the ladder (regressions).
+
+## Ladder result and revert (2026-10-08)
+
+User (verbatim): "i think there is a definite regression check the current games and if there is revert the change"
+
+v50 = v48 + this bundle. 12 ranked series vs the top 12, compared on the 13 opponents both versions played
+(`ladder_replays/20987-v50/analysis/push-and-test/compare.md`):
+
+| metric | v48 | v50 |
+|---|---|---|
+| games | 120 | 65 |
+| W-L | 46-74 (38%) | 17-48 (26%) |
+| queen died | 68% | 75% |
+| queen died by r100 | 26% | 28% |
+| our dragons at r100 | 21.8 | 19.8 |
+
+The target metric (queen deaths) went the wrong way and so did W-L (two-proportion p about 0.09). Reverted
+on main; the code stays on branch feat/queen-safety-bundle. Local evidence that did not carry to the ladder:
+lab/queensafety_eval/REPORT.md (partial self-play A/B queen deaths 0.36 vs 0.44 per 100 queen-turns, n.s.).
