@@ -1488,3 +1488,20 @@ PT_TEST(safety__test_reported_danger_leaves_the_enemy_cache_alone)
     CHECK_EQ(safety::enemy_check(m, m.idx(12, 12), 1, {}, checks::Enemy::E4), true);
     CHECK_EQ(safety::_enemy_cache.size(), 0u);
 }
+
+// --- spec 2026-10-08-queen-safety-bundle P1: an unsure enemy length gets +2 (was +4) from E2 up ---
+
+PT_TEST(safety__queen_safety_p1_reach_length_unsure_adds_two)
+{
+    mapping::Map m(20, 20);
+    const int h = m.idx(3, 3);
+    m.occ[static_cast<std::size_t>(h)] = occ_of(1, 1, 0, 12);
+    CHECK_EQ(hp::QUEEN_UNSURE_EXTRA, 2);
+    CHECK_EQ(safety::reach_length(m, h, checks::Enemy::E4).value(), 4 * hp::SPRINT_ATTACK_MAX_STEPS);   // no record
+    enemy_length::enemies.table.set(12, {1, false, 3});                                                // unsure 3
+    CHECK_EQ(safety::reach_length(m, h, checks::Enemy::E4).value(), 5);
+    CHECK_EQ(safety::reach_length(m, h, checks::Enemy::E2).value(), 5);
+    CHECK_EQ(safety::reach_length(m, h, checks::Enemy::E1).value(), 3);   // E1 never adds it
+    enemy_length::enemies.table.set(12, {1, true, 3});                                                 // sure 3
+    CHECK_EQ(safety::reach_length(m, h, checks::Enemy::E4).value(), 3);
+}
