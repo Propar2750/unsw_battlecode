@@ -40,6 +40,9 @@ public:
     // #41: this turn's verified sprint along path (spec 2026-10-06-sprint-checks-41 §6.1). plan() sets it and never
     // returns a route whose plan is empty; the constructor leaves it empty.
     movement::TurnPlan turn;
+    // Pearls eaten this turn (spec 2026-10-08-ally-closer-pearl §3): _now_pearls of the route's walked tiles. plan()
+    // sets it; the constructor leaves it 0.
+    int now_pearls = 0;
 };
 
 // routes.py:34-36, set by every plan()
@@ -71,8 +74,15 @@ int _advance(const mapping::Map& m, std::vector<int>& body, std::set<int>& eaten
 // routes.py:177
 std::optional<Walk> walk(const mapping::Map& m, const pathfinding::Search& s, const std::vector<int>& seq,
                          const std::vector<int>& body_tiles, int now, Legs& legs, bool portals = true);
+// Spec 2026-10-08-ally-closer-pearl §3: the pearls a route eats this turn, the distinct tiles among the first
+// free_steps(length) of walked (tiles head first, the head left out, as walk() gives them) on which
+// m.probable_pearl(tile, now + i) holds, i = 0 for the first step (_advance's timing). Passed-over pearls count; a
+// pearl the turn plan would not reach (it may stop short) still counts. 0 if none.
+int _now_pearls(const mapping::Map& m, const std::vector<int>& walked, int length, int now);
 // routes.py:224. Sets checks, escape_fails and no_pearl. pol is keyword-only in Python. Best route by
-// (kind != FOG, score, pearls); a FOG best never stops the search early.
+// (now_pearls, kind != FOG, score, pearls) (spec 2026-10-08-ally-closer-pearl §3; it was (kind != FOG, score,
+// pearls)): more pearls this turn beat any kind and score. There is no early stop on the ranked estimate (the
+// est < best->score break is gone, §3): the search ends only on ROUTE_WALKS walks or ROUTE_CHECKS end states.
 // #41 (spec 2026-10-06-sprint-checks-41 §6.1). The end state's raw room code at full(pol).room: ROOM is a ROOM route;
 // the queen (R3) drops anything else (no POCKET or FOG route); a normal dragon takes POCKET / FOG as before. A route
 // that would become the best gets this turn's plan_turn: full(pol), with the room check, for FOG routes and the
