@@ -496,8 +496,7 @@ PT_TEST(friendly_check__test_explore_rejects_a_flagged_direction)
     m.last_seen[static_cast<std::size_t>(m.idx(4, 5))] = -1;   // 3 steps: N, W, N (or W, N, N)
     m.last_seen[static_cast<std::size_t>(m.idx(8, 7))] = -1;   // 3 steps east
     const int head = m.idx(5, 7);
-    // the ally is closer to (4, 5): its penalty alone would pick E
-    const policy::Policy pol = NORMAL._replace({{"explore_ally_penalty", 0}});
+    const policy::Policy& pol = NORMAL;
     auto path = explorer::explore_dir(m, body, head, NOW, N, pol);
     CHECK(path.has_value() && path->at(0) == E);   // N (onto (5, 6)) boxes the ally in
     hp::FRIENDLY_CHECK = false;

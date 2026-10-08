@@ -318,7 +318,7 @@ PT_TEST(explore__test_head_portal_counts_as_one_step_and_ties_go_to_the_heading)
         m.set_edge(head, E, PORTAL, 7);
         // #41: the tie still sorts (8, 9) first by the heading (the candidates in explore_dir's collection order) ...
         std::vector<explorer::Cand> c{{1, E, head, E}, {1, N, m.idx(8, 9), -1}};
-        explorer::_sort(m, c, head, 1, N, policy::NORMAL);
+        explorer::_sort(m, c, 1, N, {});   // no enemy: (dist, heading)
         CHECK(c == (std::vector<explorer::Cand>{{1, N, m.idx(8, 9), -1}, {1, E, head, E}}));
         // ... but (8, 9) was never seen, so this turn's plan has no step onto it (stage A walks only tiles seen this
         // round; spec 2026-10-06-sprint-checks-41 §5, §6.3): it is skipped (RERANK explore ... no_step) and the

@@ -36,7 +36,9 @@ inline int SPRINT_MAX_CHECKS = 3;   // hyperparameters.py:44
 inline bool EXPLORE = true;   // hyperparameters.py:46
 inline int EXPLORE_RADIUS = 20;   // hyperparameters.py:47
 inline int EXPLORE_TRIES = 7;   // hyperparameters.py:48
-inline int EXPLORE_ALLY_PENALTY = 3;   // hyperparameters.py:49
+// C++ only, spec 2026-10-08-explore-enemy-pull: NORMAL's explore ranks candidates by distance to an enemy seen this
+// round (policy field explore_enemy_pull; the queen never); false = (distance, heading) as before
+inline bool EXPLORE_ENEMY_PULL = true;
 // C++ only, spec 2026-10-05-explore-target (explorer)
 inline int EXPLORE_BLACKLIST_ROUNDS = 20;   // a dead-end refused candidate is skipped this many rounds; 0 = off
 inline int EXPLORE_STICKY_MARGIN = 3;   // last round's target is dropped for one this many steps closer; 0 = off

@@ -142,12 +142,12 @@ TEST(normal_turn_execute_turn_prints_and_empties_the_explore_ally_log)
         m.last_seen[static_cast<std::size_t>(m.idx(5, 0))] = -1;   // fog north: the turn explores
         const selfbody::SelfBody body = self_of(m);
         unswbc::Controller ct = fake_ct();
-        const PyLogLine left{std::string("EXPLORE ally"), 1, std::string("2,3"), std::string("->"), std::string("4,5")};
+        const PyLogLine left{std::string("EXPLORE enemy"), 1, std::string("2,3"), std::string("->"), std::string("4,5")};
         explorer::ally_log = {left};
         std::string r;
         const std::string out = captured([&] { r = normal_turn::execute_turn(ct, m, body, NOW); });
         CHECK_EQ(r, std::string("explore"));
-        CHECK_EQ(out, std::string(debug ? "LOG EXPLORE ally 1 2,3 -> 4,5\nMOVE N\n" : "MOVE N\n"));
+        CHECK_EQ(out, std::string(debug ? "LOG EXPLORE enemy 1 2,3 -> 4,5\nMOVE N\n" : "MOVE N\n"));
         CHECK(explorer::ally_log == (debug ? std::vector<PyLogLine>{} : std::vector<PyLogLine>{left}));
     }
 }

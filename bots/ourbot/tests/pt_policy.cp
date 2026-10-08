@@ -40,8 +40,9 @@ PT_TEST(policy__test_values)
     const checks::Enemy queen = checks::full(policy::QUEEN).enemy, normal = checks::full(policy::NORMAL).enemy;
     for (const checks::Enemy rule : {checks::Enemy::E2, checks::Enemy::E3, checks::Enemy::E4})
         CHECK(queen >= rule && normal < rule);
-    CHECK(policy::NORMAL.explore_ally_penalty == hp::EXPLORE_ALLY_PENALTY && hp::EXPLORE_ALLY_PENALTY == 3);
-    CHECK_EQ(policy::QUEEN.explore_ally_penalty, 0);
+    // spec 2026-10-08-explore-enemy-pull: a normal dragon's explore pulls towards enemies, the queen's never
+    CHECK(policy::NORMAL.explore_enemy_pull == hp::EXPLORE_ENEMY_PULL && hp::EXPLORE_ENEMY_PULL);
+    CHECK(!policy::QUEEN.explore_enemy_pull);
 }
 
 PT_TEST(policy__test_for_id_queens_are_0_and_1)
@@ -53,11 +54,12 @@ PT_TEST(policy__test_for_id_queens_are_0_and_1)
 PT_TEST(policy__test_plain_class_keeps_the_namedtuple_api)
 {
     // Policy is a plain class now (spec docs/specs/2026-10-03-cpu-cuts.md section P)
-    // #41: explore_ally_penalty is the tweaked field now (room_tiles is a level's knob, not a field)
-    policy::Policy p = policy::NORMAL._replace({{"explore_ally_penalty", 9}});
-    CHECK(p.explore_ally_penalty == 9 && policy::NORMAL.explore_ally_penalty == 3 && p.name == "NORMAL");
-    CHECK(!(p == policy::NORMAL) && p._replace({{"explore_ally_penalty", 3}}) == policy::NORMAL);
-    CHECK_EQ(p._replace({{"explore_ally_penalty", 3}}).hash(), policy::NORMAL.hash());
+    // #41: sprint_radius is the tweaked field now (room_tiles is a level's knob, not a field; explore_ally_penalty
+    // is gone, spec 2026-10-08-explore-enemy-pull)
+    policy::Policy p = policy::NORMAL._replace({{"sprint_radius", 9}});
+    CHECK(p.sprint_radius == 9 && policy::NORMAL.sprint_radius == 3 && p.name == "NORMAL");
+    CHECK(!(p == policy::NORMAL) && p._replace({{"sprint_radius", 3}}) == policy::NORMAL);
+    CHECK_EQ(p._replace({{"sprint_radius", 3}}).hash(), policy::NORMAL.hash());
     CHECK_EQ(policy::NORMAL._values().size(), 7u);   // #41: the enemy, friendly and room fields are levels now
     bool type_error = false;
     try { policy::init({std::string("X"), true}); } catch (const std::invalid_argument&) { type_error = true; }
