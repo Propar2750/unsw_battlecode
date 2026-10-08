@@ -82,38 +82,43 @@ PT_TEST(queen_bubble__test_policy_sprint_radius)
     CHECK(policy::QUEEN.sprint_radius == hp::QUEEN_SPRINT_RADIUS && hp::QUEEN_SPRINT_RADIUS == 2);
 }
 
-PT_TEST(queen_bubble__test_queen_straight_sprint_is_cut_to_one_step)
+PT_TEST(queen_bubble__test_queen_straight_sprint_is_cut_to_two_steps)
 {
+    // spec 2026-10-08-room20-queen-sprint2: QUEEN_SPRINT_RADIUS 2, a 5x5 bubble (was 3x3, one step)
     const mapping::Map m = open_board();
     const std::vector<int> body = column(m, 9);   // 3 free steps
     CHECK_EQ(turn(m, body, rep(N, 3), policy::NORMAL).steps, rep(N, 3));
-    CHECK_EQ(turn(m, body, rep(N, 3), policy::QUEEN).steps, std::vector<int>{N});
+    CHECK_EQ(turn(m, body, rep(N, 3), policy::QUEEN).steps, rep(N, 2));
 }
 
-PT_TEST(queen_bubble__test_queen_l_shaped_sprint_keeps_two_steps_inside_the_3x3)
+PT_TEST(queen_bubble__test_queen_l_shaped_sprint_keeps_three_steps_inside_the_5x5)
 {
     const mapping::Map m = open_board();
     const std::vector<int> body = column(m, 9);
-    // (5, 7) -> N (5, 6) -> E (6, 6), a corner of the 3x3 -> E (7, 6) is 2 away: cut
+    // (5, 7) -> N (5, 6) -> E (6, 6) -> E (7, 6), 2 away: inside the 5x5, all three kept
     CHECK_EQ(turn(m, body, {N, E, E}, policy::NORMAL).steps, (std::vector<int>{N, E, E}));
-    CHECK_EQ(turn(m, body, {N, E, E}, policy::QUEEN).steps, (std::vector<int>{N, E}));
+    CHECK_EQ(turn(m, body, {N, E, E}, policy::QUEEN).steps, (std::vector<int>{N, E, E}));
+    // (5, 7) -> E (6, 7) -> E (7, 7) -> E (8, 7) is 3 away: cut
+    CHECK_EQ(turn(m, body, {E, E, E}, policy::QUEEN).steps, (std::vector<int>{E, E}));
 }
 
 PT_TEST(queen_bubble__test_queen_bubble_wraps_round_the_board)
 {
     const mapping::Map m = open_board();
     const std::vector<int> body = column(m, 9, {0, 7});   // head on the west edge
-    // W wraps to (19, 7), 1 away; N to (19, 6), still a corner; W to (18, 6) is 2 away
-    CHECK_EQ(turn(m, body, {W, N, W}, policy::QUEEN).steps, (std::vector<int>{W, N}));
+    // W wraps to (19, 7), 1 away; N to (19, 6); W to (18, 6) is 2 away: still inside the 5x5
+    CHECK_EQ(turn(m, body, {W, N, W}, policy::QUEEN).steps, (std::vector<int>{W, N, W}));
+    // W, W to (18, 7), 2 away; W to (17, 7) is 3 away: cut
+    CHECK_EQ(turn(m, body, {W, W, W}, policy::QUEEN).steps, (std::vector<int>{W, W}));
 }
 
-PT_TEST(queen_bubble__test_queen_sprint_sends_one_step_on_a_straight_path)
+PT_TEST(queen_bubble__test_queen_sprint_sends_two_steps_on_a_straight_path)
 {
     const mapping::Map m = open_board();
     const std::vector<int> body = column(m, 9);
     FakeCt ct(20, 20, {5, 7});
-    CHECK_EQ(movement::sprint(ct, turn(m, body, rep(N, 3), policy::QUEEN), NOW), std::vector<int>{N});
-    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK_EQ(movement::sprint(ct, turn(m, body, rep(N, 3), policy::QUEEN), NOW), rep(N, 2));
+    CHECK_EQ(ct.sent, (Strs{"MOVE NN"}));
 }
 
 // --- §2 no portals for the queen ---------------------------------------------
