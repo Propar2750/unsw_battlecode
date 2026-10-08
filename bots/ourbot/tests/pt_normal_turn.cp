@@ -174,11 +174,12 @@ Setup ally_pocket(const std::set<XY>& pearls = {{10, 8}, {10, 7}})
 
 // A first turn (#9: the normal chain): an ally head on (10, 8) (body (10, 7), kelp east and west of it) has
 // (10, 9), our step north, as its last way out. Python set normal_turn._first = True here.
-Setup ally_north(const std::set<XY>& pearls = {}, const std::set<XYD>& kelp = {}, bool ally = true)
+// ally_id (C++ only, spec 2026-10-08-ally-closer-pearl): the ally's id, below our 5 by default.
+Setup ally_north(const std::set<XY>& pearls = {}, const std::set<XYD>& kelp = {}, bool ally = true, int ally_id = 4)
 {
     Setup s{make_ct(20, 20, BODY3[0]), mapping::Map(20, 20), selfbody::SelfBody()};
     s.ct.set_body(BODY3);
-    if (ally) s.ct.place({{10, 8}, {10, 7}}, 4, Team::A);   // ally = false: the control board, same kelp
+    if (ally) s.ct.place({{10, 8}, {10, 7}}, ally_id, Team::A);   // ally = false: the control board, same kelp
     s.ct.pearls.insert(pearls.begin(), pearls.end());
     s.ct.kelp.insert({{10, 8, 1}, {10, 8, 3}});
     s.ct.kelp.insert(kelp.begin(), kelp.end());
@@ -1004,6 +1005,8 @@ PT_TEST(normal_turn__test_tagged_pocket_route_sprint_checks_friendly)
     pathfinding::clear_cache();
     normal_turn::pocket_left = 2;
     auto [ct, m, body] = ally_pocket({{10, 7}});
+    // the ally (head (10, 6)) is 1 step from (10, 7), we are 2, but a tagged dragon's route ignores the ally rule
+    // (spec 2026-10-08-ally-closer-pearl amendment rule 2)
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "route");
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // #41 S6: the end on (10, 7) boxes the ally in (was MOVE NN, not cut)
 }
@@ -1138,7 +1141,18 @@ PT_TEST(normal_turn__test_first_turn_takes_a_pearl_among_the_unflagged_steps_onl
     }
     actions::take();
     fresh_board();
-    auto [ct, m, body] = ally_north({{10, 9}});   // the pearl is on the flagged step
+    {
+        auto [ct, m, body] = ally_north({{10, 9}});   // the pearl is on the flagged step
+        // spec 2026-10-08-ally-closer-pearl §2-§3 + amendment rule 1: plain walks to the pearl tie at 1 and the ally's
+        // id 4 is below our 5: neither the route nor the pearl search takes it, so we explore, still east. Was
+        // "route" + MOVE E.
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
+        CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+    }
+    actions::take();
+    fresh_board();
+    // an ally id above ours (6) leaves the tie to us: the old result, the route's first step is east
+    auto [ct, m, body] = ally_north({{10, 9}}, {}, true, 6);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "route");
     CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
 }

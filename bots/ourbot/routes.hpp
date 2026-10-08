@@ -83,6 +83,10 @@ int _now_pearls(const mapping::Map& m, const std::vector<int>& walked, int lengt
 // (now_pearls, kind != FOG, score, pearls) (spec 2026-10-08-ally-closer-pearl §3; it was (kind != FOG, score,
 // pearls)): more pearls this turn beat any kind and score. There is no early stop on the ranked estimate (the
 // est < best->score break is gone, §3): the search ends only on ROUTE_WALKS walks or ROUTE_CHECKS end states.
+// The ally rule (§3): a walked route whose first pearl seq[0] is pearls::ally_closer (plain distances) and that
+// eats 2 or fewer pearls this turn is skipped before its room check (it counts as a walk, not as a check); with 3+
+// this turn it is kept. Ally-closer pearls later in a route, or passed over, are allowed and count. In a pocket
+// (in_pocket) the rule never applies, as claims don't (amendment rule 2).
 // #41 (spec 2026-10-06-sprint-checks-41 §6.1). The end state's raw room code at full(pol).room: ROOM is a ROOM route;
 // the queen (R3) drops anything else (no POCKET or FOG route); a normal dragon takes POCKET / FOG as before. A route
 // that would become the best gets this turn's plan_turn: full(pol), with the room check, for FOG routes and the

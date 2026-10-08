@@ -786,3 +786,121 @@ PT_TEST(routes__no_early_stop_on_the_ranked_estimate)
     CHECK_EQ(r->now_pearls, 1);
     CHECK_EQ(r->pearls, 2);
 }
+
+// --- the ally rule (spec 2026-10-08-ally-closer-pearl §3) ---
+
+namespace {
+// A segment of an ally (our team 0) with id `id` on (x, y), seen in round 1: a head is listed in m.ally_heads.
+void ally_id(mapping::Map& m, int x, int y, bool head, int id)
+{
+    const int i = m.idx(x, y);
+    m.occ[static_cast<std::size_t>(i)] = static_cast<int>(mapping::pack_occ(0, head ? 1 : 0, 0, id));
+    m.last_seen[static_cast<std::size_t>(i)] = 1;
+    if (head) m.ally_heads.push_back(i);
+}
+}  // namespace
+
+PT_TEST(routes__ally_rule_skips_a_route_whose_first_pearl_an_ally_is_closer_to)
+{
+    // length 3 (1 free step). (5,3) is 2 steps N, (8,5) 3 E. Alone we take (5,3); an ally head on (4,3) (1 step from
+    // it) makes every route that starts at (5,3) go (none eats a pearl this turn): we take (8,5).
+    for (bool with_ally : {false, true}) {
+        pt::reset();
+        mapping::Map m = make();
+        m.my_team = 0;
+        m.my_id = 7;
+        auto body = body_at(m, NORTH3);
+        const int north = put_pearl(m, 5, 3);
+        const int east = put_pearl(m, 8, 5);
+        if (with_ally) {
+            ally_id(m, 4, 3, true, 9);
+            ally_id(m, 3, 3, false, 9);
+        }
+        auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
+        CHECK(r.has_value());
+        if (!r) continue;
+        CHECK_EQ(r->targets.at(0), with_ally ? east : north);
+        CHECK_EQ(r->now_pearls, 0);
+    }
+}
+
+PT_TEST(routes__ally_rule_keeps_a_route_that_eats_three_this_turn)
+{
+    // length 9 (3 free steps), head (5,5), body straight south. An ally head on (4,4) (id 4, below our 7) is 1 step
+    // from (5,4), as we are: on the tie its lower id keeps it, and it ties or beats us to (5,3) and (5,2) too.
+    mapping::Map m = see_all(blank(16, 16));
+    m.my_team = 0;
+    m.my_id = 7;
+    auto body = body_at(m, {{5, 13}, {5, 12}, {5, 11}, {5, 10}, {5, 9}, {5, 8}, {5, 7}, {5, 6}, {5, 5}});
+    ally_id(m, 4, 4, true, 4);
+    ally_id(m, 3, 4, false, 4);
+    const int a = put_pearl(m, 5, 4), b = put_pearl(m, 5, 3), c = put_pearl(m, 5, 2);
+    CHECK(pearls::ally_closer(m, m.idx(5, 5), a, 1));
+    // 3 pearls this turn: kept
+    auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value());
+    if (!r) return;
+    CHECK_EQ(r->now_pearls, 3);
+    CHECK_EQ(r->pearls, 3);
+    CHECK_EQ(r->first_dir, N);
+    (void)b;
+    (void)c;
+    // with only 2 pearls this turn every route starts at a pearl the ally is closer to: no route
+    m.pearl[static_cast<std::size_t>(c)] = 0;
+    m.pearl_tiles.erase(c);
+    pt::fresh_board();
+    CHECK(!routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL).has_value());
+    CHECK(!routes::no_pearl);   // there were candidates
+    // a higher-id ally (9) leaves the tie to us: the 2-pearl route is kept
+    m.occ[static_cast<std::size_t>(m.idx(4, 4))] = static_cast<int>(mapping::pack_occ(0, 1, 0, 9));
+    m.occ[static_cast<std::size_t>(m.idx(3, 4))] = static_cast<int>(mapping::pack_occ(0, 0, 0, 9));
+    pt::fresh_board();
+    r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value() && r->now_pearls == 2 && r->first_dir == N);
+}
+
+PT_TEST(routes__ally_rule_allows_an_ally_closer_pearl_later_in_the_route)
+{
+    // length 3 (1 free step). (5,3) is 2 steps N, (5,1) 4. An ally head on (6,1) (id 9) is 1 step from (5,1) and 3
+    // from (5,3): (5,1) is the ally's, (5,3) ours. The route (5,1) alone is skipped; (5,3) then (5,1) is not (only the
+    // first pearl counts) and beats (5,3) alone on pearls (2 in 4 against 1 in 2: 0.5 each).
+    mapping::Map m = make();
+    m.my_team = 0;
+    m.my_id = 7;
+    auto body = body_at(m, NORTH3);
+    ally_id(m, 6, 1, true, 9);
+    ally_id(m, 7, 1, false, 9);
+    const int ours = put_pearl(m, 5, 3);
+    const int theirs = put_pearl(m, 5, 1);
+    CHECK(!pearls::ally_closer(m, m.idx(5, 5), ours, 1));
+    CHECK(pearls::ally_closer(m, m.idx(5, 5), theirs, 1));
+    auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value());
+    if (!r) return;
+    CHECK_EQ(r->targets, (std::vector<int>{ours, theirs}));
+    CHECK_EQ(r->pearls, 2);
+    CHECK(approx(r->score, 0.5));
+}
+
+PT_TEST(routes__ally_rule_never_applies_in_a_pocket)
+{
+    // the board of routes__ally_rule_skips_a_route_whose_first_pearl_an_ally_is_closer_to: the ally on (4,3) is
+    // closer to (5,3). Outside a pocket the route goes to (8,5); a tagged dragon (in a pocket) keeps (5,3) (spec
+    // 2026-10-08-ally-closer-pearl amendment rule 2)
+    for (bool in_pocket : {false, true}) {
+        pt::reset();
+        mapping::Map m = make();
+        m.my_team = 0;
+        m.my_id = 7;
+        auto body = body_at(m, NORTH3);
+        const int north = put_pearl(m, 5, 3);
+        const int east = put_pearl(m, 8, 5);
+        ally_id(m, 4, 3, true, 9);
+        ally_id(m, 3, 3, false, 9);
+        CHECK(pearls::ally_closer(m, m.idx(5, 5), north, 1));
+        auto r = routes::plan(m, m.idx(5, 5), 1, body, in_pocket, true, policy::NORMAL);
+        CHECK(r.has_value());
+        if (!r) continue;
+        CHECK_EQ(r->targets.at(0), in_pocket ? north : east);
+    }
+}

@@ -366,7 +366,9 @@ PT_TEST(friendly_check__test_pearl_search_takes_another_first_step)
 {
     fresh_caches();
     auto m = board();
-    cornered(m);
+    // ally id 9 > our 7: it reaches the pearl in as many steps as we do and keeps it only with a lower id
+    // (spec 2026-10-08-ally-closer-pearl §1), so we keep it
+    cornered(m, 9);
     auto body = ours(m, SOUTH);
     const int p = pearl(m, 4, 6);   // N then W, or W then N
     const int head = m.idx(5, 7);
@@ -380,7 +382,9 @@ PT_TEST(friendly_check__test_pearl_search_takes_another_pearl_when_eating_next_t
 {
     fresh_caches();
     auto m = board();
-    cornered(m);
+    // ally id 9 > our 7: it reaches the pearl in as many steps as we do and keeps it only with a lower id
+    // (spec 2026-10-08-ally-closer-pearl §1), so we keep it
+    cornered(m, 9);
     auto body = ours(m, SOUTH);
     const int nearp = pearl(m, 5, 6);   // H's last way out, one step N of us
     const int other = pearl(m, 7, 7);   // 2 east
@@ -396,7 +400,9 @@ PT_TEST(friendly_check__test_queen_pearl_search_ignores_the_flag)
 {
     fresh_caches();
     auto m = board();
-    cornered(m);
+    // ally id 9 > our 7: it reaches the pearl in as many steps as we do and keeps it only with a lower id
+    // (spec 2026-10-08-ally-closer-pearl §1), so we keep it
+    cornered(m, 9);
     auto body = ours(m, SOUTH);
     const int p = pearl(m, 4, 6);
     CHECK(first_dir(pearls::find_nearest_pearl(m, m.idx(5, 7), NOW, body, QUEEN)) == PD(std::pair<int, int>{p, N}));
@@ -451,14 +457,31 @@ PT_TEST(friendly_check__test_route_plan_checks_friendly_in_a_pocket_too)
     auto m = board();
     cornered(m);
     auto body = ours(m, SOUTH);
-    pearl(m, 5, 6);
+    const int p = pearl(m, 5, 6);
     const int head = m.idx(5, 7);
-    auto r = routes::plan(m, head, NOW, body, false, false, NORMAL);
+    // tagged (in a pocket): #41 P1: friendly is checked in a pocket too, so the tagged plan goes round as well (was N
+    // in 1 step; the old comment here: "tagged: the check does not matter"). The ally rule never applies in a pocket
+    // (spec 2026-10-08-ally-closer-pearl amendment rule 2).
+    auto r = routes::plan(m, head, NOW, body, true, false, NORMAL);
     CHECK(r.has_value() && r->first_dir != N && r->steps == 3);
+    // outside a pocket the plan would go round too, but the ally rule (spec 2026-10-08-ally-closer-pearl §3 +
+    // amendment rule 1) skips it: plain walks to the pearl tie at 1 (our detour round the flagged step N doesn't
+    // count) and the ally's id 4 is below our 7. Was a route going round (first_dir != N, 3 steps).
+    {
+        auto [s, cands] = routes::candidates(m, head, NOW, body, NORMAL);
+        CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) != N);   // the friendly check: not N
+        CHECK(pearls::ally_closer(m, head, p, NOW));
+    }
     fresh_caches();
-    r = routes::plan(m, head, NOW, body, true, false, NORMAL);   // tagged (in a pocket)
-    // #41 P1: friendly is checked in a pocket too, so the tagged plan goes round as well (was N in 1 step;
-    // the old comment here: "tagged: the check does not matter")
+    r = routes::plan(m, head, NOW, body, false, false, NORMAL);
+    CHECK(!r.has_value());
+    // with an ally id above ours (9) the tie is ours: the old result, going round
+    pt::fresh_board();
+    auto m2 = board();
+    cornered(m2, 9);
+    auto body2 = ours(m2, SOUTH);
+    pearl(m2, 5, 6);
+    r = routes::plan(m2, head, NOW, body2, false, false, NORMAL);
     CHECK(r.has_value() && r->first_dir != N && r->steps == 3);
 }
 

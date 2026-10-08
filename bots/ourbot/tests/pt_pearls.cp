@@ -579,3 +579,168 @@ PT_TEST(pearls__41_nearest_pearl_turn_end_has_room_now)
     CHECK_EQ(plan.steps, std::vector<int>{W});
     CHECK_EQ(plan.next_dir, N);
 }
+
+// --- ally-closer pearls (spec 2026-10-08-ally-closer-pearl §1, §2) ---
+
+namespace {
+// A segment of an ally (our team 0) with id `id` on (x, y), seen in round 1, as Map.update writes it: a head is
+// listed in m.ally_heads.
+int ally_at(mapping::Map& m, int x, int y, bool head, int id)
+{
+    const int i = m.idx(x, y);
+    m.occ[static_cast<std::size_t>(i)] = static_cast<int>(mapping::pack_occ(0, head ? 1 : 0, 0, id));
+    m.last_seen[static_cast<std::size_t>(i)] = 1;
+    if (head) m.ally_heads.push_back(i);
+    return i;
+}
+
+// make() with us (team 0, id 7) on SOUTH_TAIL (head (5, 5), length 3), pearls (5, 3) (2 steps N) and (8, 5) (3 E).
+struct AllyBoard {
+    mapping::Map m;
+    std::vector<int> body;
+    int nearp;
+    int farp;
+};
+AllyBoard ally_board()
+{
+    mapping::Map m = make();
+    m.my_team = 0;
+    m.my_id = 7;
+    std::vector<int> body = body_at(m, SOUTH_TAIL);
+    const int nearp = put_pearl(m, 5, 3);
+    const int farp = put_pearl(m, 8, 5);
+    return AllyBoard{std::move(m), std::move(body), nearp, farp};
+}
+}  // namespace
+
+PT_TEST(pearls__ally_closer_no_ally_is_todays_result)
+{
+    auto [m, body, nearp, farp] = ally_board();
+    (void)farp;
+    CHECK(!pearls::ally_closer(m, m.idx(5, 5), nearp, 1));
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body) == F(nearp, 2, N));
+}
+
+PT_TEST(pearls__ally_nearer_to_the_closest_pearl_makes_us_take_the_next)
+{
+    // an ally head on (4, 3) (body (3, 3)) is 1 step from (5, 3), we are 2: we take (8, 5); the skipped pearl gets
+    // no veto
+    auto [m, body, nearp, farp] = ally_board();
+    ally_at(m, 4, 3, true, 9);
+    ally_at(m, 3, 3, false, 9);
+    CHECK(pearls::ally_closer(m, m.idx(5, 5), nearp, 1));
+    CHECK(!pearls::ally_closer(m, m.idx(5, 5), farp, 1));
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body) == F(farp, 3, E));
+    CHECK(!pearls::veto.contains(nearp));
+    // the queen yields too
+    fresh_board();
+    CHECK(first_of(m, m.idx(5, 5), pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body, policy::QUEEN))
+          == F(farp, 3, E));
+}
+
+PT_TEST(pearls__ally_closer_tie_goes_to_the_lower_id)
+{
+    // an ally head on (5, 1) (body (5, 0)) is 2 steps from (5, 3), as we are: a lower id (4, or the queen's 0) keeps
+    // it, a higher id (9) leaves it to us
+    for (int id : {4, 0, 9}) {
+        pt::reset();
+        auto [m, body, nearp, farp] = ally_board();
+        ally_at(m, 5, 1, true, id);
+        ally_at(m, 5, 0, false, id);
+        const bool yields = id < 7;
+        CHECK_EQ(pearls::ally_closer(m, m.idx(5, 5), nearp, 1), yields);
+        CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body) == (yields ? F(farp, 3, E) : F(nearp, 2, N)));
+    }
+}
+
+PT_TEST(pearls__ally_walled_off_by_kelp_does_not_count)
+{
+    // the ally head on (4, 3) has kelp N, E and S and its own body W: it reaches nothing
+    auto [m, body, nearp, farp] = ally_board();
+    (void)farp;
+    ally_at(m, 4, 3, true, 9);
+    ally_at(m, 3, 3, false, 9);
+    for (int d : {N, E, S}) m.set_edge(m.idx(4, 3), d, 2, -1);
+    CHECK(!pearls::ally_closer(m, m.idx(5, 5), nearp, 1));
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body) == F(nearp, 2, N));
+}
+
+PT_TEST(pearls__ally_closer_searches_each_ally_once_per_turn)
+{
+    // the ally's search is cached for the round: walling it off later in the same round changes nothing, a new
+    // round searches again
+    auto [m, body, nearp, farp] = ally_board();
+    (void)body;
+    (void)farp;
+    ally_at(m, 4, 3, true, 9);
+    ally_at(m, 3, 3, false, 9);
+    CHECK(pearls::ally_closer(m, m.idx(5, 5), nearp, 1));
+    for (int d : {N, E, S}) m.set_edge(m.idx(4, 3), d, 2, -1);
+    CHECK(pearls::ally_closer(m, m.idx(5, 5), nearp, 1));
+    CHECK(!pearls::ally_closer(m, m.idx(5, 5), nearp, 2));
+}
+
+PT_TEST(pearls__ally_closer_our_plain_walk_out_of_reach_keeps_it)
+{
+    // 30 x 30, head (5, 5): the pearl (15, 5) is 10 steps from us, beyond PEARL_RADIUS 8, and 2 from the ally: our plain
+    // search doesn't reach it, so it is not ally-closer (spec 2026-10-08-ally-closer-pearl amendment)
+    Big b = big(1);
+    mapping::Map& m = b.m;
+    m.my_team = 0;
+    m.my_id = 7;
+    const int p = put_pearl(m, 15, 5);
+    ally_at(m, 17, 5, true, 4);
+    ally_at(m, 18, 5, false, 4);
+    CHECK(!pearls::ally_closer(m, m.idx(5, 5), p, 1));
+    // within our radius the same ally is closer: (12, 5) is 7 from us, 5 from it
+    CHECK(pearls::ally_closer(m, m.idx(5, 5), put_pearl(m, 12, 5), 1));
+}
+
+PT_TEST(pearls__ally_closer_ignores_our_detour_round_a_flagged_first_step)
+{
+    // spec 2026-10-08-ally-closer-pearl amendment. An ally head on (5, 3) (body (5, 2), kelp E and W) has the pearl
+    // (5, 4) as its last way out, so the friendly check flags our step N onto it and our search goes round: 3 steps.
+    // Plain walks are 1 and 1: a tie, decided by id. A higher id (9) leaves it to us; a lower one (4) keeps it.
+    for (int id : {9, 4}) {
+        pt::reset();
+        mapping::Map m = make();
+        m.my_team = 0;
+        m.my_id = 7;
+        std::vector<int> body = body_at(m, SOUTH_TAIL);
+        ally_at(m, 5, 3, true, id);
+        ally_at(m, 5, 2, false, id);
+        for (int d : {E, W}) m.set_edge(m.idx(5, 3), d, 2, -1);
+        const int p = put_pearl(m, 5, 4);
+        CHECK(safety::friendly_check(m, p, 1, body, checks::Friendly::F1));   // N is flagged
+        CHECK_EQ(pearls::ally_closer(m, m.idx(5, 5), p, 1), id < 7);
+        const auto got = pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body, policy::NORMAL);
+        if (id < 7) {
+            CHECK(!got.has_value());
+        } else {
+            CHECK(got.has_value() && std::get<0>(*got) == p && std::get<1>(*got) == 3);   // round the flagged step
+            if (got) CHECK(std::get<2>(*got).at(0) != N);
+        }
+    }
+}
+
+PT_TEST(pearls__ally_closer_only_extends_the_callers_cached_search)
+{
+    // our plain search is the bfs cache's (head, 0, portals) Search, which a caller without an avoid set holds: a
+    // search stopped early (the routes candidates' cap) is only extended, every tile it had keeps its dist and path
+    auto [m, body, nearp, farp] = ally_board();
+    (void)body;
+    ally_at(m, 4, 3, true, 9);
+    ally_at(m, 3, 3, false, 9);
+    const std::shared_ptr<pathfinding::Search> s =
+        pathfinding::bfs(m, m.idx(5, 5), 1, [&](int idx, int) { return idx == nearp; }, hp::PEARL_RADIUS);
+    CHECK_EQ(s->found, nearp);
+    CHECK(!s->reached(farp));
+    const std::vector<int> order = s->order;
+    std::vector<std::optional<std::vector<int>>> paths;
+    for (int t : order) paths.push_back(s->path_tiles(t));
+    CHECK(pearls::ally_closer(m, m.idx(5, 5), nearp, 1));
+    CHECK(pathfinding::bfs(m, m.idx(5, 5), 1).get() == s.get());   // the same object
+    CHECK(s->reached(farp));                                        // extended to PEARL_RADIUS
+    CHECK(std::equal(order.begin(), order.end(), s->order.begin()));
+    for (std::size_t i = 0; i < order.size(); ++i) CHECK(s->path_tiles(order[i]) == paths[i]);
+}

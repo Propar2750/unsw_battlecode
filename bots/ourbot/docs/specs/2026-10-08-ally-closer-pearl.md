@@ -87,3 +87,21 @@ the turn plan on a route about to become the best.
   ROOM vs FOG; there's no early stop (a lower-est route with more pearls this turn wins).
 - Existing tests that depended on the early stop or the old key follow the change.
 - Gate: `bots/ourbot/run_tests.sh`.
+
+## Amendment 2026-10-08: fair distances, pockets exempt
+
+What the user said (verbatim, as relayed):
+
+> Pearls on an ally's last way out are always given up now. ... This shd not happen ; nd yes ignore in pockets.
+
+(The first sentence quotes the implementation report: our search leaves out first steps the safety checks flag, so
+going round them made our distance 3 against the ally's 1 on a pearl at an ally head's last way out.)
+
+1. **Fair distances (§1).** `ally_closer(m, head, pearl, now, portals)` compares our plain walking distance with the
+   ally's, both measured the same way: `pathfinding::bfs` from the head (ours, or the ally's) with no avoid set, no
+   virtual body, the caller's `pol.cross_portals`, radius `PEARL_RADIUS`. The caller's own search distance
+   (`s->dist`, which leaves out flagged first steps) is no longer used. Our search goes through the same per-turn
+   cache as the allies'. If our plain search doesn't reach the pearl within `PEARL_RADIUS`, it is not ally-closer
+   (we keep it). Ties still go to the lower id.
+2. **Pockets are exempt (§3).** `routes::plan` with `in_pocket` never applies the ally rule, as it ignores claims
+   there. `find_nearest_pearl` is unchanged by this.
