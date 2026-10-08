@@ -45,14 +45,24 @@ public:
 bool can_enter(const mapping::Map& m, int idx, int t, int now, int max_age = 0, const VirtualBody* body = nullptr,
                bool allies_open = false);
 
+// spec 2026-10-08-spawn-tiebreak (C++ only): 1 if a path whose step s (s >= 1) first enters tile, on a sprint
+// started in round now with our turn-start length m.my_length, leaves the body on the tile when its next pearl
+// spawn (m.next_spawn) is due, else 0. The weighted Search's tiebreak among equal-length paths.
+int spawn_penalty(const mapping::Map& m, int tile, int s, int now);
+
 // goal(idx, t) and cross(cur, nxt) (pathfinding.py:227); an empty function is None.
 using Goal = std::function<bool(int, int)>;
 using Cross = std::function<bool(int, int)>;
 
 // pathfinding.py:107-317, __slots__ order. A Search stores no callable: goal and cross are arguments of
 // run() only. m and body are references the caller keeps alive while it uses the Search.
-// allies_open (C++ only, spec 2026-10-07-queen-room-allies; last, after the Python slots): run() and
+// allies_open (C++ only, spec 2026-10-07-queen-room-allies; after the Python slots): run() and
 // _expand_start let it through an ally tile seen within max_age, as can_enter's allies_open. bfs() never sets it.
+// pen (C++ only, spec 2026-10-08-spawn-tiebreak; after allies_open): a *weighted* Search (body nullptr, not
+// known_only) keeps, among the equal-length paths to a tile, the one with the fewest spawn_penalty tiles; pen is that
+// count per reached tile (the start 0). A weighted run that finds mid-layer finishes that layer before it returns. dist
+// and the reached set per tile, the order tiles are reached in and the goal's found are as without it; only parent /
+// first (so path / path_tiles) can differ, plus the cross gap noted at run(). pen stays empty for every other Search.
 class Search {
 public:
     Search() = default;                            // the world codec's empty shell
@@ -84,6 +94,7 @@ public:
     int found = -1;
     bool unseen_skipped = false;
     bool allies_open = false;                // C++ only: allies seen within max_age don't block
+    PyDict<int, int> pen;                    // C++ only: idx -> spawn-blocking tiles on its path (weighted only)
 };
 
 // pathfinding.py:323-327: one turn's searches, keyed by (start, max_age, portals), reset whenever the Map
