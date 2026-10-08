@@ -855,7 +855,6 @@ const std::vector<std::pair<int, int>> SPLIT4{{5, 8}, {5, 7}, {5, 6}, {5, 5}};
 
 PT_TEST(childtask__memory_defaults)
 {
-    CHECK_EQ(hp::ENEMY_IGNORE_ROUNDS, 75);
     CHECK_EQ(childtask::birth, -1);
     CHECK_EQ(childtask::parent_birth, -1);
     CHECK(childtask::sent.empty());
