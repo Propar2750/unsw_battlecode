@@ -13,6 +13,12 @@ Evidence: `ladder_replays/_analysis/why41/nva_reasons/report.md` ("Follow-up: ho
 On the queen ("Should the queen's routes, pearl and explore turns also use the shared-last-exit rerank?"), the user
 chose: "Normal dragons only (Recommended)" ("Same scope as level 1: the queen's turns are unchanged").
 
+After the detailed design, on (A) "should an unflagged fog pearl beat a flagged ROOM pearl?" and (B) "should the flag
+outrank everything in the route key?":
+
+> A yes B not everything in the route only the first step or sprint should get this flag and then it shd outrank
+> everything .
+
 ## Why
 
 On the v34 ladder re-plays, 63% of the boxes our own dragons close on each other pass through one state, the
@@ -63,7 +69,9 @@ next producer because of the flag. A flagged option only loses to an unflagged o
   flagged ROOM pass if any (today's answer); else the fog candidate as today.
 - **find_remembered_pearl.** The candidates in order, the first whose plan passes and is not flagged; else the first
   flagged pass (today's answer).
-- **routes::plan.** The comparison key gets the flag in front: `(not flagged, kind != FOG, score, pearls)`, highest
+- **routes::plan.** The flag is read only on this turn's move: the end of the route's turn plan (`TurnPlan.steps`,
+  one step or this turn's sprint), never on the route's later steps, its pearls or its final end state. The
+  comparison key gets that flag in front: `(not flagged, kind != FOG, score, pearls)`, highest
   wins, so any unflagged route that passes beats any flagged one, and among equals today's key decides. The early
   stop (`best->kind != FOG && est < best->score`) only applies when `best` is not flagged. The "not better: no turn
   plan needed" skip compares on today's key only when `best` is not flagged; while `best` is flagged, a candidate that
