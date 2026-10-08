@@ -7,6 +7,7 @@
 #include "mapping.hpp"
 #include "movement.hpp"
 #include "pathfinding.hpp"
+#include "pearls.hpp"
 #include "policy.hpp"
 #include "portalprobe.hpp"
 #include "pt_fake.hh"
@@ -262,15 +263,27 @@ PT_TEST(routes__test_plan_counts_a_pocket_lost_only_to_the_escape_check)
 
 PT_TEST(routes__test_plan_room_route_beats_a_poorer_pocket)
 {
+    // spec 2026-10-08-ally-closer-pearl §3: pearls this turn rank first. Length 2 sprints 1 step: the pocket eats
+    // (5,4) this turn, the room pair (7,5), (8,5) eats none, so the pocket wins despite its poorer score.
     auto [m, body] = pocket();
     put_pearl(m, 7, 5);
     put_pearl(m, 8, 5);
     auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
-    // room 2/3 per step beats the pocket's (3-2)/(3+1); the pocket's orderings don't use up the checks
+    CHECK(r.has_value());
+    if (!r) return;
+    CHECK_EQ(r->kind, routes::POCKET);
+    CHECK_EQ(r->now_pearls, 1);
+    CHECK_EQ(r->first_dir, N);
+    // with a pearl on (6,5) the room route eats one this turn too: room 3/3 per step beats the pocket's
+    // (3-2)/(3+1); the pocket's orderings don't use up the checks
+    pt::fresh_board();
+    put_pearl(m, 6, 5);
+    r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
     CHECK(r.has_value());
     if (!r) return;
     CHECK_EQ(r->kind, routes::ROOM);
-    CHECK_EQ(r->pearls, 2);
+    CHECK_EQ(r->now_pearls, 1);
+    CHECK_EQ(r->pearls, 3);
     CHECK_EQ(r->first_dir, E);
     CHECK(routes::checks <= hp::ROUTE_CHECKS);
 }
@@ -278,15 +291,19 @@ PT_TEST(routes__test_plan_room_route_beats_a_poorer_pocket)
 PT_TEST(routes__test_plan_pocket_orderings_do_not_crowd_out_a_farther_room_route)
 {
     // final review #1: the room pair one tile further out ranks below many orderings of the pocket's pearls
+    // spec 2026-10-08-ally-closer-pearl §3: pearls this turn rank first, so the room route eats one this turn too: a
+    // claimed pearl on (6,5) (not a candidate) is passed over on its first step
     auto [m, body] = pocket();
     put_pearl(m, 8, 5);
     put_pearl(m, 9, 5);
+    pearls::claimed.set(put_pearl(m, 6, 5), 99);
     auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
     CHECK(r.has_value());
     if (!r) return;
     CHECK_EQ(r->kind, routes::ROOM);
-    CHECK_EQ(r->pearls, 2);
-    CHECK_EQ(r->first_dir, E);   // 2 in 4 steps: 0.5 beats the pocket's 0.25
+    CHECK_EQ(r->now_pearls, 1);
+    CHECK_EQ(r->pearls, 3);
+    CHECK_EQ(r->first_dir, E);   // 3 in 4 steps: 0.75 beats the pocket's 0.25
 }
 
 // monkeypatches routes._leg to spy on calls: not ported (NOT_PORTED): test_walk_does_not_search_round_our_body_when_the_pearl_is_out_of_reach
@@ -366,14 +383,28 @@ PT_TEST(routes__test_plan_takes_a_fogged_one_pearl_end_state_as_a_fog_route)
 PT_TEST(routes__test_plan_room_route_beats_a_better_scoring_fog_route)
 {
     // fog (5,4): 1 pearl in 1 step; room (7,5): 1 in 2. A FOG best doesn't stop the search early.
+    // spec 2026-10-08-ally-closer-pearl §3: pearls this turn rank first. Length 2 sprints 1 step: the FOG route eats
+    // (5,4) this turn, the ROOM route none, so the FOG route wins.
     auto [m, body] = pocket({{5, 4}, {7, 5}}, {{5, 6}, {5, 5}}, {{5, 2, N}});
     auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
     CHECK(r.has_value());
     if (!r) return;
+    CHECK_EQ(r->kind, routes::FOG);
+    CHECK_EQ(r->now_pearls, 1);
+    CHECK_EQ(r->first_dir, N);
+    // room (8,5) passes over a claimed pearl on (6,5) (not a candidate) on its first step: 1 this turn each, and
+    // ROOM (2 in 3) beats the better-scoring FOG (1 in 1)
+    pt::reset();
+    auto [m2, body2] = pocket({{5, 4}, {8, 5}}, {{5, 6}, {5, 5}}, {{5, 2, N}});
+    pearls::claimed.set(put_pearl(m2, 6, 5), 99);
+    r = routes::plan(m2, m2.idx(5, 5), 1, body2, false, true, policy::NORMAL);
+    CHECK(r.has_value());
+    if (!r) return;
     CHECK_EQ(r->kind, routes::ROOM);
+    CHECK_EQ(r->now_pearls, 1);
     CHECK_EQ(r->first_dir, E);
-    CHECK_EQ(r->targets, (std::vector<int>{m.idx(7, 5)}));
-    CHECK(approx(r->score, 0.5));
+    CHECK_EQ(r->targets, (std::vector<int>{m2.idx(8, 5)}));
+    CHECK(approx(r->score, 2.0 / 3));
 }
 
 PT_TEST(routes__test_plan_rejects_a_fog_route_whose_one_step_sprint_has_no_way_back)
@@ -541,13 +572,14 @@ PT_TEST(routes__41_room_route_turn_end_has_no_room_check)
     CHECK(in && in->turn.steps == std::vector<int>{N});
     CHECK(checks::log.empty());
     // with a poorer route beside it (W, S, S, S: 1 pearl in 4 steps against 1 in 3) the better one still wins: it is
-    // not skipped any more, so the search stops at it (the skip used to let the poorer route win)
+    // not skipped any more (the skip used to let the poorer route win)
+    // spec 2026-10-08-ally-closer-pearl §3: no early stop, so the poorer route and the pair are walked too (3 end states)
     clear_caches();
     put_pearl(m, 2, 8);
     auto both = routes::plan(m, head, 1, body, false, true, policy::NORMAL);
     CHECK(both.has_value() && both->kind == routes::ROOM && both->first_dir == N);
     CHECK(both && both->targets == std::vector<int>{c});
-    CHECK_EQ(routes::checks, 1);
+    CHECK_EQ(routes::checks, 3);
     CHECK(checks::log.empty());
 }
 
@@ -581,7 +613,7 @@ PT_TEST(routes__41_queen_room_route_turn_end_needs_room)
     auto r = routes::plan(m, head, 1, body, false, false, policy::QUEEN);
     CHECK(r.has_value() && r->kind == routes::ROOM && r->first_dir == W);
     CHECK(r && r->targets == std::vector<int>{far});
-    CHECK_EQ(routes::checks, 2);   // both end states
+    CHECK_EQ(routes::checks, 3);   // both end states and the pair's (no early stop, spec 2026-10-08-ally-closer-pearl §3)
     CHECK(checks::log == rerank);
 }
 
@@ -661,4 +693,96 @@ PT_TEST(routes__41_returned_route_carries_its_plan)
                                                         std::set<int>(r->targets.begin(), r->targets.end()),
                                                         checks::no_room(policy::NORMAL), policy::NORMAL);
     CHECK(r->turn.steps == want.steps && r->turn.next_dir == want.next_dir);
+}
+
+// --- pearls this turn rank first (spec 2026-10-08-ally-closer-pearl §3) ---
+
+PT_TEST(routes__now_pearls_counts_the_first_free_steps)
+{
+    mapping::Map m = make();   // every tile last seen in round 1
+    const std::vector<int> walked = tiles(m, XYs{{6, 5}, {7, 5}, {8, 5}, {9, 5}});
+    CHECK_EQ(routes::_now_pearls(m, walked, 5, 1), 0);   // no pearl on the way: 0
+    CHECK_EQ(routes::_now_pearls(m, {}, 5, 1), 0);       // nothing walked
+    put_pearl(m, 6, 5);
+    put_pearl(m, 8, 5);
+    // the free-step limit: length 3 sprints 1 step, 5 sprints 2, 9 sprints 3 (the pearl on step 3 counts from 9 on)
+    CHECK_EQ(routes::_now_pearls(m, walked, 3, 1), 1);
+    CHECK_EQ(routes::_now_pearls(m, walked, 5, 1), 1);
+    CHECK_EQ(routes::_now_pearls(m, walked, 9, 1), 2);
+    // a tile walked twice this turn is one pearl
+    CHECK_EQ(routes::_now_pearls(m, tiles(m, XYs{{6, 5}, {6, 5}, {8, 5}}), 9, 1), 2);
+    // _advance's timing: step i (from 0) is judged in round now + i. A spawn due in round 6 on step 1 (i = 1) is
+    // eaten on a turn started in round 5, not on one started in round 4.
+    put_spawn(m, 7, 5, 6);
+    CHECK_EQ(routes::_now_pearls(m, walked, 5, 5), 2);
+    CHECK_EQ(routes::_now_pearls(m, walked, 5, 4), 1);
+}
+
+PT_TEST(routes__now_pearls_on_the_route_counts_passed_over_pearls)
+{
+    // length 5 (2 free steps): the route to (7,5) passes over the pearl on (6,5), eating both this turn
+    mapping::Map m = make();
+    auto body = body_at(m, {{5, 9}, {5, 8}, {5, 7}, {5, 6}, {5, 5}});
+    pearls::claimed.set(put_pearl(m, 6, 5), 99);   // claimed: not a candidate, still eaten on the way
+    put_pearl(m, 7, 5);
+    auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value());
+    if (!r) return;
+    CHECK_EQ(r->targets, (std::vector<int>{m.idx(7, 5)}));
+    CHECK_EQ(r->now_pearls, 2);
+    // a route that eats nothing this turn: 0 (length 3, 1 free step, the pearl 2 steps north)
+    pt::reset();
+    mapping::Map m2 = make();
+    auto body2 = body_at(m2, NORTH3);
+    put_pearl(m2, 5, 3);
+    r = routes::plan(m2, m2.idx(5, 5), 1, body2, false, true, policy::NORMAL);
+    CHECK(r.has_value() && r->now_pearls == 0 && r->first_dir == N);
+}
+
+PT_TEST(routes__key_prefers_more_pearls_this_turn_over_a_better_score)
+{
+    // length 3 (1 free step). North: (5,3), (5,2), 2 pearls in 3 steps (0.67), none this turn. East: (9,5) past a
+    // claimed pearl on (6,5), 2 pearls in 4 steps (0.5), 1 this turn. The old key (kind != FOG, score, pearls) took
+    // the north pair; pearls this turn rank first now.
+    mapping::Map m = make();
+    auto body = body_at(m, NORTH3);
+    put_pearl(m, 5, 3);
+    put_pearl(m, 5, 2);
+    pearls::claimed.set(put_pearl(m, 6, 5), 99);
+    const int far = put_pearl(m, 9, 5);
+    auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value());
+    if (!r) return;
+    CHECK_EQ(r->kind, routes::ROOM);
+    CHECK_EQ(r->targets, (std::vector<int>{far}));
+    CHECK_EQ(r->now_pearls, 1);
+    CHECK_EQ(r->first_dir, E);
+    CHECK(approx(r->score, 0.5));
+}
+
+PT_TEST(routes__no_early_stop_on_the_ranked_estimate)
+{
+    // length 3 (1 free step). (5,3): est 1/2, walked first, score 0.5, none this turn. (8,5): est 1/3, below that
+    // score (the old early stop broke here), but it passes over a claimed pearl on (6,5): 1 this turn, and wins.
+    mapping::Map m = make();
+    auto body = body_at(m, NORTH3);
+    const int north = put_pearl(m, 5, 3);
+    pearls::claimed.set(put_pearl(m, 6, 5), 99);
+    const int east = put_pearl(m, 8, 5);
+    {
+        auto [s, cands] = routes::candidates(m, m.idx(5, 5), 1, body, policy::NORMAL);
+        const auto order = routes::ranked(m, *s, cands);
+        CHECK(order.size() >= 2u);
+        if (order.size() < 2u) return;
+        CHECK_EQ(std::get<3>(order[0]), (std::vector<int>{north}));
+        CHECK_EQ(std::get<3>(order[1]), (std::vector<int>{east}));
+        CHECK(std::get<0>(order[1]) < 0.5);
+    }
+    clear_caches();
+    auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
+    CHECK(r.has_value());
+    if (!r) return;
+    CHECK_EQ(r->targets, (std::vector<int>{east}));
+    CHECK_EQ(r->now_pearls, 1);
+    CHECK_EQ(r->pearls, 2);
 }
