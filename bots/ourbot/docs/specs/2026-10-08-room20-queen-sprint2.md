@@ -50,3 +50,17 @@ Edge cases:
   allowed as long as each tile is within 2 of the start.
 - Wrapping: the distance is taken mod the map width/height, so on maps narrower than 5 the bubble covers the whole axis.
 - Normal dragons are unaffected (their radius is `VISION_RADIUS = 3`, no bubble).
+
+## Reverted: queen sprint radius back to 1 (2026-10-08)
+
+The user (verbatim):
+
+> yeah revert queen split radius to 1
+
+"split radius" here means the sprint radius; this spec has no split radius.
+
+Why: in v52's ladder games (sub 21048, report `ladder_replays/21048-v52/analysis/push-and-test/report.md`), the
+queen did sprint 2 tiles on 29% of her eligible turns. But she ate no faster: 0.067 vs 0.070 pearls per round alive
+(p .81). Her length was unchanged at every checkpoint. In 3-5 of 55 games she sprinted toward an enemy just outside
+her vision and died within 3 rounds. The queen is back to the 3x3 bubble (`QUEEN_SPRINT_RADIUS = 1`) and its tests.
+Room tiles 20 stays.
