@@ -2,6 +2,7 @@
 // intel.board: what a dragon remembers from sonar and what it sends.
 #include "check.hh"
 #include "communication.hpp"
+#include "enemy_length.hpp"
 #include "hyperparameters.hpp"
 #include "intel.hpp"
 #include "mapping.hpp"
@@ -27,9 +28,11 @@ Q3 Q(int x, int y, int r) { return std::make_tuple(x, y, r); }
 std::optional<std::tuple<int, int>> P(int x, int y) { return std::make_tuple(x, y); }
 
 // An ENEMIES word: enemy heads xys seen in round rnd, queen part q true in round qrnd (default rnd).
-std::uint64_t enemies(const std::vector<XY>& xys, int rnd, XY q = {25, 2}, std::optional<int> qrnd = std::nullopt)
+// lens: each head's (length, sure) (spec 2026-10-08-queen-realistic-length §2; none: 0, unsure).
+std::uint64_t enemies(const std::vector<XY>& xys, int rnd, XY q = {25, 2}, std::optional<int> qrnd = std::nullopt,
+                      const std::vector<std::pair<int, bool>>& lens = {})
 {
-    return comm::encode_enemies(xys, rnd, q.first, q.second, qrnd ? *qrnd : rnd);
+    return comm::encode_enemies(xys, rnd, q.first, q.second, qrnd ? *qrnd : rnd, lens);
 }
 
 struct Opt {
@@ -312,8 +315,48 @@ PT_TEST(intel__test_reports_are_rebuilt_each_turn)
 {
     update(100, policy::QUEEN, sonar({enemies({{20, 20}}, 100)}));
     CHECK(!intel::board.reported.empty());
+    CHECK(!intel::board.reported_len.empty());
     update(101, policy::QUEEN);
     CHECK(intel::board.reported.empty());
+    CHECK(intel::board.reported_len.empty());   // spec 2026-10-08-queen-realistic-length §4: rebuilt with reported
+}
+
+// spec 2026-10-08-queen-realistic-length §4: reach length = the reported length, + QUEEN_UNSURE_EXTRA if unsure
+PT_TEST(intel__test_reported_len_is_the_length_plus_the_unsure_extra)
+{
+    update(100, policy::QUEEN, sonar({enemies({{20, 20}, {22, 22}}, 100, {25, 2}, std::nullopt, {{3, true}, {2, false}})}));
+    CHECK_EQ(intel::board.reported, (std::vector<int>{20 * W + 20, 22 * W + 22}));
+    CHECK_EQ(intel::board.reported_len, (std::vector<int>{3, 2 + hp::QUEEN_UNSURE_EXTRA}));
+    update(100, policy::QUEEN, sonar({enemies({{20, 20}}, 100, {25, 2}, std::nullopt, {{40, true}})}));
+    CHECK_EQ(intel::board.reported_len, (std::vector<int>{31}));   // sent capped at 31
+}
+
+// spec 2026-10-08-queen-realistic-length §4: the same tile heard twice keeps its first-heard place and the larger
+// reach length, whichever word carried it
+PT_TEST(intel__test_reported_len_keeps_the_max_over_duplicate_reports)
+{
+    std::vector<std::uint64_t> words{enemies({{20, 20}, {21, 20}}, 100, {25, 2}, std::nullopt, {{3, true}, {5, true}}),
+                                     enemies({{21, 20}, {20, 20}}, 99, {25, 2}, std::nullopt, {{2, true}, {2, false}})};
+    update(100, policy::QUEEN, sonar(words));
+    CHECK_EQ(intel::board.reported, (std::vector<int>{20 * W + 20, 20 * W + 21}));
+    CHECK_EQ(intel::board.reported_len, (std::vector<int>{std::max(3, 2 + hp::QUEEN_UNSURE_EXTRA), 5}));
+}
+
+// spec 2026-10-08-queen-realistic-length §4: a report dropped inside her view drops its length too (stay parallel)
+PT_TEST(intel__test_reported_len_follows_reports_dropped_inside_her_view)
+{
+    update(100, policy::QUEEN, sonar({enemies({{13, 13}, {14, 10}}, 100, {25, 2}, std::nullopt, {{7, true}, {4, true}}),
+                                      enemies({{20, 20}}, 100, {25, 2}, std::nullopt, {{9, false}})}));
+    CHECK_EQ(intel::board.reported, (std::vector<int>{10 * W + 14, 20 * W + 20}));   // (13, 13) is in her view
+    CHECK_EQ(intel::board.reported_len, (std::vector<int>{4, 9 + hp::QUEEN_UNSURE_EXTRA}));
+}
+
+PT_TEST(intel__test_reset_clears_reported_len)
+{
+    update(100, policy::QUEEN, sonar({enemies({{20, 20}}, 100, {25, 2}, std::nullopt, {{3, true}})}));
+    CHECK_EQ(intel::board.reported_len, (std::vector<int>{3}));
+    intel::board.reset();
+    CHECK(intel::board.reported_len.empty());
 }
 
 // --- receiving: merge messages ---
@@ -371,6 +414,31 @@ PT_TEST(intel__test_normal_sends_the_closest_2_enemy_heads_and_the_queen_over_a_
                  {{{13, 10}, {13, 11}}, 19}};        // cheb 3, manh 6: fifth, left out
     auto s = update(100, o);
     CHECK_EQ(send(s, 100), R(comm::EnemiesMsg{{{9, 8}, {11, 8}}, 0, 10, 7, 0}));
+}
+
+// spec 2026-10-08-queen-realistic-length §3: each slot's (length, sure) is the enemy_length table's for that head's
+// id; length capped at 31; a head with no record (never live) sends (4 * SPRINT_ATTACK_MAX_STEPS, sure)
+PT_TEST(intel__test_enemies_word_carries_each_heads_table_length_and_sure)
+{
+    Opt o = sonar({comm::encode_queen(10, 7, 100)});
+    o.enemies = {{{{12, 7}, {12, 8}}, 11},           // cheb 2: second
+                 {{{9, 8}, {8, 8}}, 15}};            // cheb 1: first
+    auto s = update(100, o);
+    auto lens_sent = [&]() {
+        send(s, 100);
+        for (const auto& line : s.ct.sent)
+            if (startswith(line, "SONAR"))
+                return std::get<comm::EnemiesMsg>(comm::decode(std::stoull(split(line)[2])).value()).lens;
+        return std::vector<std::pair<int, bool>>{};
+    };
+    enemy_length::enemies.table.set(11, {100, true, 3});
+    enemy_length::enemies.table.set(15, {100, false, 2});
+    CHECK_EQ(lens_sent(), (std::vector<std::pair<int, bool>>{{2, false}, {3, true}}));
+    enemy_length::enemies.table.set(15, {100, true, 45});
+    CHECK_EQ(lens_sent(), (std::vector<std::pair<int, bool>>{{31, true}, {3, true}}));
+    enemy_length::enemies.table.clear();
+    CHECK_EQ(lens_sent(), (std::vector<std::pair<int, bool>>{{4 * hp::SPRINT_ATTACK_MAX_STEPS, true},
+                                                             {4 * hp::SPRINT_ATTACK_MAX_STEPS, true}}));
 }
 
 PT_TEST(intel__test_enemies_word_carries_the_stored_queen_position_and_its_round)
