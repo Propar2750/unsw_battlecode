@@ -56,6 +56,24 @@ VirtualBody::VirtualBody(std::vector<int> tiles) : tiles(std::move(tiles))
     }
 }
 
+// spec 2026-10-08-spawn-tiebreak. One step of the path is one free sprint step: with k = free_steps(L) steps a turn,
+// step s is made in turn j = ceil(s/k), and turn j ends round now + j - 1. The tile is under the body (head or one of
+// the L - 1 segments behind it) at the end of every turn j with s <= k*j <= s + L - 1. A pearl spawns before the
+// round's first turn, so a spawn due in round now + j is blocked by the body at the end of turn j: the window is
+// now + ceil(s/k) <= ns <= now + floor((s + L - 1)/k). ns <= now (spawned or stale), 0 (unknown) and -1 (never) are
+// never blocked. L is the turn-start length (pearls eaten on the way are ignored); L <= 0 gives an empty window.
+// Floor division throughout (py_floordiv), so a nonsense s or L can't misround; ceil(a/k) = -floor(-a/k).
+int spawn_penalty(const mapping::Map& m, int tile, int s, int now)
+{
+    const int ns = m.next_spawn[static_cast<std::size_t>(tile)];
+    if (ns <= 0 || ns <= now) return 0;
+    const int L = m.my_length;
+    const int k = free_steps(L);                     // >= 1
+    const int lo = now - py_floordiv(-s, k);         // now + ceil(s/k): the turn the step is made
+    const int hi = now + py_floordiv(s + L - 1, k);  // the last turn the body still covers the tile
+    return lo <= ns && ns <= hi ? 1 : 0;
+}
+
 namespace {
 // pathfinding.py:320-321, _SKIP: the edge codes Search does not follow, by (known_only, portals). `any`
 // false is Python's None ((False, True)): no edge is read at all. Codes: 0 unseen, 3 portal.
@@ -80,6 +98,7 @@ Search::Search(const mapping::Map& m, int start, int now, int max_age, const Vir
     parent.set(start, std::tuple<int, int>(-1, -1));
     first.set(start, -1);
     order.push_back(start);
+    if (body == nullptr && !known_only) pen.set(start, 0);   // spec 2026-10-08-spawn-tiebreak: weighted only
     if (start >= 0) queue.push_back(start);
     if (avoid_first != nullptr && !avoid_first->empty() && start >= 0) _expand_start(*avoid_first);
 }
@@ -93,6 +112,7 @@ void Search::_expand_start(const std::set<int>& avoid)
     const std::vector<int>* edge = skip.any ? &mm.edge : nullptr;
     const bool unlinked_unseen = known_only && portals;    // without portals an unlinked portal is kelp
     const int base = start * 4;
+    const bool weighted = body == nullptr && !known_only;    // spec 2026-10-08-spawn-tiebreak
     if (queue.empty()) throw std::out_of_range("pop from an empty deque");
     queue.pop_front();
     for (int d = 0; d < 4; ++d) {
@@ -110,6 +130,7 @@ void Search::_expand_start(const std::set<int>& avoid)
         dist.set(nxt, 1);
         parent.set(nxt, std::tuple<int, int>(start, d));
         first.set(nxt, d);
+        if (weighted) pen.set(nxt, spawn_penalty(mm, nxt, 1, now));   // one parent each: no choice
         order.push_back(nxt);
         queue.push_back(nxt);
     }
@@ -165,6 +186,14 @@ int Search::dist_to(int idx)
 // in BFS order) up to max_dist, then on each new tile while found < 0; all four neighbours of a node are
 // finished before the found check. can_enter is inlined as in Python (296-307), reading the same fields
 // once. Tile indexes from nbr are >= 0; nbr / edge reads use py_at because cur may be the start tile.
+// Weighted (body nullptr, not known_only; spec 2026-10-08-spawn-tiebreak): a tile reached again from the layer before
+// it switches to the new parent when that route has strictly fewer spawn_penalty tiles (a tie keeps the earlier,
+// N/E/S/W BFS-order route), and a found tile does not return mid-layer: the rest of cur's layer is expanded first
+// (no goal / cross calls, found is set), so the found tile's parent is final. Tiles join order / queue in the order a
+// resumed run would have added them, so a later goal sees the same sequence; only parent / first / pen differ from an
+// unweighted run. One gap: a later run's cross is never asked about edges out of that finished remainder (an
+// unweighted run would ask on resume); no bot caller passes a cross to a weighted Search. A run stops only at a layer
+// boundary (max_dist, a found layer finished, the goal pre-scan), so no relaxation is ever cut short.
 Search& Search::run(const Goal& goal, int max_dist, const Cross& cross)
 {
     found = -1;
@@ -198,14 +227,18 @@ Search& Search::run(const Goal& goal, int max_dist, const Cross& cross)
     const int blen = real ? 0 : body->length;
     const int my_team = mm.my_team;
     const bool open_allies = allies_open;
+    const bool weighted = real && !known_only;      // spec 2026-10-08-spawn-tiebreak
+    int found_t = -1;                               // weighted: the layer (step) being finished after a find
     while (!queue.empty()) {
         const int cur = queue.front();
         const int t = dist.get(cur) + 1;
+        if (found >= 0 && t != found_t) return *this;   // weighted: the found layer is finished
         if (0 <= max_dist && max_dist < t) break;    // leave cur queued for a later, deeper query
         queue.pop_front();
         const int tm1 = t - 1;
         const int base = cur * 4;
         const int fc = first.get(cur);
+        const int pc = weighted ? pen.get(cur) : 0;
         for (int d = 0; d < 4; ++d) {
             const int nxt = py_at(nbr, base + d);
             if (nxt < 0) {
@@ -218,6 +251,19 @@ Search& Search::run(const Goal& goal, int max_dist, const Cross& cross)
             }
             if (dist.contains(nxt)) {
                 if (cross && found < 0 && cross(cur, nxt)) found = nxt;
+                // weighted: same layer, not yet expanded. It was enterable at step t (the own-body / occupancy /
+                // reserved tests depend on nxt and t only), so only the route is compared; pc >= pen[nxt] can't win.
+                if (weighted && dist.get(nxt) == t) {
+                    const int pn = pen.get(nxt);
+                    if (pc < pn) {
+                        const int c = pc + spawn_penalty(mm, nxt, t, now);
+                        if (c < pn) {
+                            parent.set(nxt, std::tuple<int, int>(cur, d));
+                            first.set(nxt, fc < 0 ? d : fc);
+                            pen.set(nxt, c);
+                        }
+                    }
+                }
                 continue;
             }
             const std::size_t ni = static_cast<std::size_t>(nxt);
@@ -235,11 +281,15 @@ Search& Search::run(const Goal& goal, int max_dist, const Cross& cross)
             dist.set(nxt, t);
             parent.set(nxt, std::tuple<int, int>(cur, d));
             first.set(nxt, fc < 0 ? d : fc);
+            if (weighted) pen.set(nxt, pc + spawn_penalty(mm, nxt, t, now));
             order.push_back(nxt);
             queue.push_back(nxt);
             if (goal && found < 0 && goal(nxt, t)) found = nxt;
         }
-        if (found >= 0) return *this;
+        if (found >= 0) {
+            if (!weighted) return *this;
+            found_t = t;                            // finish this layer first (spec 2026-10-08-spawn-tiebreak)
+        }
     }
     return *this;
 }
