@@ -1,5 +1,7 @@
 # Spec: explore pulls towards enemies (option D), ally penalty removed
 
+**Status: REVERTED 2026-10-08** (ed715bd) after the ladder test as v49. The user said: "U shd revert".
+
 Date: 2026-10-08
 Branch: `feat/explore-enemy-pull`
 Replaces: `2026-10-02-explore-ally-penalty.md` (the ally penalty is deleted)
@@ -103,3 +105,14 @@ and the first candidate differs from what the plain `(dist, heading)` order woul
 - Update the policy tests (`test_policy.cp`, `pt_policy.cp`), `pt_fake.hh` hp list, and any test that sets
   `explore_ally_penalty`.
 - Gate: `bots/ourbot/run_tests.sh`.
+
+## Result (reverted)
+
+- Local A/B vs main 79bf1ef (24 games, 6 ladder maps): pull 13-11 (n.s.); round-limit wins 9-2, elimination wins
+  4-9; queen deaths before r100 7 vs 4.
+- Ladder as v49 (sub 20872), same 12 opponents ranked: 17-48 (26%) vs v48 41-69 (37%), Fisher p .14.
+  Eliminations 8-26 vs 18-39; round-limit games decided by queen length 4-12 vs 14-15; queen dead by r100 34% vs
+  25% (p .22); no_valid_action deaths/game 182 vs 158.
+- Replays (every 5th round, r1-300): our head to nearest enemy tile median 6 vs 5, nearest own head 2 vs 2. The
+  pull did not visibly move dragons towards enemies.
+- Report: `ladder_replays/20872-v49/analysis/push-and-test/report.md`.

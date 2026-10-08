@@ -9,7 +9,6 @@
 #include "portalprobe.hpp"
 #include "safety.hpp"
 #include <algorithm>
-#include <climits>
 #include <iostream>
 #include <set>
 #include <string>
@@ -58,6 +57,30 @@ void _blacklist_dir(const mapping::Map& m, const std::vector<Cand>& cands, const
                                      PyLogItem(static_cast<int>(keys.size())),
                                      PyLogItem(std::string(why == STEP_PROBE ? "probe" : "noway"))});
 }
+// The ally heads _sort penalises: none when pol.explore_ally_penalty is 0, else every ally head but our queen's
+// (id 0/1).
+std::vector<int> _allies(const mapping::Map& m, const policy::Policy& pol)
+{
+    std::vector<int> allies;
+    if (pol.explore_ally_penalty != 0)
+        for (int a : m.ally_heads)
+            if ((m.occ.at(static_cast<std::size_t>(a)) >> 5) > 1) allies.push_back(a);   // not our queen (id 0/1)
+    return allies;
+}
+
+// c's distance, + pen if an ally in allies is strictly nearer (Chebyshev) c's tile than our head. The crossing
+// from the head tile is never penalised.
+int _ranked(const mapping::Map& m, const Cand& c, int head, const std::vector<int>& allies, int pen)
+{
+    const int t = std::get<2>(c);
+    if (t != head) {
+        const int mine = intel::_cheb(m, head, t);
+        for (int a : allies)
+            if (intel::_cheb(m, a, t) < mine) return std::get<0>(c) + pen;
+    }
+    return std::get<0>(c);
+}
+
 // The path to candidate (idx, cross): s's path to idx (none for the head tile), then the crossing step if any.
 std::vector<int> _path(const pathfinding::Search* s, int idx, int cross, int head)
 {
@@ -103,25 +126,9 @@ void reset()
     target_round = -1;
 }
 
-std::vector<int> _enemy_tiles(const mapping::Map& m, int now, const policy::Policy& pol)
+int _rank_dist(const mapping::Map& m, const Cand& c, int head, const policy::Policy& pol)
 {
-    std::vector<int> enemies;
-    if (pol.explore_enemy_pull)
-        for (int i = 0; i < m.n; ++i)
-            if (m.is_enemy(i, now, 0)) enemies.push_back(i);
-    return enemies;
-}
-
-int _enemy_d(const mapping::Map& m, const Cand& c, const std::vector<int>& enemies)
-{
-    int best = INT_MAX;
-    for (int e : enemies) best = std::min(best, intel::_cheb(m, std::get<2>(c), e));
-    return best;
-}
-
-int _rank_dist(const mapping::Map& m, const Cand& c, const std::vector<int>& enemies)
-{
-    return enemies.empty() ? std::get<0>(c) : _enemy_d(m, c, enemies);
+    return _ranked(m, c, head, _allies(m, pol), pol.explore_ally_penalty);
 }
 
 std::optional<Cand> _kept_target(const mapping::Map& m, std::shared_ptr<pathfinding::Search>& s, int head, int now,
@@ -198,15 +205,12 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
     std::vector<Cand> cands;
     const int base = head * 4;
     const bool portals = pol.cross_unknown_portals;
-    // spec 2026-10-08-explore-enemy-pull §2: this round's enemy tiles, once per call; the pull is active if any
-    const std::vector<int> enemies = _enemy_tiles(m, now, pol);
-    const bool pull = !enemies.empty();
     // spec A.4: a blacklisted key is never collected, so it doesn't use up `tries`
     for (int d = 0; d < 4; ++d)
         if (portals && nbr[static_cast<std::size_t>(base + d)] == -2 && !_blacklisted(Key(head, d), now))
             cands.emplace_back(1, d, head, d);
     std::shared_ptr<pathfinding::Search> s;
-    if (pull || static_cast<int>(cands.size()) < tries) {
+    if (static_cast<int>(cands.size()) < tries) {
         const std::vector<int>& last_seen = m.last_seen;
         s = pathfinding::bfs(m, head, now, {}, 0, 0, nullptr, false, {}, nullptr, pol.cross_portals);
         const PyDict<int, int>& first = s->first;
@@ -222,21 +226,19 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
                     if (nbr[static_cast<std::size_t>(b + d)] == -2 && !_blacklisted(Key(idx, d), now))
                         cands.emplace_back(t + 1, fd, idx, d);
             }
-            // spec 2026-10-08-explore-enemy-pull §4: with the pull, collect everything within EXPLORE_RADIUS
-            return !pull && static_cast<int>(cands.size()) >= tries;
+            return static_cast<int>(cands.size()) >= tries;
         };
         s->run(collect, hp::EXPLORE_RADIUS);
     }
-    _sort(m, cands, now, heading, enemies);
+    _sort(m, cands, head, now, heading, pol);
     std::set<int> rejected;
-    // spec B: last round's target first, unless the best candidate is EXPLORE_STICKY_MARGIN steps closer (with the
-    // pull: EXPLORE_STICKY_MARGIN tiles closer to an enemy, spec 2026-10-08-explore-enemy-pull §5)
+    // spec B: last round's target first, unless the best candidate is EXPLORE_STICKY_MARGIN steps closer
     if (const std::optional<Cand> kept = _kept_target(m, s, head, now, pol)) {
         const auto [kdist, kd, kidx, kcross] = *kept;
         (void)kdist;
-        const int d_t = _rank_dist(m, *kept, enemies);
+        const int d_t = _rank_dist(m, *kept, head, pol);
         const std::optional<int> d_best =
-            cands.empty() ? std::nullopt : std::optional<int>(_rank_dist(m, cands[0], enemies));
+            cands.empty() ? std::nullopt : std::optional<int>(_rank_dist(m, cands[0], head, pol));
         if (d_best && *d_best <= d_t - hp::EXPLORE_STICKY_MARGIN) {
             if (config::DEBUG)
                 ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE switch")), PyLogItem(now),
@@ -278,30 +280,36 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
     return std::nullopt;
 }
 
-void _sort(const mapping::Map& m, std::vector<Cand>& cands, int now, int heading, const std::vector<int>& enemies)
+void _sort(const mapping::Map& m, std::vector<Cand>& cands, int head, int now, int heading,
+           const policy::Policy& pol)
 {
+    const int pen = pol.explore_ally_penalty;
+    const std::vector<int> allies = _allies(m, pol);
     using SortKey = std::tuple<int, bool>;
-    auto plain = [&](const Cand& c) { return SortKey(std::get<0>(c), std::get<1>(c) != heading); };
-    if (enemies.empty()) {
-        std::stable_sort(cands.begin(), cands.end(), [&](const Cand& a, const Cand& b) { return plain(a) < plain(b); });
+    if (allies.empty()) {
+        std::stable_sort(cands.begin(), cands.end(), [&](const Cand& a, const Cand& b) {
+            return SortKey(std::get<0>(a), std::get<1>(a) != heading) <
+                   SortKey(std::get<0>(b), std::get<1>(b) != heading);
+        });
         return;
     }
-    // spec 2026-10-08-explore-enemy-pull §3 (option D): (enemy_d, dist, first step != heading), enemy_d once each
     std::optional<Cand> old;
     if (config::DEBUG && !cands.empty()) {   // min: the first of equals, as the stable sort
         old = cands[0];
         for (const Cand& c : cands)
-            if (plain(c) < plain(*old)) old = c;
+            if (SortKey(std::get<0>(c), std::get<1>(c) != heading) <
+                SortKey(std::get<0>(*old), std::get<1>(*old) != heading))
+                old = c;
     }
-    using PullKey = std::tuple<int, int, bool>;
-    std::vector<std::pair<PullKey, Cand>> dec;
-    dec.reserve(cands.size());
-    for (const Cand& c : cands)
-        dec.emplace_back(PullKey(_enemy_d(m, c, enemies), std::get<0>(c), std::get<1>(c) != heading), c);
+    auto key = [&](const Cand& c) -> SortKey {
+        return {_ranked(m, c, head, allies, pen), std::get<1>(c) != heading};
+    };
+    std::vector<std::pair<SortKey, Cand>> dec;
+    for (const Cand& c : cands) dec.emplace_back(key(c), c);
     std::stable_sort(dec.begin(), dec.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     for (std::size_t i = 0; i < dec.size(); ++i) cands[i] = dec[i].second;
     if (old && cands[0] != *old) {
-        ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE enemy")), PyLogItem(now),
+        ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE ally")), PyLogItem(now),
                                      PyLogItem(m.xy_str(std::get<2>(*old))), PyLogItem(std::string("->")),
                                      PyLogItem(m.xy_str(std::get<2>(cands[0])))});
     }
