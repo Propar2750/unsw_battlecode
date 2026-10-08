@@ -154,6 +154,12 @@ TEST(pathfinding_astar_toward_matches_python_on_random_boards) {
 // max_dist. The log of every goal call (1, idx, t) and cross call (2, cur, nxt), each found, the final
 // order, queue, unseen_skipped and every reached tile's dist / first / parent is hashed (FNV-1a) in both
 // languages (search_run_table.inc, from tools/cppport/gen_search_run_table.py).
+// Spec 2026-10-08-spawn-tiebreak: 53 rows' hashes are the C++ run's, not Python's. All are weighted searches (no
+// VirtualBody, not known_only) whose goal is found mid-layer: the C++ run finishes that layer before returning, so
+// the order / queue snapshot after it holds tiles Python adds on its next call, and a later query's cross is not asked
+// about edges out of them (9 rows). Checked when re-baselined: with the layer finish off all 300 rows match Python;
+// with it on, every search run to completion has the same order / dist / first / parent / unseen_skipped. The
+// boards have no spawn timers, so the tiebreak itself changes no parent here.
 namespace {
 struct RunRow {
     int w, h;
