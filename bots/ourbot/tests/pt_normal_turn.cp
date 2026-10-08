@@ -1142,8 +1142,8 @@ PT_TEST(normal_turn__test_first_turn_takes_a_pearl_among_the_unflagged_steps_onl
     actions::take();
     fresh_board();
     auto [ct, m, body] = ally_north({{10, 9}});   // the pearl is on the flagged step
-    // spec 2026-10-08-ally-closer-pearl §2-§3: round the flagged step the pearl is 3 steps away, 1 from the ally head:
-    // neither the route nor the pearl search takes it, so we explore, still east. Was "route" + MOVE E.
+    // spec 2026-10-08-ally-closer-pearl §2-§3 + amendment: plain walks to the pearl tie at 1 and the ally's id 4 is
+    // below our 5: neither the route nor the pearl search takes it, so we explore, still east. Was "route" + MOVE E.
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
     CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
 }

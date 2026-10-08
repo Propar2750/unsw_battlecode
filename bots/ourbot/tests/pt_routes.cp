@@ -835,7 +835,7 @@ PT_TEST(routes__ally_rule_keeps_a_route_that_eats_three_this_turn)
     ally_id(m, 4, 4, true, 4);
     ally_id(m, 3, 4, false, 4);
     const int a = put_pearl(m, 5, 4), b = put_pearl(m, 5, 3), c = put_pearl(m, 5, 2);
-    CHECK(pearls::ally_closer(m, a, 1, 1));
+    CHECK(pearls::ally_closer(m, m.idx(5, 5), a, 1));
     // 3 pearls this turn: kept
     auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
     CHECK(r.has_value());
@@ -872,8 +872,8 @@ PT_TEST(routes__ally_rule_allows_an_ally_closer_pearl_later_in_the_route)
     ally_id(m, 7, 1, false, 9);
     const int ours = put_pearl(m, 5, 3);
     const int theirs = put_pearl(m, 5, 1);
-    CHECK(!pearls::ally_closer(m, ours, 2, 1));
-    CHECK(pearls::ally_closer(m, theirs, 4, 1));
+    CHECK(!pearls::ally_closer(m, m.idx(5, 5), ours, 1));
+    CHECK(pearls::ally_closer(m, m.idx(5, 5), theirs, 1));
     auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
     CHECK(r.has_value());
     if (!r) return;

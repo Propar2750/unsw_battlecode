@@ -17,13 +17,16 @@ inline PyDict<int, int>& claimed = intel::claimed;   // pearls.py:18: the same d
 // (idx, dist, path) with path the directions N=0 E=1 S=2 W=3; nullopt = None.
 using PearlResult = std::optional<std::tuple<int, int, std::vector<int>>>;
 
-// Spec 2026-10-08-ally-closer-pearl §1. True if an ally head in m.ally_heads (allies seen this round, the queen
-// included) walks to pearl in fewer steps than our_dist, or in exactly our_dist with a lower id
-// (m.occ[head] >> 5 < m.my_id). The ally's steps: pathfinding::bfs from its head (no avoid set, no virtual body,
-// portals = the caller's pol.cross_portals, radius PEARL_RADIUS); a pearl it can't reach within PEARL_RADIUS is not
-// ally-closer. No ally in view: false, no search. Each ally head is searched at most once per turn: the cache
-// resets when the Map (by identity) or now changes.
-bool ally_closer(const mapping::Map& m, int pearl, int our_dist, int now, bool portals = true);
+// Spec 2026-10-08-ally-closer-pearl §1 + amendment. True if an ally head in m.ally_heads (allies seen this round, the
+// queen included) walks to pearl in fewer steps than we do from head, or in as many with a lower id
+// (m.occ[ally] >> 5 < m.my_id). Both distances are plain walks measured the same way: pathfinding::bfs from the
+// head with no avoid set, no virtual body, portals = the caller's pol.cross_portals, radius PEARL_RADIUS (never the
+// caller's own search, whose flagged first steps can lengthen our way). Not ally-closer when the ally can't reach the
+// pearl within PEARL_RADIUS, nor when our plain search can't (we keep it). No ally in view: false, no search. Each
+// head (allies' and ours) is searched at most once per turn: the cache resets when the Map (by identity) or now
+// changes. Our plain search is the shared bfs cache's (head, 0, portals) Search: a caller holding it (no avoid set)
+// only sees it extended, never changed.
+bool ally_closer(const mapping::Map& m, int head, int pearl, int now, bool portals = true);
 // Empties ally_closer's per-turn cache (the tests' fresh boards).
 void clear_ally_cache();
 
@@ -41,7 +44,7 @@ void clear_ally_cache();
 // fallback: the first fogged candidate whose turn plan passes, taken after the loop only if its first step is ROOM.
 // A candidate the first-step rule skips is never taken this turn, but its whole path is still checked and vetoed
 // as above, so every veto of the old search fires (spec §2).
-// Spec 2026-10-08-ally-closer-pearl §2: a candidate an ally is closer to (ally_closer at our BFS distance) is
+// Spec 2026-10-08-ally-closer-pearl §2: a candidate an ally is closer to (ally_closer, plain distances) is
 // skipped before all of that, as if it were claimed: no veto, no turn plan, never the fog fallback.
 PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
                                const policy::Policy& pol, movement::TurnPlan* turn = nullptr);
