@@ -881,3 +881,26 @@ PT_TEST(routes__ally_rule_allows_an_ally_closer_pearl_later_in_the_route)
     CHECK_EQ(r->pearls, 2);
     CHECK(approx(r->score, 0.5));
 }
+
+PT_TEST(routes__ally_rule_never_applies_in_a_pocket)
+{
+    // the board of routes__ally_rule_skips_a_route_whose_first_pearl_an_ally_is_closer_to: the ally on (4,3) is
+    // closer to (5,3). Outside a pocket the route goes to (8,5); a tagged dragon (in a pocket) keeps (5,3) (spec
+    // 2026-10-08-ally-closer-pearl amendment rule 2)
+    for (bool in_pocket : {false, true}) {
+        pt::reset();
+        mapping::Map m = make();
+        m.my_team = 0;
+        m.my_id = 7;
+        auto body = body_at(m, NORTH3);
+        const int north = put_pearl(m, 5, 3);
+        const int east = put_pearl(m, 8, 5);
+        ally_id(m, 4, 3, true, 9);
+        ally_id(m, 3, 3, false, 9);
+        CHECK(pearls::ally_closer(m, m.idx(5, 5), north, 1));
+        auto r = routes::plan(m, m.idx(5, 5), 1, body, in_pocket, true, policy::NORMAL);
+        CHECK(r.has_value());
+        if (!r) continue;
+        CHECK_EQ(r->targets.at(0), in_pocket ? north : east);
+    }
+}

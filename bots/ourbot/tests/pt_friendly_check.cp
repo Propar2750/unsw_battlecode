@@ -459,26 +459,30 @@ PT_TEST(friendly_check__test_route_plan_checks_friendly_in_a_pocket_too)
     auto body = ours(m, SOUTH);
     const int p = pearl(m, 5, 6);
     const int head = m.idx(5, 7);
-    // spec 2026-10-08-ally-closer-pearl §3 + amendment: plain walks to the pearl tie at 1 (our detour round the
-    // flagged step N doesn't count) and the ally's id 4 is below our 7, so the ally rule skips the route (it eats
-    // nothing this turn); was a route going round (first_dir != N, 3 steps), in a pocket too
+    // tagged (in a pocket): #41 P1: friendly is checked in a pocket too, so the tagged plan goes round as well (was N
+    // in 1 step; the old comment here: "tagged: the check does not matter"). The ally rule never applies in a pocket
+    // (spec 2026-10-08-ally-closer-pearl amendment rule 2).
+    auto r = routes::plan(m, head, NOW, body, true, false, NORMAL);
+    CHECK(r.has_value() && r->first_dir != N && r->steps == 3);
+    // outside a pocket the plan would go round too, but the ally rule (spec 2026-10-08-ally-closer-pearl §3 +
+    // amendment rule 1) skips it: plain walks to the pearl tie at 1 (our detour round the flagged step N doesn't
+    // count) and the ally's id 4 is below our 7. Was a route going round (first_dir != N, 3 steps).
     {
         auto [s, cands] = routes::candidates(m, head, NOW, body, NORMAL);
         CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) != N);   // the friendly check: not N
-        CHECK(pearls::ally_closer(m, head, p, NOW));   // plain walks tie at 1: id 4 < our 7
+        CHECK(pearls::ally_closer(m, head, p, NOW));
     }
     fresh_caches();
-    auto r = routes::plan(m, head, NOW, body, false, false, NORMAL);
+    r = routes::plan(m, head, NOW, body, false, false, NORMAL);
     CHECK(!r.has_value());
-    fresh_caches();
-    r = routes::plan(m, head, NOW, body, true, false, NORMAL);   // tagged (in a pocket)
-    // #41 P1: friendly is checked in a pocket too, so the tagged plan goes round as well (was N in 1 step;
-    // the old comment here: "tagged: the check does not matter"); the ally rule then skips it as above
-    {
-        auto [s, cands] = routes::candidates(m, head, NOW, body, NORMAL, false, false);
-        CHECK(cands == Dirs{p} && s->dist.get(p) == 3 && s->first.get(p) != N);
-    }
-    CHECK(!r.has_value());
+    // with an ally id above ours (9) the tie is ours: the old result, going round
+    pt::fresh_board();
+    auto m2 = board();
+    cornered(m2, 9);
+    auto body2 = ours(m2, SOUTH);
+    pearl(m2, 5, 6);
+    r = routes::plan(m2, head, NOW, body2, false, false, NORMAL);
+    CHECK(r.has_value() && r->first_dir != N && r->steps == 3);
 }
 
 // --- callers: the explorer rejects a flagged first step ---
