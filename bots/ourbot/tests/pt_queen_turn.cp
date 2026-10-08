@@ -10,6 +10,7 @@
 #include "hyperparameters.hpp"
 #include "intel.hpp"
 #include "mapping.hpp"
+#include "movement.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
 #include "pt_fake.hh"
@@ -214,6 +215,63 @@ PT_TEST(queen_turn__test_certain_death_splits_all_but_2_and_logs_that_k)
     CHECK_EQ(queen_turn::execute_turn(ct, m, body, NOW), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 4"}));
     CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN fallback 5 split 4 6");
+}
+
+// --- fallback escape split (spec docs/specs/2026-10-08-queen-fallback-escape-split.md, match 1470495) ---
+
+namespace {
+// A length-6 queen coiled at (10, 10) facing N: neck (10, 11) S, own segment 3 (11, 10) E, ally 7's head (9, 10)
+// W, so N (10, 9) is her only step. N is a 1-wide kelp corridor (10, 9)..(10, 7), closed at the top when sealed
+// (certain death), else open to (10, 6). Her tail (12, 9) is the child's head; tail_boxed walls its free sides.
+Setup coil(bool sealed, bool tail_boxed)
+{
+    std::set<XYD> kelp = {{10, 9, E}, {10, 9, W}, {10, 8, E}, {10, 8, W}, {10, 7, E}, {10, 7, W}};
+    if (sealed) kelp.insert({10, 7, N});
+    if (tail_boxed) kelp.insert({{12, 9, N}, {12, 9, E}, {12, 9, W}});
+    no_rule_split();
+    Setup s = setup(20, 20, {{10, 10}, {10, 11}, {11, 11}, {11, 10}, {12, 10}, {12, 9}}, std::nullopt, kelp);
+    s.ct.place({{9, 10}, {8, 10}}, 7, Team::A);
+    s.m.update(s.ct, NOW);
+    return s;
+}
+}  // namespace
+
+PT_TEST(queen_turn__test_fallback_certain_death_step_takes_the_escape_split)
+{
+    config::DEBUG = true;
+    auto [ct, m, body] = coil(true, false);
+    CHECK(safety::certain_death(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))]);
+    CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));   // k = L - i = 6 - 3: the child's first step frees (11, 10)
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN fallback 5 escape 3 6");
+    CHECK(intel::board.distress.has_value() && intel::board.distress->id == 7);   // _trapped's distress call
+}
+
+PT_TEST(queen_turn__test_fallback_certain_death_step_without_escape_k_steps)
+{
+    auto [ct, m, body] = coil(true, true);   // the child would have no free step: escape_split = 0
+    CHECK(safety::certain_death(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))]);
+    CHECK_EQ(movement::escape_split(m, m.idx(10, 10), NOW, 6), 0);
+    CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "fallback");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+PT_TEST(queen_turn__test_fallback_step_not_certain_death_steps)
+{
+    auto [ct, m, body] = coil(false, false);   // corridor open at the top: escape k exists but is not used
+    CHECK(!safety::certain_death(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))]);
+    CHECK_EQ(movement::escape_split(m, m.idx(10, 10), NOW, 6), 3);
+    CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "fallback");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+PT_TEST(queen_turn__test_fallback_certain_death_step_with_no_split_allowed_steps)
+{
+    auto [ct, m, body] = coil(true, false);
+    ct.unit_count = ct.unit_limit;   // team full: may_split is false even with the queen's last slot
+    CHECK_EQ(movement::escape_split(m, m.idx(10, 10), NOW, 6), 3);
+    CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "fallback");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
 }
 
 PT_TEST(queen_turn__test_least_risky_avoids_an_enemy_head_in_reach)
