@@ -99,3 +99,27 @@ step is in `enemy_view`, so the normal enemy reach check covers it.
 
 Ladder re-run bench on Stripes games (CLAUDE.md: ladder replays over local bots): queen portal crossings, queen pearls
 per 100 rounds, queen deaths within 3 rounds of a crossing.
+
+## Notes from the implementation (2026-10-09)
+
+- **Queen bubble:** `plan_turn` measures `QUEEN_SPRINT_RADIUS` (1) from her start head to the exit tile, so she only
+  steps through a portal whose exit is within Chebyshev 1 of her head (true for every Stripes side-by-side gate).
+  A seen exit farther away is planned through by the searches but refused at `plan_turn` (FAIL_NO_STEP; the producer
+  falls through to its next option). Left unchanged.
+- **`movement::boxed_after`** (early distress) still counts every portal edge as closed; not in this spec.
+
+## Local check (lab/seenportals, 2026-10-09)
+
+Self-play A/B on local `maps/stripes.map` (same walls and portals as the ladder copy; the ladder copy in
+`lab/issue21/stripes_ladder.map` has no pearl tiles, so nothing grows on it), branch tip 1734a59 vs main f6847c4,
+3 repeats x 2 colours:
+
+| | branch | main |
+|---|---|---|
+| wins | 5 | 1 |
+| queen portal crossings per game | 8-18 | 0 (one at r124, the trapped `portal_step`) |
+| queen alive at the end | 2 of 6 | 0 of 6 |
+| queen death rounds | 59, 67, 86, 143 | 34, 39, 69, 83, 110, 125 |
+
+She uses gates 2 ((12,1)/(13,0)) and 3 ((10,11)/(11,10)) back and forth, farming the pearl pockets behind them.
+Six games of self-play, so only "it fires and doesn't obviously hurt"; the ladder is the real test.
