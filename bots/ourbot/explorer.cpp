@@ -97,58 +97,25 @@ void _record(int idx, int cross, int now)
     target_round = now;
 }
 
-// A candidate whose turn plan passed (_try): the path, its plan, and whether that plan ends in a shared last exit
-// (spec 2026-10-08-friendly-shared-exit). keep: the kept target taken over a closer candidate (DEBUG "EXPLORE keep").
-struct Pick {
-    int idx = -1;
-    int cross = -1;
-    std::vector<int> path;
-    movement::TurnPlan plan;
-    bool shared = false;
-    bool keep = false;    // DEBUG "EXPLORE keep <round> <x,y> keep_t keep_best" when it is returned
-    int keep_t = 0;
-    int keep_best = 0;
-};
-
 // Spec 2026-10-06-sprint-checks-41 §6.3: a candidate whose first step is STEP_OK goes out only if this turn's sprint
 // along its path passes (fog_ok: the queen's R2); an empty plan skips it this turn (no blacklist, its first direction
-// not rejected). DEBUG: "RERANK explore <round> <x,y> <cross> <failed checks>" (spec §11). A plan that passes comes
-// back with its flag (movement::plan_shared_exit); nothing is recorded here: _give records only the candidate returned.
-std::optional<Pick> _try(const mapping::Map& m, const std::vector<int>& body_tiles, const pathfinding::Search* s,
-                         int idx, int cross, int head, int now, const policy::Policy& pol)
+// not rejected). DEBUG: "RERANK explore <round> <x,y> <cross> <failed checks>" (spec §11).
+std::optional<std::vector<int>> _try(const mapping::Map& m, const std::vector<int>& body_tiles,
+                                     const pathfinding::Search* s, int idx, int cross, int head, int now,
+                                     const policy::Policy& pol, movement::TurnPlan* turn)
 {
-    Pick p{idx, cross, _path(s, idx, cross, head), {}, false, false};
-    p.plan = movement::plan_turn(m, body_tiles, head, p.path, now, {}, checks::fog_ok(pol), pol);
-    if (p.plan.steps.empty()) {
+    std::vector<int> path = _path(s, idx, cross, head);
+    movement::TurnPlan plan = movement::plan_turn(m, body_tiles, head, path, now, {}, checks::fog_ok(pol), pol);
+    if (plan.steps.empty()) {
         if (config::DEBUG)
             ally_log.push_back(PyLogLine{PyLogItem(std::string("RERANK explore")), PyLogItem(now),
                                          PyLogItem(m.xy_str(idx)), PyLogItem(cross),
-                                         PyLogItem(checks::fail_str(p.plan.failed))});
+                                         PyLogItem(checks::fail_str(plan.failed))});
         return std::nullopt;
     }
-    p.shared = movement::plan_shared_exit(m, body_tiles, head, p.plan, now, pol);
-    return p;
-}
-
-// The candidate explore returns: recorded as the target of round now, its plan to *turn, "EXPLORE keep" if it is the
-// kept target taken over a closer candidate (DEBUG).
-std::vector<int> _give(const mapping::Map& m, Pick& p, int now, movement::TurnPlan* turn)
-{
-    if (config::DEBUG && p.keep)
-        ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE keep")), PyLogItem(now),
-                                     PyLogItem(m.xy_str(p.idx)), PyLogItem(p.keep_t), PyLogItem(p.keep_best)});
-    _record(p.idx, p.cross, now);
-    if (turn) *turn = std::move(p.plan);
-    return std::move(p.path);
-}
-
-// Spec 2026-10-08-friendly-shared-exit, DEBUG: "SHARED explore <round> <x,y> skip|take" in ally_log, x,y = today's
-// answer (the held flagged candidate): passed over for an unflagged one (skip) or taken (take).
-void _shared_log(const mapping::Map& m, int idx, int now, bool take)
-{
-    if (config::DEBUG)
-        ally_log.push_back(PyLogLine{PyLogItem(std::string("SHARED explore")), PyLogItem(now), PyLogItem(m.xy_str(idx)),
-                                     PyLogItem(std::string(take ? "take" : "skip"))});
+    _record(idx, cross, now);
+    if (turn) *turn = std::move(plan);
+    return path;
 }
 }  // namespace
 
@@ -265,10 +232,6 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
     }
     _sort(m, cands, head, now, heading, pol);
     std::set<int> rejected;
-    // spec 2026-10-08-friendly-shared-exit: the first candidate whose plan passes but ends in a shared last exit
-    // (today's answer), held while the rest are tried for an unflagged one. While it is held no blacklist is set
-    // (blacklists exactly as today); rejected is still updated (it only steers this turn's list).
-    std::optional<Pick> held;
     // spec B: last round's target first, unless the best candidate is EXPLORE_STICKY_MARGIN steps closer
     if (const std::optional<Cand> kept = _kept_target(m, s, head, now, pol)) {
         const auto [kdist, kd, kidx, kcross] = *kept;
@@ -284,14 +247,11 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
         } else {
             const int why = _refusal(m, body_tiles, head, kd, now, pol);
             if (why == STEP_OK) {
-                if (auto p = _try(m, body_tiles, s.get(), kidx, kcross, head, now, pol)) {
-                    if (d_best && *d_best < d_t) {   // kept over a closer candidate: "EXPLORE keep" if returned
-                        p->keep = true;
-                        p->keep_t = d_t;
-                        p->keep_best = *d_best;
-                    }
-                    if (!p->shared) return _give(m, *p, now, turn);
-                    held = std::move(p);   // flagged: today's answer, held while the list is tried
+                if (auto p = _try(m, body_tiles, s.get(), kidx, kcross, head, now, pol, turn)) {
+                    if (config::DEBUG && d_best && *d_best < d_t)   // kept over a closer candidate, and taken
+                        ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE keep")), PyLogItem(now),
+                                                     PyLogItem(m.xy_str(kidx)), PyLogItem(d_t), PyLogItem(*d_best)});
+                    return p;
                 }
                 // spec 2026-10-06-sprint-checks-41 §6.3: an empty plan falls through to the list, kd not refused
                 // (and no "EXPLORE keep" line: the kept target was skipped, not kept)
@@ -311,21 +271,11 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
         if (rejected.count(d)) continue;
         const int why = _refusal(m, body_tiles, head, d, now, pol);
         if (why == STEP_OK) {
-            if (auto p = _try(m, body_tiles, s.get(), idx, cross, head, now, pol)) {
-                if (!p->shared) {
-                    if (held) _shared_log(m, held->idx, now, false);
-                    return _give(m, *p, now, turn);
-                }
-                if (!held) held = std::move(p);
-            }
+            if (auto p = _try(m, body_tiles, s.get(), idx, cross, head, now, pol, turn)) return p;
             continue;   // spec 2026-10-06-sprint-checks-41 §6.3: skipped this turn, d not refused
         }
-        if (!held) _blacklist_dir(m, cands, Key(idx, cross), d, now, why);   // spec A.1-A.2: dead end or probe only
+        _blacklist_dir(m, cands, Key(idx, cross), d, now, why);   // spec A.1-A.2: dead end or probe only
         rejected.insert(d);
-    }
-    if (held) {   // every candidate whose plan passes is flagged: today's answer
-        _shared_log(m, held->idx, now, true);
-        return _give(m, *held, now, turn);
     }
     return std::nullopt;
 }

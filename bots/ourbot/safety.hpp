@@ -199,19 +199,5 @@ bool portal_check(int d);                                                       
 // close the last open neighbour of an ally head. hp::FRIENDLY_CHECK is the master switch: off, nothing flags.
 bool friendly_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
                     checks::Friendly level);                                                     // safety.py:735
-// Friendly check level 2, the shared last exit (spec 2026-10-08-friendly-shared-exit): a soft flag the producers use
-// only to rerank, never a checks:: fail bit. after = our body when the move ends, tail first, head last (as
-// body_after returns it). True when (1) our end head has exactly one open side X, a real tile (X >= 0), and (2) X is
-// the only open side some ally head has left after our move: for some (h, open_) of the per-round _ally_heads (the
-// cache friendly_check uses: heads seen this round, the queen's ring rule included), open_ minus the tiles of after
-// is exactly {X}. A side of our end head is open by level 1's rule for an ally head's sides: nbr != -1 (not kelp, not
-// an edge never seen), no dragon seen this round on it (occ != 0 && last_seen == now) and not a tile of after; our
-// own tiles the move vacated are open (the self layer is not in occ). An unlinked portal (-2) is an open side but
-// never X: one open side that is -2 gives false. Our sides are counted as distinct tiles. False: after empty, its
-// head < 0, no ally head in m.ally_heads (the cache is not touched then) or none seen this round, our end with zero
-// or 2+ open sides, and an ally left with zero (level 1's box, already strict) or 2+ open sides. An ally seen in an
-// earlier round never counts; the ally may be our queen. It does not read hp::FRIENDLY_CHECK or the policy (the
-// caller, movement::plan_shared_exit, does).
-bool shared_exit(const mapping::Map& m, const std::vector<int>& after, int now);
 
 }  // namespace safety

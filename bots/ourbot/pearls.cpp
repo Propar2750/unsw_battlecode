@@ -58,16 +58,6 @@ First first_step(const mapping::Map& m, const std::vector<int>& body_tiles, int 
     if (!checks::room_ok(checks::fog_ok(pol).room, r.room_code, r.room_count)) return First::VETO;
     return First::SKIP;
 }
-
-// Spec 2026-10-08-friendly-shared-exit, DEBUG: "SHARED <producer> <round> <x,y> skip|take" in checks::log. skip: the
-// flagged option today's order would have taken (idx) was passed over for an unflagged one; take: every acceptable
-// option was flagged and today's answer (idx) was taken.
-void shared_log(const char* producer, int now, const mapping::Map& m, int idx, bool take)
-{
-    if (config::DEBUG)
-        checks::log.push_back(PyLogLine{std::string("SHARED ") + producer, now, m.xy_str(idx),
-                                        std::string(take ? "take" : "skip")});
-}
 }  // namespace
 
 PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
@@ -97,22 +87,13 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
         movement::TurnPlan plan;
     };
     std::optional<Unknown> unknown;   // a normal dragon's fog fallback
-    // spec 2026-10-08-friendly-shared-exit: the first ROOM pass whose plan ends in a shared last exit (today's answer),
-    // held while the search looks on for an unflagged ROOM pass or the fog candidate. While it is held, no veto fires
-    // (vetoes fire exactly for the candidates before today's answer).
-    struct Held {
-        int idx;
-        std::vector<int> dirs;
-        movement::TurnPlan plan;
-    };
-    std::optional<Held> held;
     std::map<int, First> rule;        // first direction -> the first-step room rule (one room search each)
     const int until = now + hp::PEARL_VETO_ROUNDS;
     for (int idx : cands) {
         const int d = s->first.get(idx);
         if (!rule.count(d)) rule[d] = first_step(m, body_tiles, head, d, now, pol);
         if (rule[d] == First::VETO) {   // P3: refused, as the remembered search refuses
-            if (!held) veto.set(idx, until);
+            veto.set(idx, until);
             continue;
         }
         const std::vector<int> path = s->path_tiles(idx).value();
@@ -120,11 +101,9 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
         const auto [code, count] =
             safety::_safety(m, safety::body_after(m, body_tiles, path, now), {}, now, false, full.room, pol);
         if (rule[d] == First::SKIP) {   // the queen's 25+ fog first step: never taken this turn, but her whole path
-            if (!checks::room_ok(veto_level, code, count)) {   // still vetoes as before (spec §2)
-                if (!held) veto.set(idx, until);
-            } else if (config::DEBUG) {   // R3 alone refused it: RERANK pearl <now> <x,y> r3 (spec §11)
+            if (!checks::room_ok(veto_level, code, count)) veto.set(idx, until);   // still vetoes as before (spec §2)
+            else if (config::DEBUG)   // R3 alone refused it: RERANK pearl <now> <x,y> r3 (spec §11)
                 checks::log.push_back(PyLogLine{std::string("RERANK pearl"), now, m.xy_str(idx), std::string("r3")});
-            }
             continue;
         }
         if (code == safety::ROOM) {
@@ -132,12 +111,6 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
             const std::vector<int> dirs = s->path(idx).value();
             movement::TurnPlan plan = movement::plan_turn(m, body_tiles, head, dirs, now, {idx}, full, pol);
             if (!plan.steps.empty()) {
-                // spec 2026-10-08-friendly-shared-exit: the first ROOM pass that is not flagged; a flagged one is held
-                if (movement::plan_shared_exit(m, body_tiles, head, plan, now, pol)) {
-                    if (!held) held = Held{idx, dirs, std::move(plan)};
-                    continue;
-                }
-                if (held) shared_log("pearl", now, m, held->idx, false);
                 if (turn) *turn = std::move(plan);
                 return std::make_tuple(idx, s->dist.get(idx), dirs);
             }
@@ -147,11 +120,9 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
             continue;   // skipped this turn: no veto (spec §6.2)
         }
         if (!checks::room_ok(full.room, code, count)) {   // DEAD_END (both), or the queen's fog
-            if (!checks::room_ok(veto_level, code, count)) {   // today's rule refuses: veto
-                if (!held) veto.set(idx, until);
-            } else if (config::DEBUG) {   // the queen's big fog, R3 alone refuses it: RERANK pearl <now> <x,y> r3 (§11)
+            if (!checks::room_ok(veto_level, code, count)) veto.set(idx, until);   // today's rule refuses: veto
+            else if (config::DEBUG)   // the queen's big fog, R3 alone refuses it: RERANK pearl <now> <x,y> r3 (§11)
                 checks::log.push_back(PyLogLine{std::string("RERANK pearl"), now, m.xy_str(idx), std::string("r3")});
-            }
             continue;                                                              // the queen's big fog: skip
         }
         // a normal dragon's fog: the fallback is the first such candidate whose turn plan passes (spec §0 ⚑10)
@@ -165,28 +136,14 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
                                                 checks::fail_str(plan.failed)});
         }
     }
-    bool fog = false;   // the fog candidate is taken: its first step is ROOM (unchanged rule)
-    if (unknown.has_value()) {
+    if (unknown.has_value()) {   // taken only if its first step is ROOM (unchanged rule)
         const std::vector<int>& path = unknown->path;
         const std::vector<int> first(path.begin(), path.begin() + std::min<std::size_t>(1, path.size()));   // path[:1]
-        fog = safety::safe_check(m, safety::body_after(m, body_tiles, first, now), {}, now, false, full.room, pol)
-              == safety::ROOM;
-    }
-    // spec 2026-10-08-friendly-shared-exit: no unflagged ROOM pass. The fog candidate if it is taken and not flagged
-    // (it beats a flagged ROOM pass); else the held flagged ROOM pass (today's answer); else the fog candidate as today.
-    const bool fog_flag = fog && movement::plan_shared_exit(m, body_tiles, head, unknown->plan, now, pol);
-    if (fog && !fog_flag) {
-        if (held) shared_log("pearl", now, m, held->idx, false);
-    } else if (held) {
-        shared_log("pearl", now, m, held->idx, true);
-        if (turn) *turn = std::move(held->plan);
-        return std::make_tuple(held->idx, s->dist.get(held->idx), held->dirs);
-    } else if (fog) {
-        shared_log("pearl", now, m, unknown->idx, true);
-    }
-    if (fog) {
-        if (turn) *turn = std::move(unknown->plan);
-        return std::make_tuple(unknown->idx, s->dist.get(unknown->idx), unknown->dirs);
+        if (safety::safe_check(m, safety::body_after(m, body_tiles, first, now), {}, now, false, full.room, pol)
+            == safety::ROOM) {
+            if (turn) *turn = std::move(unknown->plan);
+            return std::make_tuple(unknown->idx, s->dist.get(unknown->idx), unknown->dirs);
+        }
     }
     return std::nullopt;
 }
@@ -216,14 +173,11 @@ PearlResult find_remembered_pearl(const mapping::Map& m, int head, int now, cons
     const checks::Spec full = checks::full(pol);   // the queen: E4 F0 R3; a normal dragon: E1 F1 R1
     std::map<int, First> rule;                     // first direction -> the first-step room rule (one room search each)
     const int until = now + hp::PEARL_VETO_ROUNDS;
-    // spec 2026-10-08-friendly-shared-exit: the first pass whose plan ends in a shared last exit (today's answer), held
-    // while the search looks on for an unflagged pass; no veto fires while it is held
-    std::optional<std::tuple<int, std::vector<int>, movement::TurnPlan>> held;
     for (int idx : cands) {
         const int d = s->first.get(idx);
         if (!rule.count(d)) rule[d] = first_step(m, body_tiles, head, d, now, pol);
         if (rule[d] == First::VETO) {   // P5
-            if (!held) veto.set(idx, until);   // refused: don't circle back for it next turn
+            veto.set(idx, until);       // refused: don't circle back for it next turn
             continue;
         }
         if (rule[d] == First::SKIP) {   // the queen's 25+ fog first step: R3 alone refuses it, no veto (spec §6.2)
@@ -241,17 +195,6 @@ PearlResult find_remembered_pearl(const mapping::Map& m, int head, int now, cons
                                                 checks::fail_str(plan.failed)});
             continue;   // skipped this turn: no veto (spec §6.2)
         }
-        if (movement::plan_shared_exit(m, body_tiles, head, plan, now, pol)) {
-            if (!held) held.emplace(idx, dirs, std::move(plan));
-            continue;
-        }
-        if (held) shared_log("remembered", now, m, std::get<0>(*held), false);
-        if (turn) *turn = std::move(plan);
-        return std::make_tuple(idx, s->dist.get(idx), dirs);
-    }
-    if (held) {   // every pass is flagged: today's answer
-        auto& [idx, dirs, plan] = *held;
-        shared_log("remembered", now, m, idx, true);
         if (turn) *turn = std::move(plan);
         return std::make_tuple(idx, s->dist.get(idx), dirs);
     }
