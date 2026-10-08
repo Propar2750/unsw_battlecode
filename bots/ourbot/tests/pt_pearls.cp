@@ -524,6 +524,8 @@ PT_TEST(pearls__41_turn_out_param_only_written_on_success)
 
 PT_TEST(pearls__41_nearest_pearl_turn_end_has_room_now)
 {
+    hp::ROOM_TILES = 40;         // spec 2026-10-08-room20-queen-sprint2: this board is built for the old 40-tile
+    hp::QUEEN_ROOM_TILES = 40;   // goal (both 20 now); pinned so the test still checks the same mechanism
     // S7: a normal dragon's pearl sprint now ends the turn only where it has room (E1 F1 R1; it had no room check).
     // 12 x 12: a 3 x 3 room (2..4, 3..5) whose only openings are (2,5)-(2,6) and (4,5)-(4,6) ((3,5) S is kelp); our
     // body lies along y=6, tail (10,6), head (3,6), length 8 (2 free steps); the open rows 7-11 below. The pearl (4,3)

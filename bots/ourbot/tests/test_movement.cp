@@ -102,16 +102,19 @@ TEST(movement_plan_turn_crashes_without_checks_and_tries_longest_then_one)
 
 TEST(movement_plan_turn_queen_bubble_wraps_negative_offsets)
 {
-    // (head, path, Python QUEEN result, Python NORMAL result); a straight path leaves her 3x3 at step 2
-    // whichever way it goes (dy = -2 needs Python's %: C++'s % would keep her going north and west).
+    // (head, path, QUEEN result, NORMAL result); a straight path leaves her 5x5 at step 3 whichever way it goes
+    // (dy = -3 needs Python's %: C++'s % would keep her going north and west). Spec 2026-10-08-room20-queen-sprint2:
+    // radius 2 (was 1: a 3x3, 2-step paths, 5-long body).
     const std::vector<std::tuple<int, int, V, V, V>> rows = {
-        {5, 5, {0, 0}, {0}, {0, 0}}, {5, 5, {2, 2}, {2}, {2, 2}}, {5, 5, {1, 1}, {1}, {1, 1}},
-        {5, 5, {3, 3}, {3}, {3, 3}}, {5, 5, {0, 1}, {0, 1}, {0, 1}}, {0, 0, {3, 0}, {3, 0}, {3, 0}}};
+        {5, 5, {0, 0, 0}, {0, 0}, {0, 0, 0}}, {5, 5, {2, 2, 2}, {2, 2}, {2, 2, 2}},
+        {5, 5, {1, 1, 1}, {1, 1}, {1, 1, 1}}, {5, 5, {3, 3, 3}, {3, 3}, {3, 3, 3}},
+        {5, 5, {0, 1, 1}, {0, 1, 1}, {0, 1, 1}}, {0, 0, {3, 0, 3}, {3, 0, 3}, {3, 0, 3}},
+        {0, 0, {0, 0, 0}, {0, 0}, {0, 0, 0}}, {0, 0, {3, 3, 3}, {3, 3}, {3, 3, 3}}};
     for (const auto& [hx, hy, path, queen, normal] : rows) {
         fresh();
         const mapping::Map m = open_board();
         V body;
-        for (int k : {4, 3, 2, 1, 0})
+        for (int k : {8, 7, 6, 5, 4, 3, 2, 1, 0})   // 9 long: 3 free steps
             body.push_back(m.idx(hx, path[0] != 2 ? (hy + k) % 16 : ((hy - k) % 16 + 16) % 16));
         const int head = m.idx(hx, hy);
         CHECK(movement::plan_turn(m, body, head, path, NOW, {}, checks::no_room(policy::QUEEN), policy::QUEEN).steps

@@ -10,7 +10,7 @@ TEST(policy_repr_matches_python) {
                          "sprint_radius=3, cross_portals=True)"));
     CHECK_EQ(policy::QUEEN.repr(),
              std::string("Policy(name='QUEEN', may_split=True, may_trade=False, cross_unknown_portals=False, "
-                         "sprint_radius=1, cross_portals=False)"));
+                         "sprint_radius=2, cross_portals=False)"));
     // a quote in the name switches Python's repr to double quotes; negative ints print with their sign
     policy::Policy p = policy::NORMAL._replace({{"name", std::string("it's")}, {"sprint_radius", -3}});
     CHECK_EQ(p.repr(),

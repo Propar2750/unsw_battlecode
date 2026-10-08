@@ -424,6 +424,8 @@ PT_TEST(pearls__41_remembered_veto_as_before)
 
 PT_TEST(pearls__41_queen_big_fog_is_skipped_not_vetoed)
 {
+    hp::ROOM_TILES = 40;         // spec 2026-10-08-room20-queen-sprint2: this board is built for the old 40-tile
+    hp::QUEEN_ROOM_TILES = 40;   // goal (both 20 now); pinned so the test still checks the same mechanism
     // The queen takes a pearl only with full room (R3). Fog her old rule (R2) took, QUEEN_FOG_TILES (25)+ tiles, is
     // skipped this turn without a veto; fog under 25 tiles is vetoed, as her old rule called it DEAD_END.
     // First step (P3, P5): her head (4,9) in the corridor, tail (4,10). The step N to (4,8) reaches (4,7) and the
@@ -497,6 +499,8 @@ PT_TEST(pearls__41_queen_big_fog_is_skipped_not_vetoed)
 
 PT_TEST(pearls__41_skipped_first_step_keeps_the_whole_path_veto)
 {
+    hp::ROOM_TILES = 40;         // spec 2026-10-08-room20-queen-sprint2: this board is built for the old 40-tile
+    hp::QUEEN_ROOM_TILES = 40;   // goal (both 20 now); pinned so the test still checks the same mechanism
     // Vetoes fire as today (spec §2): a queen candidate whose first step is 25+ fog is never taken this turn, but its
     // whole path still vetoes it when today's rule (R2) refuses the end, as the old nearest search did.
     // queen_chamber(2, 7) plus a 1-tile dead end (5,8) off the corridor's (4,8). Her head (4,9), tail (4,10): the step

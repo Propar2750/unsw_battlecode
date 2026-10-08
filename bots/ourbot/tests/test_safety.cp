@@ -6,6 +6,7 @@
 #include "check.hh"
 #include "config.hpp"
 #include "enemy_length.hpp"
+#include "hyperparameters.hpp"
 #include "mapping.hpp"
 #include "policy.hpp"
 #include "safety.hpp"
@@ -270,7 +271,7 @@ TEST(safety_queen_room_tiers_on_an_ally_plug)
     CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, Q, 2), safety::ROOM);
     CHECK((safety::trap_class(b.m, b.final, NOW, R2, Q) == std::make_tuple(safety::DEAD_END, 1)));
     CHECK((safety::trap_class(b.m, b.final, NOW, R2, Q, 1) == std::make_tuple(safety::DEAD_END, 1)));
-    CHECK((safety::trap_class(b.m, b.final, NOW, R2, Q, 2) == std::make_tuple(safety::ROOM, 40)));
+    CHECK((safety::trap_class(b.m, b.final, NOW, R2, Q, 2) == std::make_tuple(safety::ROOM, 20)));   // 20: spec 2026-10-08-room20-queen-sprint2
     for (int tier = 0; tier <= 2; ++tier) {
         CHECK_EQ(safety::safe_check(b.m, b.body, b.path, NOW, false, R2, policy::NORMAL, tier), safety::DEAD_END);
         CHECK_EQ(std::get<1>(safety::trap_class(b.m, b.final, NOW, R2, policy::NORMAL, tier)), 1);
@@ -344,7 +345,7 @@ TEST(safety_queen_room_cache_keeps_the_tiers_apart)
     key.cross_portals = Q.cross_portals;
     CHECK((std::get<std::tuple<int, int>>(safety::_safety_cache.get(key)) == std::make_tuple(safety::DEAD_END, 1)));
     key.allies_open = true;
-    CHECK((std::get<std::tuple<int, int>>(safety::_safety_cache.get(key)) == std::make_tuple(safety::ROOM, 40)));
+    CHECK((std::get<std::tuple<int, int>>(safety::_safety_cache.get(key)) == std::make_tuple(safety::ROOM, 20)));
     safety::clear_cache();
 }
 
@@ -377,6 +378,9 @@ mapping::Map corridor_pocket(std::vector<int>& body)
 TEST(safety_queen_room_no_tier3_her_body_stays_closed)
 {
     safety::clear_cache();
+    const int saved_room = hp::QUEEN_ROOM_TILES;
+    hp::QUEEN_ROOM_TILES = 40;   // the 35-tile pocket is a dead end only under the old 40-tile goal (20 since spec
+                                 // 2026-10-08-room20-queen-sprint2); pinned so the test still checks the tiers
     std::vector<int> body;
     const mapping::Map m = corridor_pocket(body);
     const checks::Room R3 = checks::Room::R3;
@@ -387,4 +391,5 @@ TEST(safety_queen_room_no_tier3_her_body_stays_closed)
     CHECK((safety::trap_class(m, body, NOW, R3, Q, 3) == std::make_tuple(safety::DEAD_END, 35)));
     CHECK_EQ(safety::_safety_cache.size(), static_cast<std::size_t>(2));   // tier 1; tier 2 = tier 3
     safety::clear_cache();
+    hp::QUEEN_ROOM_TILES = saved_room;
 }

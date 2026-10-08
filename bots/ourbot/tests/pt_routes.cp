@@ -464,6 +464,8 @@ void ally(mapping::Map& m, int x, int y, bool head)
 
 PT_TEST(routes__41_queen_never_takes_a_fogged_end)
 {
+    hp::ROOM_TILES = 40;         // spec 2026-10-08-room20-queen-sprint2: this board is built for the old 40-tile
+    hp::QUEEN_ROOM_TILES = 40;   // goal (both 20 now); pinned so the test still checks the same mechanism
     // P2: a 6 x 6 chamber (2..7, 1..6) with one unseen side ((2,1) N), reached from the open rows 12-15 by the 1-wide
     // corridor (4,7)..(4,11). The queen (length 2, head (3,12)) routes E, then N up the corridor to the pearl on the
     // chamber's mouth (4,6): 7 steps, her body then fills the corridor, and the end state reaches the chamber's other
