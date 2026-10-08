@@ -55,16 +55,19 @@ using SafetyVal = std::variant<std::tuple<int, int>, bool>;
 // _enemy_cache key (safety.py:577, and enemy_check_pre's at :662 with ignore ()):
 // (idx, tuple(body_tiles), level, tuple(sorted(ignore_heads))). The level replaces pol.name (spec
 // 2026-10-06-sprint-checks-41 §9): E1 and E4 answer differently for the same idx and body.
+// post (spec 2026-10-08-queen-safety-bundle P2): body is the caller's body AFTER the move (post_body), not the body
+// before the last step; keyed apart, since the same list means different bodies in the two shapes.
 struct EnemyKey {
     int idx = 0;
-    std::vector<int> body;               // tuple(body_tiles)
+    std::vector<int> body;               // tuple(body_tiles), or the post body when post
     int level = 0;                       // checks::Enemy
     std::vector<int> ignore;             // tuple(sorted(ignore_heads))
+    bool post = false;                   // body is a post body (P2)
     bool operator==(const EnemyKey&) const = default;
     struct Hash {
         std::size_t operator()(const EnemyKey& k) const
         {
-            return PyHash{}(std::make_tuple(k.idx, PyHash{}(k.body), k.level, PyHash{}(k.ignore)));
+            return PyHash{}(std::make_tuple(k.idx, PyHash{}(k.body), k.level, PyHash{}(k.ignore), k.post));
         }
     };
 };
@@ -107,6 +110,17 @@ std::vector<int> final_body(const std::vector<int>& body_tiles, const std::vecto
 // An empty path returns body_tiles.
 std::vector<int> body_after(const mapping::Map& m, const std::vector<int>& body_tiles,
                             const std::vector<int>& path_tiles, int now);
+// Spec 2026-10-08-queen-safety-bundle P2: the engine-true body after ONE turn's sprint along path_tiles (a tile per
+// step, in order), tail first, head last. L = body_tiles.size() when the move starts; its first free_steps(L) steps
+// are free. Step s appends its tile, then drops the tail unless the tile holds a pearl (m.pearl; a pearl tile entered
+// a second time in the same path is not eaten again); a paid step (s > free_steps(L)) then drops one more tail
+// segment, so a pearl on a paid step keeps the length. -1 tiles stay in the body as -1 (they drop like any segment).
+// The body never drops below one segment (the head): a path the dragon could not pay for doesn't crash, the caller's
+// legality checks decide. Nothing is checked (walls, bodies). An empty path returns body_tiles; for one free step the
+// result equals final_body(body_tiles, {tile}, m.pearl[tile] != 0) (an empty body_tiles gives [tile] there, final_body
+// gives []). A negative path tile is appended as is and never holds a pearl.
+std::vector<int> sprint_body(const mapping::Map& m, const std::vector<int>& body_tiles,
+                             const std::vector<int>& path_tiles);
 void clear_cache();                                                                              // safety.py:72
 PyDict<SafetyKey, SafetyVal, SafetyKey::Hash>& _turn_cache(const mapping::Map& m, int now);     // safety.py:91
 // safety.py:101. allies_open (spec 2026-10-07-queen-room-allies): passed to the Search, so an ally tile seen
@@ -183,16 +197,22 @@ std::vector<char> certain_death(const mapping::Map& m, int now);
 // sprint onto idx while m.my_length (our length at turn start, before any pearl on idx) is greater than its length
 // (#26); E2 every head, the length test skipped; E3 also a tile a sonar-reported enemy could see and reach; E4 also
 // a portal-side tile.
+// The walls our own body puts up (the reach and the E3 report test) are our body after the move: by default
+// final_body(body_tiles, {idx}) (one step onto idx from body_tiles, a pearl on idx keeping the tail); with post_body
+// (spec 2026-10-08-queen-safety-bundle P2) its tiles >= 0 instead, so a multi-step move passes its true body after the
+// path (sprint_body: her neck walls, vacated tail tiles don't); body_tiles is then unused. An empty body (either way)
+// walls idx only. For one free step onto idx, post_body = final_body(body_tiles, {idx}) gives the same answer.
 bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                 checks::Enemy level, const std::vector<int>& ignore_heads = {});                // safety.py:508
+                 checks::Enemy level, const std::vector<int>& ignore_heads = {},
+                 const std::vector<int>* post_body = nullptr);                                   // safety.py:508
 std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<int>& blocked,
                                  checks::Enemy level,
                                  const std::vector<int>& ignore_heads = {});                     // safety.py:607
 // enemy_check's rule, with each head's reach precomputed by enemy_reaches. reported false leaves out the E3 and E4
-// extra dangers (the caller adds them).
+// extra dangers (the caller adds them). post_body as enemy_check's (P2).
 bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                     const std::vector<Reach>& reaches, checks::Enemy level,
-                     bool reported = true);                                                      // safety.py:629
+                     const std::vector<Reach>& reaches, checks::Enemy level, bool reported = true,
+                     const std::vector<int>* post_body = nullptr);                               // safety.py:629
 std::vector<std::tuple<int, std::vector<int>>> _ally_heads(const mapping::Map& m, int now);     // safety.py:685
 bool portal_check(int d);                                                                        // safety.py:723
 // The friendly levels (spec 2026-10-06-sprint-checks-41 §3, §9): F0 never flags; F1 flags idx when the end would

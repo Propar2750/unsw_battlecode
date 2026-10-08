@@ -1505,3 +1505,108 @@ PT_TEST(safety__queen_safety_p1_reach_length_unsure_adds_two)
     enemy_length::enemies.table.set(12, {1, true, 3});                                                 // sure 3
     CHECK_EQ(safety::reach_length(m, h, checks::Enemy::E4).value(), 3);
 }
+
+// --- spec 2026-10-08-queen-safety-bundle P2: sprint_body (the engine-true body after a sprint) and enemy_check's
+// post_body ---
+
+namespace {
+// A seen open 20x20 board in round 1 with our team 0: an enemy (team 1) of dragon id `id` on xys (head first), seen
+// this round, in enemy_view, with a sure table length of its size.
+mapping::Map p2_board(const std::vector<std::pair<int, int>>& enemy_xys, int id)
+{
+    mapping::Map m = see_all(blank(20, 20, 1));
+    m.my_team = 0;
+    for (std::size_t i = 0; i < enemy_xys.size(); ++i) {
+        const int t = m.idx(enemy_xys[i].first, enemy_xys[i].second);
+        m.occ[static_cast<std::size_t>(t)] = occ_of(1, i == 0 ? 1 : 0, 0, id);
+        m.enemy_view.push_back(t);
+    }
+    enemy_length::enemies.table.set(id, {1, true, static_cast<int>(enemy_xys.size())});
+    return m;
+}
+}  // namespace
+
+PT_TEST(safety__queen_safety_p2_sprint_body_free_steps_and_pearls)
+{
+    mapping::Map m = see_all(blank(20, 20, 1));
+    const V body = tiles(m, {{5, 9}, {5, 8}, {5, 7}, {5, 6}, {5, 5}});   // length 5: 2 free steps, head (5, 5)
+    CHECK_EQ(safety::sprint_body(m, body, {}), body);
+    CHECK_EQ(safety::sprint_body(m, body, tiles(m, {{5, 4}, {5, 3}})),
+             (tiles(m, {{5, 7}, {5, 6}, {5, 5}, {5, 4}, {5, 3}})));
+    put_pearl(m, 5, 4);                                                    // a pearl on a free step keeps the tail
+    CHECK_EQ(safety::sprint_body(m, body, tiles(m, {{5, 4}, {5, 3}})),
+             (tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}, {5, 4}, {5, 3}})));
+}
+
+PT_TEST(safety__queen_safety_p2_sprint_body_paid_steps)
+{
+    mapping::Map m = see_all(blank(20, 20, 1));
+    const V body = tiles(m, {{5, 7}, {5, 6}, {5, 5}});                     // length 3: 1 free step
+    // step 2 is paid: the tail advances and one more segment goes (3 -> 2)
+    CHECK_EQ(safety::sprint_body(m, body, tiles(m, {{5, 4}, {6, 4}})), (tiles(m, {{5, 4}, {6, 4}})));
+    // a pearl on the paid step cancels the tail advance, the paid segment still goes: length kept
+    put_pearl(m, 6, 4);
+    CHECK_EQ(safety::sprint_body(m, body, tiles(m, {{5, 4}, {6, 4}})), (tiles(m, {{5, 5}, {5, 4}, {6, 4}})));
+    // a path she can't pay for: never below the head
+    CHECK_EQ(safety::sprint_body(m, body, tiles(m, {{5, 4}, {4, 4}, {3, 4}, {2, 4}})), (tiles(m, {{2, 4}})));
+}
+
+PT_TEST(safety__queen_safety_p2_sprint_body_single_step_is_final_body)
+{
+    mapping::Map m = see_all(blank(20, 20, 1));
+    put_pearl(m, 6, 5);
+    const V body = tiles(m, {{5, 7}, {5, 6}, {5, 5}});
+    for (const auto& [x, y] : XYs{{5, 4}, {6, 5}, {4, 5}}) {
+        const int t = m.idx(x, y);
+        const bool eat = m.pearl[static_cast<std::size_t>(t)] != 0;
+        CHECK_EQ(safety::sprint_body(m, body, {t}), safety::final_body(body, {t}, eat));
+    }
+    // unknown (-1) tail tiles stay -1 and drop like any segment; a pearl tile entered twice is eaten once
+    const V unknown_tail = {-1, -1, m.idx(5, 6), m.idx(5, 5)};             // length 4: 1 free step
+    CHECK_EQ(safety::sprint_body(m, unknown_tail, tiles(m, {{6, 5}})),
+             (V{-1, -1, m.idx(5, 6), m.idx(5, 5), m.idx(6, 5)}));
+    CHECK_EQ(safety::sprint_body(m, unknown_tail, tiles(m, {{5, 4}, {6, 4}})), (tiles(m, {{5, 5}, {5, 4}, {6, 4}})));
+    // length 8 (2 free steps): eat (6, 5), step off, step back on it (paid): no second growth, 9 -> 8 segments
+    const V long8 = tiles(m, {{5, 12}, {5, 11}, {5, 10}, {5, 9}, {5, 8}, {5, 7}, {5, 6}, {5, 5}});
+    CHECK_EQ(safety::sprint_body(m, long8, tiles(m, {{6, 5}, {6, 4}, {6, 5}})).size(), 8u);
+}
+
+PT_TEST(safety__queen_safety_p2_enemy_check_two_step_path_through_her_neck)
+{
+    // 1448647-shaped: queen length 3, head (10, 10), tail (11, 11); a sure length-3 enemy head at (9, 9) (body west).
+    // NE ends on (11, 9) with her neck on (10, 9): the enemy needs 4 steps round it and has 2. With the one-step body
+    // (start body + (11, 9)) the neck tile is open and the enemy gets there in 2: flagged before P2.
+    mapping::Map m = p2_board({{9, 9}, {8, 9}, {7, 9}}, 7);
+    const V start = tiles(m, {{11, 11}, {10, 11}, {10, 10}});
+    stamp_self(m, start);
+    const V path = tiles(m, {{10, 9}, {11, 9}});
+    const V post = safety::sprint_body(m, start, path);
+    CHECK_EQ(post, (tiles(m, {{10, 9}, {11, 9}})));
+    const int end = m.idx(11, 9);
+    CHECK(safety::enemy_check(m, end, 1, start, checks::Enemy::E4));
+    CHECK(!safety::enemy_check(m, end, 1, start, checks::Enemy::E4, {}, &post));
+    // cached apart: the default form still answers true
+    CHECK(safety::enemy_check(m, end, 1, start, checks::Enemy::E4));
+    const std::vector<safety::Reach> reaches = safety::enemy_reaches(m, 1, {}, checks::Enemy::E4);
+    safety::clear_cache();
+    CHECK(!safety::enemy_check_pre(m, end, 1, start, reaches, checks::Enemy::E4, true, &post));
+    CHECK(safety::enemy_check_pre(m, end, 1, start, reaches, checks::Enemy::E4));
+}
+
+PT_TEST(safety__queen_safety_p2_one_free_step_post_body_answers_as_before)
+{
+    // every single step from her head, with two heads around and a pearl: post_body = final_body gives today's answer
+    mapping::Map m = p2_board({{9, 9}, {8, 9}, {7, 9}}, 7);
+    const int h2 = m.idx(12, 11);
+    m.occ[static_cast<std::size_t>(h2)] = occ_of(1, 1, 0, 8);
+    m.enemy_view.push_back(h2);
+    put_pearl(m, 11, 10);
+    const V start = tiles(m, {{10, 12}, {10, 11}, {10, 10}});
+    stamp_self(m, start);
+    for (int d = 0; d < 4; ++d) {
+        const int t = m.nbr[static_cast<std::size_t>(m.idx(10, 10) * 4 + d)];
+        const V post = safety::final_body(start, {t}, m.pearl[static_cast<std::size_t>(t)] != 0);
+        for (checks::Enemy lv : {checks::Enemy::E1, checks::Enemy::E2, checks::Enemy::E4})
+            CHECK_EQ(safety::enemy_check(m, t, 1, start, lv, {}, &post), safety::enemy_check(m, t, 1, start, lv));
+    }
+}

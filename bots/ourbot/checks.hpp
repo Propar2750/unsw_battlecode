@@ -44,10 +44,13 @@ struct Result {
 };
 
 // An end state: our head ends on `end`; before = our body before the last step, after = after it (tail first);
-// first_dir = the move's first step from the head, or -1 (then no portal check). Every requested check runs, none is
-// skipped after a failure, in this order: enemy, friendly, portal (spec.portal and first_dir >= 0), room. end < 0
-// (kelp, an unlinked portal): enemy and friendly pass, and the room check sees a negative head: DEAD_END, which R1-R3
-// fail. pol is read for cross_portals (the room search) and, with spec.tier, the queen's room tier only.
+// first_dir = the move's first step from the head, or -1 (then no portal check). The enemy check's walls are `after`
+// (spec 2026-10-08-queen-safety-bundle P2: the true body after the whole move; for one free step it equals
+// final_body(before, {end}), the old walls), the room check searches from `after`, the friendly check reads before.
+// Every requested check runs, none is skipped after a failure, in this order: enemy, friendly, portal (spec.portal
+// and first_dir >= 0), room. end < 0 (kelp, an unlinked portal): enemy and friendly pass, and the room check sees a
+// negative head: DEAD_END, which R1-R3 fail. pol is read for cross_portals (the room search) and, with spec.tier,
+// the queen's room tier only.
 Result checks(const mapping::Map& m, const Spec& spec, int end, const std::vector<int>& before,
               const std::vector<int>& after, int first_dir, int now, const policy::Policy& pol);
 // One step from head in direction d: end = m.nbr[head * 4 + d], before = body, after = body + [end] minus the tail
