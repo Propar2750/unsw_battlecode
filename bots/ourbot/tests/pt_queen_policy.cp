@@ -65,10 +65,10 @@ std::pair<mapping::Map, std::vector<int>> fog_strip(int n)
 }  // namespace
 
 // room-40 (spec docs/specs/2026-10-05-room-40.md): the queen needs 40 tiles like a normal dragon (was 75)
-PT_TEST(queen_policy__test_queen_needs_40_tiles_of_room)
+PT_TEST(queen_policy__test_queen_needs_20_tiles_of_room)
 {
     fresh();
-    const std::pair<int, int> cases[] = {{59, safety::ROOM}, {40, safety::ROOM}, {39, safety::DEAD_END}};
+    const std::pair<int, int> cases[] = {{59, safety::ROOM}, {20, safety::ROOM}, {19, safety::DEAD_END}};
     for (auto [free, code] : cases) {
         mapping::Map m = blank(80, 3, NOW);
         Tiles open_xy;
@@ -184,6 +184,8 @@ PT_TEST(queen_policy__test_queen_explorer_skips_unlinked_portals)
 
 PT_TEST(queen_policy__test_queen_counts_wide_fog_as_room)
 {
+    hp::ROOM_TILES = 40;         // spec 2026-10-08-room20-queen-sprint2: this board is built for the old 40-tile
+    hp::QUEEN_ROOM_TILES = 40;   // goal (both 20 now); pinned so the test still checks the same mechanism
     // 1-wide corridors east of the head that end in fog (an unseen edge): no trail, no 50 tiles
     auto corridor = [](int n) {
         fresh();

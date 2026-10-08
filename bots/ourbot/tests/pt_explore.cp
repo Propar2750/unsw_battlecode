@@ -461,6 +461,8 @@ mapping::Map queen_chamber(bool cut)
 
 PT_TEST(explore__41_queen_refusal_is_r2_as_today)
 {
+    hp::ROOM_TILES = 40;         // spec 2026-10-08-room20-queen-sprint2: this board is built for the old 40-tile
+    hp::QUEEN_ROOM_TILES = 40;   // goal (both 20 now); pinned so the test still checks the same mechanism
     // P6 unchanged: _refusal judges a first step with checks(fog_ok(pol)), the queen's room level R2 (fog passes once
     // the room search reached QUEEN_FOG_TILES (25)+ tiles): her old rule, with its blacklist. S3: her turn plan uses
     // fog_ok(QUEEN) too (E4 F0 R2), so a first step _refusal passes isn't skipped by a stricter turn end (R3).

@@ -110,6 +110,8 @@ PT_TEST(defense__test_hides_on_a_safe_tile)
 
 PT_TEST(defense__test_room_beats_fog_that_is_only_maybe_room)
 {
+    hp::ROOM_TILES = 40;         // spec 2026-10-08-room20-queen-sprint2: this board is built for the old 40-tile
+    hp::QUEEN_ROOM_TILES = 40;   // goal (both 20 now); pinned so the test still checks the same mechanism
     // as above with only the 7x7 view seen: from W the room search stops at fog before 75 tiles (MAYBE),
     // from N it finds her trail (ROOM)
     // room-40 (spec docs/specs/2026-10-05-room-40.md): the queen needs 40 tiles now, which W reaches in the
@@ -238,6 +240,8 @@ PT_TEST(defense__test_no_legal_step_returns_false)
 
 PT_TEST(defense__test_debug_line)
 {
+    hp::ROOM_TILES = 40;         // spec 2026-10-08-room20-queen-sprint2: this board is built for the old 40-tile
+    hp::QUEEN_ROOM_TILES = 40;   // goal (both 20 now); pinned so the test still checks the same mechanism
     config::DEBUG = true;
     auto [ct, m, body] = setup(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, {}, {{9, {true, 2}}});
     see_rest(m);

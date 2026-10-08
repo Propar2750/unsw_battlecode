@@ -587,14 +587,15 @@ PT_TEST(safety__test_same_room_fully_seen_is_room)
 // --- room-40 (spec docs/specs/2026-10-05-room-40.md): the check needs max(room_tiles, L + ROOM_LENGTH_MARGIN) ---
 // The corridor's dead end is behind the body, so the trail rule never fires and count is the tiles reached.
 
-PT_TEST(safety__room40_short_body_needs_40_tiles)
+PT_TEST(safety__room40_short_body_needs_20_tiles)
 {
-    auto [m, body] = corridor_board(90, 150, true, 4);   // L = 4: need max(40, 14) = 40
+    // spec 2026-10-08-room20-queen-sprint2: the floor is 20 now (was 40)
+    auto [m, body] = corridor_board(90, 150, true, 4);   // L = 4: need max(20, 14) = 20
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL), std::make_tuple(ROOM, 40));
-    auto [m2, body2] = corridor_board(39, 150, true, 4);  // one tile short of the floor
+    CHECK_EQ(safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL), std::make_tuple(ROOM, 20));
+    auto [m2, body2] = corridor_board(19, 150, true, 4);  // one tile short of the floor
     safety::clear_cache();
-    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, Room::R1, NORMAL), std::make_tuple(DEAD_END, 39));
+    CHECK_EQ(safety::_safety(m2, body2, {}, 1, false, Room::R1, NORMAL), std::make_tuple(DEAD_END, 19));
 }
 
 PT_TEST(safety__room40_long_body_needs_length_plus_10)
@@ -629,7 +630,7 @@ PT_TEST(safety__room40_queen_and_normal_need_the_same)
         const auto normal = safety::_safety(m, body, {}, 1, false, Room::R1, NORMAL);
         safety::clear_cache();
         const auto queen = safety::_safety(m, body, {}, 1, false, Room::R2, QUEEN);
-        CHECK(normal == queen && std::get<0>(queen) == ROOM && std::get<1>(queen) == std::max(40, len + 10));
+        CHECK(normal == queen && std::get<0>(queen) == ROOM && std::get<1>(queen) == std::max(20, len + 10));
     }
 }
 
