@@ -32,7 +32,9 @@ struct DirInt {
 };
 inline constexpr DirInt DIR_INT{};
 
-std::string why_not(const mapping::Map& m, int head, int d, int now, const policy::Policy& pol);       // :46
+// :46. Without pol.cross_portals (the queen) a portal edge is "portal" unless Map::portal_exit_seen(slot, now): a
+// linked portal whose exit is seen this round is checked like an open edge (spec 2026-10-09-queen-seen-portals).
+std::string why_not(const mapping::Map& m, int head, int d, int now, const policy::Policy& pol);
 bool can_move(const mapping::Map& m, int head, int d, int now, const policy::Policy& pol);             // :85
 int first_safe(const mapping::Map& m, int head, int d, int now, const policy::Policy& pol);            // :90
 int last_resort(const mapping::Map& m, int head, int now, const policy::Policy& pol);                 // :101
@@ -45,7 +47,8 @@ int portal_step(const mapping::Map& m, int head, int now);                      
 bool certain_death(const mapping::Map& m, int head, int now, const policy::Policy& pol);
 // Spec docs/specs/2026-10-05-queen-early-distress.md: after her move this turn, is she boxed in? post_body is her
 // body after the move (tail first, head last). True iff every side of the new head (post_body.back()) is blocked:
-// nbr < 0 (kelp/wall, an unknown portal exit), a portal edge (edge == 3, she never crosses one), a tile of
+// nbr < 0 (kelp/wall, an unknown portal exit), a portal edge (edge == 3; even one whose exit is seen this round, which
+// why_not lets her cross: spec 2026-10-09-queen-seen-portals leaves boxed_after as it was), a tile of
 // post_body (her tail included), or a dragon seen this round (occ != 0 && last_seen == now), ally or enemy, even
 // one about to move. Our own old tiles have occ 0: post_body covers what she still holds. Empty post_body or a
 // head < 0: false.
@@ -77,10 +80,12 @@ struct TurnPlan {
     unsigned failed = 0;      // steps empty: checks::FAIL_* bits of every end tried, or FAIL_NO_STEP; else 0
 };
 // The future state: what this turn may send along dirs, sending nothing and changing nothing but the per-turn caches.
-// Stage A walks dirs for at most free_steps(length) steps and stops before a step that crosses a portal (the queen),
-// lands on kelp, a tile not seen this round, our body, a dragon or a reserved tile, uses an edge never seen (after
-// the first step) or leaves the bubble (pol.sprint_radius). Two first-step rules: an unlinked portal (nbr -2) is the
-// probe's one blind step, unchecked (cross_unknown_portals, not a wall_dirs slot, not self_wall, else FAIL_NO_STEP);
+// Stage A walks dirs for at most free_steps(length) steps and stops before a step that crosses a portal (the queen,
+// unless its exit is seen this round, Map::portal_exit_seen: spec 2026-10-09-queen-seen-portals), lands on kelp, a
+// tile not seen this round, our body, a dragon or a reserved tile, uses an edge never seen (after the first step) or
+// leaves the bubble (pol.sprint_radius; measured from the start head to the tile, so a portal exit too). Two
+// first-step rules: an unlinked portal (nbr -2) is the probe's one blind step, unchecked (cross_unknown_portals, not a
+// wall_dirs slot, not self_wall, else FAIL_NO_STEP);
 // a known portal onto a tile not seen this round (edge 3, nbr >= 0, a remembered dragon on the exit does not block) is
 // a one-step end that stage B checks (not a wall_dirs slot, not our body, not reserved). Stage B tries the ends
 // top .. max(top - SPRINT_MAX_CHECKS, 0) + 1, then 1 (top = the steps stage A walked); an end passes with pacing (no

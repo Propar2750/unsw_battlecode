@@ -139,6 +139,7 @@ PT_TEST(queen_bubble__test_queen_why_not_refuses_linked_and_unknown_portals)
     mapping::Map m = open_board();
     const int head = m.idx(5, 5);
     const int exit_ = portal_pair(m);
+    unsee_far_end(m);
     CHECK_EQ(m.nbr.at(static_cast<std::size_t>(head * 4 + E)), exit_);
     CHECK_EQ(movement::why_not(m, head, E, NOW, policy::NORMAL), "");
     CHECK_EQ(movement::why_not(m, head, E, NOW, policy::QUEEN), "portal");
@@ -155,6 +156,7 @@ PT_TEST(queen_bubble__test_queen_sprint_stops_before_a_portal)
     portal_pair(m, {5, 6});                        // east of (5, 6), the 1st step's tile
     const std::vector<int> body = column(m, 9);    // head (5, 7)
     CHECK_EQ(turn(m, body, {N, E}, policy::NORMAL).steps, (std::vector<int>{N, E}));
+    unsee_far_end(m);                              // the exit not in view this round: a wall to the queen
     // #41: the portal-side rule is the enemy level E4 (spec 2026-10-06-sprint-checks-41 §3). The queen without it is
     // E3 (every head, sonar reports), no friendly or room check: she still can't cross, so the sprint is cut to the
     // first step. E3 and E4 differ on the end tile itself
@@ -168,7 +170,37 @@ PT_TEST(queen_bubble__test_queen_sprint_stops_before_a_portal)
     m = open_board();
     portal_pair(m, {5, 7});                        // the first step is the crossing
     CHECK_EQ(turn(m, body, {E, N}, policy::NORMAL).steps, (std::vector<int>{E, N}));
+    unsee_far_end(m);
     CHECK_EQ(turn(m, body, {E, N}, policy::QUEEN).steps, std::vector<int>{});
+}
+
+// C++ only (spec 2026-10-09-queen-seen-portals): a Stripes-style gate, both ends side by side. East from (5, 7) lands
+// on (6, 6), inside her 3x3 bubble and in view: why_not lets the queen through and plan_turn walks it; with the
+// exit last seen a round ago it is "portal" again, and a dragon seen on the exit is "dragon" as on any tile.
+PT_TEST(queen_bubble__test_queen_crosses_a_portal_whose_exit_is_seen_now)
+{
+    mapping::Map m = open_board();
+    const std::vector<int> body = column(m, 9);    // head (5, 7), facing north
+    const int head = body.back();
+    stamp_self(m, body);
+    const int exit_ = portal_pair(m, {5, 7}, {5, 6});
+    CHECK_EQ(exit_, m.idx(6, 6));
+    CHECK_EQ(movement::why_not(m, head, E, NOW, policy::QUEEN), "");
+    CHECK_EQ(movement::why_not(m, head, E, NOW, policy::NORMAL), "");
+    CHECK_EQ(movement::first_safe(m, head, E, NOW, policy::QUEEN), E);
+    // stage A alone (no checks): the crossing, then N to (6, 5) leaves the bubble (2 rows from (5, 7))
+    CHECK_EQ(movement::plan_turn(m, body, head, {E, N}, NOW, {}, checks::none(), policy::QUEEN).steps,
+             std::vector<int>{E});
+    CHECK_EQ(movement::plan_turn(m, body, head, {N, E}, NOW, {}, checks::none(), policy::QUEEN).steps,
+             (std::vector<int>{N, E}));   // a later step: east from (5, 6) lands on (6, 7), also in view
+    m.last_seen.at(static_cast<std::size_t>(exit_)) = NOW - 1;
+    CHECK_EQ(movement::why_not(m, head, E, NOW, policy::QUEEN), "portal");
+    CHECK_EQ(movement::why_not(m, head, E, NOW, policy::NORMAL), "");
+    CHECK(movement::plan_turn(m, body, head, {E, N}, NOW, {}, checks::none(), policy::QUEEN).steps.empty());
+    m.last_seen.at(static_cast<std::size_t>(exit_)) = NOW;
+    m.occ.at(static_cast<std::size_t>(exit_)) = static_cast<int>(mapping::pack_occ(1, 0, 0, 9));
+    CHECK_EQ(movement::why_not(m, head, E, NOW, policy::QUEEN), "dragon");
+    CHECK(movement::plan_turn(m, body, head, {E, N}, NOW, {}, checks::none(), policy::QUEEN).steps.empty());
 }
 
 PT_TEST(queen_bubble__test_bfs_without_portals_does_not_cross_and_is_cached_apart)

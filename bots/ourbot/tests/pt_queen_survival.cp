@@ -144,6 +144,8 @@ PortalBox portal_box()
     m.set_edge(m.idx(2, 2), E, 3, 7);
     const int exit_w = m.nbr[static_cast<std::size_t>(h * 4 + W)];
     CHECK(exit_w >= 0 && m.nbr[static_cast<std::size_t>(h * 4 + N)] == -2);
+    // spec 2026-10-09-queen-seen-portals: the W exit last seen a round ago, so W is still a portal she won't cross
+    m.last_seen[static_cast<std::size_t>(exit_w)] = NOW - 1;
     return PortalBox{std::move(m), h, exit_w};
 }
 
@@ -326,6 +328,7 @@ PT_TEST(queen_survival__test_trapped_queen_skips_a_linked_portal_whose_exit_hold
 {
     auto [m, h, exit_w] = portal_box();
     m.occ[static_cast<std::size_t>(exit_w)] = pack(1, 0, 0, 9);   // seen this round (last_seen == NOW)
+    m.last_seen[static_cast<std::size_t>(exit_w)] = NOW;           // (portal_box leaves the exit a round old)
     {
         FakeCt ct(10, 10, {5, 5}, 3, 0);
         CHECK_EQ(movement::trapped(ct, m, h, NOW, QUEEN), std::string("portal"));
