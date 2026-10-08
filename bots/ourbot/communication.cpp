@@ -32,15 +32,21 @@ std::uint64_t encode_queen(int x, int y, int rnd)
     return _seal(TYPE_QUEEN_POS, {{x, 6}, {y, 6}, {rnd, 2}});
 }
 
-std::uint64_t encode_enemies(const std::vector<std::pair<int, int>>& xys_in, int rnd, int qx, int qy, int qrnd)
+std::uint64_t encode_enemies(const std::vector<std::pair<int, int>>& xys_in, int rnd, int qx, int qy, int qrnd,
+                             const std::vector<std::pair<int, bool>>& lens)
 {
     std::vector<std::pair<int, int>> xys(xys_in.begin(), xys_in.begin() + std::min<std::size_t>(xys_in.size(), MAX_REPORTED));
     std::vector<std::pair<std::int64_t, int>> fields;
     fields.push_back({static_cast<std::int64_t>(xys.size()) - 1, 2});       // empty list: -1 -> masked to 3
     for (int i = 0; i < MAX_REPORTED; ++i) {
-        std::pair<int, int> xy = i < static_cast<int>(xys.size()) ? xys[static_cast<std::size_t>(i)] : std::pair<int, int>{0, 0};
+        const std::size_t s = static_cast<std::size_t>(i);
+        std::pair<int, int> xy = s < xys.size() ? xys[s] : std::pair<int, int>{0, 0};
+        // spec 2026-10-08-queen-realistic-length §2: (length capped at 31, sure); unused slot or no entry: (0, 0)
+        std::pair<int, bool> ln = s < xys.size() && s < lens.size() ? lens[s] : std::pair<int, bool>{0, false};
         fields.push_back({xy.first, 6});
         fields.push_back({xy.second, 6});
+        fields.push_back({std::min(ln.first, MAX_REPORTED_LENGTH), 5});
+        fields.push_back({ln.second ? 1 : 0, 1});
     }
     fields.push_back({rnd, 2});
     fields.push_back({qx, 6});
@@ -113,9 +119,12 @@ std::optional<Decoded> decode(std::uint64_t word)
             return Decoded{QueenPosMsg{f6(54), f6(48), f2(46)}};
         case TYPE_ENEMIES: {
             const int n = f2(58) + 1;
-            if (n > MAX_REPORTED) return std::nullopt;
+            if (n > MAX_REPORTED) return std::nullopt;   // n-1 = 2 or 3: only 2 slots exist
             EnemiesMsg m;
-            for (int i = 0; i < n; ++i) m.xys.push_back({f6(52 - 12 * i), f6(46 - 12 * i)});
+            for (int i = 0; i < n; ++i) {   // spec 2026-10-08-queen-realistic-length §2: 18-bit slots
+                m.xys.push_back({f6(52 - 18 * i), f6(46 - 18 * i)});
+                m.lens.push_back({static_cast<int>((word >> (41 - 18 * i)) & 0x1F), ((word >> (40 - 18 * i)) & 1) != 0});
+            }
             m.r4 = f2(20); m.qx = f6(14); m.qy = f6(8); m.qr4 = f2(6);
             return Decoded{m};
         }

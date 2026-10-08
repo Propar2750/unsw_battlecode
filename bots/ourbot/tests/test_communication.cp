@@ -27,9 +27,9 @@ TEST(communication_seal_masks_negative_as_twos_complement) {
 TEST(communication_enemies_n_minus_1_equals_3_rejected) {
     // an empty report packs n-1 = -1 -> 3: four entries, dropped by decode
     CHECK(!decode(encode_enemies({}, 0, 0, 0, 0)).has_value());
-    auto d = decode(encode_enemies({{1, 2}, {3, 4}, {5, 6}, {7, 8}}, 1, 9, 10, 2));   // first 3 packed
+    auto d = decode(encode_enemies({{1, 2}, {3, 4}, {5, 6}, {7, 8}}, 1, 9, 10, 2));   // first 2 packed (spec 2026-10-08-queen-realistic-length §2)
     CHECK(d.has_value());
-    CHECK_EQ(std::get<EnemiesMsg>(*d).xys.size(), std::size_t{3});
+    CHECK_EQ(std::get<EnemiesMsg>(*d).xys.size(), std::size_t{2});
 }
 
 // Spec 2026-10-07-queen-room-tiers-distress A1: id 59..44, qx 43..38, qy 37..32, side 31..30, bits 29..6 zero.
