@@ -119,6 +119,15 @@ death gap that why41 found, and proposes improvements. It reports only; nothing 
   r425+ 52-49 (51%) vs v40 22-30 (42%). Still kept: it eats more and costs nothing measurable, but the W-L gain is
   smaller and not significant. Tables: lab/tune/merge50_analysis/tables_same10_v44.md.
 
+- **Room check false refusals** (user: "Room check should also consider how many false checks it gave which
+  stopped the bot from exploring or doing what it was supposed to do"; lab/tune/room/REPORT.md Phase 3, 20 DEBUG
+  games, 663,876 checks): normal dragons refuse 47.9% of checks, 7.6% of refusals are false on the true board, 95%
+  of those because an ally counted as a wall later moved (acting on that = v26 / v39, both harmful; dragons that went
+  onto a refused tile anyway died within 8 rounds 71% of the time). Costs: 4.6% of normal turns, pearls 93% eaten by
+  us anyway, ~5.5 false explore blacklists per game. Queen: 43% false (fog at R3, allies at R2), ~10 turns per queen
+  per game; a queen fog variant (qfog) shifted them instead of cutting them. Goal 30 / margin 5 would act on ~0.1%.
+  No change.
+
 ## Open for the user
 
 - Ally-closed boxes (allies in fallback closing each other's last exit) are the biggest measured excess and no
