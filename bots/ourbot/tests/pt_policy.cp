@@ -31,8 +31,8 @@ PT_TEST(policy__test_queen_differs_from_normal_in_exactly_the_spec_fields)
 PT_TEST(policy__test_values)
 {
     // #41: the room goals are the levels' now: the queen's R2 reads QUEEN_ROOM_TILES, a normal dragon's R1 ROOM_TILES
-    CHECK(checks::room_tiles(checks::Room::R2) == hp::QUEEN_ROOM_TILES && hp::QUEEN_ROOM_TILES == 40);
-    CHECK(checks::room_tiles(checks::Room::R1) == hp::ROOM_TILES && hp::ROOM_TILES == 40);
+    CHECK(checks::room_tiles(checks::Room::R2) == hp::QUEEN_ROOM_TILES && hp::QUEEN_ROOM_TILES == 20);
+    CHECK(checks::room_tiles(checks::Room::R1) == hp::ROOM_TILES && hp::ROOM_TILES == 20);
     CHECK(!policy::QUEEN.may_trade && policy::QUEEN.may_split && policy::NORMAL.may_split);
     // #41: levels replace the policy fields: the queen's E4 fears every head (+ the unsure extra), sonar reports and
     // portal sides; a normal dragon's E1 has none of them
