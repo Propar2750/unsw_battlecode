@@ -211,6 +211,15 @@ std::optional<Walk> walk(const mapping::Map& m, const pathfinding::Search& s, co
     return Walk(static_cast<int>(eaten.size()), t, std::move(body), std::move(walked));
 }
 
+int _now_pearls(const mapping::Map& m, const std::vector<int>& walked, int length, int now)
+{
+    const std::size_t free = static_cast<std::size_t>(pathfinding::free_steps(length));
+    std::set<int> eaten;   // distinct tiles: a tile walked twice this turn is one pearl
+    for (std::size_t i = 0; i < walked.size() && i < free; ++i)
+        if (m.probable_pearl(walked[i], now + static_cast<int>(i))) eaten.insert(walked[i]);
+    return static_cast<int>(eaten.size());
+}
+
 std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, bool in_pocket,
                           bool can_split_later, const policy::Policy& pol)
 {
@@ -235,8 +244,8 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
     std::optional<Route> best;
     const ::checks::Spec full = ::checks::full(pol);   // the queen: E4 F0 R3; a normal dragon: E1 F1 R1
     for (const auto& [est, r_, nrank_, seq] : ranked(m, *s, cands)) {
-        // a FOG best doesn't stop the search early: keep looking for a route with room until the budget runs out
-        if (walks >= max_walks || checks >= max_checks || (best && best->kind != FOG && est < best->score)) break;
+        // no early stop on est (spec 2026-10-08-ally-closer-pearl §3): a lower-est route may eat more this turn
+        if (walks >= max_walks || checks >= max_checks) break;
         if (seq.size() > 1) {
             const std::set<int>& ow = on_way.get(seq[0]);
             bool disjoint = true;
@@ -248,6 +257,7 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
         std::optional<Walk> w = walk(m, *s, seq, body_tiles, now, legs, pol.cross_portals);
         if (!w) continue;
         auto& [k, steps, final, walked] = *w;
+        const int now_pearls = _now_pearls(m, walked, static_cast<int>(body_tiles.size()), now);   // §3
         const bool isnew = seen.count(final) == 0;   // key = tuple(final)
         if (isnew) {
             seen.insert(final);
@@ -289,9 +299,10 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
                 continue;   // DEAD_END, and not a pocket
             }
         }
-        // (kind != FOG, score, pearls), highest wins: any ROOM or POCKET route beats any FOG route
-        if (best && !(std::make_tuple(kind != FOG, score, k) >
-                      std::make_tuple(best->kind != FOG, best->score, best->pearls)))
+        // (now_pearls, kind != FOG, score, pearls), highest wins (spec 2026-10-08-ally-closer-pearl §3): more pearls
+        // this turn first; among equals any ROOM or POCKET route beats any FOG route
+        if (best && !(std::make_tuple(now_pearls, kind != FOG, score, k) >
+                      std::make_tuple(best->now_pearls, best->kind != FOG, best->score, best->pearls)))
             continue;   // not better: no turn plan needed
         // This turn's sprint must pass its checks (spec 2026-10-06-sprint-checks-41 §6.1's table). Its end gets the
         // room check (full: R1, the queen's R3) on the queen's ROOM routes (S1) and on FOG routes (S10, the old FOG
@@ -314,6 +325,7 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
         }
         best = Route(std::move(path), seq, kind, k, steps, final, score);
         best->turn = std::move(turn);
+        best->now_pearls = now_pearls;
     }
     return best;
 }
