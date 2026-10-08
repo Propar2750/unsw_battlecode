@@ -1,5 +1,6 @@
 // Port of pearls.py. Spec docs/specs/cpp-port/pearls.md; #41 (the first-step room rule, re-ranking on this turn's
-// sprint): spec 2026-10-06-sprint-checks-41 §6.2; ally_closer: spec 2026-10-08-ally-closer-pearl §1-§2.
+// sprint): spec 2026-10-06-sprint-checks-41 §6.2; ally_closer: spec 2026-10-08-ally-closer-pearl §1-§2;
+// ally_rejected: spec 2026-10-09-ally-rejected-memory.
 #include "pearls.hpp"
 #include "checks.hpp"
 #include "config.hpp"
@@ -104,6 +105,12 @@ bool ally_closer(const mapping::Map& m, int head, int pearl, int now, bool porta
     return false;
 }
 
+bool rejected_for_ally(const mapping::Map& m, int idx)
+{
+    // contains, not get_or_m1: -1 >= -1 would list every never-seen tile
+    return ally_rejected.contains(idx) && ally_rejected.get(idx) >= m.last_seen.at(static_cast<std::size_t>(idx));
+}
+
 PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
                                const policy::Policy& pol, movement::TurnPlan* turn)
 {
@@ -135,8 +142,12 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
     const int until = now + hp::PEARL_VETO_ROUNDS;
     for (int idx : cands) {
         // an ally is closer: skipped as if claimed, no veto, no plan, no fog fallback
-        // (spec 2026-10-08-ally-closer-pearl §2)
-        if (ally_closer(m, head, idx, now, pol.cross_portals)) continue;
+        // (spec 2026-10-08-ally-closer-pearl §2); remembered for the out-of-view searches
+        // (spec 2026-10-09-ally-rejected-memory §2)
+        if (ally_closer(m, head, idx, now, pol.cross_portals)) {
+            ally_rejected.set(idx, now);
+            continue;
+        }
         const int d = s->first.get(idx);
         if (!rule.count(d)) rule[d] = first_step(m, body_tiles, head, d, now, pol);
         if (rule[d] == First::VETO) {   // P3: refused, as the remembered search refuses

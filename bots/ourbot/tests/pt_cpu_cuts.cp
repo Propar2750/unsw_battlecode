@@ -132,6 +132,7 @@ Board random_board(Rng& rng, int w, int h, int now, int pearls_n = -1, bool port
     }
     intel::claimed.clear();
     pearls::veto.clear();
+    pearls::ally_rejected.clear();
     const std::vector<int> pt_sorted(m.pearl_tiles.begin(), m.pearl_tiles.end());
     const int take = std::min(3, static_cast<int>(pt_sorted.size()));
     for (int t : rng.sample(pt_sorted, take)) intel::claimed.set(t, now + rng.randrange(-1, 2));
