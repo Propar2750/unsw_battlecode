@@ -359,17 +359,18 @@ PT_TEST(intel__test_normal_sends_status_in_the_endgame_even_with_enemies_near_th
     CHECK_EQ(send(s, END), R(comm::StatusMsg{10, 9, 3}));
 }
 
-PT_TEST(intel__test_normal_sends_the_closest_3_enemy_heads_and_the_queen_over_a_relay)
+// spec 2026-10-09-enoptl §8: the closest 2 (was 3)
+PT_TEST(intel__test_normal_sends_the_closest_2_enemy_heads_and_the_queen_over_a_relay)
 {
     Opt o = sonar({comm::encode_queen(10, 7, 100)});
     o.enemies = {{{{13, 13}, {13, 14}}, 9},          // cheb 6 from the queen: outside the box
-                 {{{12, 7}, {12, 8}}, 11},           // cheb 2, manh 2
+                 {{{12, 7}, {12, 8}}, 11},           // cheb 2, manh 2: third, left out
                  {{{7, 9}, {6, 9}}, 13},             // cheb 3, manh 5
                  {{{9, 8}, {8, 8}}, 15},             // cheb 1, manh 2
                  {{{11, 8}, {11, 9}}, 17},           // cheb 1, manh 2: same as (9, 8), higher tile index
                  {{{13, 10}, {13, 11}}, 19}};        // cheb 3, manh 6: fifth, left out
     auto s = update(100, o);
-    CHECK_EQ(send(s, 100), R(comm::EnemiesMsg{{{9, 8}, {11, 8}, {12, 7}}, 0, 10, 7, 0}));
+    CHECK_EQ(send(s, 100), R(comm::EnemiesMsg{{{9, 8}, {11, 8}}, 0, 10, 7, 0}));
 }
 
 PT_TEST(intel__test_enemies_word_carries_the_stored_queen_position_and_its_round)
