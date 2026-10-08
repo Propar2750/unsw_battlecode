@@ -36,7 +36,7 @@ PT_TEST(policy__test_values)
     CHECK(!policy::QUEEN.may_trade && policy::QUEEN.may_split && policy::NORMAL.may_split);
     // #41: levels replace the policy fields: the queen's E4 fears every head (+ the unsure extra), sonar reports and
     // portal sides; a normal dragon's E1 has none of them
-    CHECK(hp::QUEEN_UNSURE_EXTRA == 2);   // spec 2026-10-08-queen-safety-bundle P1: was 4
+    CHECK(hp::QUEEN_UNSURE_EXTRA == 4);
     const checks::Enemy queen = checks::full(policy::QUEEN).enemy, normal = checks::full(policy::NORMAL).enemy;
     for (const checks::Enemy rule : {checks::Enemy::E2, checks::Enemy::E3, checks::Enemy::E4})
         CHECK(queen >= rule && normal < rule);

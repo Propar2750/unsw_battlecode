@@ -12,7 +12,7 @@ inline int PEARL_VETO_ROUNDS = 20;   // hyperparameters.py:10
 inline int ROOM_TILES = 40;   // hyperparameters.py:11 (50; 40 since spec 2026-10-05-room-40)
 inline int QUEEN_ROOM_TILES = 40;   // hyperparameters.py:12 (75; 40 since spec 2026-10-05-room-40)
 inline int ROOM_LENGTH_MARGIN = 10;   // room-40: the room check needs max(its level's tile goal, length + this) tiles
-inline int QUEEN_UNSURE_EXTRA = 2;   // hyperparameters.py:13 (4; 2 since spec 2026-10-08-queen-safety-bundle P1)
+inline int QUEEN_UNSURE_EXTRA = 4;   // hyperparameters.py:13
 inline int QUEEN_FOG_TILES = 25;   // hyperparameters.py:14
 inline int QUEEN_SPRINT_RADIUS = 1;   // hyperparameters.py:15
 inline int QUEEN_FALLBACK_SPLIT = 2;   // hyperparameters.py:16
@@ -82,8 +82,5 @@ inline int TASK_PORTAL_FACTOR = 2;   // portal rule: take a crossing d steps awa
 inline int TASK_RETARGET_RADIUS = 5;   // revision 3: a walled target moves to the nearest reachable tile this close (no wrap)
 inline int TASK_RETARGETS = 1;   // revision 3: retargets per walk at most
 inline int TASK_TIME_FACTOR = 2;   // the walk ends this many times max(w, h) rounds after birth (was 1)
-// C++ only, spec 2026-10-08-queen-safety-bundle P4: the queen's 3-ply filter (module plysearch) stops and keeps her
-// move after this many nodes (ply-3 end evaluations + enemy replies enumerated) in one turn
-inline int QUEEN_PLY3_MAX_NODES = 20000;
 
 }  // namespace hp
