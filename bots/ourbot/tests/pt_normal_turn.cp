@@ -391,6 +391,7 @@ PT_TEST(normal_turn__test_probable_without_candidate_goes_to_fallback)
 PT_TEST(normal_turn__test_heuristic_explore_moves_where_old_explore_had_nothing)
 {
     fresh();
+    hp::HEXPLORE = true;
     auto [ct, m, body] = setup(BODY3);
     seen_board_with_stale_spawn(m);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
@@ -408,6 +409,7 @@ PT_TEST(normal_turn__test_heuristic_explore_switch)
 {
     fresh();
     config::DEBUG = true;
+    hp::HEXPLORE = true;
     {
         auto [ct, m, body] = setup(BODY3);
         CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
