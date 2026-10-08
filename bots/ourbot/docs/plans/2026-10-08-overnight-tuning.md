@@ -107,3 +107,17 @@ death gap that why41 found, and proposes improvements. It reports only; nothing 
   higher split rate. Lab A/B (lab/tune/splitgate/REPORT.md): P1 crowd gate improved rule-1 child survival slightly
   but team deaths didn't move (held-back boxed dragons force-split instead); P2 SPLIT_MIN_LEN 6 on small maps cost
   9 dragons at r100. Neither recommended as specified.
+- **Narrowed prototypes, lab only** (lab/tune/narrow/REPORT.md, 120 games each): p1n (split gate only when the
+  parent has 2+ free sides, no young-parent clause) stops P1's leak (forced trapped split after a hold 23.6% →
+  0.8%), forced trapped splits 4.8 vs 6.6 per game *, young deaths ≤5 −3.4 per game (n.s.), ally-closed unchanged;
+  small and map-dependent, the user's call. fogn (fog < 10 tiles fails only on explore/task) has no effect: fallback
+  and probable-pearl walks take the same small fog regions a turn later.
+
+## Open for the user
+
+- Ally-closed boxes (allies in fallback closing each other's last exit) are the biggest measured excess and no
+  prototype tonight touched them.
+- The merge feeds whichever longer ally is in view, not the longest or the queen; that, not MERGE_ROUNDS, limits
+  tiebreaks 1 and 2.
+- The queen dies to rams by length 2-4 dragons in r100-350 whatever her length.
+- p1n: ladder-test or drop.
