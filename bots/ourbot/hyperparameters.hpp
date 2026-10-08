@@ -84,5 +84,8 @@ inline int TASK_PORTAL_FACTOR = 2;   // portal rule: take a crossing d steps awa
 inline int TASK_RETARGET_RADIUS = 5;   // revision 3: a walled target moves to the nearest reachable tile this close (no wrap)
 inline int TASK_RETARGETS = 1;   // revision 3: retargets per walk at most
 inline int TASK_TIME_FACTOR = 2;   // the walk ends this many times max(w, h) rounds after birth (was 1)
+// C++ only, spec 2026-10-08-queen-safety-bundle P4: the queen's 3-ply filter (module plysearch) stops and keeps her
+// move after this many nodes (ply-3 end evaluations + enemy replies enumerated) in one turn
+inline int QUEEN_PLY3_MAX_NODES = 20000;
 
 }  // namespace hp
