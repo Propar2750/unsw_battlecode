@@ -7,22 +7,22 @@
 TEST(policy_repr_matches_python) {
     CHECK_EQ(policy::NORMAL.repr(),
              std::string("Policy(name='NORMAL', may_split=True, may_trade=True, cross_unknown_portals=True, "
-                         "sprint_radius=3, cross_portals=True, explore_ally_penalty=3)"));
+                         "sprint_radius=3, cross_portals=True)"));
     CHECK_EQ(policy::QUEEN.repr(),
              std::string("Policy(name='QUEEN', may_split=True, may_trade=False, cross_unknown_portals=False, "
-                         "sprint_radius=1, cross_portals=False, explore_ally_penalty=0)"));
+                         "sprint_radius=1, cross_portals=False)"));
     // a quote in the name switches Python's repr to double quotes; negative ints print with their sign
-    policy::Policy p = policy::NORMAL._replace({{"name", std::string("it's")}, {"explore_ally_penalty", -3}});
+    policy::Policy p = policy::NORMAL._replace({{"name", std::string("it's")}, {"sprint_radius", -3}});
     CHECK_EQ(p.repr(),
              std::string("Policy(name=\"it's\", may_split=True, may_trade=True, cross_unknown_portals=True, "
-                         "sprint_radius=3, cross_portals=True, explore_ally_penalty=-3)"));
+                         "sprint_radius=-3, cross_portals=True)"));
 }
 
 TEST(policy_equal_policies_hash_equal) {
     policy::Policy copy = policy::NORMAL._replace({});
     CHECK(copy == policy::NORMAL);
     CHECK_EQ(copy.hash(), policy::NORMAL.hash());
-    policy::Policy other = policy::NORMAL._replace({{"explore_ally_penalty", 9}});
+    policy::Policy other = policy::NORMAL._replace({{"sprint_radius", 9}});
     CHECK(!(other == policy::NORMAL));
     CHECK(!(policy::QUEEN == policy::NORMAL));
     CHECK_EQ(policy::init(policy::QUEEN._values()).hash(), policy::QUEEN.hash());
