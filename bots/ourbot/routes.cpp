@@ -233,10 +233,18 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
     }
     int walks = 0;
     std::optional<Route> best;
+    // spec 2026-10-08-friendly-shared-exit: today's answer, the best by today's key (kind != FOG, score, pearls) of the
+    // routes today's loop would have looked at (today_done: today's early stop has fired). Returned when every route
+    // that passes is flagged, and named by the DEBUG SHARED line.
+    std::optional<Route> today;
+    bool today_done = false;
     const ::checks::Spec full = ::checks::full(pol);   // the queen: E4 F0 R3; a normal dragon: E1 F1 R1
     for (const auto& [est, r_, nrank_, seq] : ranked(m, *s, cands)) {
-        // a FOG best doesn't stop the search early: keep looking for a route with room until the budget runs out
-        if (walks >= max_walks || checks >= max_checks || (best && best->kind != FOG && est < best->score)) break;
+        if (walks >= max_walks || checks >= max_checks) break;
+        if (today && today->kind != FOG && est < today->score) today_done = true;   // today's loop would stop here
+        // a FOG best doesn't stop the search early: keep looking for a route with room until the budget runs out;
+        // nor does a flagged best (spec 2026-10-08-friendly-shared-exit): keep looking for an unflagged one
+        if (best && !best->shared && best->kind != FOG && est < best->score) break;
         if (seq.size() > 1) {
             const std::set<int>& ow = on_way.get(seq[0]);
             bool disjoint = true;
@@ -289,9 +297,11 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
                 continue;   // DEAD_END, and not a pocket
             }
         }
-        // (kind != FOG, score, pearls), highest wins: any ROOM or POCKET route beats any FOG route
-        if (best && !(std::make_tuple(kind != FOG, score, k) >
-                      std::make_tuple(best->kind != FOG, best->score, best->pearls)))
+        // (kind != FOG, score, pearls), highest wins: any ROOM or POCKET route beats any FOG route. Spec
+        // 2026-10-08-friendly-shared-exit: the full key is (not flagged, kind != FOG, score, pearls), the flag being
+        // this turn's plan's; while best is flagged, a route that loses on today's key still gets its turn plan
+        const auto key = std::make_tuple(kind != FOG, score, k);
+        if (best && !best->shared && !(key > std::make_tuple(best->kind != FOG, best->score, best->pearls)))
             continue;   // not better: no turn plan needed
         // This turn's sprint must pass its checks (spec 2026-10-06-sprint-checks-41 §6.1's table). Its end gets the
         // room check (full: R1, the queen's R3) on the queen's ROOM routes (S1) and on FOG routes (S10, the old FOG
@@ -312,10 +322,28 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
             }
             continue;   // skipped this turn: a poorer route may win
         }
-        best = Route(std::move(path), seq, kind, k, steps, final, score);
-        best->turn = std::move(turn);
+        const bool shared = movement::plan_shared_exit(m, body_tiles, head, turn, now, pol);
+        Route route(std::move(path), seq, kind, k, steps, final, score);
+        route.turn = std::move(turn);
+        route.shared = shared;
+        if (!today_done && (!today || key > std::make_tuple(today->kind != FOG, today->score, today->pearls)))
+            today = route;   // today's loop takes it
+        if (best && !(std::make_tuple(!shared, kind != FOG, score, k) >
+                      std::make_tuple(!best->shared, best->kind != FOG, best->score, best->pearls)))
+            continue;
+        best = std::move(route);
     }
-    return best;
+    if (best && !best->shared) {
+        if (config::DEBUG && today->shared)   // SHARED route <now> <first target x,y> skip (spec 2026-10-08)
+            ::checks::log.push_back(PyLogLine{std::string("SHARED route"), now, m.xy_str(today->targets.at(0)),
+                                              std::string("skip")});
+        return best;
+    }
+    // every route that passes is flagged (or none passes): today's answer
+    if (config::DEBUG && today)   // SHARED route <now> <first target x,y> take
+        ::checks::log.push_back(PyLogLine{std::string("SHARED route"), now, m.xy_str(today->targets.at(0)),
+                                          std::string("take")});
+    return today;
 }
 
 }  // namespace routes

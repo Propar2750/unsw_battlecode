@@ -939,3 +939,59 @@ PT_TEST(friendly_check__level2_remembered_pearl_takes_the_first_when_every_pass_
     CHECK(checks::log == (std::vector<PyLogLine>{PyLogLine{std::string("SHARED remembered"), NOW, std::string("5,14"),
                                                            std::string("take")}}));
 }
+
+// --- level 2 callers: routes::plan reranks on this turn's plan's flag (spec test 12) ---
+
+PT_TEST(friendly_check__level2_route_plan_passes_the_best_flagged_route_for_a_lower_unflagged_one)
+{
+    fresh_caches();
+    auto m = board();
+    south_shared(m);
+    auto body = ours(m, NEXT_TO_H);
+    const int a = pearl(m, 6, 6);                    // [a]: 1 pearl in 1 step, score 1; this turn's step S is flagged
+    const int b = pearl(m, 6, 3);                    // [b]: 1 in 2, score 0.5; this turn's step N ends on (6, 4): open
+    const int head = m.idx(6, 5);
+    config::DEBUG = true;
+    auto r = routes::plan(m, head, NOW, body, false, false, NORMAL);
+    // [b]'s estimate 0.5 is below [a]'s score: today's early stop would end the search there, but a flagged best
+    // never stops it, and [b] (poorer on today's key) still gets its turn plan
+    CHECK(r.has_value() && r->targets == Dirs{b} && r->first_dir == N && !r->shared && r->turn.steps == Dirs{N});
+    CHECK(checks::log == (std::vector<PyLogLine>{PyLogLine{std::string("SHARED route"), NOW, std::string("6,6"),
+                                                           std::string("skip")}}));
+    fresh_caches();
+    auto q = routes::plan(m, head, NOW, body, false, false, QUEEN);
+    CHECK(q.has_value() && q->targets == Dirs{a} && !q->shared);   // the queen: today's answer, never flagged
+    hp::FRIENDLY_CHECK = false;
+    fresh_caches();
+    auto t = routes::plan(m, head, NOW, body, false, false, NORMAL);
+    CHECK(t.has_value() && t->targets == Dirs{a} && t->first_dir == S && !t->shared);   // today's answer
+}
+
+PT_TEST(friendly_check__level2_route_plan_takes_todays_best_when_every_route_is_flagged)
+{
+    fresh_caches();
+    auto m = board();
+    south_shared(m);
+    north_shared(m);                                 // [b]'s step N onto (6, 4) is flagged as well
+    auto body = ours(m, NEXT_TO_H);
+    const int a = pearl(m, 6, 6);
+    pearl(m, 6, 3);
+    const int head = m.idx(6, 5);
+    config::DEBUG = true;
+    auto r = routes::plan(m, head, NOW, body, false, false, NORMAL);
+    CHECK(r.has_value() && r->targets == Dirs{a} && r->first_dir == S && r->shared && r->turn.steps == Dirs{S});
+    CHECK(checks::log == (std::vector<PyLogLine>{PyLogLine{std::string("SHARED route"), NOW, std::string("6,6"),
+                                                           std::string("take")}}));
+}
+
+PT_TEST(friendly_check__level2_route_flag_reads_this_turns_step_not_the_routes_end)
+{
+    // [a]'s route ends on (6, 6), the shared exit, but this turn's plan is one step (length 3: one free step) N of it
+    fresh_caches();
+    auto m = board();
+    south_shared(m);
+    auto body = ours(m, {{8, 4}, {7, 4}, {6, 4}});   // head (6, 4): S onto (6, 5), then S onto (6, 6)
+    const int a = pearl(m, 6, 6);
+    auto r = routes::plan(m, m.idx(6, 4), NOW, body, false, false, NORMAL);
+    CHECK(r.has_value() && r->targets == Dirs{a} && r->turn.steps == Dirs{S} && !r->shared);
+}
