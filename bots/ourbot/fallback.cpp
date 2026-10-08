@@ -1,8 +1,11 @@
 // Port of fallback.py. Spec docs/specs/cpp-port/fallback.md.
 #include "fallback.hpp"
 #include "checks.hpp"
+#include "enoptl.hpp"
+#include "helper.hpp"
 #include "movement.hpp"
 #include "safety.hpp"
+#include <cmath>
 
 namespace fallback {
 
@@ -32,6 +35,36 @@ std::tuple<int, int> _pick_at(const mapping::Map& m, const std::vector<int>& bod
     if (unknown >= 0) return {unknown, safety::UNCERTAIN_DEAD_END};
     return {best, best_room >= 0 ? safety::DEAD_END : -1};
 }
+
+// Two ENOPTL values within this are equal (spec 2026-10-09-enoptl-fallback §2.4 / §2.5).
+constexpr double TIE = 1e-9;
+
+// A normal dragon's fallback (spec 2026-10-09-enoptl-fallback §2.2-2.5) on its legal dirs (non-empty, heading /
+// right / left / back order). The header has the rules.
+int _normal(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now,
+            const std::vector<int>& legal, bool allow_split, const policy::Policy& pol)
+{
+    std::vector<int> dirs;                              // §2.2: portalprobe's avoid-dirs, a soft veto
+    for (int d : legal)
+        if (!safety::portal_check(d)) dirs.push_back(d);
+    if (dirs.empty()) dirs = legal;
+    std::vector<double> score;                          // §2.3: clamped ENOPTL of each step
+    double best = 0;
+    for (std::size_t i = 0; i < dirs.size(); ++i) {
+        score.push_back(enoptl::step_value(m, body_tiles, head, dirs[i], now, pol));
+        if (i == 0 || score[i] < best) best = score[i];
+    }
+    std::vector<int> tied;                              // §2.4: lowest wins, ties by today's room order
+    for (std::size_t i = 0; i < dirs.size(); ++i)
+        if (std::fabs(score[i] - best) <= TIE) tied.push_back(dirs[i]);
+    const int d = tied.size() == 1 ? tied[0] : std::get<0>(_pick(m, body_tiles, head, now, tied, pol));
+    const int child = static_cast<int>(body_tiles.size()) - 2;   // §2.5: today's split size, L - 2
+    // a split scores >= 0: with best at 0 it can't be strictly lower, so the Map copy is skipped
+    if (allow_split && child >= unswbc::Constants::MIN_SIZE && best > TIE &&
+        enoptl::split_value(m, body_tiles, child, now, pol) < best - TIE)
+        return SPLIT;
+    return d;
+}
 }  // namespace
 
 std::tuple<int, int> _pick(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now,
@@ -54,6 +87,7 @@ int fallback_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int 
     for (int d : {heading, (heading + 1) & 3, (heading + 3) & 3, (heading + 2) & 3})
         if (movement::can_move(m, head, d, now, pol)) dirs.push_back(d);
     if (dirs.empty()) return -1;
+    if (&pol != &policy::QUEEN) return _normal(m, body_tiles, head, now, dirs, avoid_heads, pol);
     if (checks::fog_ok(pol).friendly == checks::Friendly::F1) {
         const int base = head * 4;
         std::vector<int> unboxed;

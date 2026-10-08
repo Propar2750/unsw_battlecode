@@ -408,7 +408,9 @@ PT_TEST(portalprobe__test_fallback_prefers_non_portal_but_takes_it_if_only_one)
     B b = board();
     const auto tiles = body3(b.m, b.h);
     stamp_self(b.m, tiles);
-    CHECK_EQ(fallback::fallback_dir(b.m, tiles, b.h, NOW, N, true, policy::NORMAL), N);   // heading, open ground
+    // ENOPTL (spec 2026-10-09-enoptl-fallback), was N (heading, open ground): T6. N crosses the portal: T6 = 0.093 * 3
+    // = 0.279; E and W score 0, and the room order over that tie takes E.
+    CHECK_EQ(fallback::fallback_dir(b.m, tiles, b.h, NOW, N, true, policy::NORMAL), E);
     fresh();
     portalprobe::probe.avoid_dirs = {N};
     CHECK(fallback::fallback_dir(b.m, tiles, b.h, NOW, N, true, policy::NORMAL) != N);
@@ -441,7 +443,8 @@ PT_TEST(portalprobe__test_first_turn_prefers_non_portal_step_but_takes_it_if_onl
     stamp_self(b.m, tiles);
     FakeCt ct(16, 16, {5, 5}, 3, 5);
     normal_turn::execute_turn(ct, b.m, tiles_body(tiles), NOW);
-    CHECK(!ct.sent.empty() && startswith(ct.sent.back(), "MOVE N"));
+    // ENOPTL, was MOVE N: T6. The fallback's N step crosses the portal (T6 = 0.093 * 3), E scores 0: MOVE E.
+    CHECK(!ct.sent.empty() && startswith(ct.sent.back(), "MOVE E"));
     fresh();
     portalprobe::probe.avoid_dirs = {N};
     FakeCt ct2(16, 16, {5, 5}, 3, 5);

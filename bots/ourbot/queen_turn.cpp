@@ -1,6 +1,7 @@
 // Port of queen_turn.py. Spec docs/specs/cpp-port/queen_turn.md.
 #include "queen_turn.hpp"
 #include "actions.hpp"
+#include "certaintrap.hpp"
 #include "checks.hpp"
 #include "config.hpp"
 #include "defense.hpp"
@@ -174,7 +175,7 @@ std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::
         // spec 2026-10-08-queen-fallback-escape-split: a step onto a certain-death tile (R0.5 mask) takes the
         // escape split instead, with _trapped's distress call; no escape k (or no slot): she steps as before
         const int t = py_at(m.nbr, head * 4 + d);
-        if (t >= 0 && safety::certain_death(m, now)[static_cast<std::size_t>(t)]) {
+        if (t >= 0 && certaintrap::tiles(m, now)[static_cast<std::size_t>(t)]) {
             const int length = ct.get_length();   // L at turn start, for the log
             const int k = movement::escape_split(m, head, now, length);
             if (k > 0 && actions::may_split(ct, k, true)) {

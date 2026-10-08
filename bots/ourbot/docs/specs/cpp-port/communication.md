@@ -11,7 +11,7 @@ Python source: `bots/ourbot/communication.py`. C++: `cpp/communication.{hpp,cpp}
 ## Bit layout (u64)
 `type` bits 63..61 (1 QUEEN_POS .. 7 PORTAL_PROBE; 0 never sent), payload from bit 60 downward in field order, `check` = `popcount(word >> 6)` in bits 5..0.
 - 1 QUEEN_POS: x6 y6 r4(2) at shifts 55, 49, 47.
-- 2 ENEMIES: n-1 (2) at 59, three (x6,y6) slots at 53-12i / 47-12i, r4 at 21, qx 15, qy 9, qr4 7.
+- 2 ENEMIES: n-1 (2) at 59, three (x6,y6) slots at 53-12i / 47-12i, r4 at 21, qx 15, qy 9, qr4 7. (Superseded 2026-10-09, spec 2026-10-09-enoptl §8: 2 slots of (x6, y6, length5 capped at 31, sure1), n-1 >= 2 rejected; see `communication.hpp`. `reported_danger` does not read the lengths.)
 - 3 STATUS: x 55, y 49, length10 at 39 (capped 1023 on encode).
 - 4 DISTRESS: n-1 at 59, three 16-bit ids at 43-16i.
 - 5 PEARL_CLAIM: x 55, y 49.

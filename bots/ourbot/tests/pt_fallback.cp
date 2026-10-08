@@ -210,7 +210,10 @@ PT_TEST(fallback__test_fallback_takes_later_room_over_earlier_unknown)
     hp::ROOM_LENGTH_MARGIN = 0;      // room-40: else the 3-long body needs max(9, 13) = 13 tiles and west fails
     auto j = junction(10, 8, 'E');   // east: 7 tiles then fog; west: 9
     safety::clear_cache();
-    CHECK_EQ(fb(j.m, j.body, j.h, N, NORMAL), W);
+    // ENOPTL (spec 2026-10-09-enoptl-fallback), was W: T1. West's corridor ends in kelp, so the step is a certain trap
+    // (T1 = L = 3) even though its room search reaches the 9-tile goal; east ends in fog, no trap, and its room term
+    // is T3 = (3 / 3) * (1 - 7 / 9) = 0.222. The lower one wins.
+    CHECK_EQ(fb(j.m, j.body, j.h, N, NORMAL), E);
 }
 
 // --- fallback_dir: enemy heads (safety.enemy_check) ---
@@ -221,8 +224,13 @@ PT_TEST(fallback__test_clear_direction_beats_one_next_to_an_enemy_head)
     // #26: our turn-start length 7 > enemy 3
     auto l = long_open();
     enemy_head(l.m, 5, 4);   // next to N's (6, 4) and W's (5, 5); sees 4 of us
-    CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL), E);
-    CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL, false), N);
+    // ENOPTL, was E: T2 on every step, then the split. The head seen as 3 long (unsure) is next to N's and W's end:
+    // T2 = 7 - 3 = 4 each. E's end (7, 5) is 3 sprint steps away: out of reach at 3, in reach at 4 (one more than
+    // seen, weight 2/3): T2 = (7 - 4) * 2/3 = 2. The split L - 2 = 5 scores 0.1 (the 5-long child 0; the 2-long
+    // parent's room search finds its trail after 17 tiles, T3 = (2 / 3) * (1 - 17 / 20)), strictly below 2: SPLIT.
+    CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL), fallback::SPLIT);
+    // ENOPTL, was N (no enemy filter: heading first): T2. Without the split, the lowest step: E (2 < 4).
+    CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL, false), E);
 }
 
 PT_TEST(fallback__test_every_legal_direction_next_to_an_enemy_head_splits)
@@ -259,7 +267,10 @@ PT_TEST(fallback__test_short_snake_is_checked_too)
     auto l = long_open(std::vector<XY>(LONG_BODY.begin() + 4, LONG_BODY.end()));   // 3 long: no length gate
     enemy_head(l.m, 5, 4, 1, 1, 2);
     enemy_head(l.m, 7, 4, 1, 1, 2, 8);
-    CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL), fallback::SPLIT);
+    // ENOPTL, was SPLIT: the split rule's L - 2 >= MIN_SIZE gate (spec §2.5). A 3-long dragon has no split to score
+    // (its child would be 1 long; the old SPLIT was refused by may_split and the step was asked for again). Every step
+    // is next to a 2-long head: T2 = 3 - 2 = 1 each, a tie, and the room order takes N (heading, ROOM).
+    CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL), N);
 }
 
 PT_TEST(fallback__test_enemy_body_or_old_sighting_is_not_a_head_threat)
@@ -276,7 +287,10 @@ PT_TEST(fallback__test_clear_directions_all_certain_traps_split)
     auto p = pocket_beside_head();
     safety::clear_cache();
     CHECK_EQ(safety::safe_check(p.m, p.body, {p.m.idx(6, 5)}, 1, false, checks::Room::R1, NORMAL), safety::DEAD_END);
-    CHECK_EQ(fb(p.m, p.body, p.h, N, NORMAL), fallback::SPLIT);
+    // ENOPTL, was SPLIT: T2 on N against T1 on E and on the split's child. N is next to the 3-long head: T2 = 7 - 3 =
+    // 4. E's 2-tile pocket is a certain trap: T1 = 7. The split L - 2 = 5 spawns the child at the bottom of our own
+    // 1-wide column (carved along our body only): a certain trap, T1 = 5; the 2-long parent 0. 4 < 5: step N.
+    CHECK_EQ(fb(p.m, p.body, p.h, N, NORMAL), N);
     CHECK_EQ(fb(p.m, p.body, p.h, N, NORMAL, false), N);   // room up there
 }
 
@@ -286,7 +300,9 @@ PT_TEST(fallback__test_clear_unknown_no_path_is_taken_over_a_split)
     auto p = pocket_beside_head(true);
     safety::clear_cache();
     CHECK_EQ(fb(p.m, p.body, p.h, N, NORMAL), E);
-    CHECK_EQ(fb(p.m, p.body, p.h, N, NORMAL, false), N);
+    // ENOPTL, was N (no enemy filter: heading, ROOM): T2 on N against T3 on E. N is next to the 3-long head: T2 = 4.
+    // E's pocket ends in fog: no trap, 1 tile counted, T3 = (7 / 3) * (1 - 1 / 20) = 2.217. E is lower.
+    CHECK_EQ(fb(p.m, p.body, p.h, N, NORMAL, false), E);
 }
 
 PT_TEST(fallback__test_no_enemy_head_near_keeps_todays_roomiest_trap)
@@ -303,6 +319,9 @@ PT_TEST(fallback__test_no_enemy_head_near_keeps_todays_roomiest_trap)
     enemy_head(m, 0, 15);
     const int h = m.idx(10, 1);
     safety::clear_cache();
+    // ENOPTL: both steps are certain traps (T1 = 7), a tie: the room order takes W (more tiles). The split L - 2 = 5
+    // scores 7 too (the child in our own 1-wide column: T1 = 5; the 2-long parent at the junction: T1 = 2): equal is
+    // not lower, so the dragon steps (a split can't be undone).
     CHECK_EQ(fb(m, body, h, N, NORMAL), W);
     CHECK_EQ(fb(m, body, h, N, NORMAL, false), W);
 }
@@ -313,7 +332,11 @@ PT_TEST(fallback__test_unlinked_portal_is_taken_when_nothing_clear_was_checked)
     auto l = long_open();
     enemy_head(l.m, 5, 4);   // N and W next to a head
     l.m.set_edge(l.h, E, 3, 7);   // E: a portal with an unknown exit
-    CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL), E);
+    // ENOPTL, was E: T3 + T6 on E against the split. N and W: T2 = 4. E through the unknown exit: T3 = L/3 = 2.333
+    // (room 0) + T6 = 0.093 * 7 = 0.651 (a crossing) = 2.984. The split L - 2 = 5 scores 0.267 (the 2-long parent's
+    // room search ends after 12 tiles, T3 = (2 / 3) * (1 - 12 / 20); the child 0), strictly lower: SPLIT.
+    CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL), fallback::SPLIT);
+    CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL, false), E);   // without the split: the lowest step
 }
 
 PT_TEST(fallback__test_unlinked_portal_beats_a_split_when_a_checked_direction_is_a_trap)
@@ -333,4 +356,106 @@ PT_TEST(fallback__test_enemy_heads_and_no_legal_direction_is_minus_one)
     for (int d : {N, E, W}) l.m.set_edge(l.h, d, 2, -1);
     CHECK_EQ(fb(l.m, l.body, l.h, N, NORMAL), -1);
     CHECK_EQ(fb(l.m, l.body, -1, N, NORMAL), -1);
+}
+
+// --- fallback_dir, a normal dragon: ENOPTL (spec 2026-10-09-enoptl-fallback §2) ---
+
+namespace {
+// An ally head (id did) on (x, y) seen in round 1, listed in m.ally_heads as Map.update would.
+void ally_head(mapping::Map& m, int x, int y, int did = 7)
+{
+    const int i = m.idx(x, y);
+    set_occ(m, i, 0, 1, did);
+    m.ally_heads.push_back(i);
+}
+// Kelp on three sides of (x, y), leaving `open_side` open: a 1-tile dead end.
+void dead_end(mapping::Map& m, int x, int y, int open_side)
+{
+    for (int d = 0; d < 4; ++d)
+        if (d != open_side) m.set_edge(m.idx(x, y), d, 2, -1);
+}
+}  // namespace
+
+// Ties go to today's room order. Head (6, 6) facing north, 3 long. N leads into a 2-tile pocket (6, 5), (6, 4) whose
+// far edge is unseen: no trap, 1 tile counted, T3 = (3 / 3) * (1 - 1 / 20) = 0.95. E and W are open ground: 0. One
+// ally head in view and no enemy: T5 = -0.979 * 2 on every step, so all three clamp to 0. Over the tie, _pick takes
+// the first ROOM (E), not the heading's fog step.
+PT_TEST(fallback__test_enoptl_tie_at_zero_follows_the_room_order)
+{
+    auto m = blank(20, 20);
+    std::vector<XY> open_xy{{6, 5}, {6, 4}};
+    for (int x = 0; x < 20; ++x)
+        for (int y = 6; y < 20; ++y) open_xy.push_back({x, y});
+    carve(m, open_xy, {{6, 4, N}});
+    m.my_team = 0;
+    auto body = body_at(m, UP_TO_POCKET);
+    ally_head(m, 15, 15);
+    safety::clear_cache();
+    CHECK_EQ(fb(m, body, m.idx(6, 6), N, NORMAL), E);
+}
+
+// A step that boxes an ally in costs friend_loss(its length) and is taken only when every other step costs more.
+// The ally head (6, 4) (its body on (6, 3), kelp E and W) has one way out, (6, 5): our N step. An enemy head far away
+// keeps the crowd even (1 vs 1, T5 0; with the ally alone in view T5 = -1.958 would cancel the box cost).
+// Open ground: N costs friend_loss(2) = 1.021, E and W 0: E (the room order over the tie). With E and W 1-tile dead
+// ends (T1 = 3 each), N (1.021) is the lowest and is taken. 3 long: no split to score.
+PT_TEST(fallback__test_enoptl_boxing_an_ally_only_when_every_other_step_is_worse)
+{
+    auto m = see_all(blank(20, 20));
+    m.my_team = 0;
+    ally_head(m, 6, 4);
+    set_occ(m, m.idx(6, 3), 0, 0, 7);
+    m.set_edge(m.idx(6, 4), E, 2, -1);
+    m.set_edge(m.idx(6, 4), W, 2, -1);
+    enemy_head(m, 15, 15, 1, 1, 2);
+    auto body = body_at(m, UP_TO_POCKET);
+    const int h = m.idx(6, 6);
+    CHECK_EQ(fb(m, body, h, N, NORMAL), E);
+    dead_end(m, 7, 6, W);
+    dead_end(m, 5, 6, E);
+    safety::clear_cache();
+    CHECK_EQ(fb(m, body, h, N, NORMAL), N);
+}
+
+// The split L - 2 is taken only when strictly lower than the best step. test_no_enemy_head_near_keeps_todays_roomiest
+// _trap is the equal case (7 = 7: step). Here the same junction, but our body comes up a 1-wide column (10, 2..4)
+// from an open area (5..15, 5..12) where the tail lies: W and E are still certain traps (T1 = 7), the 5-long child
+// spawns in the open area (no trap, room), the 2-long parent stays at the junction (T1 = 2): the split scores 2,
+// below 7: SPLIT. Not allowed to split (avoid_heads false: normal_turn's ask when may_split says no): the best
+// step, W (a tie at 7; the room order takes the 5-tile side over the 3-tile one).
+PT_TEST(fallback__test_enoptl_split_only_when_strictly_lower)
+{
+    auto m = blank(20, 20);
+    std::vector<XY> body_xy;
+    for (int i = 0; i < 7; ++i) body_xy.push_back({10, 7 - i});   // head (10, 1) facing north into kelp
+    std::vector<XY> open_xy = body_xy;
+    for (int x = 5; x < 14; ++x) open_xy.push_back({x, 1});      // west: 5 tiles, east: 3
+    for (int x = 5; x < 16; ++x)
+        for (int y = 5; y < 13; ++y) open_xy.push_back({x, y});
+    carve(m, open_xy);
+    m.my_team = 0;
+    auto body = body_at(m, body_xy);
+    const int h = m.idx(10, 1);
+    safety::clear_cache();
+    CHECK_EQ(fb(m, body, h, N, NORMAL), fallback::SPLIT);
+    CHECK_EQ(fb(m, body, h, N, NORMAL, false), W);
+}
+
+// Portalprobe's avoid-dirs stay a soft veto: dropped while another direction is left, even when the avoided one
+// scores lowest, and kept when it is the only legal step.
+PT_TEST(fallback__test_enoptl_portal_avoid_dir_dropped_unless_alone)
+{
+    auto m = see_all(blank());
+    auto body = body_at(m, UP_TO_POCKET);
+    const int h = m.idx(6, 6);
+    portalprobe::probe.avoid_dirs = {N};
+    CHECK_EQ(fb(m, body, h, N, NORMAL), E);   // all 0: N (heading) would win
+    dead_end(m, 7, 6, W);
+    dead_end(m, 5, 6, E);
+    safety::clear_cache();
+    CHECK_EQ(fb(m, body, h, N, NORMAL), E);   // N 0, E and W certain traps (T1 = 3): N still dropped
+    m.set_edge(h, E, 2, -1);
+    m.set_edge(h, W, 2, -1);
+    safety::clear_cache();
+    CHECK_EQ(fb(m, body, h, N, NORMAL), N);   // the only legal step: kept
 }
