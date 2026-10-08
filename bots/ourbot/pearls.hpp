@@ -31,19 +31,9 @@ using PearlResult = std::optional<std::tuple<int, int, std::vector<int>>>;
 // fallback: the first fogged candidate whose turn plan passes, taken after the loop only if its first step is ROOM.
 // A candidate the first-step rule skips is never taken this turn, but its whole path is still checked and vetoed
 // as above, so every veto of the old search fires (spec §2).
-// Spec 2026-10-08-friendly-shared-exit (a soft rerank, normal dragons only: movement::plan_shared_exit is false for the
-// queen and with FRIENDLY_CHECK off): the answer is the first ROOM pass whose plan does not end in a shared last exit;
-// else the fog candidate if it is taken and not flagged; else the first flagged ROOM pass (today's answer); else the
-// fog candidate as today. So the search never answers nothing where it answered before. While a flagged ROOM pass is
-// held, later candidates set no veto (vetoes fire exactly for the candidates before today's answer), and the fog
-// candidate may come from a candidate after it (the first fog candidate whose plan passes, as today). DEBUG
-// "SHARED pearl <now> <x,y> skip|take" in checks::log: x,y = today's answer, passed over (skip) or taken (take).
 PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
                                const policy::Policy& pol, movement::TurnPlan* turn = nullptr);
 // pearls.py:162. Closest remembered pearl beyond PEARL_RADIUS: the first-step room rule, then the turn plan.
-// Spec 2026-10-08-friendly-shared-exit: the first candidate whose plan passes and does not end in a shared last exit;
-// else the first flagged pass (today's answer). No veto while a flagged pass is held. DEBUG "SHARED remembered <now>
-// <x,y> skip|take" in checks::log, as find_nearest_pearl's.
 PearlResult find_remembered_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
                                   const policy::Policy& pol, movement::TurnPlan* turn = nullptr);
 // pearls.py:226. False if find_remembered_pearl's BFS can't find a candidate.

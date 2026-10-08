@@ -9,7 +9,6 @@
 #include "portalprobe.hpp"
 #include "pyfmt.hpp"
 #include "pyutil.hpp"
-#include "safety.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -355,24 +354,6 @@ TurnPlan plan_turn(const mapping::Map& m, const std::vector<int>& body_tiles, in
     }
     plan.failed = failed;
     return plan;
-}
-
-// Spec 2026-10-08-friendly-shared-exit: the flag on this turn's move only (the plan's steps), normal dragons only.
-bool plan_shared_exit(const mapping::Map& m, const std::vector<int>& body_tiles, int head, const TurnPlan& plan,
-                      int now, const policy::Policy& pol)
-{
-    if (plan.steps.empty() || checks::fog_ok(pol).friendly != checks::Friendly::F1 || !hp::FRIENDLY_CHECK
-        || head < 0)
-        return false;
-    std::vector<int> path;                            // the plan's step tiles
-    int cur = head;
-    for (int d : plan.steps) {
-        cur = py_at(m.nbr, cur * 4 + d);
-        if (cur < 0)
-            return false;                             // an unlinked portal (the probe's blind step): no end tile
-        path.push_back(cur);
-    }
-    return safety::shared_exit(m, safety::body_after(m, body_tiles, path, now), now);
 }
 
 // Spec §5: sends only the plan's steps; one step goes out as it is (never redirected, ⚑5); an empty plan sends nothing.

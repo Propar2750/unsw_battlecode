@@ -83,13 +83,6 @@ int _rank_dist(const mapping::Map& m, const Cand& c, int head, const policy::Pol
 // "RERANK explore" in ally_log): no blacklist, its first direction not refused for the list, and a skipped kept
 // target falls through to the list; it still uses one of EXPLORE_TRIES. *turn and the target are left alone unless a
 // path is returned.
-// Spec 2026-10-08-friendly-shared-exit (a soft rerank, normal dragons only: movement::plan_shared_exit is false for
-// the queen and with FRIENDLY_CHECK off): in today's order (the kept target, then the list), the first candidate whose
-// plan passes and does not end in a shared last exit; else the first flagged pass (today's answer). So explore never
-// returns nothing where it returned a path before. Only the candidate returned is recorded as the target (and gives
-// *turn and "EXPLORE keep"). While a flagged candidate is held, a refusal sets no blacklist (blacklists exactly as
-// today) but still marks its first direction refused for the rest of the list. DEBUG "SHARED explore <round> <x,y>
-// skip|take" in ally_log, x,y = today's answer's tile: passed over for an unflagged candidate (skip) or taken (take).
 std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int heading, const policy::Policy& pol,
                                             movement::TurnPlan* turn = nullptr);

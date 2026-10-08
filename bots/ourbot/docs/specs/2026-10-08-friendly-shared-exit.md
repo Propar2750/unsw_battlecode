@@ -149,3 +149,17 @@ in pearls + tests; in routes + tests; in explore + tests. Gate: `bots/ourbot/run
 
 Out of scope: the queen, the child task and the fallback; forced shared exits (an earlier move set them up); making
 the flag strict.
+
+## Result: reverted (2026-10-08)
+
+Shipped as v45 (sub 20514, main 894b624). User after the analysis: "Revert this change ." Reverted on main; the code
+stays in tag v45.
+
+- Ladder, same 11 opponents: shared last exits made with a choice 3.56 vs 3.56 per 1000 normal turns (v44 vs v45),
+  ally-closed boxes 0.77 vs 0.80 per 100 dragon-turns. W-L 43-87 vs 17-38.
+- DEBUG re-plays (lab/ladder_review/sharedexit, 72 games each): 97 skips and 820 takes. In 8 of 9 flagged calls every
+  acceptable option shared the flagged move. After a skip the dragon died boxed within 3 rounds 0-7% of the time, after
+  a take 45-50%. 85% of the unflagged route/pearl/explore shared exits were across portals.
+- No producer got measurably worse against the v44 control (bootstrap over games; 22.2 vs 22.1 deaths per 1000 turns).
+- Adding fallback was measured and not built: about 2.4 real alternatives a game, about 1-2 dragons saved, too small
+  to show in a 60-game test. Reports: ladder_replays/20514-v45/analysis/push-and-test/report.md.
