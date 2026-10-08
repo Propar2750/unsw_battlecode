@@ -84,5 +84,15 @@ inline int TASK_TIME_FACTOR = 2;   // the walk ends this many times max(w, h) ro
 // C++ only, spec 2026-10-09-enoptl §2.2 (back from the reverted room-timed-bodies, #46): Search timed_bodies.
 // Used by certaintrap::timed only: another dragon's cell opens at depth t when now + t >= vacate + this.
 inline int BODY_VACATE_SLACK = 1;   // 1: survives one eaten pearl
+// C++ only, spec 2026-10-09-enoptl §5-7 (ENOPTL, module enoptl; nothing calls it yet). Ladder v48-v52 replays,
+// lab/enoptl_recovery/results.md.
+// R: the share of a dead dragon's ceil(L/2) dropped pearls our team eats back when it was boxed in by us (F1
+// ally-closed, n 46,211 deaths). Used by the friend term (T4: len - R * ceil(len/2)) and, per the user's round 3
+// answer ("the same as friends length factor"), by the crowd term (T5: -R * ceil(L/2)); the crowd group alone
+// measured 0.944.
+inline double ENOPTL_RECOVERY = 0.979;
+// T6 portal alphas: raw death rate before the dragon's next turn (flat in L, round 3 "go ahead with flat values").
+inline double ENOPTL_ALPHA_CROSS = 0.093;   // the move crossed a portal (76,576 turns; 0.098 at L 2-3, 0.045 at 11+)
+inline double ENOPTL_ALPHA_ADJ = 0.0137;   // else the end tile is portal-adjacent (104,001 turns; baseline 0.0077)
 
 }  // namespace hp
