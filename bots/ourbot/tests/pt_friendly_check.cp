@@ -580,14 +580,16 @@ PT_TEST(friendly_check__test_fallback_prefers_an_unflagged_step)
     auto m = board();
     cornered(m);
     auto body = ours(m, SOUTH);
-    // ENOPTL (spec 2026-10-09-enoptl-fallback), was E: T5. N (first in order) boxes the ally in: T4 = friend_loss(2)
-    // = 1.021. But that ally is the only head in view (1 ally > 0 enemies), so every step gets T5 = -0.979 * 2 =
-    // -1.958 and N, E and W all clamp to 0: a tie, and the room order takes N (heading, ROOM).
-    CHECK_EQ(fb(m, body), N);
-    CHECK_EQ(fb(m, body, false), N);
+    // ENOPTL (spec 2026-10-09-enoptl-fallback §2b): N (first in order) boxes the ally in and pays T4 =
+    // friend_loss(2) = 1.021 in full: the boxed ally is left out of the crowd count, so N's end state sees 0 allies
+    // vs 0 enemies (no T5). E and W don't box it: 1 ally > 0 enemies, T5 = -0.979 * 2 clamps their small room
+    // terms (0.133, 0.4) to 0. E wins the tie at 0 (room order).
+    CHECK_EQ(fb(m, body), E);
+    CHECK_EQ(fb(m, body, false), E);
     CHECK_EQ(fb(m, body, true, QUEEN), N);   // the queen: today's answer
     hp::FRIENDLY_CHECK = false;
-    CHECK_EQ(fb(m, body), N);
+    // ENOPTL, was N: T4. The friend term doesn't read hp::FRIENDLY_CHECK (spec 2026-10-09-enoptl §5): N still pays.
+    CHECK_EQ(fb(m, body), E);
 }
 
 PT_TEST(friendly_check__test_fallback_takes_the_flagged_step_when_it_is_the_only_legal_one)
@@ -598,7 +600,11 @@ PT_TEST(friendly_check__test_fallback_takes_the_flagged_step_when_it_is_the_only
     kelp(m, 5, 7, E);
     kelp(m, 5, 7, W);
     auto body = ours(m, SOUTH);
-    CHECK_EQ(fb(m, body), N);
+    // ENOPTL (§2b), was N: T4 against the split. N, the only legal step, pays T4 = 1.021 (the boxed ally is out of the
+    // crowd count). The split L - 2 = 2 boxes nobody in: both 2-long halves see 1 ally > 0 enemies, T5 = -0.979
+    // clamps each (T3 0.233, 0) to 0, so the split scores 0 < 1.021: SPLIT. Not allowed to split: N, still taken.
+    CHECK_EQ(fb(m, body), fallback::SPLIT);
+    CHECK_EQ(fb(m, body, false), N);
 }
 
 PT_TEST(friendly_check__test_fallback_takes_a_flagged_room_step_over_unflagged_dead_ends)
@@ -610,7 +616,11 @@ PT_TEST(friendly_check__test_fallback_takes_a_flagged_room_step_over_unflagged_d
     for (int d : {N, W, S}) kelp(m, 4, 7, d);
     auto body = ours(m, SOUTH);
     CHECK_EQ(safety::safe_check(m, body, {m.idx(6, 7)}, NOW, false, checks::Room::R1, NORMAL), safety::DEAD_END);
-    CHECK_EQ(fb(m, body), N);
+    // ENOPTL (§2b), was N: T4 against the split. N pays T4 = 1.021; E and W are certain traps (T1 = 4, with T5 -1.958:
+    // 2.042). The split boxes nobody in and both halves clamp to 0 (T5 -0.979 each): 0 < 1.021, SPLIT. Not allowed
+    // to split: N (1.021 < 2.042), the flagged room step over the dead ends.
+    CHECK_EQ(fb(m, body), fallback::SPLIT);
+    CHECK_EQ(fb(m, body, false), N);
 }
 
 PT_TEST(friendly_check__test_fallback_never_turns_a_room_step_into_a_split_because_of_the_flag)

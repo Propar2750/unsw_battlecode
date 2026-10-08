@@ -335,6 +335,31 @@ PT_TEST(enoptl__crowd_term_negative_total_clamps_to_zero)
     CHECK_NEAR(enoptl::terms(m, l4, false, NOW, NORMAL).crowd, -1.958);
 }
 
+// Spec 2026-10-09-enoptl-fallback §2b: an ally head this end state closes in is left out of the crowd count (it is
+// about to die and eats nothing). Two ally heads and one enemy head in view. Ally A (10, 10) has kelp N and S and
+// its body E (11, 10), (12, 10): its only open side is (9, 10). Ally B (2, 2) is free; the enemy (14, 14) is far.
+// End body (9, 13) (9, 12) (9, 11) (9, 10), L = 4, closes A in: T4 = friend_loss(3) = 1.042, and the crowd is
+// 1 ally (B) vs 1 enemy: T5 0. Total 1.042. An end body that leaves (9, 10) free boxes nobody: 2 allies > 1 enemy,
+// T5 = -0.979 * 2 = -1.958.
+PT_TEST(enoptl__crowd_leaves_out_an_ally_the_end_state_boxes_in)
+{
+    mapping::Map m = open_board();
+    put_part(m, 10, 10, 0, true, 7);
+    put_part(m, 11, 10, 0, false, 7);
+    put_part(m, 12, 10, 0, false, 7);
+    m.set_edge(m.idx(10, 10), N, 2, -1);
+    m.set_edge(m.idx(10, 10), S, 2, -1);
+    put_part(m, 2, 2, 0, true, 8);
+    put_part(m, 14, 14, 1, true, 20);
+    const enoptl::Terms boxing = enoptl::terms(m, tiles(m, {{9, 13}, {9, 12}, {9, 11}, {9, 10}}), false, NOW, NORMAL);
+    CHECK_NEAR(boxing.friends, 1.042);
+    CHECK_NEAR(boxing.crowd, 0);
+    CHECK_NEAR(boxing.total(), 1.042);
+    const enoptl::Terms free_ = enoptl::terms(m, tiles(m, {{9, 14}, {9, 13}, {9, 12}, {9, 11}}), false, NOW, NORMAL);
+    CHECK_NEAR(free_.friends, 0);
+    CHECK_NEAR(free_.crowd, -1.958);
+}
+
 // --- T6 portal ----------------------------------------------------------------------
 
 // A portal edge (exit unknown) on the E side of our end head: portal-adjacent, T6 = 0.0137 * L. A crossing flag

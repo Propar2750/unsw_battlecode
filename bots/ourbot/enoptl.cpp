@@ -106,7 +106,8 @@ double room_term(const mapping::Map& m, const std::vector<int>& end_body, int L,
 }
 
 // T4 (spec §5): every ally head whose open neighbours all lie in post.
-double friend_term(const mapping::Map& m, const std::set<int>& post, int now)
+// closed_heads gets the head tile of every ally closed in (T5 leaves them out, spec 2026-10-09-enoptl-fallback §2b).
+double friend_term(const mapping::Map& m, const std::set<int>& post, int now, std::set<int>& closed_heads)
 {
     double sum = 0;
     for (const auto& [h, open_] : safety::_ally_heads(m, now)) {
@@ -118,19 +119,22 @@ double friend_term(const mapping::Map& m, const std::set<int>& post, int now)
             }
         }
         if (!closed) continue;
+        closed_heads.insert(h);
         const int len = parts_in_view(m, id_of(m.occ[static_cast<std::size_t>(h)]), now);
         sum += friend_loss(std::max(len, MIN_SIZE));
     }
     return sum;
 }
 
-// T5 (spec §6): this turn's view, ally heads vs enemy heads.
-double crowd_term(const mapping::Map& m, int L, int now)
+// T5 (spec §6): this turn's view, ally heads vs enemy heads; ally heads in `boxed` (closed in by this end state,
+// from T4: about to die, they eat nothing) are left out (spec 2026-10-09-enoptl-fallback §2b).
+double crowd_term(const mapping::Map& m, int L, int now, const std::set<int>& boxed)
 {
     std::set<int> allies, enemies;
     for (int h : m.ally_heads) {
         const int v = m.occ[static_cast<std::size_t>(h)];
-        if (head_bit(v) && ((v >> 1) & 1) == m.my_team && m.last_seen[static_cast<std::size_t>(h)] == now)
+        if (head_bit(v) && ((v >> 1) & 1) == m.my_team && m.last_seen[static_cast<std::size_t>(h)] == now &&
+            boxed.count(h) == 0)
             allies.insert(h);
     }
     for (int h : m.enemy_view) {
@@ -158,8 +162,8 @@ Terms terms_on(const mapping::Map& board, const mapping::Map& m, const std::vect
     if (end_body.empty()) return out;
     const int L = static_cast<int>(end_body.size());
     const int head = end_body.back();
-    out.crowd = crowd_term(m, L, now);
-    if (head == KELP) {                                       // the move kills us
+    if (head == KELP) {                                       // the move kills us: no ally box (T4 0)
+        out.crowd = crowd_term(m, L, now, {});
         out.trap = L;
         return out;
     }
@@ -168,7 +172,9 @@ Terms terms_on(const mapping::Map& board, const mapping::Map& m, const std::vect
     std::set<int> post;
     for (int t : end_body)
         if (t >= 0) post.insert(t);
-    out.friends = friend_term(m, post, now);
+    std::set<int> boxed;                                      // ally heads T4 counts: out of T5's count
+    out.friends = friend_term(m, post, now, boxed);
+    out.crowd = crowd_term(m, L, now, boxed);
     if (head < 0) {                                           // -2: a portal with an unknown exit
         out.room = room_term(board, end_body, L, now, pol);   // negative head: (DEAD_END, 0) -> L/3
         return out;

@@ -18,7 +18,8 @@
 //   T2 enemy   the worst enemy head (spec §3): max over heads of max(0, L - est) * (1 - min(add, 3) / 3).
 //   T3 room    0 if T1 fired, else (L / 3) * (1 - min(room, T) / T), T = checks::room_tiles(checks::full(pol).room).
 //   T4 friends sum over the ally heads the end state closes in of friend_loss(friend_len) (spec §5).
-//   T5 crowd   -ENOPTL_RECOVERY * ceil(L / 2) if ally heads in view > enemy heads in view, else 0 (spec §6).
+//   T5 crowd   -ENOPTL_RECOVERY * ceil(L / 2) if ally heads in view > enemy heads in view, else 0 (spec §6); the
+//              allies T4 counts as closed in are left out (spec 2026-10-09-enoptl-fallback §2b).
 //   T6 portal  ENOPTL_ALPHA_CROSS * L if crossed_portal, else ENOPTL_ALPHA_ADJ * L if the head is portal-adjacent
 //              (safety::portal_side), else 0 (spec §7).
 #pragma once
@@ -64,8 +65,12 @@ struct Terms {
 //       with one is never closed in. Head -1: 0.
 //   T5  Ally heads (m.ally_heads, head bit, our team, last_seen == now, each tile once) vs enemy heads (m.enemy_view,
 //       head bit, last_seen == now, each once): both lists are this turn's 7x7 view round our turn-start head, and
-//       our own cells have occ 0, so our head is never counted. allies > enemies: -ENOPTL_RECOVERY * ceil(L / 2).
-//       The same for every end state of one dragon this turn but L: it moves rankings only between lengths.
+//       our own cells have occ 0, so our head is never counted. Every ally head T4 counts as closed in by this end
+//       state is left out of the ally count (spec 2026-10-09-enoptl-fallback §2b, user: "go with a)"): it is about
+//       to die, so it won't eat our pearls; the closed-in test is T4's own, computed once. allies > enemies:
+//       -ENOPTL_RECOVERY * ceil(L / 2). So a step that boxes in the only ally in view (no enemy) has no crowd term
+//       and pays T4 in full. Kelp head (-1): no T4, so no ally is left out. The same for every end state of one
+//       dragon this turn except through L and the allies it boxes in.
 //   T6  crossed_portal: ENOPTL_ALPHA_CROSS * L; else safety::portal_side(head) (false for head < 0):
 //       ENOPTL_ALPHA_ADJ * L; else 0.
 // end_body empty: all 0. L counts -1 entries; -1 entries before the head are skipped as tiles (post sets, T4).
