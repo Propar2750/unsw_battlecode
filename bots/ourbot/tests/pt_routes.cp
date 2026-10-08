@@ -906,3 +906,58 @@ PT_TEST(routes__ally_rule_never_applies_in_a_pocket)
         CHECK_EQ(r->targets.at(0), in_pocket ? north : east);
     }
 }
+
+// --- ally-rejected memory (spec 2026-10-09-ally-rejected-memory §2, §5) ---
+
+PT_TEST(routes__ally_rule_records_the_first_pearl_it_skips)
+{
+    // the board of routes__ally_rule_skips_a_route_whose_first_pearl_an_ally_is_closer_to: the skipped (5,3) is
+    // recorded with this round, the taken (8,5) is not. In a pocket the rule never skips, so nothing is recorded.
+    for (bool in_pocket : {false, true}) {
+        pt::reset();
+        mapping::Map m = make();
+        m.my_team = 0;
+        m.my_id = 7;
+        auto body = body_at(m, NORTH3);
+        const int north = put_pearl(m, 5, 3);
+        const int east = put_pearl(m, 8, 5);
+        ally_id(m, 4, 3, true, 9);
+        ally_id(m, 3, 3, false, 9);
+        auto r = routes::plan(m, m.idx(5, 5), 1, body, in_pocket, true, policy::NORMAL);
+        CHECK(r.has_value());
+        if (!r) continue;
+        CHECK_EQ(r->targets.at(0), in_pocket ? north : east);
+        CHECK_EQ(pearls::ally_rejected.contains(north), !in_pocket);
+        if (!in_pocket) CHECK_EQ(pearls::ally_rejected.get(north), 1);
+        CHECK(!pearls::ally_rejected.contains(east));
+    }
+}
+
+PT_TEST(routes__ally_rule_records_nothing_for_a_route_that_eats_three_this_turn)
+{
+    // 16 x 16, head (5,5), body straight south; pearls a (5,4), b (5,3), c (5,2). An ally head on (5,0) (id 9) is 2
+    // steps from c (we are 3) and farther from a and b: only routes that start at c meet the rule. Length 9 (3 free
+    // steps): the route to c eats a, b and c this turn, so it is kept and c is not recorded. Length 5 (2 free steps):
+    // it eats 2 this turn, the rule skips it, and c is recorded.
+    for (int length : {9, 5}) {
+        pt::reset();
+        mapping::Map m = see_all(blank(16, 16));
+        m.my_team = 0;
+        m.my_id = 7;
+        XYs xys;
+        for (int k = length - 1; k >= 0; --k) xys.push_back({5, 5 + k});   // tail first
+        auto body = body_at(m, xys);
+        ally_id(m, 5, 0, true, 9);
+        ally_id(m, 4, 0, false, 9);
+        const int a = put_pearl(m, 5, 4), b = put_pearl(m, 5, 3), c = put_pearl(m, 5, 2);
+        CHECK(pearls::ally_closer(m, m.idx(5, 5), c, 1));
+        CHECK(!pearls::ally_closer(m, m.idx(5, 5), a, 1));
+        CHECK(!pearls::ally_closer(m, m.idx(5, 5), b, 1));
+        auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL);
+        CHECK(r.has_value());
+        if (length == 9 && r) CHECK_EQ(r->now_pearls, 3);
+        CHECK_EQ(pearls::ally_rejected.contains(c), length == 5);
+        CHECK(!pearls::ally_rejected.contains(a));
+        CHECK(!pearls::ally_rejected.contains(b));
+    }
+}

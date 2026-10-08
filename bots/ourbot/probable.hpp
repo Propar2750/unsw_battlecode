@@ -24,8 +24,9 @@ inline constexpr int STALE = 2;    // rule (ii): not seen for PROBABLE_STALE_ROU
 // all in view along that axis.
 bool in_view(const mapping::Map& m, int head, int i);
 // Why i is ruled out by a list: "black" (our blacklist), "veto" (pearls::veto), "claim" (pearls::claimed),
-// or "" if none. Each list holds i through the round it maps to (>= now).
-const char* excluded(int i, int now);
+// "ally" (pearls::rejected_for_ally, spec 2026-10-09-ally-rejected-memory §3), or "" if none. The first three
+// hold i through the round they map to (>= now); "ally" holds it until we see it again.
+const char* excluded(const mapping::Map& m, int i, int now);
 // Which rule makes pearl tile i a candidate from head for a dragon of `length` (SPAWN checked first), or
 // NO_RULE. (i): 0 < next_spawn <= min(eat, now + PROBABLE_SPAWN_HORIZON), eat = now - 1 + ceil(d / free); a
 // spawn already due (next_spawn <= now) while nobody watched passes. (ii): now - last_seen >=

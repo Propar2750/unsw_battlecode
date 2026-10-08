@@ -260,8 +260,12 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
         const int now_pearls = _now_pearls(m, walked, static_cast<int>(body_tiles.size()), now);   // §3
         // an ally is closer to the first pearl: leave the route to it unless it eats 3+ pearls this turn (spec
         // 2026-10-08-ally-closer-pearl §3). Before the room check: a skipped end state is not counted in checks.
-        // Never in a pocket, as claims (amendment rule 2).
-        if (!in_pocket && now_pearls <= 2 && pearls::ally_closer(m, head, seq[0], now, pol.cross_portals)) continue;
+        // Never in a pocket, as claims (amendment rule 2). A skip is remembered for the out-of-view searches (spec
+        // 2026-10-09-ally-rejected-memory §2).
+        if (!in_pocket && now_pearls <= 2 && pearls::ally_closer(m, head, seq[0], now, pol.cross_portals)) {
+            pearls::ally_rejected.set(seq[0], now);
+            continue;
+        }
         const bool isnew = seen.count(final) == 0;   // key = tuple(final)
         if (isnew) {
             seen.insert(final);

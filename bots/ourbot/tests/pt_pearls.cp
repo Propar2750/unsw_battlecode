@@ -746,3 +746,75 @@ PT_TEST(pearls__ally_closer_only_extends_the_callers_cached_search)
     CHECK(std::equal(order.begin(), order.end(), s->order.begin()));
     for (std::size_t i = 0; i < order.size(); ++i) CHECK(s->path_tiles(order[i]) == paths[i]);
 }
+
+// --- ally-rejected memory (spec 2026-10-09-ally-rejected-memory §1, §2, §5) ---
+
+PT_TEST(pearls__ally_rejected_nearest_records_the_skipped_pearl_only)
+{
+    // the board of pearls__ally_nearer_to_the_closest_pearl_makes_us_take_the_next: (5, 3) is skipped for the ally
+    // on (4, 3) and recorded with this round; (8, 5), taken, is not recorded
+    auto [m, body, nearp, farp] = ally_board();
+    ally_at(m, 4, 3, true, 9);
+    ally_at(m, 3, 3, false, 9);
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body) == F(farp, 3, E));
+    CHECK(pearls::ally_rejected.contains(nearp) && pearls::ally_rejected.get(nearp) == 1);
+    CHECK(!pearls::ally_rejected.contains(farp));
+    CHECK(!pearls::veto.contains(nearp));
+}
+
+PT_TEST(pearls__ally_rejected_holds_until_the_tile_is_seen_again)
+{
+    // listed while the rejection round >= last_seen; seeing the tile after it lifts it; never rejected is never
+    // listed, a never-seen tile (last_seen -1) included
+    mapping::Map m = make();   // every tile last seen in round 1
+    const int p = m.idx(5, 3);
+    CHECK(!pearls::rejected_for_ally(m, p));
+    pearls::ally_rejected.set(p, 1);
+    CHECK(pearls::rejected_for_ally(m, p));   // rejected the round we saw it
+    pearls::ally_rejected.set(p, 4);
+    CHECK(pearls::rejected_for_ally(m, p));   // rejected out of view, after we last saw it
+    m.last_seen[static_cast<std::size_t>(p)] = 5;
+    CHECK(!pearls::rejected_for_ally(m, p));  // seen again since
+    const int never = m.idx(2, 2);
+    m.last_seen[static_cast<std::size_t>(never)] = -1;
+    CHECK(!pearls::rejected_for_ally(m, never));   // not get(idx, -1): -1 >= -1 would list it
+    pearls::ally_rejected.set(never, 3);
+    CHECK(pearls::rejected_for_ally(m, never));    // a rejected never-seen tile stays listed until we first see it
+}
+
+PT_TEST(pearls__ally_rejected_nearest_still_takes_a_listed_pearl_with_no_ally_closer_now)
+{
+    // nearest never reads the list (spec §3): with no ally in view it takes the listed (5, 3)
+    auto [m, body, nearp, farp] = ally_board();
+    (void)farp;
+    pearls::ally_rejected.set(nearp, 1);
+    CHECK(pearls::rejected_for_ally(m, nearp));
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body) == F(nearp, 2, N));
+}
+
+PT_TEST(pearls__ally_rejected_remembered_skips_a_listed_pearl_until_seen_again)
+{
+    // 30 x 30 seen in round 10, head (5, 5): remembered pearls (5, 25) 10 N (wraps) and (16, 5) 11 E. (5, 25),
+    // rejected in round 8 when we last saw it, is skipped for (16, 5); seen in round 10 it is taken again.
+    auto [m, body] = big(10);
+    const int north = put_pearl(m, 5, 25);
+    const int east = put_pearl(m, 16, 5);
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(north, 10, N));
+    m.last_seen[static_cast<std::size_t>(north)] = 8;
+    pearls::ally_rejected.set(north, 8);
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(east, 11, E));
+    m.last_seen[static_cast<std::size_t>(north)] = 10;
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(north, 10, N));
+}
+
+PT_TEST(pearls__ally_rejected_remembered_in_reach_leaves_out_listed_pearls)
+{
+    // the only remembered pearl (16, 5), 11 E, rejected this round: no candidate, so no BFS and no pearl
+    auto [m, body] = big(10);
+    const int p = put_pearl(m, 16, 5);
+    const int free = pathfinding::free_steps(static_cast<int>(body.size()));
+    CHECK(pearls::_remembered_in_reach(m, m.idx(5, 5), 10, free));
+    pearls::ally_rejected.set(p, 10);
+    CHECK(!pearls::_remembered_in_reach(m, m.idx(5, 5), 10, free));
+    CHECK(find_remembered_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
+}

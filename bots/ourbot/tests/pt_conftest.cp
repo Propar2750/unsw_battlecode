@@ -156,6 +156,7 @@ PT_TEST(pt_fake__reset_restores_globals)
     enemy_length::enemies.table.set(3, {1, true, 4});
     intel::claimed.set(5, 9);
     pearls::veto.set(6, 9);
+    pearls::ally_rejected.set(6, 9);
     intel::board.claims = {4};
     normal_turn::pocket_left = 2;
     portalprobe::probe.next_dir = 1;
@@ -166,6 +167,7 @@ PT_TEST(pt_fake__reset_restores_globals)
     CHECK_EQ(enemy_length::enemies.table.size(), 0u);
     CHECK_EQ(intel::claimed.size(), 0u);
     CHECK_EQ(pearls::veto.size(), 0u);
+    CHECK_EQ(pearls::ally_rejected.size(), 0u);
     CHECK(intel::board.claims.empty());
     CHECK_EQ(normal_turn::pocket_left, 0);
     CHECK_EQ(portalprobe::probe.next_dir, -1);

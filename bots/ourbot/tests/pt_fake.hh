@@ -401,6 +401,7 @@ inline void reset()
     enemy_length::enemies.table.clear();       // fresh_enemy_table
     intel::board.reset();                      // fresh_intel
     pearls::veto.clear();                      // fresh_pearl_veto
+    pearls::ally_rejected.clear();             // spec 2026-10-09-ally-rejected-memory: per dragon, like veto
     intel::claimed.clear();                    // fresh_pearl_claims (pearls::claimed is the same dict)
     portalprobe::probe.reset();                // fresh_portal_probe
     // C++ only: per-turn caches and per-process globals the Python tests got fresh or reset themselves
