@@ -63,7 +63,7 @@ Compute one flag at startup, `QUEEN = ct.get_id() <= 1`. Ids never change, so it
 | Room check verdict `UNKNOWN_NO_PATH` | walk in one step at a time | **refused** |
 | Unseen tiles in a room search (botv4 `ESCAPE_FOG_TILES`) | count as room after 8 tiles | **count as room only after `QUEEN_FOG_TILES` (25) known tiles** (decided while implementing: with no fog counted at all, the queen split on every turn at the start) |
 | Portal with an unseen exit | allowed (not fatal by itself) | **not crossed** |
-| Enemy of unsure length (`enemy_length` says "at least `n`", shown as `n+`) | treated as length `n` | treated as length `n + QUEEN_UNSURE_EXTRA` (2) |
+| Enemy of unsure length (`enemy_length` says "at least `n`", shown as `n+`) | treated as length `n` | treated as length `n + QUEEN_UNSURE_EXTRA` (4) |
 | Enemy heads to fear (`safety.enemy_check`) | only ones that see us as longer than themselves | **every enemy head that can physically reach the tile this turn, whether or not the attack is worth it to them**: trading a cheap dragon for our queen wins them the game |
 | Pearls | nearest with room | only pearls whose full path passes the strict checks above |
 
@@ -214,12 +214,12 @@ Edge cases:
   - no thought of what the trade costs them;
   - paid sprint steps count: an enemy may spend length on the way, since it dies in the trade anyway.
 
-  The only limits left are physical ones: kelp and portals (followed through `m.nbr`), dragon segments seen this round on the way, how many steps it can pay for (with an unsure length taken as minimum + `QUEEN_UNSURE_EXTRA` (2) and pearls on the way paying for steps), and `SPRINT_ATTACK_MAX_STEPS`. In the policy object this is `fear_all_enemy_heads` (QUEEN: true).
+  The only limits left are physical ones: kelp and portals (followed through `m.nbr`), dragon segments seen this round on the way, how many steps it can pay for (with an unsure length taken as minimum + 4 and pearls on the way paying for steps), and `SPRINT_ATTACK_MAX_STEPS`. In the policy object this is `fear_all_enemy_heads` (QUEEN: true).
 - **Turn order:** dragon 0 moves first in every round, and dragon 1 second.
   - Our queen as dragon 0 (team A locally; on the ladder either team can hold id 0): every other dragon moves after it, so any tile an enemy head can reach is a threat.
   - Our queen as dragon 1 (the other team): the enemy queen has already moved this round, but all the other enemies move after us.
-- **Unsure enemy length:** `enemy_length` keeps, per enemy, either an exact length or a minimum (`sure=False`, "at least `n`", written `n+`). The queen reads `n+` as `n + QUEEN_UNSURE_EXTRA` (2 since spec 2026-10-08-queen-realistic-length; was 4, the top of the "+3 to 4" guess), then makes every call with that length. A longer enemy has more free sprint steps (`ceil(L/4)`) and can pay for more steps, so this assumes the furthest reach.
-  - Example: a `2+` enemy is treated as length 4: 1 free step, and it can pay for up to 2 more steps after it.
+- **Unsure enemy length:** `enemy_length` keeps, per enemy, either an exact length or a minimum (`sure=False`, "at least `n`", written `n+`). The queen reads `n+` as `n + QUEEN_UNSURE_EXTRA` (4: the top of the "+3 to 4" guess), then makes every call with that length. A longer enemy has more free sprint steps (`ceil(L/4)`) and can pay for more steps, so this assumes the furthest reach.
+  - Example: a `2+` enemy is treated as length 6: 2 free steps, and it can pay for up to 4 more steps after them.
   - An enemy never seen before has no record. Assume `SPRINT_ATTACK_MAX_STEPS` reach for it.
 - **Our own teammates** can kill the queen too, by moving into its head. One option is that non-queen dragons never step onto a tile next to the queen's head, which they can tell by its id (0 or 1) in view. How they should treat the queen is deferred (see Deferred).
 
@@ -261,11 +261,11 @@ Locally the engine silently restarts such a process instead. The fresh process l
 |---|---|---|
 | `QUEEN_ROOM_TILES` | (to choose; above botv4's `ROOM_TILES` = 50) | Tiles the queen's strict room search must reach |
 | `QUEEN_FALLBACK_SPLIT` | 2 | Segments the queen splits off when trapped |
-| `QUEEN_UNSURE_EXTRA` | 2 | Added to an unsure enemy's minimum length (`n+` is treated as `n + 2`; 4 before spec 2026-10-08-queen-realistic-length) |
+| `QUEEN_UNSURE_EXTRA` | 4 | Added to an unsure enemy's minimum length (`n+` is treated as `n + 4`) |
 
 ## Open questions
 
-None at the moment. Both earlier questions are settled: an unsure enemy's length is its minimum + `QUEEN_UNSURE_EXTRA` (2; was 4), and the tag is the policy object.
+None at the moment. Both earlier questions are settled: an unsure enemy's length is its minimum + 4 (`QUEEN_UNSURE_EXTRA`), and the tag is the policy object.
 
 ## Deferred
 

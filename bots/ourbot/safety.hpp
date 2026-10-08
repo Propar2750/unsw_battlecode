@@ -159,9 +159,8 @@ std::set<int> reach_set(const mapping::Map& m, int h, int length, const std::set
 // No record: nullopt at E0/E1, 4 * SPRINT_ATTACK_MAX_STEPS from E2 up (every head is feared).
 std::optional<int> reach_length(const mapping::Map& m, int h, checks::Enemy level);              // safety.py:441
 // safety.py:458. True if a sonar-reported enemy tile r could see idx (wrapped Chebyshev VISION_RADIUS) and could
-// reach it (#34): idx == r, or _can_reach(m, r, idx, L, post_set, now), post_set being our body after the move and
-// L = intel::board.reported_len[i] for r = reported[i] (spec 2026-10-08-queen-realistic-length §4; no entry for i:
-// 4 * SPRINT_ATTACK_MAX_STEPS, full reach). Report age is ignored. idx < 0 or no reports: false.
+// reach it (#34): idx == r, or _can_reach(m, r, idx, 4 * SPRINT_ATTACK_MAX_STEPS, post_set, now), post_set being
+// our body after the move. Report age is ignored. idx < 0 or no reports: false.
 bool reported_danger(const mapping::Map& m, int idx, const std::set<int>& post_set, int now);
 // True if b is inside the wrapped 7x7 box around a (wrapped Chebyshev distance <= VISION_RADIUS on both axes): a
 // dragon on one could see the other. Symmetric; a == b is true. Both must be tiles (>= 0).

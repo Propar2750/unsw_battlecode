@@ -106,3 +106,10 @@ Defense (`flag_ends`) calls `reported_danger`, so it gets the new lengths too. E
 - Tests that hard-code 4 (`5 + hp::QUEEN_UNSURE_EXTRA` style) keep reading the knob; any that hard-code the number or
   `MAX_REPORTED == 3` follow the change.
 - Gate: `bots/ourbot/run_tests.sh`.
+
+## Ladder result (2026-10-08): reverted
+
+Shipped in v47 (sub 20691) together with route now-pearls ranking and ally-closer pearls. Against v46 on the same 11
+opponents (55 vs 55 games): queen dead by r100 12% → 31% map-weighted (p .03; raw 12 → 18), head-on deaths by r100
+8 → 16, queen length at r200 12.0 → 8.8 (p .05). Not proven to be this change (confounded, map mix), so it was
+reverted for v48 to test v47 without it. Analysis: `ladder_replays/20691-v47/analysis/push-and-test/per-change.md`.

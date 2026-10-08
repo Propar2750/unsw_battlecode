@@ -35,8 +35,6 @@ template <class T> T dec(u64 w)
 }
 QueenT queen_t(u64 w) { auto m = dec<comm::QueenPosMsg>(w); return {m.x, m.y, m.r4}; }
 EnemiesT enemies_t(u64 w) { auto m = dec<comm::EnemiesMsg>(w); return {m.xys, m.r4, m.qx, m.qy, m.qr4}; }
-using Lens = std::vector<std::pair<int, bool>>;   // spec 2026-10-08-queen-realistic-length §2: (length, sure) per slot
-Lens lens_t(u64 w) { return dec<comm::EnemiesMsg>(w).lens; }
 StatusT status_t(u64 w) { auto m = dec<comm::StatusMsg>(w); return {m.x, m.y, m.length}; }
 using DistressT = std::tuple<int, int, int, int>;
 DistressT distress_t(u64 w) { auto m = dec<comm::DistressMsg>(w); return {m.id, m.qx, m.qy, m.side}; }
@@ -78,79 +76,44 @@ PT_TEST(communication__test_status_round_trips_and_caps_length)
     CHECK_EQ(status_t(comm::encode_status(7, 9, 5000)), (StatusT{7, 9, 1023}));
 }
 
-// spec 2026-10-08-queen-realistic-length §2: 2 slots (was 3), each with its (length, sure)
-PT_TEST(communication__test_enemies_round_trip_one_to_two_with_the_queen_part)
+PT_TEST(communication__test_enemies_round_trip_one_to_three_with_the_queen_part)
 {
-    const XYs xys{{0, 0}, {63, 63}};
-    const Lens lens{{31, true}, {0, false}};
+    const XYs xys{{0, 0}, {63, 63}, {12, 34}};
     const XYs queens{{0, 0}, {63, 63}, {63, 0}, {0, 63}, {17, 40}};
-    for (int n = 1; n < 3; ++n)
+    for (int n = 1; n < 4; ++n)
         for (auto [qx, qy] : queens)
             for (int r = 0; r < 4; ++r)          // every enemy r4 and every queen r4
                 for (int qr = 0; qr < 4; ++qr) {
                     XYs head(xys.begin(), xys.begin() + n);
-                    Lens hl(lens.begin(), lens.begin() + n);
-                    u64 w = comm::encode_enemies(head, 100 + r, qx, qy, 200 + qr, hl);
+                    u64 w = comm::encode_enemies(head, 100 + r, qx, qy, 200 + qr);
                     CHECK_EQ(enemies_t(w), (EnemiesT{head, r, qx, qy, qr}));
-                    CHECK_EQ(lens_t(w), hl);
                 }
 }
 
-// spec 2026-10-08-queen-realistic-length §2: every (length, sure) pair in either slot comes back as sent
-PT_TEST(communication__test_enemies_lengths_and_sure_round_trip_per_slot)
-{
-    for (int a = 0; a < 32; ++a)
-        for (bool sa : {false, true})
-            for (auto [b, sb] : Lens{{0, false}, {31, true}, {2, true}, {5, false}}) {
-                const u64 w = comm::encode_enemies({{12, 34}, {56, 7}}, 1, 9, 8, 2, {{a, sa}, {b, sb}});
-                CHECK_EQ(lens_t(w), (Lens{{a, sa}, {b, sb}}));
-                CHECK_EQ(enemies_t(w), (EnemiesT{XYs{{12, 34}, {56, 7}}, 1, 9, 8, 2}));
-            }
-}
-
-PT_TEST(communication__test_enemies_length_is_capped_at_31)
-{
-    CHECK_EQ(comm::MAX_REPORTED_LENGTH, 31);
-    CHECK_EQ(lens_t(comm::encode_enemies({{1, 2}, {3, 4}}, 0, 5, 6, 0, {{32, true}, {500, false}})),
-             (Lens{{31, true}, {31, false}}));
-}
-
-PT_TEST(communication__test_enemies_slot_without_a_length_sends_zero_unsure)
-{
-    CHECK_EQ(lens_t(comm::encode_enemies({{1, 2}, {3, 4}}, 0, 5, 6, 0)), (Lens{{0, false}, {0, false}}));
-    CHECK_EQ(lens_t(comm::encode_enemies({{1, 2}, {3, 4}}, 0, 5, 6, 0, {{7, true}})), (Lens{{7, true}, {0, false}}));
-}
-
-PT_TEST(communication__test_enemies_more_than_two_packs_the_first_two)
+PT_TEST(communication__test_enemies_more_than_three_packs_the_first_three)
 {
     const XYs xys{{1, 1}, {2, 2}, {3, 3}, {4, 4}, {5, 5}};
-    CHECK_EQ(comm::MAX_REPORTED, 2);
-    const u64 w = comm::encode_enemies(xys, 0, 9, 8, 1, {{3, true}, {4, false}, {5, true}});
-    CHECK_EQ(enemies_t(w), (EnemiesT{XYs(xys.begin(), xys.begin() + 2), 0, 9, 8, 1}));
-    CHECK_EQ(lens_t(w), (Lens{{3, true}, {4, false}}));
+    CHECK_EQ(comm::MAX_REPORTED, 3);
+    CHECK_EQ(enemies_t(comm::encode_enemies(xys, 0, 9, 8, 1)), (EnemiesT{XYs(xys.begin(), xys.begin() + 3), 0, 9, 8, 1}));
 }
 
-PT_TEST(communication__test_enemies_with_three_or_four_entries_is_rejected)
+PT_TEST(communication__test_enemies_with_four_entries_is_rejected)
 {
-    for (u64 c : {u64{2}, u64{3}}) {   // n-1 = 2 or 3: only 2 slots exist
-        u64 w = (u64{static_cast<u64>(comm::TYPE_ENEMIES)} << 60) | (c << 58) | (ONE << 52);
-        CHECK(rejected(w | comm::checksum(w)));
-        w = (comm::encode_enemies({{1, 2}}, 0, 3, 4, 0, {{5, true}}) & ~(u64{3} << 58)) | (c << 58);   // n-1 forced
-        w = (w & ~u64{0x3F}) | static_cast<u64>(comm::checksum(w));
-        CHECK(rejected(w));
-    }
+    u64 w = (u64{static_cast<u64>(comm::TYPE_ENEMIES)} << 60) | (u64{3} << 58) | (ONE << 52);   // n-1 = 3: only 3 slots exist
+    CHECK(rejected(w | comm::checksum(w)));
+    w = comm::encode_enemies({{1, 2}}, 0, 3, 4, 0) | (u64{3} << 58);   // a real word with n-1 forced to 3
+    w = (w & ~u64{0x3F}) | static_cast<u64>(comm::checksum(w));
+    CHECK(rejected(w));
 }
 
 PT_TEST(communication__test_enemies_queen_part_does_not_spill_into_the_enemy_part)
 {
-    auto a = dec<comm::EnemiesMsg>(comm::encode_enemies({{5, 6}, {7, 8}}, 1, 0, 0, 0, {{2, false}, {3, true}}));
-    auto b = dec<comm::EnemiesMsg>(comm::encode_enemies({{5, 6}, {7, 8}}, 1, 63, 63, 3, {{2, false}, {3, true}}));
+    auto a = dec<comm::EnemiesMsg>(comm::encode_enemies({{5, 6}, {7, 8}}, 1, 0, 0, 0));
+    auto b = dec<comm::EnemiesMsg>(comm::encode_enemies({{5, 6}, {7, 8}}, 1, 63, 63, 3));
     CHECK_EQ(a.xys, (XYs{{5, 6}, {7, 8}}));
     CHECK_EQ(a.r4, 1);
     CHECK_EQ(b.xys, (XYs{{5, 6}, {7, 8}}));
     CHECK_EQ(b.r4, 1);
-    CHECK_EQ(a.lens, (Lens{{2, false}, {3, true}}));   // spec 2026-10-08-queen-realistic-length §2
-    CHECK_EQ(b.lens, (Lens{{2, false}, {3, true}}));
 }
 
 // Spec 2026-10-07-queen-room-tiers-distress A1 (C++ only): one id, the queen's head and the side.
@@ -436,31 +399,14 @@ PT_TEST(communication__test_type_is_four_bits_and_task_is_eight)
     }
 }
 
-// spec 2026-10-08-queen-realistic-length §2: 2 + 2 * 18 + 2 + 14 = 54
-PT_TEST(communication__test_enemies_with_two_tiles_and_max_fields_uses_all_54_payload_bits)
+PT_TEST(communication__test_enemies_with_three_tiles_and_max_fields_uses_all_54_payload_bits)
 {
-    const u64 w = comm::encode_enemies({{63, 63}, {63, 63}}, 3, 63, 63, 3, {{31, true}, {31, true}});
-    // n-1 = 1 is 0b01: payload bit 59 clear, bit 58 set; every other payload bit (57..6) is set
-    CHECK_EQ(w >> 59 & 1, u64{0});
-    CHECK_EQ(w >> 58 & 1, u64{1});
+    const u64 w = comm::encode_enemies({{63, 63}, {63, 63}, {63, 63}}, 3, 63, 63, 3);
+    // n-1 = 2 is 0b10: payload bit 59 set, bit 58 clear; every other payload bit (57..6) is set
+    CHECK_EQ(w >> 59 & 1, u64{1});
+    CHECK_EQ(w >> 58 & 1, u64{0});
     CHECK_EQ(w >> 6 & ((ONE << 52) - 1), (ONE << 52) - 1);
-    CHECK_EQ(enemies_t(w), (EnemiesT{XYs{{63, 63}, {63, 63}}, 3, 63, 63, 3}));
-    CHECK_EQ(lens_t(w), (Lens{{31, true}, {31, true}}));
-}
-
-// spec 2026-10-08-queen-realistic-length §2: slot i is x 57-18i, y 51-18i, length 45-18i (5 bits), sure 40-18i
-PT_TEST(communication__test_enemies_slot_layout)
-{
-    const u64 w = comm::encode_enemies({{0b101010, 0b010101}, {0b110011, 0b001100}}, 0, 0, 0, 0,
-                                       {{0b10110, true}, {0b01001, false}});
-    CHECK_EQ(w >> 52 & 0x3F, u64{0b101010});
-    CHECK_EQ(w >> 46 & 0x3F, u64{0b010101});
-    CHECK_EQ(w >> 41 & 0x1F, u64{0b10110});
-    CHECK_EQ(w >> 40 & 1, u64{1});
-    CHECK_EQ(w >> 34 & 0x3F, u64{0b110011});
-    CHECK_EQ(w >> 28 & 0x3F, u64{0b001100});
-    CHECK_EQ(w >> 23 & 0x1F, u64{0b01001});
-    CHECK_EQ(w >> 22 & 1, u64{0});
+    CHECK_EQ(enemies_t(w), (EnemiesT{XYs{{63, 63}, {63, 63}, {63, 63}}, 3, 63, 63, 3}));
 }
 
 PT_TEST(communication__test_task_round_trips_with_and_without_a_target)

@@ -69,7 +69,7 @@ PT_TEST(defendqueen__test_no_trade_when_the_enemy_cannot_reach_her)
 
 PT_TEST(defendqueen__test_unsure_length_counts_as_a_threat)
 {
-    auto [ct, m, body] = setup(NEXT_TO_US, {{9, {false, 2}}});   // "at least 2": 2 + QUEEN_UNSURE_EXTRA (2) for the queen
+    auto [ct, m, body] = setup(NEXT_TO_US, {{9, {false, 2}}});   // "at least 2": 2 + 4 for the queen
     CHECK(defendqueen::defend(ct, m, body, NOW) == true);
     CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
 }

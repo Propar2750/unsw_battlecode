@@ -243,11 +243,9 @@ std::pair<mapping::Map, V> _fog_strip(int n)
 
 // --- reported_danger ---
 
-// reported_len is left empty: every report gets the full-reach fallback (spec 2026-10-08-queen-realistic-length §4)
 void _reported(const mapping::Map& m, const XYs& xys)
 {
     intel::board.reported.clear();
-    intel::board.reported_len.clear();
     for (auto [x, y] : xys) intel::board.reported.push_back(m.idx(x, y));
 }
 }  // namespace
@@ -1358,44 +1356,6 @@ PT_TEST(safety__test_reported_danger_wraps_round_the_map)
     CHECK(!safety::reported_danger(m, m.idx(1, 18), {}, 1));
     CHECK(safety::reported_danger(m, m.idx(1, 19), {}, 1));    // dx = 3, dy = 2 across the edges: 5 steps
     CHECK(!safety::reported_danger(m, m.idx(2, 18), {}, 1));   // dx = 4 across the edge
-}
-
-// spec 2026-10-08-queen-realistic-length §4: a report's reach length comes from reported_len. Length 2/3/4 reach
-// 1/2/3 steps on open ground (ceil(L/4) free steps, then 1 segment per step while length > 2).
-PT_TEST(safety__test_reported_danger_uses_the_reported_length)
-{
-    mapping::Map m(20, 20);
-    _reported(m, {{10, 10}});
-    const int three = m.idx(13, 10), two = m.idx(12, 10), one = m.idx(11, 10);   // 3, 2, 1 steps east
-    CHECK(safety::reported_danger(m, three, {}, 1));                  // no reported_len: full reach, as before
-    intel::board.reported_len = {2};
-    CHECK(!safety::reported_danger(m, three, {}, 1));                 // length 2: 1 step
-    CHECK(!safety::reported_danger(m, two, {}, 1));
-    CHECK(safety::reported_danger(m, one, {}, 1));
-    CHECK(safety::reported_danger(m, m.idx(10, 10), {}, 1));          // its own tile: always
-    intel::board.reported_len = {3};
-    CHECK(!safety::reported_danger(m, three, {}, 1));                 // length 3: 2 steps
-    CHECK(safety::reported_danger(m, two, {}, 1));
-    intel::board.reported_len = {4};
-    CHECK(safety::reported_danger(m, three, {}, 1));                  // length 4: 3 steps
-    CHECK(!safety::reported_danger(m, m.idx(13, 11), {}, 1));         // 4 steps
-    intel::board.reported_len = {2 + hp::QUEEN_UNSURE_EXTRA};         // unsure 2 (2 + 2): 3 steps
-    CHECK(safety::reported_danger(m, three, {}, 1));
-}
-
-// spec 2026-10-08-queen-realistic-length §4: reported_len[i] belongs to reported[i]; a report past the end of
-// reported_len gets the full-reach fallback
-PT_TEST(safety__test_reported_danger_length_per_report_and_fallback_past_the_end)
-{
-    mapping::Map m(20, 20);
-    _reported(m, {{10, 10}, {16, 10}});
-    const int idx = m.idx(13, 10);                                    // 3 steps from either report
-    intel::board.reported_len = {2, 2};
-    CHECK(!safety::reported_danger(m, idx, {}, 1));
-    intel::board.reported_len = {2, 4};
-    CHECK(safety::reported_danger(m, idx, {}, 1));                    // the second one reaches
-    intel::board.reported_len = {2};
-    CHECK(safety::reported_danger(m, idx, {}, 1));                    // the second one: no entry, full reach
 }
 
 PT_TEST(safety__test_reported_danger_no_reports_or_unknown_tile)
