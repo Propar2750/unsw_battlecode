@@ -72,4 +72,11 @@ now+2..now+4.
   `parent`, `first` (and so `path()` / `path_tiles()`) can differ.
 - Cached Searches resume at a layer boundary (max_dist break or a finished layer after found), so relaxation is never
   cut mid-layer.
-- Not weighted: VirtualBody searches (attacking, routes.cpp:151), known_only searches, `astar`, `astar_toward`.
+- Not weighted: VirtualBody searches (attacking.cpp:33, attacking.cpp:209, routes.cpp:151), known_only searches,
+  `astar`, `astar_toward`. Weighted although in attacking: `chase_path` (attacking.cpp:286) uses the real-body cached
+  bfs(), so the chase path gets the tiebreak too.
+- Cross gap: on a cached weighted Search, a later run's `cross` is never asked about edges out of a layer remainder
+  finished after a find (an unweighted run would ask on resume). No bot caller passes a cross to a weighted Search.
+- `order` / `queue` right after a mid-layer find already hold the rest of that layer (the sequence later queries see is
+  unchanged). This re-baselined 53 of 300 rows of tests/search_run_table.inc; tools/cppport/gen_search_run_table.py
+  (the Python port's reference) no longer reproduces those rows.
