@@ -788,3 +788,154 @@ PT_TEST(friendly_check__level2_plan_shared_exit_reads_the_sprints_end_not_its_fi
     CHECK(!pse(m, body, head, {W}));                 // (6, 5) has (6, 4) and more open
     CHECK(pse(m, body, head, {W, S}));               // the sprint's end is the shared exit
 }
+
+// --- level 2 callers: the pearl searches rerank on the flag (spec tests 10, 11) ---
+
+namespace {
+
+// Our body (8, 5), (7, 5), (6, 5), head (6, 5) (length 3: one free step), next to H (two_exit_ally) whose east (6, 5)
+// it holds. Kelp on (6, 6)'s east and south: a step S onto (6, 6) leaves us (5, 6) alone, H's only exit: flagged.
+const XYs NEXT_TO_H = {{8, 5}, {7, 5}, {6, 5}};
+void south_shared(mapping::Map& m)
+{
+    two_exit_ally(m);
+    kelp(m, 6, 6, E);
+    kelp(m, 6, 6, S);
+}
+
+// A second ally H2 on (5, 3), its body on (5, 2), kelp on its west: (6, 3) is its only exit (H's body on (5, 4) is its
+// south). Kelp on (6, 4)'s east: a step N onto (6, 4) leaves us (6, 3) alone: flagged too.
+void north_shared(mapping::Map& m)
+{
+    put(m, 5, 3, 0, 1, 5);
+    put(m, 5, 2, 0, 0, 5);
+    kelp(m, 5, 3, W);
+    kelp(m, 6, 4, E);
+}
+
+// A 1-tile dead end on (4, 8) (open only to the north) with a pearl: its whole path is DEAD_END, so the nearest
+// search vetoes it when it gets that far.
+int dead_end_pearl(mapping::Map& m)
+{
+    kelp(m, 4, 8, E);
+    kelp(m, 4, 8, S);
+    kelp(m, 4, 8, W);
+    return pearl(m, 4, 8);
+}
+
+PD nearest(const mapping::Map& m, const std::vector<int>& body, const policy::Policy& pol = NORMAL)
+{
+    fresh_caches();
+    return first_dir(pearls::find_nearest_pearl(m, m.idx(6, 5), NOW, body, pol));
+}
+
+PD remembered(const mapping::Map& m, const std::vector<int>& body)
+{
+    fresh_caches();
+    return first_dir(pearls::find_remembered_pearl(m, m.idx(6, 5), NOW, body, NORMAL));
+}
+
+}  // namespace
+
+PT_TEST(friendly_check__level2_nearest_pearl_passes_a_flagged_pearl_for_an_unflagged_one)
+{
+    fresh_caches();
+    auto m = board();
+    south_shared(m);
+    auto body = ours(m, NEXT_TO_H);
+    const int nearp = pearl(m, 6, 6);                // 1 step S: eating there leaves us (5, 6) alone
+    const int far = pearl(m, 6, 3);                  // 2 steps N: this turn's step ends on (6, 4), open N and E
+    config::DEBUG = true;
+    CHECK(nearest(m, body) == PD(std::pair<int, int>{far, N}));
+    CHECK(checks::log == (std::vector<PyLogLine>{PyLogLine{std::string("SHARED pearl"), NOW, std::string("6,6"),
+                                                           std::string("skip")}}));
+    CHECK(nearest(m, body, QUEEN) == PD(std::pair<int, int>{nearp, S}));   // the queen: today's answer
+    hp::FRIENDLY_CHECK = false;
+    CHECK(nearest(m, body) == PD(std::pair<int, int>{nearp, S}));          // today's answer
+}
+
+PT_TEST(friendly_check__level2_nearest_pearl_takes_the_first_when_every_pass_is_flagged_and_vetoes_nothing_after_it)
+{
+    fresh_caches();
+    auto m = board();
+    south_shared(m);
+    north_shared(m);
+    auto body = ours(m, NEXT_TO_H);
+    const int nearp = pearl(m, 6, 6);
+    pearl(m, 6, 3);                                  // its step N onto (6, 4) is flagged as well
+    const int dead = dead_end_pearl(m);              // 5 steps by (6, 6), (5, 6): after today's answer
+    config::DEBUG = true;
+    pearls::veto.clear();
+    movement::TurnPlan turn;
+    fresh_caches();
+    auto got = pearls::find_nearest_pearl(m, m.idx(6, 5), NOW, body, NORMAL, &turn);
+    CHECK(first_dir(got) == PD(std::pair<int, int>{nearp, S}));   // today's answer, with its plan
+    CHECK(turn.steps == Dirs{S});
+    CHECK(checks::log == (std::vector<PyLogLine>{PyLogLine{std::string("SHARED pearl"), NOW, std::string("6,6"),
+                                                           std::string("take")}}));
+    CHECK(!pearls::veto.contains(dead));             // looked at past today's answer: no veto
+    // without the two passes the search gets to the dead end and vetoes it, as today
+    for (int x : {m.idx(6, 6), m.idx(6, 3)}) {
+        m.pearl[static_cast<std::size_t>(x)] = 0;
+        m.pearl_tiles.erase(x);
+    }
+    CHECK(nearest(m, body) == std::nullopt);
+    CHECK(pearls::veto.contains(dead));
+}
+
+PT_TEST(friendly_check__level2_nearest_pearl_an_unflagged_fog_pearl_beats_a_flagged_room_pearl)
+{
+    fresh_caches();
+    auto m = board();
+    south_shared(m);
+    auto body = ours(m, NEXT_TO_H);
+    const int nearp = pearl(m, 6, 6);
+    // a fog pearl 3 steps N at the end of a corridor (6, 3), (6, 2) walled by kelp, (6, 2)'s north edge never seen:
+    // its end state is fog. Our step N onto (6, 4) has room (the first step is ROOM) and no shared exit (N and E open)
+    const int fogp = pearl(m, 6, 2);
+    for (int y : {2, 3}) {
+        kelp(m, 6, y, E);
+        kelp(m, 6, y, W);
+    }
+    m.set_edge(m.idx(6, 2), N, 0, -1);
+    fresh_caches();
+    const auto [code, count] = safety::_safety(
+        m, safety::body_after(m, body, tiles(m, {{6, 4}, {6, 3}, {6, 2}}), NOW), {}, NOW, false, checks::Room::R1,
+        NORMAL);
+    (void)count;
+    CHECK_EQ(code, safety::UNCERTAIN_DEAD_END);
+    CHECK(nearest(m, body) == PD(std::pair<int, int>{fogp, N}));
+    hp::FRIENDLY_CHECK = false;
+    CHECK(nearest(m, body) == PD(std::pair<int, int>{nearp, S}));   // today: the ROOM pass first
+}
+
+PT_TEST(friendly_check__level2_remembered_pearl_passes_a_flagged_pearl_for_an_unflagged_one)
+{
+    fresh_caches();
+    auto m = board(24, 24);
+    south_shared(m);
+    auto body = ours(m, NEXT_TO_H);
+    const int p1 = pearl(m, 5, 14);                  // 10 steps, by S onto (6, 6): flagged
+    const int p2 = pearl(m, 6, 18);                  // 11 steps, by N (round the torus)
+    config::DEBUG = true;
+    CHECK(remembered(m, body) == PD(std::pair<int, int>{p2, N}));
+    CHECK(checks::log == (std::vector<PyLogLine>{PyLogLine{std::string("SHARED remembered"), NOW, std::string("5,14"),
+                                                           std::string("skip")}}));
+    hp::FRIENDLY_CHECK = false;
+    CHECK(remembered(m, body) == PD(std::pair<int, int>{p1, S}));   // today's answer
+}
+
+PT_TEST(friendly_check__level2_remembered_pearl_takes_the_first_when_every_pass_is_flagged)
+{
+    fresh_caches();
+    auto m = board(24, 24);
+    south_shared(m);
+    north_shared(m);
+    auto body = ours(m, NEXT_TO_H);
+    const int p1 = pearl(m, 5, 14);
+    pearl(m, 6, 18);
+    config::DEBUG = true;
+    CHECK(remembered(m, body) == PD(std::pair<int, int>{p1, S}));
+    CHECK(checks::log == (std::vector<PyLogLine>{PyLogLine{std::string("SHARED remembered"), NOW, std::string("5,14"),
+                                                           std::string("take")}}));
+}
