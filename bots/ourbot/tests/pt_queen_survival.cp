@@ -572,7 +572,9 @@ PT_TEST(queen_survival__test_the_queen_never_takes_a_ring_step)
 
 PT_TEST(queen_survival__test_normal_first_turn_keeps_off_the_ring)
 {
-    // #9: no special first turn; the normal chain on the same board (her head 2 north of ours).
+    // #9: no special first turn; the normal chain on the same board (her head 2 north of ours). The old explore
+    // (HEXPLORE off) steps E; the heuristic one W (below).
+    hp::HEXPLORE = false;
     {
         // control: the same board without her (no ring), the heading step N is taken
         IntelSetup c(RNOW, NORMAL);
@@ -584,9 +586,20 @@ PT_TEST(queen_survival__test_normal_first_turn_keeps_off_the_ring)
     fresh_board();
     IntelSetup s(RNOW, NORMAL, {}, {{{{10, 8}, {11, 8}}, 0}});
     CHECK(s.m.reserved.count(s.m.idx(10, 9)) == 1);
-    const std::string what = normal_turn::execute_turn(s.ct, s.m, s.body, RNOW);
-    CHECK_EQ(what, std::string("explore"));
-    CHECK_EQ(s.ct.sent, (Strs{"MOVE E"}));
+    {
+        const std::string what = normal_turn::execute_turn(s.ct, s.m, s.body, RNOW);
+        CHECK_EQ(what, std::string("explore"));
+        CHECK_EQ(s.ct.sent, (Strs{"MOVE E"}));
+    }
+    // Spec 2026-10-09-heuristic-explore (HEXPLORE on): the ring tile (10, 9) is reserved, so the search never enters
+    // it. The best end state is a window corner (33 new tiles, progress 3), and no path can start N: the step taken
+    // is W, off the ring.
+    actions::take();
+    fresh_board();
+    hp::HEXPLORE = true;
+    IntelSetup h(RNOW, NORMAL, {}, {{{{10, 8}, {11, 8}}, 0}});
+    CHECK_EQ(normal_turn::execute_turn(h.ct, h.m, h.body, RNOW), std::string("explore"));
+    CHECK_EQ(h.ct.sent, (Strs{"MOVE W"}));
 }
 
 // --- §4 trap_class --------------------------------------------------------------

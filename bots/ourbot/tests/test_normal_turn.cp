@@ -87,7 +87,7 @@ selfbody::SelfBody self_of(const mapping::Map& m)
 }
 // Saves and restores the globals these tests change.
 struct Saved {
-    bool debug = config::DEBUG, claims = hp::PEARL_CLAIMS, claim_all = hp::POCKET_CLAIM_ALL;
+    bool debug = config::DEBUG, claims = hp::PEARL_CLAIMS, claim_all = hp::POCKET_CLAIM_ALL, hexplore = hp::HEXPLORE;
     int pocket = normal_turn::pocket_left, checks = routes::checks, fails = routes::escape_fails;
     bool no_pearl = routes::no_pearl;
     std::vector<int> claims_v = intel::board.claims;
@@ -97,6 +97,7 @@ struct Saved {
         config::DEBUG = debug;
         hp::PEARL_CLAIMS = claims;
         hp::POCKET_CLAIM_ALL = claim_all;
+        hp::HEXPLORE = hexplore;
         normal_turn::pocket_left = pocket;
         routes::checks = checks;
         routes::escape_fails = fails;
@@ -136,6 +137,7 @@ TEST(normal_turn_portal_yield_debug_lines)
 TEST(normal_turn_execute_turn_prints_and_empties_the_explore_ally_log)
 {
     Saved saved;
+    hp::HEXPLORE = false;   // explorer::ally_log is the old explore's (spec 2026-10-09-heuristic-explore: the A/B switch)
     for (bool debug : {true, false}) {
         config::DEBUG = debug;
         mapping::Map m = board();
