@@ -122,6 +122,39 @@ sprint once vacated; an enemy reply that rams one of our other dragons is just a
 adjacent to her head at turn start (ply-2 RAM must catch it); a length-2 queen (no paid steps anywhere);
 queen with unknown tail tiles (-1) in her body.
 
+## Implementation notes (2026-10-08, from the implementation; readings of ambiguous points)
+
+- **P1.** `QUEEN_UNSURE_EXTRA` is read by `safety::reach_length` (E2+): enemy_check E2+, defense `flag_ends`,
+  `defendqueen`. intel.cpp's sonar code does not read it directly.
+- **P2 premise.** For today's producers the change is behaviour-neutral: `plan_turn` already passes `before` = her
+  body after k-1 steps, so `final_body(before, {end})` == `after` (free steps only). The 16 "one-step body" flags in
+  lab/queendiag came from the diagnostic calling `enemy_check` with her start body. The helper matters for paid paths
+  (P3, P4). Only change for an existing caller: distress (E1) now walls with its own `body_after` (probable_pearl on the
+  end) instead of `m.pearl` on the end.
+- **P2 helper** is `safety::sprint_body` (next to `final_body` / `body_after`, where the body simulations live). Its
+  pearl is `m.pearl`, eaten once per tile per path. `enemy_check` / `enemy_check_pre` take an optional trailing
+  `const std::vector<int>* post_body`; the cache key gets a `post` flag.
+- **P3.** `defense::sprint_ends(..., paid_max)` generalises `end_tiles` (= `sprint_ends(..., 0)`); `paid_ends` =
+  its paths with 1-2 paid steps. Every live free end dead -> defense still passes as today (no paid ends built).
+  `paid_ends=` in the DEFENSE line counts the paid ends the BFS built, before the dead / flag drops (0 when not built).
+  `checked=` counts the ends of the last `choose` (free + kept paid ends). Paid ends outside an enemy head's 7x7 box
+  are unflagged (defense-r05's box rule), so they can win over flagged free ends that only a full-reach head reaches.
+- **P4 fail reason ILLEGAL** (not in the spec's format): her sent path is itself illegal / fatal on the known board
+  (e.g. the trapped ladder's deliberate ram into an adjacent head). Candidates are still tried; usually `none`.
+- **P4 gate** also skips a sent move whose step has no known tile (nbr < 0, e.g. an unknown portal exit): nothing
+  printed.
+- **P4 candidates** reuse `defense::sprint_ends(..., 2)`. Her four neighbours are always inside her 7x7 view and portal
+  edges are skipped, so "fog allowed on the first step" never differs from end_tiles' rule.
+- **P4 ranking** mirrors defense: `code == ROOM ? 0 : -reached` (a ROOM search stops early).
+- **P4 ply 3** takes the first path per end tile (BFS order), as end_tiles; another path to the same tile is not tried.
+  Room is a plain flood (no portal edges) through tiles that are neither obstacles nor her body after ply 3.
+- **P4 enemy bodies**: walked from each head as enemy_length does; `reach length - seen chain` unknown (-1) tail
+  segments go in front, so a reply frees its seen tiles only once those are paid for. A reply may end by ramming one of
+  our heads (spec edge case); the enemy then counts as standing on its reply body (the dead dragons are not removed).
+- **P4 cost**: a terrain-only reach superset per head skips exact reach searches for far ends; ply-3 paths that worked
+  are re-tried first on later replies. Native -O2 timing on synthetic crowded boards: ~0.2-0.6 us per node, so the
+  20000-node cap is roughly 4-12 ms native; typical keep turns use 30-300 nodes. Sandboxed CPU points not measured.
+
 ## Tests (run_tests.sh is the gate)
 
 - pt tests for each part in the matching pt_<module>.cp: P1 reach_length unsure +2; P2 the helper (pearl, paid
