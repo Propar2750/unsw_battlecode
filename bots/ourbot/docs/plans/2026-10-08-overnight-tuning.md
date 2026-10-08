@@ -113,6 +113,12 @@ death gap that why41 found, and proposes improvements. It reports only; nothing 
   small and map-dependent, the user's call. fogn (fog < 10 tiles fails only on explore/task) has no effect: fallback
   and probable-pearl walks take the same small fog regions a turn later.
 
+- **v44 batches 1-3 (v42 bot code, 110 same-opponent games, 61 reaching r425)** shrink merge 50's gain: r425+ W-L
+  30-31 (49%); spawned pearls eaten r425-500 89 vs v40's 61 (v42: 111); total length at r500 100 vs 84; longest
+  non-queen 30.6 vs 30.9; we were eliminated after r450 in 3 of 61 (v40 1 of 52). Pooled merge 50 (v42 + v44):
+  r425+ 52-49 (51%) vs v40 22-30 (42%). Still kept: it eats more and costs nothing measurable, but the W-L gain is
+  smaller and not significant. Tables: lab/tune/merge50_analysis/tables_same10_v44.md.
+
 ## Open for the user
 
 - Ally-closed boxes (allies in fallback closing each other's last exit) are the biggest measured excess and no
