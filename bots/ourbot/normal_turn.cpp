@@ -229,7 +229,7 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
         if (hp::EXPLORE) {
             const auto p = explorer::explore_dir(m, tiles, head, now, heading, POL, &plan);
             if (config::DEBUG) {
-                for (const PyLogLine& line : explorer::ally_log) _print_log(line);   // EXPLORE ...
+                for (const PyLogLine& line : explorer::ally_log) _print_log(line);   // EXPLORE ally ...
                 explorer::ally_log.clear();
             }
             if (p.has_value()) {

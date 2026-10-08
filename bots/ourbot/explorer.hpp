@@ -16,8 +16,7 @@ namespace explorer {
 
 inline std::vector<PyLogLine> ally_log;   // explorer.py:26: DEBUG lines normal_turn prints and empties
                                           // (also EXPLORE black, spec 2026-10-05-explore-target; RERANK explore,
-                                          // spec 2026-10-06-sprint-checks-41 §11; EXPLORE enemy, spec
-                                          // 2026-10-08-explore-enemy-pull §7)
+                                          // spec 2026-10-06-sprint-checks-41 §11)
 
 // explorer.py:96: (distance, first step, tile reached, crossing dir or -1)
 using Cand = std::tuple<int, int, int, int>;
@@ -69,17 +68,9 @@ int _refusal(const mapping::Map& m, const std::vector<int>& body_tiles, int head
 // EXPLORE_RADIUS if it stopped before the target. A tile index outside m (a test's other Map) is none.
 std::optional<Cand> _kept_target(const mapping::Map& m, std::shared_ptr<pathfinding::Search>& s, int head, int now,
                                  const policy::Policy& pol);
-// Spec 2026-10-08-explore-enemy-pull §2: every tile i with m.is_enemy(i, now, 0) (an enemy head or body seen this
-// round; older sightings don't count), in index order; empty when pol.explore_enemy_pull is off. The pull is active
-// for an explore_dir call when this is not empty.
-std::vector<int> _enemy_tiles(const mapping::Map& m, int now, const policy::Policy& pol);
-// §3: enemy_d(c), the wrapped Chebyshev distance (intel::_cheb) from c's tile (std::get<2>: for a crossing, the tile
-// the unknown portal is on) to the nearest of enemies; by grid position, so an enemy past a portal pulls by where it
-// is, not by path. INT_MAX when enemies is empty.
-int _enemy_d(const mapping::Map& m, const Cand& c, const std::vector<int>& enemies);
-// §5: the sticky comparison's value of c: enemy_d(c) when enemies is not empty (the pull is active), else its
-// distance.
-int _rank_dist(const mapping::Map& m, const Cand& c, const std::vector<int>& enemies);
+// _sort's distance key of c: its distance, plus pol.explore_ally_penalty when some ally head (not our queen) is
+// strictly nearer its tile than our head by Chebyshev distance. The head-tile crossing is never penalised.
+int _rank_dist(const mapping::Map& m, const Cand& c, int head, const policy::Policy& pol);
 
 // explorer.py:29. The whole path of directions, or nullopt (Python None). Spec 2026-10-05-explore-target: blacklisted
 // keys are never collected; last round's target (_kept_target) is tried before the sorted list unless the best
@@ -92,21 +83,10 @@ int _rank_dist(const mapping::Map& m, const Cand& c, const std::vector<int>& ene
 // "RERANK explore" in ally_log): no blacklist, its first direction not refused for the list, and a skipped kept
 // target falls through to the list; it still uses one of EXPLORE_TRIES. *turn and the target are left alone unless a
 // path is returned.
-// Spec 2026-10-08-explore-enemy-pull: the enemy tiles (_enemy_tiles) are found once per call. With the pull active
-// (pol.explore_enemy_pull and an enemy tile this round) collection does not stop at EXPLORE_TRIES: every
-// non-blacklisted candidate within EXPLORE_RADIUS is collected and _sort puts the ones nearest an enemy first, however
-// far from us (up to EXPLORE_RADIUS); the kept target is dropped when the best candidate is EXPLORE_STICKY_MARGIN
-// tiles closer to an enemy (also when last round had no enemy in view). Still only the first EXPLORE_TRIES are
-// tried, with the same refusal and plan checks, so a dragon whose tries all lie on the enemy side can return nullopt.
-// Pull off (the queen, no enemy in view): collection stops at EXPLORE_TRIES and the order is (dist, heading).
 std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int heading, const policy::Policy& pol,
                                             movement::TurnPlan* turn = nullptr);
-// explorer.py:136. Sorts cands in place, stable: by (distance, first step != heading) when enemies is empty; else
-// (spec 2026-10-08-explore-enemy-pull §3, option D) by (enemy_d, distance, first step != heading), the candidate
-// nearest an enemy first whatever our own distance to it. With enemies, under DEBUG, logs "EXPLORE enemy <now>
-// <old x,y> -> <new x,y>" in ally_log when the first candidate differs from the (distance, heading) order's first
-// (the first of equals there). Empty cands: nothing.
-void _sort(const mapping::Map& m, std::vector<Cand>& cands, int now, int heading, const std::vector<int>& enemies);
+// explorer.py:136. Sorts cands in place.
+void _sort(const mapping::Map& m, std::vector<Cand>& cands, int head, int now, int heading, const policy::Policy& pol);
 
 }  // namespace explorer
