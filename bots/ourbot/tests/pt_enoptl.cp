@@ -417,6 +417,99 @@ PT_TEST(enoptl__split_has_no_portal_term)
     CHECK_NEAR(enoptl::split_value(m, body, 2, NOW, NORMAL), 2);   // child T1 only; parent 0
 }
 
+// --- split: each half sees the other as an ally body (spec 2026-10-09-enoptl-fallback §3) --------------------
+
+namespace {
+// 16x16 carved out of kelp: a 1-wide corridor (1..8, 5) into an open area (9..13, 2..8), and a niche (2..4, 4) above
+// the corridor's west end. Our body, tail first, (2, 5) (2, 4) (3, 4) (4, 4) (4, 5) (5, 5) (6, 5): L = 7, head
+// (6, 5) facing east. Split k = 2: the child (2, 4) -> (2, 5), head on our old tail (2, 5), its neck up in the
+// niche; its only way out is east along the corridor, through (3, 5), which the parent (3, 4) (4, 4) (4, 5) (5, 5)
+// (6, 5) seals: (3, 5) touches the parent's tail (3, 4) (segment 0) and (4, 5) (segment 2). The parent's head
+// (6, 5) has the corridor east and the area ahead: room, no trap, value 0.
+struct Sealed {
+    mapping::Map m;
+    std::vector<int> body, child;
+};
+Sealed sealed_child()
+{
+    fresh_board();
+    mapping::Map m = blank(16, 16, NOW);
+    m.my_team = 0;
+    std::vector<XY> open;
+    for (int x = 1; x <= 8; ++x) open.push_back({x, 5});
+    for (int x = 2; x <= 4; ++x) open.push_back({x, 4});
+    for (int x = 9; x <= 13; ++x)
+        for (int y = 2; y <= 8; ++y) open.push_back({x, y});
+    carve(m, open);
+    std::vector<int> body = tiles(m, {{2, 5}, {2, 4}, {3, 4}, {4, 4}, {4, 5}, {5, 5}, {6, 5}});
+    std::vector<int> child = tiles(m, {{2, 4}, {2, 5}});
+    return {std::move(m), std::move(body), std::move(child)};
+}
+}  // namespace
+
+// The room count stops at the other half. Scored alone on m (the old rule: the parent's tiles are our own, open),
+// the child's room search reaches (3, 5), (1, 5), (3, 4), (4, 5), (4, 4), then the child's neck (2, 4) at depth 3
+// with a step to spare (the trail rule): ROOM after 6 tiles, T3 = (2 / 3) * (1 - 6 / 20) = 7/15 (T3 counts tiles,
+// whatever the code). Seen by the child as an ally body, the parent walls (3, 4) and (4, 5) (untimed): the search
+// reaches (3, 5) and (1, 5) only (the neck (2, 4) is still under the child at depth 1 and is never tried again):
+// 2 tiles, T3 = (2 / 3) * (1 - 2 / 20) = 0.6. No trap (next test). The parent scores 0 either way: split = 0.6.
+PT_TEST(enoptl__split_room_stops_at_the_other_half)
+{
+    Sealed s = sealed_child();
+    const enoptl::Terms alone = enoptl::terms(s.m, s.child, false, NOW, NORMAL);
+    CHECK_NEAR(alone.trap, 0);
+    CHECK_NEAR(alone.room, 7.0 / 15);
+    CHECK_NEAR(alone.total(), 7.0 / 15);
+    CHECK_NEAR(enoptl::split_value(s.m, s.body, 2, NOW, NORMAL), 0.6);
+}
+
+// A child spawned into a pocket sealed only by the parent's body: the parent's tail timer decides. The child reaches
+// the parent's tail (3, 4) (segment 0, vacate NOW + 1) at depth 2, through its own neck (our body is transparent),
+// and its segment j at depth j + 2 along the body. BODY_VACATE_SLACK 1 opens segment j at depth j + 2: in time, the
+// child follows the parent's trail out, no trap (split 0.6, the room term of the test above). Slack 2 opens it at
+// j + 3: (3, 4) is tried at depth 2 from (2, 4) and (3, 5) and never again, (4, 5) (segment 2) at depth 2 from
+// (3, 5) only, so nothing past (3, 5) is reached and the peel kills (1, 5), (3, 5), then the head: a certain trap,
+// T1 = 2 (it was not: scored alone on m the child is no trap at either slack).
+PT_TEST(enoptl__split_child_sealed_by_parent_tail_timer)
+{
+    Sealed s = sealed_child();
+    CHECK_NEAR(enoptl::split_value(s.m, s.body, 2, NOW, NORMAL), 0.6);   // slack 1: opens in time
+    hp::BODY_VACATE_SLACK = 2;
+    fresh_board();
+    CHECK_NEAR(enoptl::split_value(s.m, s.body, 2, NOW, NORMAL), 2);     // slack 2: opens too late, trap
+    CHECK_NEAR(enoptl::terms(s.m, s.child, false, NOW, NORMAL).trap, 0);
+}
+
+// split_value scores on a copy of m with every Map-keyed cache moved aside: afterwards the caches are exactly as
+// before (same keyed Map, same entries), a check on m gives the same answer as before the call, and the copy's room
+// result (2 tiles for the child) never answers for m (6 tiles, 7/15, for the child alone), nor m's for the copy.
+PT_TEST(enoptl__split_value_leaves_caches_clean)
+{
+    Sealed s = sealed_child();
+    const int head = s.m.idx(6, 5);
+    // empty caches stay empty: no pointer to the copy is left behind
+    CHECK_NEAR(enoptl::split_value(s.m, s.body, 2, NOW, NORMAL), 0.6);
+    CHECK(safety::_safety_m == nullptr);
+    CHECK_EQ(safety::_safety_cache.size(), std::size_t{0});
+    CHECK(pathfinding::_cache_m == nullptr);
+    // filled caches come back as they were
+    const double step = enoptl::step_value(s.m, s.body, head, E, NOW, NORMAL);
+    const double alone = enoptl::value(s.m, s.child, false, NOW, NORMAL);   // the child's room on m: cached
+    pathfinding::bfs(s.m, head, NOW);
+    const std::size_t safety_n = safety::_safety_cache.size();
+    const std::size_t bfs_n = pathfinding::_cache.size();
+    CHECK(safety_n > 0);
+    CHECK_NEAR(enoptl::split_value(s.m, s.body, 2, NOW, NORMAL), 0.6);      // m's cached child room not used
+    CHECK(safety::_safety_m == &s.m);
+    CHECK(safety::_safety_now == NOW);
+    CHECK_EQ(safety::_safety_cache.size(), safety_n);
+    CHECK(pathfinding::_cache_m == &s.m);
+    CHECK_EQ(pathfinding::_cache.size(), bfs_n);
+    CHECK_NEAR(enoptl::step_value(s.m, s.body, head, E, NOW, NORMAL), step);
+    CHECK_NEAR(enoptl::value(s.m, s.child, false, NOW, NORMAL), alone);     // not the copy's 2 tiles
+    CHECK_NEAR(alone, 7.0 / 15);
+}
+
 // --- edge cases ---------------------------------------------------------------------
 
 // Nothing to score: an empty end body, an unknown head in step_value, a direction out of range, an empty body.

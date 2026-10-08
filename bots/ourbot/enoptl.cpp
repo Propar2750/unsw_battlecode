@@ -9,7 +9,9 @@
 #include "safety.hpp"
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <set>
+#include <type_traits>
 #include <utility>
 
 namespace enoptl {
@@ -143,8 +145,14 @@ double crowd_term(const mapping::Map& m, int L, int now)
 
 double Terms::total() const { return trap + enemy + room + friends + crowd + portal; }
 
-Terms terms(const mapping::Map& m, const std::vector<int>& end_body, bool crossed_portal, int now,
-            const policy::Policy& pol)
+namespace {
+
+// terms() on two boards: `board` for what other dragons' bodies block (T1's timed reach, T2's enemy reach, T3's room
+// search), `m` for the rest (T4's ally boxes, T5's view counts, T6's portal sides). terms() passes m twice;
+// split_value passes a copy of m with the other half labelled as an ally body as `board` (spec
+// 2026-10-09-enoptl-fallback §3: the friend term is not extended, so T4 stays on m).
+Terms terms_on(const mapping::Map& board, const mapping::Map& m, const std::vector<int>& end_body,
+               bool crossed_portal, int now, const policy::Policy& pol)
 {
     Terms out;
     if (end_body.empty()) return out;
@@ -162,13 +170,97 @@ Terms terms(const mapping::Map& m, const std::vector<int>& end_body, bool crosse
         if (t >= 0) post.insert(t);
     out.friends = friend_term(m, post, now);
     if (head < 0) {                                           // -2: a portal with an unknown exit
-        out.room = room_term(m, end_body, L, now, pol);       // negative head: (DEAD_END, 0) -> L/3
+        out.room = room_term(board, end_body, L, now, pol);   // negative head: (DEAD_END, 0) -> L/3
         return out;
     }
-    if (certaintrap::timed(m, end_body, now)) out.trap = L;
-    else out.room = room_term(m, end_body, L, now, pol);
-    out.enemy = enemy_term(m, head, post, L, now, &pol == &policy::QUEEN);
+    if (certaintrap::timed(board, end_body, now)) out.trap = L;
+    else out.room = room_term(board, end_body, L, now, pol);
+    out.enemy = enemy_term(board, head, post, L, now, &pol == &policy::QUEEN);
     return out;
+}
+
+// Every per-turn cache keyed on a Map's address that the scoring can touch (safety's room / escape, enemy and
+// friendly caches; pathfinding's bfs cache), moved aside for the life of the stash: they start empty (keyed on no
+// Map), and on destruction whatever was filled meanwhile (the copy's results) is dropped and the real Map's caches
+// come back exactly as they were. Only safety's room cache is filled today (T3's safety::_raw); the others are
+// stashed so that a scoring change can't leak a copy's result. pearls' ally_closer cache (pearls.cpp, file-local)
+// is not reachable from here and nothing in the scoring calls it.
+class CacheStash {
+public:
+    CacheStash() { swap_all(); }
+    ~CacheStash() { swap_all(); }
+    CacheStash(const CacheStash&) = delete;
+    CacheStash& operator=(const CacheStash&) = delete;
+
+private:
+    void swap_all()
+    {
+        std::swap(safety_cache_, safety::_safety_cache);
+        std::swap(safety_m_, safety::_safety_m);
+        std::swap(safety_now_, safety::_safety_now);
+        std::swap(enemy_cache_, safety::_enemy_cache);
+        std::swap(enemy_m_, safety::_enemy_m);
+        std::swap(enemy_now_, safety::_enemy_now);
+        std::swap(friendly_cache_, safety::_friendly_cache);
+        std::swap(friendly_heads_, safety::_friendly_heads);
+        std::swap(friendly_m_, safety::_friendly_m);
+        std::swap(friendly_now_, safety::_friendly_now);
+        std::swap(bfs_cache_, pathfinding::_cache);
+        std::swap(bfs_m_, pathfinding::_cache_m);
+        std::swap(bfs_now_, pathfinding::_cache_now);
+    }
+    std::remove_reference_t<decltype(safety::_safety_cache)> safety_cache_;
+    const mapping::Map* safety_m_ = nullptr;
+    std::optional<int> safety_now_;
+    std::remove_reference_t<decltype(safety::_enemy_cache)> enemy_cache_;
+    const mapping::Map* enemy_m_ = nullptr;
+    std::optional<int> enemy_now_;
+    std::remove_reference_t<decltype(safety::_friendly_cache)> friendly_cache_;
+    std::remove_reference_t<decltype(safety::_friendly_heads)> friendly_heads_;
+    const mapping::Map* friendly_m_ = nullptr;
+    std::optional<int> friendly_now_;
+    std::remove_reference_t<decltype(pathfinding::_cache)> bfs_cache_;
+    const mapping::Map* bfs_m_ = nullptr;
+    std::optional<int> bfs_now_;
+};
+
+// Labels `body` (tail first) on board as one ally dragon seen this round (spec 2026-10-09-enoptl-fallback §3): occ
+// with our team and id, the head bit on body.back(), last_seen now, and segment j from the tail vacate now + j + 1
+// (bodytrack's rule for a confirmed tail) with vacate_id our id. -1 entries are skipped (they keep their place in
+// the count). Not added to board.ally_heads: T4 / T5 read the real Map.
+void label(mapping::Map& board, const std::vector<int>& body, int now)
+{
+    const std::size_t n = body.size();
+    for (std::size_t j = 0; j < n; ++j) {
+        const int t = body[j];
+        if (t < 0) continue;
+        const std::size_t ti = static_cast<std::size_t>(t);
+        board.occ[ti] = static_cast<int>(mapping::pack_occ(board.my_team, j + 1 == n ? 1 : 0, 0, board.my_id));
+        board.last_seen[ti] = now;
+        board.vacate[ti] = now + static_cast<int>(j) + 1;
+        board.vacate_id[ti] = board.my_id;
+    }
+}
+
+// Undoes label(): body's tiles get m's occ / last_seen / vacate / vacate_id back.
+void unlabel(mapping::Map& board, const mapping::Map& m, const std::vector<int>& body)
+{
+    for (int t : body) {
+        if (t < 0) continue;
+        const std::size_t ti = static_cast<std::size_t>(t);
+        board.occ[ti] = m.occ[ti];
+        board.last_seen[ti] = m.last_seen[ti];
+        board.vacate[ti] = m.vacate[ti];
+        board.vacate_id[ti] = m.vacate_id[ti];
+    }
+}
+
+}  // namespace
+
+Terms terms(const mapping::Map& m, const std::vector<int>& end_body, bool crossed_portal, int now,
+            const policy::Policy& pol)
+{
+    return terms_on(m, m, end_body, crossed_portal, now, pol);
 }
 
 double value(const mapping::Map& m, const std::vector<int>& end_body, bool crossed_portal, int now,
@@ -196,13 +288,21 @@ double split_value(const mapping::Map& m, const std::vector<int>& tiles, int k, 
     const std::size_t ku = static_cast<std::size_t>(k);
     const std::vector<int> child(tiles.rbegin() + static_cast<std::ptrdiff_t>(L - k), tiles.rend());
     const std::vector<int> parent(tiles.begin() + static_cast<std::ptrdiff_t>(ku), tiles.end());
+    // spec 2026-10-09-enoptl-fallback §3: each half is scored on a copy of m where the other half is an ally body
+    mapping::Map board = m;
+    const CacheStash stash;                                   // declared after board: restored before board dies
     auto part = [&](const std::vector<int>& body) -> double {
         if (body.back() < 0) return 0;                        // unknown head: nothing to score
-        Terms t = terms(m, body, false, now, pol);
+        Terms t = terms_on(board, m, body, false, now, pol);
         t.portal = 0;                                         // neither part moves
         return std::max(0.0, t.total());
     };
-    return part(child) + part(parent);
+    label(board, parent, now);
+    const double c = part(child);
+    unlabel(board, m, parent);
+    label(board, child, now);
+    const double p = part(parent);
+    return c + p;
 }
 
 double friend_loss(int length)

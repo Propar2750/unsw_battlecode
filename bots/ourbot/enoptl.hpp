@@ -1,7 +1,7 @@
 // ENOPTL, the expected number of pearls to lose: a score for one end state of a move or a split. Spec
 // docs/specs/2026-10-09-enoptl.md (round 3 answers are the latest decisions). Nothing in the bot calls it yet: the
 // user decides later where it plugs in. Read-only: it writes no state (the room search fills safety's per-turn
-// cache, as every room check does).
+// cache, as every room check does; split_value leaves every cache as it found it).
 //
 // An end state is our body at the end of the turn, tail first, head last (as checks::checks' `after`), and L = its
 // size (every entry, -1 ones included: a -1 is a segment whose tile we don't know, but it still counts). The head
@@ -89,11 +89,33 @@ double step_value(const mapping::Map& m, const std::vector<int>& body, int head,
 // The split by k (spec §1, "Split by k"), tiles = our body tail first, L = its size. Child (length k): its spawn
 // body, our last k segments reversed, head on our old tail: tail first [tiles[k-1], ..., tiles[0]]. Parent (L - k):
 // tiles[k..L-1], head unchanged. Returns max(0, child) + max(0, parent), each with T6 = 0 (neither moves) and
-// crossed_portal false. Each part is scored alone: the other part's tiles are our own cells (occ 0), so they are
-// open to its trap check, room search and enemy reach, and an ally closed in only by the two bodies together is
-// not counted. k outside [MIN_SIZE, L - MIN_SIZE] (the engine would refuse it): 0; that covers tiles empty too.
-// A part whose head is unknown (-1: the child's when tiles[0] is -1, the parent's when tiles.back() is) scores 0
-// (nothing to score, as an unknown head in step_value), not kelp.
+// crossed_portal false. k outside [MIN_SIZE, L - MIN_SIZE] (the engine would refuse it): 0; that covers tiles empty
+// too. A part whose head is unknown (-1: the child's when tiles[0] is -1, the parent's when tiles.back() is) scores
+// 0 (nothing to score, as an unknown head in step_value), not kelp.
+// Each half sees the other as an ally body (spec 2026-10-09-enoptl-fallback §3, user answer 6):
+//   T1  the other half's tiles block the timed trap check, segment j from its tail (tail 0) opening at depth t once
+//       now + t >= now + j + 1 + hp::BODY_VACATE_SLACK (bodytrack's rule for a confirmed tail).
+//   T2  they block enemy sprints (safety::reach_steps), as any dragon seen this round.
+//   T3  they block the room search (untimed), as any dragon seen this round.
+//   T4, T5  not extended: read on the real Map (an ally closed in only by both halves together still isn't
+//       counted; the other half is not an extra ally head in view).
+// Approach: a copy of m (one per call), the other half labelled on it as one ally dragon of our team and id seen
+// this round (occ with the head bit on its head, last_seen = now, vacate / vacate_id as above; not added to
+// ally_heads); T1 / T2 / T3 read the copy, T4 / T5 / T6 read m. The copy is labelled with the parent to score the
+// child, then the parent's tiles get m's values back and the child is labelled to score the parent.
+// Caches: every per-turn cache keyed on a Map's address that the scoring can reach (safety's room / escape, enemy
+// and friendly caches, pathfinding's bfs cache) is moved aside for the call and put back after it (swap in, swap
+// out): the copy's searches start from empty caches, so a copy at a reused address never reads an earlier
+// result; the copy's results are dropped when the call ends; and the real Map's caches come back exactly as they
+// were (no entry lost or added, the same keyed Map and round), so a later check on m answers as if split_value had
+// never run. Only safety's room cache is filled today (T3).
+// Behaviour of the timing: the scored half reaches the other half's segment j along the body, through its own
+// transparent tiles, at depth >= j + 2, exactly when slack 1 opens it. So with hp::BODY_VACATE_SLACK 1 and an
+// unbroken body (consecutive tiles adjacent, none -1) every cell of the other half is still reached, as when it was
+// our own open cell, so T1 seals nothing off that the old rule didn't. T1 can still change through depths (a tile
+// reached later than before tries another dragon's timed cell beyond it later). The room search (T3) and the enemy reach (T2) are
+// where the other half mostly shows. With a slack of 2 or more, the other half's tail opens one depth after a
+// 2-long child in a 1-wide corridor tries it, and the BFS doesn't wait (certaintrap::timed's known limit): trap.
 double split_value(const mapping::Map& m, const std::vector<int>& tiles, int k, int now,
                    const policy::Policy& pol);
 
