@@ -38,7 +38,7 @@ Edge cases, same as before since nothing in the code moves:
 
 ### Queen sprint radius 2
 
-`movement::plan_steps` stage A stops a multi-step sprint before any step whose tile is more than `r` wrapped Chebyshev
+`movement::plan_turn` stage A stops a multi-step sprint before any step whose tile is more than `r` wrapped Chebyshev
 tiles from the turn's start head (`bubble` is on whenever `r < VISION_RADIUS = 3`). With `r = 2` the queen may sprint
 up to 2 tiles away from where she started (a 5x5 bubble, was 3x3), so a turn can now hold 2 straight steps, or 3+ steps
 that bend back inside the 5x5. Steps are still capped by `free_steps(L)` and every other stage-A/stage-B check (fog,
