@@ -47,7 +47,11 @@ void _claim_route(const routes::Route& r);
 // normal_turn.py:415. ct.get_unit_count() < unit_limit - 1: the last slot is the queen's
 // (docs/specs/2026-10-04-queen-slot.md).
 bool _below_limit(unswbc::Controller& ct);
-// normal_turn.py:423. Step 5.
+// normal_turn.py:423. Step 5. fallback::fallback_dir (ENOPTL for a normal dragon, spec 2026-10-09-enoptl-fallback):
+// a direction -> step it ("fallback"); SPLIT (the L - 2 split scores strictly below every step) -> split off
+// ct.get_length() - 2 if actions::may_split ("split"), else fallback_dir again with avoid_heads false, which never
+// splits: the lowest-ENOPTL step of the first call (the steps are scored a second time); -1 (no legal step) ->
+// _trapped.
 std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
                       int now, int heading);
 // normal_turn.py:440. movement::trapped, logged under DEBUG.

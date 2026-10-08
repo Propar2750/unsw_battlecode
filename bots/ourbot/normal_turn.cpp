@@ -316,6 +316,7 @@ std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::
             actions::split(ct, child);
             return "split";
         }
+        // spec 2026-10-09-enoptl-fallback §2.5: no split allowed, so the best step (avoid_heads false never splits)
         d = fallback::fallback_dir(m, tiles, head, now, heading, false, POL);
     }
     if (d >= 0) {

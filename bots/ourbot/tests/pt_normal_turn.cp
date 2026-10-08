@@ -14,6 +14,7 @@
 #include "config.hpp"
 #include "distress.hpp"
 #include "enemy_length.hpp"
+#include "fallback.hpp"
 #include "hyperparameters.hpp"
 #include "intel.hpp"
 #include "mapping.hpp"
@@ -1440,4 +1441,38 @@ PT_TEST(normal_turn__test_child_without_e_in_view_plays_normally)
     auto& [ct, m, body] = s;
     childtask::heard_order = childtask::Order{NOW - 1, m.idx(10, 8), 7};   // last round's order: ignored
     CHECK(normal_turn::execute_turn(ct, m, body, NOW) != "attack-tail-order");
+}
+
+// --- _fallback (spec 2026-10-09-enoptl-fallback §2.5): SPLIT if may_split, else the best step
+
+namespace {
+// BENT5 (head (10, 10) facing north, every tile in view) with N (10, 9) and E (11, 10) 1-tile dead ends and W a
+// 2-tile one (9, 10), (8, 10): every step is a certain trap (T1 = 5), a tie the room order breaks to W (the most
+// tiles). The split L - 2 = 3: the child spawns on our old tail (9, 13), next to fog (no trap, a little room); the
+// 2-long parent stays at the head, trapped (T1 = 2): below 5, so fallback_dir says SPLIT.
+const std::set<XYD> BOXED_HEAD{{10, 9, 0}, {10, 9, 1}, {10, 9, 3}, {11, 10, 0}, {11, 10, 1}, {11, 10, 2},
+                               {9, 10, 0}, {9, 10, 2}, {8, 10, 0}, {8, 10, 2}, {8, 10, 3}};
+}  // namespace
+
+PT_TEST(normal_turn__test_fallback_split_when_allowed)
+{
+    fresh();
+    auto [ct, m, body] = setup(BENT5, {}, BOXED_HEAD);
+    CHECK(known(body.tiles));
+    CHECK_EQ(fallback::fallback_dir(m, body.tiles, body.head(), NOW, mapping::N, true, normal_turn::POL),
+             fallback::SPLIT);
+    CHECK_EQ(normal_turn::_fallback(ct, m, body.tiles, body.head(), NOW, mapping::N), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));
+}
+
+// may_split false (the last free unit slot is the queen's): no split; the step fallback_dir ranks best, W, instead of
+// re-asking without an enemy filter (gone for normal dragons).
+PT_TEST(normal_turn__test_fallback_may_split_false_steps_the_best_direction)
+{
+    fresh();
+    auto [ct, m, body] = setup(BENT5, {}, BOXED_HEAD);
+    ct.unit_count = normal_turn::unit_limit - 1;
+    ct.unit_limit = normal_turn::unit_limit;
+    CHECK_EQ(normal_turn::_fallback(ct, m, body.tiles, body.head(), NOW, mapping::N), "fallback");
+    CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
 }
