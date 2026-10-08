@@ -1,5 +1,6 @@
 // Port of v22 tests/test_defense.py (11 tests; 11 ported, 0 not ported: see NOT_PORTED).
 #include "check.hh"
+#include "certaintrap.hpp"
 #include "defense.hpp"
 #include "enemy_length.hpp"
 #include "hyperparameters.hpp"
@@ -339,7 +340,7 @@ PT_TEST(defense__test_a_flagged_dead_end_still_triggers_and_she_moves_off_it)
     config::DEBUG = true;
     auto [ct, m, body] = setup(QUEEN3, {{{{10, 8}, {10, 7}}, 9}}, {{10, 9, E}, {10, 9, W}}, {{9, {true, 2}}});
     see_rest(m);
-    CHECK(safety::certain_death(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))] == 1);
+    CHECK(certaintrap::tiles(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))] == 1);
     CHECK(defense::defend(ct, m, body, NOW) == true);
     CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
     CHECK(!ct.logs.empty());
@@ -373,7 +374,7 @@ PT_TEST(defense__test_every_end_dead_passes)
     const auto ends = defense::end_tiles(m, body.tiles, m.idx(10, 10), NOW, 3);
     CHECK_EQ(ends.size(), 1u);
     CHECK(!defense::flag_ends(m, ends, NOW).reached_by_head.empty());
-    CHECK(safety::certain_death(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))] == 1);
+    CHECK(certaintrap::tiles(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))] == 1);
     CHECK(defense::defend(ct, m, body, NOW) == false);
     CHECK(ct.sent.empty());
 }

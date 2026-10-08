@@ -81,5 +81,8 @@ inline int TASK_PORTAL_FACTOR = 2;   // portal rule: take a crossing d steps awa
 inline int TASK_RETARGET_RADIUS = 5;   // revision 3: a walled target moves to the nearest reachable tile this close (no wrap)
 inline int TASK_RETARGETS = 1;   // revision 3: retargets per walk at most
 inline int TASK_TIME_FACTOR = 2;   // the walk ends this many times max(w, h) rounds after birth (was 1)
+// C++ only, spec 2026-10-09-enoptl §2.2 (back from the reverted room-timed-bodies, #46): Search timed_bodies.
+// Used by certaintrap::timed only: another dragon's cell opens at depth t when now + t >= vacate + this.
+inline int BODY_VACATE_SLACK = 1;   // 1: survives one eaten pearl
 
 }  // namespace hp

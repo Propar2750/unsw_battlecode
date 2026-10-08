@@ -1,6 +1,7 @@
 // Port of defense.py. Spec docs/specs/cpp-port/defense.md.
 #include "defense.hpp"
 #include "actions.hpp"
+#include "certaintrap.hpp"
 #include "checks.hpp"
 #include "config.hpp"
 #include "hyperparameters.hpp"
@@ -31,7 +32,7 @@ bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfB
     if (reached_by_head.empty()) return false;   // sonar reports and portal sides alone never trigger defense
     // R0.5 (spec 2026-10-06-defense-r05 §4.2): she never ends on a certain-death tile; a flagged dead end still
     // triggered defense above. Every end dead: pass, the queen chain goes on.
-    const std::vector<char> dead = safety::certain_death(m, now);
+    const std::vector<char> dead = certaintrap::tiles(m, now);
     Ends alive;   // ends order kept
     int n_dead = 0;
     for (const auto& [t, end] : ends) {
