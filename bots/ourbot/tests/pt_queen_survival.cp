@@ -180,22 +180,51 @@ PT_TEST(queen_survival__test_portal_side_any_side_linked_or_not)
 {
     mapping::Map m = open_board();
     const int t = m.idx(5, 5);
-    CHECK(!safety::portal_side(m, t));
+    CHECK(!safety::portal_side(m, t, NOW));
     m.set_edge(t, S, 3, 4);   // exit unknown
-    CHECK(safety::portal_side(m, t));
-    CHECK(safety::portal_side(m, m.idx(5, 6)));   // the tile across that edge has it too
-    CHECK(!safety::portal_side(m, m.idx(5, 4)));
+    CHECK(safety::portal_side(m, t, NOW));
+    CHECK(safety::portal_side(m, m.idx(5, 6), NOW));   // the tile across that edge has it too
+    CHECK(!safety::portal_side(m, m.idx(5, 4), NOW));
     mapping::Map m2 = open_board();
     m2.set_edge(m2.idx(5, 5), E, 3, 7);
     m2.set_edge(m2.idx(14, 15), E, 3, 7);   // linked
-    CHECK(safety::portal_side(m2, m2.idx(5, 5)) && safety::portal_side(m2, m2.idx(14, 15)));
+    // spec 2026-10-09-queen-seen-portals: both exits ((15, 15) and (6, 5)) last seen a round ago
+    m2.last_seen[static_cast<std::size_t>(m2.idx(15, 15))] = NOW - 1;
+    m2.last_seen[static_cast<std::size_t>(m2.idx(6, 5))] = NOW - 1;
+    CHECK(safety::portal_side(m2, m2.idx(5, 5), NOW) && safety::portal_side(m2, m2.idx(14, 15), NOW));
+}
+
+// C++ only (spec 2026-10-09-queen-seen-portals): a linked portal whose exit is seen this round is no portal side;
+// one whose exit was seen last round is. A tile with two portal sides, one exit seen and one not, still is.
+PT_TEST(queen_survival__test_portal_side_skips_a_portal_whose_exit_is_seen_now)
+{
+    mapping::Map m = open_board();
+    const int a = m.idx(5, 5), b = m.idx(14, 15);
+    m.set_edge(a, E, 3, 7);
+    m.set_edge(b, E, 3, 7);   // linked: east of a lands on (15, 15), east of b on (6, 5), both in view
+    CHECK(!safety::portal_side(m, a, NOW) && !safety::portal_side(m, b, NOW));
+    CHECK(!safety::portal_side(m, m.idx(6, 5), NOW));   // the tile across a's edge: its exit (14, 15) is in view
+    m.last_seen[static_cast<std::size_t>(m.idx(15, 15))] = NOW - 1;
+    CHECK(safety::portal_side(m, a, NOW));
+    CHECK(!safety::portal_side(m, b, NOW));             // b's exit (6, 5) is still in view
+    CHECK(!safety::portal_side(m, a, NOW - 1));         // "this round" is the now passed in
+    m.last_seen[static_cast<std::size_t>(m.idx(15, 15))] = NOW;
+    m.set_edge(a, N, 3, 8);   // a second portal side, exit unknown
+    CHECK(safety::portal_side(m, a, NOW));
+    // enemy_check's E4 follows it: the seen-exit tile b is not flagged, a is
+    const std::vector<int> body = tiles(m, std::vector<XY>{{5, 7}, {5, 6}});
+    CHECK(!safety::enemy_check(m, b, NOW, body, checks::Enemy::E4));
+    CHECK(safety::enemy_check(m, a, NOW, body, checks::Enemy::E4));
+    const auto reaches = safety::enemy_reaches(m, NOW, {}, checks::Enemy::E4);
+    CHECK(!safety::enemy_check_pre(m, b, NOW, body, reaches, checks::Enemy::E4));
+    CHECK(safety::enemy_check_pre(m, a, NOW, body, reaches, checks::Enemy::E4));
 }
 
 PT_TEST(queen_survival__test_portal_side_unknown_tile_and_unseen_edges)
 {
     mapping::Map m(20, 20);   // nothing seen: every edge 0
-    CHECK(!safety::portal_side(m, m.idx(5, 5)));
-    CHECK(!safety::portal_side(m, -1));
+    CHECK(!safety::portal_side(m, m.idx(5, 5), NOW));
+    CHECK(!safety::portal_side(m, -1, NOW));
 }
 
 PT_TEST(queen_survival__test_queen_enemy_check_flags_a_portal_side_tile_with_no_enemy_in_view)

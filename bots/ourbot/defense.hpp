@@ -38,9 +38,10 @@ inline int NO_REACH() { return hp::SPRINT_ATTACK_MAX_STEPS + 1; }
 // checked=<ends left after the dead drop> dead=<ends dropped>.
 bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 // defense.py:99. Every tile the queen can end a sprint of free_steps(length) steps on (spec defense-r05 §1: no
-// other cap), by BFS from head: tiles seen this round only, never across a portal, an unknown edge only on the
-// first step, never her own body (as it is before that step) or an occupied tile, never the head. First (shortest)
-// path per tile wins. The after-body appends each step's tile and drops the tail unless the tile has a pearl.
+// other cap), by BFS from head: tiles seen this round only, never across a portal unless its exit is seen this round
+// (Map::portal_exit_seen, spec 2026-10-09-queen-seen-portals), an unknown edge only on the first step, never her own
+// body (as it is before that step) or an occupied tile, never the head. First (shortest) path per tile wins. The
+// after-body appends each step's tile and drops the tail unless the tile has a pearl.
 Ends end_tiles(const mapping::Map& m, const std::vector<int>& tiles, int head, int now, int length);
 
 // flag_ends' result. reached_by_head: ends some enemy head reaches; flagged: those plus the E4 extras
@@ -54,7 +55,8 @@ struct Flags {
 // reach_length(E4) (always set: unknown heads 4 * SPRINT_ATTACK_MAX_STEPS, unsure + QUEEN_UNSURE_EXTRA). A head h
 // tests end e only when e is in h's 7x7 box (in_view_box): reach_steps(h, e) past the end's after-body (tiles
 // >= 0); any s > 0 flags e and dist[e] is the smallest s. A head whose box holds no end flags nothing, however near.
-// e is also flagged (dist NO_REACH() unless a head reaches it) if reported_danger(e, after) or portal_side(e).
+// e is also flagged (dist NO_REACH() unless a head reaches it) if reported_danger(e, after) or portal_side(e, now)
+// (a portal whose exit is seen this round doesn't count).
 // Unflagged ends have dist NO_REACH(). No heads in view: flags from reports / portal sides only.
 Flags flag_ends(const mapping::Map& m, const Ends& ends, int now);
 // defense.py:199, reworked by spec defense-r05 §4.3: (hiding tile, its trap class, tiles its room search reached,

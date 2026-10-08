@@ -168,7 +168,10 @@ bool in_view_box(const mapping::Map& m, int a, int b);
 // True if some sonar-reported enemy tile (intel::board.reported) is inside the wrapped 7x7 box (Chebyshev
 // VISION_RADIUS) around idx. Report age is ignored. idx < 0 or no reports: false. Public since #37 (find_trade).
 bool _report_near(const mapping::Map& m, int idx);
-bool portal_side(const mapping::Map& m, int idx);                                                // safety.py:489
+// safety.py:489. True if a side of idx is a portal edge (edge 3), linked or not, unless its exit is seen this round
+// (Map::portal_exit_seen: an enemy coming through it would be in view; spec 2026-10-09-queen-seen-portals). A tile
+// with two portal sides, one exit seen and one not, is still a portal side. idx < 0: false.
+bool portal_side(const mapping::Map& m, int idx, int now);
 // R0.5 certain death (spec 2026-10-06-defense-r05 §2), over the whole map, once per turn: dead[t] = 1 for a tile a
 // dragon on it is sure to be trapped on by kelp and enemy dragons. Size m.n. A side of t (slot t*4+d) is a wall if
 // it is kelp (edge 2), an open edge (1) into an enemy tile seen this round (m.is_enemy(n, now, 0)) or an open edge
@@ -182,7 +185,7 @@ std::vector<char> certain_death(const mapping::Map& m, int now);
 // The enemy levels (spec 2026-10-06-sprint-checks-41 §3, §9): E0 never flags; E1 a head seen this round that can
 // sprint onto idx while m.my_length (our length at turn start, before any pearl on idx) is greater than its length
 // (#26); E2 every head, the length test skipped; E3 also a tile a sonar-reported enemy could see and reach; E4 also
-// a portal-side tile.
+// a portal-side tile (portal_side(m, idx, now): a portal whose exit is seen this round doesn't count).
 bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
                  checks::Enemy level, const std::vector<int>& ignore_heads = {});                // safety.py:508
 std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<int>& blocked,

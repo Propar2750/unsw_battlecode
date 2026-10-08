@@ -193,6 +193,9 @@ PT_TEST(queen_bubble__test_queen_crosses_a_portal_whose_exit_is_seen_now)
              std::vector<int>{E});
     CHECK_EQ(movement::plan_turn(m, body, head, {N, E}, NOW, {}, checks::none(), policy::QUEEN).steps,
              (std::vector<int>{N, E}));   // a later step: east from (5, 6) lands on (6, 7), also in view
+    // her own levels (E4: no portal side counts while every exit of the tile is in view) take it too
+    CHECK_EQ(turn(m, body, {E, N}, policy::QUEEN).steps, std::vector<int>{E});
+    CHECK(!safety::portal_side(m, exit_, NOW));
     m.last_seen.at(static_cast<std::size_t>(exit_)) = NOW - 1;
     CHECK_EQ(movement::why_not(m, head, E, NOW, policy::QUEEN), "portal");
     CHECK_EQ(movement::why_not(m, head, E, NOW, policy::NORMAL), "");
@@ -354,6 +357,7 @@ PT_TEST(queen_bubble__test_defense_end_tiles_skip_portals)
 {
     mapping::Map m = open_board();
     const int exit_ = portal_pair(m);
+    unsee_far_end(m);   // spec 2026-10-09-queen-seen-portals: exits not in view this round
     const std::vector<int> body = tiles(m, std::vector<XY>{{5, 7}, {5, 6}, {5, 5}});
     const int head = body.back();
     auto ends = defense::end_tiles(m, body, head, NOW, 3);
@@ -364,4 +368,27 @@ PT_TEST(queen_bubble__test_defense_end_tiles_skip_portals)
     const std::vector<int> long_body = column(m, 9, {5, 6});      // 3 free steps, head (5, 6)
     ends = defense::end_tiles(m, long_body, long_body.back(), NOW, 9);
     CHECK(!ends.contains(exit_) && ends.contains(m.idx(5, 5)));    // walks onto (5, 5), never across its east edge
+}
+
+// C++ only (spec 2026-10-09-queen-seen-portals): end_tiles follows a portal whose exit is seen this round, and ends
+// past it (the exit tile and its neighbours) are ends like any other; an exit seen last round is still skipped.
+PT_TEST(queen_bubble__test_defense_end_tiles_cross_a_portal_whose_exit_is_seen_now)
+{
+    mapping::Map m = open_board();
+    const int exit_ = portal_pair(m);   // east of (5, 5) lands on (15, 15), in view
+    const std::vector<int> body = tiles(m, std::vector<XY>{{5, 7}, {5, 6}, {5, 5}});
+    const int head = body.back();
+    auto ends = defense::end_tiles(m, body, head, NOW, 3);
+    std::set<int> keys;
+    for (const auto& kv : ends) keys.insert(kv.first);
+    CHECK_EQ(keys, (std::set<int>{m.idx(5, 4), exit_, m.idx(4, 5)}));   // N, E through the portal, W; S our neck
+    CHECK(ends.contains(exit_) && std::get<0>(ends.get(exit_)) == std::vector<int>{E});
+    const std::vector<int> long_body = column(m, 9, {5, 6});   // 3 free steps, head (5, 6)
+    ends = defense::end_tiles(m, long_body, long_body.back(), NOW, 9);
+    CHECK(ends.contains(exit_) && std::get<0>(ends.get(exit_)) == (std::vector<int>{N, E}));
+    const int past = m.idx(16, 15);   // a step beyond the exit
+    CHECK(ends.contains(past) && std::get<0>(ends.get(past)) == (std::vector<int>{N, E, E}));
+    m.last_seen.at(static_cast<std::size_t>(exit_)) = NOW - 1;
+    ends = defense::end_tiles(m, body, head, NOW, 3);
+    CHECK(!ends.contains(exit_));
 }
