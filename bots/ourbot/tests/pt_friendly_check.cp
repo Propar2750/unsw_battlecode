@@ -600,3 +600,191 @@ PT_TEST(friendly_check__test_fallback_never_turns_a_room_step_into_a_split_becau
     auto body = ours(m, SOUTH);
     CHECK_EQ(fb(m, body), N);   // unflagged E, W are both in reach: not SPLIT
 }
+
+// --- level 2: the shared last exit (spec 2026-10-08-friendly-shared-exit), a soft flag the producers rerank on ---
+
+namespace {
+
+// The ally head H on (5, 5), its body on (5, 4), kelp on its west: its open sides are (6, 5) and (5, 6).
+void two_exit_ally(mapping::Map& m, int did = 4, int seen = NOW)
+{
+    put(m, 5, 5, 0, 1, did, seen);
+    put(m, 5, 4, 0, 0, did, seen);
+    kelp(m, 5, 5, W);
+}
+
+// Our end: body (7, 5), (6, 5), (6, 6), head (6, 6), kelp on the head's east and south. (6, 5) takes H's east, so
+// (5, 6) is both our end's one open side and H's one open side left.
+const XYs SHARED_END = {{7, 5}, {6, 5}, {6, 6}};
+void shared_board(mapping::Map& m)
+{
+    two_exit_ally(m);
+    kelp(m, 6, 6, E);
+    kelp(m, 6, 6, S);
+}
+
+// shared_exit from a clean cache.
+bool se(const mapping::Map& m, const XYs& after)
+{
+    safety::clear_cache();
+    return safety::shared_exit(m, tiles(m, after), NOW);
+}
+
+// Our body at the turn start for the plan tests: (6, 7), (7, 7), (7, 6), (7, 5), (6, 5), head (6, 5). A step S onto
+// (6, 6) vacates the tail (6, 7), the head's south: two open sides; eating on (6, 6) keeps it: one.
+const XYs RING_BODY = {{6, 7}, {7, 7}, {7, 6}, {7, 5}, {6, 5}};
+
+movement::TurnPlan steps_plan(Dirs steps)
+{
+    movement::TurnPlan p;
+    p.steps = std::move(steps);
+    return p;
+}
+
+bool pse(const mapping::Map& m, const std::vector<int>& body, int head, const Dirs& steps,
+         const policy::Policy& pol = NORMAL)
+{
+    safety::clear_cache();
+    return movement::plan_shared_exit(m, body, head, steps_plan(steps), NOW, pol);
+}
+
+}  // namespace
+
+PT_TEST(friendly_check__level2_one_open_side_that_is_an_ally_heads_only_exit)
+{
+    fresh_caches();
+    auto m = board();
+    shared_board(m);
+    CHECK(se(m, SHARED_END));                        // spec test 1
+    CHECK(!safety::friendly_check(m, m.idx(6, 6), NOW, tiles(m, {{8, 5}, {7, 5}, {6, 5}}), checks::Friendly::F1));
+}
+
+PT_TEST(friendly_check__level2_ally_with_a_second_open_side_is_not_flagged)
+{
+    fresh_caches();
+    auto m = board();
+    put(m, 5, 5);                                    // no kelp on H's west: (4, 5) is open too
+    put(m, 5, 4, 0, 0);
+    kelp(m, 6, 6, E);
+    kelp(m, 6, 6, S);
+    CHECK(!se(m, SHARED_END));                       // spec test 2
+}
+
+PT_TEST(friendly_check__level2_our_end_with_two_or_zero_open_sides_is_not_flagged)
+{
+    fresh_caches();
+    auto m = board();
+    two_exit_ally(m);
+    kelp(m, 6, 6, E);                                // the south (6, 7) stays open: two open sides
+    CHECK(!se(m, SHARED_END));
+    kelp(m, 6, 6, S);
+    CHECK(se(m, SHARED_END));
+    kelp(m, 6, 6, W);                                // (5, 6) closed by kelp: zero open sides
+    CHECK(!se(m, SHARED_END));                       // spec test 3
+}
+
+PT_TEST(friendly_check__level2_covering_the_allys_only_exit_is_level_1s_box_not_level_2)
+{
+    fresh_caches();
+    auto m = board();
+    two_exit_ally(m);
+    kelp(m, 5, 6, W);                                // our end (5, 6): N is H, E our body, W kelp, S (5, 7) open
+    CHECK(!se(m, {{7, 5}, {6, 5}, {6, 6}, {5, 6}}));   // spec test 4: H has no open side left
+}
+
+PT_TEST(friendly_check__level2_ally_head_seen_in_an_earlier_round_never_flags)
+{
+    fresh_caches();
+    auto m = board();
+    two_exit_ally(m, 4, NOW - 1);
+    kelp(m, 6, 6, E);
+    kelp(m, 6, 6, S);
+    CHECK(!se(m, SHARED_END));                       // spec test 5
+}
+
+PT_TEST(friendly_check__level2_a_dragon_seen_this_round_blocks_our_side_one_seen_earlier_does_not)
+{
+    fresh_caches();
+    auto m = board();
+    two_exit_ally(m);
+    kelp(m, 6, 6, E);
+    put(m, 6, 7, 1, 0, 9);                           // an enemy segment on our end's south, seen now
+    CHECK(se(m, SHARED_END));
+    m.last_seen[static_cast<std::size_t>(m.idx(6, 7))] = NOW - 1;   // seen last round: may have moved
+    CHECK(!se(m, SHARED_END));                       // spec test 6
+}
+
+PT_TEST(friendly_check__level2_a_tile_our_move_vacated_is_open_for_us)
+{
+    fresh_caches();
+    auto m = board();
+    two_exit_ally(m);
+    auto body = ours(m, RING_BODY);
+    // S onto (6, 6): the tail (6, 7) leaves; the self layer still holds it, but it is open (not in occ)
+    const auto after = safety::body_after(m, body, {m.idx(6, 6)}, NOW);
+    CHECK(after == tiles(m, {{7, 7}, {7, 6}, {7, 5}, {6, 5}, {6, 6}}));
+    safety::clear_cache();
+    CHECK(!safety::shared_exit(m, after, NOW));      // spec test 7: (6, 7) and (5, 6) are open
+    CHECK(se(m, {{6, 7}, {7, 7}, {7, 6}, {7, 5}, {6, 5}, {6, 6}}));   // the tail kept: one open side
+}
+
+PT_TEST(friendly_check__level2_one_open_side_through_an_unlinked_portal_is_not_flagged)
+{
+    fresh_caches();
+    auto m = board();
+    shared_board(m);
+    m.set_edge(m.idx(6, 6), W, 3, 11);               // our end's west is a portal whose exit we've never seen
+    CHECK_EQ(m.nbr[static_cast<std::size_t>(m.idx(6, 6) * 4 + W)], -2);
+    CHECK(!se(m, SHARED_END));                       // spec test 8
+}
+
+PT_TEST(friendly_check__level2_the_ally_may_be_our_queen)
+{
+    fresh_caches();
+    auto m = board();
+    two_exit_ally(m, 0);                             // H is our queen (id 0)
+    kelp(m, 6, 6, E);
+    kelp(m, 6, 6, S);
+    CHECK(se(m, SHARED_END));                        // spec test 9
+}
+
+PT_TEST(friendly_check__level2_no_ally_head_or_no_body_is_false)
+{
+    fresh_caches();
+    auto m = board();
+    kelp(m, 6, 6, E);
+    kelp(m, 6, 6, S);
+    CHECK(!se(m, SHARED_END));                       // no ally in view
+    CHECK(safety::_friendly_m == nullptr);           // and the cache is not touched
+    shared_board(m);
+    safety::clear_cache();
+    CHECK(!safety::shared_exit(m, {}, NOW));
+    CHECK(!safety::shared_exit(m, {m.idx(7, 5), -1}, NOW));
+}
+
+PT_TEST(friendly_check__level2_plan_shared_exit_reads_the_end_of_this_turns_plan)
+{
+    fresh_caches();
+    auto m = board();
+    two_exit_ally(m);
+    auto body = ours(m, RING_BODY);
+    const int head = m.idx(6, 5);
+    CHECK(!pse(m, body, head, {S}));                 // the tail leaves (6, 7): two open sides
+    pearl(m, 6, 6);                                  // eating on the plan's last step keeps the tail
+    CHECK(pse(m, body, head, {S}));
+    CHECK(!pse(m, body, head, {}));                  // an empty plan
+    CHECK(!pse(m, body, head, {S}, QUEEN));          // the queen's policy (F0)
+    hp::FRIENDLY_CHECK = false;
+    CHECK(!pse(m, body, head, {S}));
+}
+
+PT_TEST(friendly_check__level2_plan_shared_exit_reads_the_sprints_end_not_its_first_step)
+{
+    fresh_caches();
+    auto m = board();
+    shared_board(m);
+    auto body = ours(m, {{9, 5}, {8, 5}, {7, 5}});   // head (7, 5); W lands on (6, 5), then S on (6, 6)
+    const int head = m.idx(7, 5);
+    CHECK(!pse(m, body, head, {W}));                 // (6, 5) has (6, 4) and more open
+    CHECK(pse(m, body, head, {W, S}));               // the sprint's end is the shared exit
+}

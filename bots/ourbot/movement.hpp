@@ -91,6 +91,14 @@ struct TurnPlan {
 // on ks[-1]) when stage A walked a step and hp::SPRINT_MAX_CHECKS <= 0.
 TurnPlan plan_turn(const mapping::Map& m, const std::vector<int>& body_tiles, int head, const std::vector<int>& dirs,
                    int now, const std::set<int>& targets, const checks::Spec& spec, const policy::Policy& pol);
+// Friendly check level 2 (spec 2026-10-08-friendly-shared-exit): safety::shared_exit at the end of this turn's plan,
+// the soft flag routes / pearls / explore rerank on. The end body is safety::body_after(m, body_tiles, the tiles of
+// plan.steps walked from head along m.nbr, now): every pearl on the way keeps the tail. False, without any search,
+// when plan.steps is empty, when checks::fog_ok(pol).friendly != F1 (the queen) or when !hp::FRIENDLY_CHECK; also
+// when head < 0 or a step lands on no tile (nbr < 0: the probe's blind step into an unlinked portal). Only the plan's
+// steps are read, never a route's or path's later tiles. It never sets a checks fail bit, and plan_turn never reads it.
+bool plan_shared_exit(const mapping::Map& m, const std::vector<int>& body_tiles, int head, const TurnPlan& plan,
+                      int now, const policy::Policy& pol);
 // Sends the plan and nothing else: 2+ steps one actions::moves (DEBUG "SPRINT" line), one step actions::move as it is
 // (never step(): no why_not redirect, no trapped ladder), an empty plan sends nothing. A plan that was sent sets
 // portalprobe::probe.next_dir = plan.next_dir. Returns the steps sent; `now` is only for the DEBUG line.
