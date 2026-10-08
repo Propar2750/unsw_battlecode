@@ -995,3 +995,80 @@ PT_TEST(friendly_check__level2_route_flag_reads_this_turns_step_not_the_routes_e
     auto r = routes::plan(m, m.idx(6, 4), NOW, body, false, false, NORMAL);
     CHECK(r.has_value() && r->targets == Dirs{a} && r->turn.steps == Dirs{S} && !r->shared);
 }
+
+// --- level 2 callers: explore_dir reranks on the flag (spec test 13) ---
+
+namespace {
+
+// Two explore candidates 2 steps away, never seen: (5, 6) by S (this turn's step onto (6, 6) leaves us (5, 6) alone,
+// H's only exit: flagged) and (6, 3) by N. Equal distance: heading S sorts (5, 6) first.
+const policy::Policy NO_PEN = NORMAL._replace({{"explore_ally_penalty", 0}});
+void two_unseen(mapping::Map& m)
+{
+    m.last_seen[static_cast<std::size_t>(m.idx(5, 6))] = -1;
+    m.last_seen[static_cast<std::size_t>(m.idx(6, 3))] = -1;
+}
+
+std::optional<Dirs> explore(const mapping::Map& m, const std::vector<int>& body, int heading,
+                            movement::TurnPlan* turn = nullptr)
+{
+    fresh_caches();
+    return explorer::explore_dir(m, body, m.idx(6, 5), NOW, heading, NO_PEN, turn);
+}
+
+}  // namespace
+
+PT_TEST(friendly_check__level2_explore_passes_a_flagged_candidate_for_an_unflagged_one)
+{
+    fresh_caches();
+    auto m = board();
+    south_shared(m);
+    two_unseen(m);
+    auto body = ours(m, NEXT_TO_H);
+    config::DEBUG = true;
+    movement::TurnPlan turn;
+    auto path = explore(m, body, S, &turn);
+    CHECK(path == std::optional<Dirs>(Dirs{N, N}) && turn.steps == Dirs{N});
+    CHECK(explorer::target == explorer::Key(m.idx(6, 3), -1) && explorer::target_round == NOW);   // the one returned
+    CHECK(explorer::ally_log == (std::vector<PyLogLine>{PyLogLine{PyLogItem(std::string("SHARED explore")),
+                                                                  PyLogItem(NOW), PyLogItem(std::string("5,6")),
+                                                                  PyLogItem(std::string("skip"))}}));
+    hp::FRIENDLY_CHECK = false;
+    explorer::reset();
+    CHECK(explore(m, body, S) == std::optional<Dirs>(Dirs{S, W}));   // today's answer
+    CHECK(explorer::target == explorer::Key(m.idx(5, 6), -1));
+}
+
+PT_TEST(friendly_check__level2_explore_takes_the_first_when_every_candidate_is_flagged)
+{
+    fresh_caches();
+    auto m = board();
+    south_shared(m);
+    north_shared(m);                                 // the step N onto (6, 4) leaves us (6, 3) alone, H2's only exit
+    two_unseen(m);
+    auto body = ours(m, NEXT_TO_H);
+    config::DEBUG = true;
+    CHECK(explore(m, body, S) == std::optional<Dirs>(Dirs{S, W}));
+    CHECK(explorer::target == explorer::Key(m.idx(5, 6), -1));
+    CHECK(explorer::ally_log == (std::vector<PyLogLine>{PyLogLine{PyLogItem(std::string("SHARED explore")),
+                                                                  PyLogItem(NOW), PyLogItem(std::string("5,6")),
+                                                                  PyLogItem(std::string("take"))}}));
+}
+
+PT_TEST(friendly_check__level2_explore_sets_no_blacklist_after_todays_answer)
+{
+    fresh_caches();
+    auto m = board();
+    south_shared(m);
+    two_unseen(m);
+    for (int d : {N, E, W}) kelp(m, 6, 3, d);        // N leads into a dead end: (6, 4), (6, 3) walled, H's body west
+    kelp(m, 6, 4, E);
+    auto body = ours(m, NEXT_TO_H);
+    // heading S: the flagged (5, 6) is today's answer; the dead end (6, 3) is looked at after it: no blacklist
+    CHECK(explore(m, body, S) == std::optional<Dirs>(Dirs{S, W}));
+    CHECK(explorer::blacklist.empty());
+    // heading N: the dead end comes first and is blacklisted, as today; then (5, 6), flagged, is taken
+    explorer::reset();
+    CHECK(explore(m, body, N) == std::optional<Dirs>(Dirs{S, W}));
+    CHECK(explorer::blacklist.count(explorer::Key(m.idx(6, 3), -1)) == 1u);
+}
