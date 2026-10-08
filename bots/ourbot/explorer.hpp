@@ -68,8 +68,7 @@ int _refusal(const mapping::Map& m, const std::vector<int>& body_tiles, int head
 // EXPLORE_RADIUS if it stopped before the target. A tile index outside m (a test's other Map) is none.
 std::optional<Cand> _kept_target(const mapping::Map& m, std::shared_ptr<pathfinding::Search>& s, int head, int now,
                                  const policy::Policy& pol);
-// _sort's distance key of c: its distance, plus pol.explore_ally_penalty when some ally head (not our queen) is
-// strictly nearer its tile than our head by Chebyshev distance. The head-tile crossing is never penalised.
+// _sort's distance key of c: its distance (the sticky comparison's value).
 int _rank_dist(const mapping::Map& m, const Cand& c, int head, const policy::Policy& pol);
 
 // explorer.py:29. The whole path of directions, or nullopt (Python None). Spec 2026-10-05-explore-target: blacklisted
@@ -86,7 +85,7 @@ int _rank_dist(const mapping::Map& m, const Cand& c, int head, const policy::Pol
 std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int heading, const policy::Policy& pol,
                                             movement::TurnPlan* turn = nullptr);
-// explorer.py:136. Sorts cands in place.
+// explorer.py:136. Sorts cands in place by (distance, first step != heading), stable.
 void _sort(const mapping::Map& m, std::vector<Cand>& cands, int head, int now, int heading, const policy::Policy& pol);
 
 }  // namespace explorer

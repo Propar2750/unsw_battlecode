@@ -3,7 +3,6 @@
 #include "checks.hpp"
 #include "config.hpp"
 #include "hyperparameters.hpp"
-#include "intel.hpp"
 #include "movement.hpp"
 #include "pathfinding.hpp"
 #include "portalprobe.hpp"
@@ -57,30 +56,6 @@ void _blacklist_dir(const mapping::Map& m, const std::vector<Cand>& cands, const
                                      PyLogItem(static_cast<int>(keys.size())),
                                      PyLogItem(std::string(why == STEP_PROBE ? "probe" : "noway"))});
 }
-// The ally heads _sort penalises: none when pol.explore_ally_penalty is 0, else every ally head but our queen's
-// (id 0/1).
-std::vector<int> _allies(const mapping::Map& m, const policy::Policy& pol)
-{
-    std::vector<int> allies;
-    if (pol.explore_ally_penalty != 0)
-        for (int a : m.ally_heads)
-            if ((m.occ.at(static_cast<std::size_t>(a)) >> 5) > 1) allies.push_back(a);   // not our queen (id 0/1)
-    return allies;
-}
-
-// c's distance, + pen if an ally in allies is strictly nearer (Chebyshev) c's tile than our head. The crossing
-// from the head tile is never penalised.
-int _ranked(const mapping::Map& m, const Cand& c, int head, const std::vector<int>& allies, int pen)
-{
-    const int t = std::get<2>(c);
-    if (t != head) {
-        const int mine = intel::_cheb(m, head, t);
-        for (int a : allies)
-            if (intel::_cheb(m, a, t) < mine) return std::get<0>(c) + pen;
-    }
-    return std::get<0>(c);
-}
-
 // The path to candidate (idx, cross): s's path to idx (none for the head tile), then the crossing step if any.
 std::vector<int> _path(const pathfinding::Search* s, int idx, int cross, int head)
 {
@@ -128,7 +103,8 @@ void reset()
 
 int _rank_dist(const mapping::Map& m, const Cand& c, int head, const policy::Policy& pol)
 {
-    return _ranked(m, c, head, _allies(m, pol), pol.explore_ally_penalty);
+    (void)m, (void)head, (void)pol;
+    return std::get<0>(c);
 }
 
 std::optional<Cand> _kept_target(const mapping::Map& m, std::shared_ptr<pathfinding::Search>& s, int head, int now,
@@ -283,36 +259,11 @@ std::optional<std::vector<int>> explore_dir(const mapping::Map& m, const std::ve
 void _sort(const mapping::Map& m, std::vector<Cand>& cands, int head, int now, int heading,
            const policy::Policy& pol)
 {
-    const int pen = pol.explore_ally_penalty;
-    const std::vector<int> allies = _allies(m, pol);
+    (void)m, (void)head, (void)now, (void)pol;
     using SortKey = std::tuple<int, bool>;
-    if (allies.empty()) {
-        std::stable_sort(cands.begin(), cands.end(), [&](const Cand& a, const Cand& b) {
-            return SortKey(std::get<0>(a), std::get<1>(a) != heading) <
-                   SortKey(std::get<0>(b), std::get<1>(b) != heading);
-        });
-        return;
-    }
-    std::optional<Cand> old;
-    if (config::DEBUG && !cands.empty()) {   // min: the first of equals, as the stable sort
-        old = cands[0];
-        for (const Cand& c : cands)
-            if (SortKey(std::get<0>(c), std::get<1>(c) != heading) <
-                SortKey(std::get<0>(*old), std::get<1>(*old) != heading))
-                old = c;
-    }
-    auto key = [&](const Cand& c) -> SortKey {
-        return {_ranked(m, c, head, allies, pen), std::get<1>(c) != heading};
-    };
-    std::vector<std::pair<SortKey, Cand>> dec;
-    for (const Cand& c : cands) dec.emplace_back(key(c), c);
-    std::stable_sort(dec.begin(), dec.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    for (std::size_t i = 0; i < dec.size(); ++i) cands[i] = dec[i].second;
-    if (old && cands[0] != *old) {
-        ally_log.push_back(PyLogLine{PyLogItem(std::string("EXPLORE ally")), PyLogItem(now),
-                                     PyLogItem(m.xy_str(std::get<2>(*old))), PyLogItem(std::string("->")),
-                                     PyLogItem(m.xy_str(std::get<2>(cands[0])))});
-    }
+    std::stable_sort(cands.begin(), cands.end(), [&](const Cand& a, const Cand& b) {
+        return SortKey(std::get<0>(a), std::get<1>(a) != heading) < SortKey(std::get<0>(b), std::get<1>(b) != heading);
+    });
 }
 
 }  // namespace explorer
