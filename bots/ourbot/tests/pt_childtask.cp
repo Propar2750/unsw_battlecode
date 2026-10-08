@@ -1019,6 +1019,19 @@ PT_TEST(childtask__receive_child_keeps_birth_and_parent_birth)
     CHECK_EQ(ct.logs, (Strs{"TASK heard 7 9,4 20,21"}));
 }
 
+PT_TEST(childtask__receive_starter_birth_is_its_start_tile)
+{
+    // a starter (first turn at round 0, no TASK word): the queen and any other id
+    for (int id : {0, 1, 5}) {
+        pt::reset();
+        FakeCt ct(30, 30, {3, 4}, 3, id);
+        const mapping::Map m = seen_board(30, 30);
+        childtask::receive(ct, m, 0);
+        CHECK_EQ(childtask::birth, m.idx(3, 4));
+        CHECK_EQ(childtask::parent_birth, -1);
+    }
+}
+
 PT_TEST(childtask__receive_child_with_no_task_or_an_order_word)
 {
     {
