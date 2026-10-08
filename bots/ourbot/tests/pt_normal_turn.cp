@@ -355,6 +355,7 @@ PT_TEST(normal_turn__test_explore_wins_over_probable)
 PT_TEST(normal_turn__test_probable_acts_when_explore_has_nothing)
 {
     fresh();
+    hp::HEXPLORE = false;   // the old explore has nothing here; the heuristic one still moves (test below)
     auto [ct, m, body] = setup(BODY3);
     const int i = seen_board_with_stale_spawn(m);
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "probable");
@@ -365,6 +366,7 @@ PT_TEST(normal_turn__test_probable_acts_when_explore_has_nothing)
 PT_TEST(normal_turn__test_probable_off_goes_to_fallback)
 {
     fresh();
+    hp::HEXPLORE = false;
     hp::PROBABLE_PEARL = false;
     auto [ct, m, body] = setup(BODY3);
     seen_board_with_stale_spawn(m);
@@ -375,11 +377,52 @@ PT_TEST(normal_turn__test_probable_off_goes_to_fallback)
 PT_TEST(normal_turn__test_probable_without_candidate_goes_to_fallback)
 {
     fresh();
+    hp::HEXPLORE = false;
     auto [ct, m, body] = setup(BODY3);
     for (int& r : m.last_seen)
         if (r == -1) r = NOW - 10;
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "fallback");
     CHECK_EQ(probable::target, -1);
+}
+
+// Spec 2026-10-09-heuristic-explore §3 (no threshold): on the board where the old explore has nothing (every tile seen
+// 10 rounds ago), the heuristic explore still takes the best end state, so probable doesn't run. With HEXPLORE off the
+// same board goes to probable (test_probable_acts_when_explore_has_nothing).
+PT_TEST(normal_turn__test_heuristic_explore_moves_where_old_explore_had_nothing)
+{
+    fresh();
+    auto [ct, m, body] = setup(BODY3);
+    seen_board_with_stale_spawn(m);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
+    CHECK_EQ(probable::target, -1);
+    CHECK_EQ(ct.sent.size(), 1u);
+}
+
+// Spec 2026-10-09-heuristic-explore §5-6: HEXPLORE on, explore is heurexplore (DEBUG: one HEXPLORE line, the plan
+// sent as it is); off, explorer::explore_dir exactly as before (no HEXPLORE line). Both say "explore". First turn on
+// the 20x20 board (only the view seen): the window corners have the most new tiles (33 of their 49) and progress 3
+// (4 -> 1 to the fog); the best is (13, 7), ENOPTL 0.150 (the room term: its room search stops short of 20 tiles),
+// score 3.3 + 0.75 - 0.15 = 3.9, 48 candidates, ENOPTL computed for 4 (the corners: every other ub is lower). Its
+// 6-step path starts N (the heading) and L = 3 walks one free step.
+PT_TEST(normal_turn__test_heuristic_explore_switch)
+{
+    fresh();
+    config::DEBUG = true;
+    {
+        auto [ct, m, body] = setup(BODY3);
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
+        CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+        CHECK_EQ(std::count_if(ct.logs.begin(), ct.logs.end(), [](const std::string& l) { return startswith(l, "HEXPLORE"); }), 1);
+        CHECK(std::find(ct.logs.begin(), ct.logs.end(), "HEXPLORE " + std::to_string(NOW) + " 13,7 33 0 3 0 0.150 3.900 48 4")
+              != ct.logs.end());
+    }
+    actions::take();
+    fresh_board();
+    hp::HEXPLORE = false;
+    auto [ct, m, body] = setup(BODY3);
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    CHECK(std::none_of(ct.logs.begin(), ct.logs.end(), [](const std::string& l) { return startswith(l, "HEXPLORE"); }));
 }
 
 PT_TEST(normal_turn__test_split_childs_first_turn_takes_an_adjacent_pearl)
@@ -1115,8 +1158,9 @@ PT_TEST(normal_turn__41_pearl_turn_sends_the_plan)
 PT_TEST(normal_turn__test_first_turn_prefers_a_step_that_does_not_box_in_an_ally)
 {
     // #9 rewrite: was "first" (the blind step, skipping N for the ally). Now the normal chain explores, and
-    // still steps east: N, its heading, boxes the ally in.
+    // still steps east: N, its heading, boxes the ally in. The old explore's friendly check (HEXPLORE off).
     fresh();
+    hp::HEXPLORE = false;
     {
         // control: the same board without the ally, N (the heading) is taken
         auto [ct, m, body] = ally_north({}, {}, false);
@@ -1125,16 +1169,30 @@ PT_TEST(normal_turn__test_first_turn_prefers_a_step_that_does_not_box_in_an_ally
     }
     actions::take();
     fresh_board();
+    {
+        auto [ct, m, body] = ally_north();
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
+        CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+    }
+    // Spec 2026-10-09-heuristic-explore §4 (HEXPLORE on): only the end state is scored and this turn's steps are not
+    // checked, so the best end, the window corner (7, 7) (33 new tiles, ENOPTL 0: it boxes no one in), is walked along
+    // its search path, whose first step N closes the ally's last side for this turn.
+    actions::take();
+    fresh_board();
+    hp::HEXPLORE = true;
     auto [ct, m, body] = ally_north();
     CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
-    CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
+    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
 }
 
 PT_TEST(normal_turn__test_first_turn_takes_a_pearl_among_the_unflagged_steps_only)
 {
     // #9 rewrite: both halves were "first". Now the normal chain plans: the pearl west is eaten (route or
     // pearl search); the pearl on the flagged step N is not stepped onto: the route's first step is east.
+    // The middle case explores with the old explore's friendly check (HEXPLORE off; the heuristic explore steps N
+    // there, as in test_first_turn_prefers_a_step_that_does_not_box_in_an_ally).
     fresh();
+    hp::HEXPLORE = false;
     {
         auto [ct, m, body] = ally_north({{9, 10}});
         CHECK(in(normal_turn::execute_turn(ct, m, body, NOW), {"route", "pearl"}));
@@ -1161,11 +1219,17 @@ PT_TEST(normal_turn__test_first_turn_takes_a_pearl_among_the_unflagged_steps_onl
 PT_TEST(normal_turn__test_first_turn_takes_the_flagged_step_when_it_is_the_only_one)
 {
     // #9 rewrite: was "first" + MOVE N. Now the normal chain: with kelp east and west of the head, north (the
-    // ally's last way out) is the only legal step, and the fallback takes it.
+    // ally's last way out) is the only legal step, and the fallback takes it (the old explore refuses it: HEXPLORE
+    // off). The heuristic explore has no friendly filter (spec 2026-10-09-heuristic-explore §1.5): it explores N.
     fresh();
-    auto [ct, m, body] = ally_north({}, {{10, 10, 1}, {10, 10, 3}});
-    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "fallback");
-    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    for (bool hexplore : {false, true}) {
+        actions::take();
+        fresh_board();
+        hp::HEXPLORE = hexplore;
+        auto [ct, m, body] = ally_north({}, {{10, 10, 1}, {10, 10, 3}});
+        CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), hexplore ? "explore" : "fallback");
+        CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    }
 }
 
 // --- pearl claims (spec docs/specs/2026-10-02-pearl-claims.md §2, §3)

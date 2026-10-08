@@ -24,7 +24,10 @@ std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const s
                           int now, int heading);
 // normal_turn.py:165. What the turn did ("attack", ..., "none"). First, a distress order naming us
 // (intel::board.distress_order) runs distress::obey: "distress-clear" or "distress-die", or, when the square is not
-// ours, the normal chain. After the remembered pearl and before explore,
+// ours, the normal chain. Explore (hp::EXPLORE): hp::HEXPLORE on, heurexplore::explore (spec
+// 2026-10-09-heuristic-explore; DEBUG "HEXPLORE <round> <end x,y or -2> <new> <stale> <progress> <spawn> <enoptl>
+// <score> <candidates> <enoptl scored>"), its plan sent with movement::sprint; off, explorer::explore_dir as before.
+// Either way "explore", and nothing found falls through to probable. After the remembered pearl and before explore,
 // childtask::act ("task", spec 2026-10-06-child-task); after explore, probable::act ("probable", spec
 // 2026-10-04-probable-pearl) before _fallback.
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);

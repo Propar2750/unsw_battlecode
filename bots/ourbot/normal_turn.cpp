@@ -9,6 +9,7 @@
 #include "distress.hpp"
 #include "explorer.hpp"
 #include "fallback.hpp"
+#include "heurexplore.hpp"
 #include "hyperparameters.hpp"
 #include "intel.hpp"
 #include "merge.hpp"
@@ -226,7 +227,18 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
         }
         // spec 2026-10-06-child-task §5: a split child walks to its parent's unexplored target first
         if (childtask::act(ct, m, tiles, head, now)) return "task";
-        if (hp::EXPLORE) {
+        if (hp::EXPLORE && hp::HEXPLORE) {
+            // spec 2026-10-09-heuristic-explore: every reachable tile of the view scored as an end state; the plan
+            // explore returns walks free steps only (stage A legality, checks::none())
+            if (const auto c = heurexplore::explore(m, tiles, head, now, heading, POL)) {
+                if (config::DEBUG)
+                    ct.output_log("HEXPLORE", now, c->cand.end >= 0 ? m.xy_str(c->cand.end) : std::string("-2"),
+                                  c->cand.fresh, c->cand.stale, c->cand.progress, c->cand.spawn,
+                                  py_fixed3(c->cand.enoptl), py_fixed3(c->cand.score()), c->n_cands, c->n_scored);
+                movement::sprint(ct, c->plan, now);
+                return "explore";
+            }
+        } else if (hp::EXPLORE) {
             const auto p = explorer::explore_dir(m, tiles, head, now, heading, POL, &plan);
             if (config::DEBUG) {
                 for (const PyLogLine& line : explorer::ally_log) _print_log(line);   // EXPLORE ...
