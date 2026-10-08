@@ -366,7 +366,9 @@ PT_TEST(friendly_check__test_pearl_search_takes_another_first_step)
 {
     fresh_caches();
     auto m = board();
-    cornered(m);
+    // ally id 9 > our 7: it reaches the pearl in as many steps as we do and keeps it only with a lower id
+    // (spec 2026-10-08-ally-closer-pearl §1), so we keep it
+    cornered(m, 9);
     auto body = ours(m, SOUTH);
     const int p = pearl(m, 4, 6);   // N then W, or W then N
     const int head = m.idx(5, 7);
@@ -380,7 +382,9 @@ PT_TEST(friendly_check__test_pearl_search_takes_another_pearl_when_eating_next_t
 {
     fresh_caches();
     auto m = board();
-    cornered(m);
+    // ally id 9 > our 7: it reaches the pearl in as many steps as we do and keeps it only with a lower id
+    // (spec 2026-10-08-ally-closer-pearl §1), so we keep it
+    cornered(m, 9);
     auto body = ours(m, SOUTH);
     const int nearp = pearl(m, 5, 6);   // H's last way out, one step N of us
     const int other = pearl(m, 7, 7);   // 2 east
@@ -396,7 +400,9 @@ PT_TEST(friendly_check__test_queen_pearl_search_ignores_the_flag)
 {
     fresh_caches();
     auto m = board();
-    cornered(m);
+    // ally id 9 > our 7: it reaches the pearl in as many steps as we do and keeps it only with a lower id
+    // (spec 2026-10-08-ally-closer-pearl §1), so we keep it
+    cornered(m, 9);
     auto body = ours(m, SOUTH);
     const int p = pearl(m, 4, 6);
     CHECK(first_dir(pearls::find_nearest_pearl(m, m.idx(5, 7), NOW, body, QUEEN)) == PD(std::pair<int, int>{p, N}));

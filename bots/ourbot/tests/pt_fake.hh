@@ -393,6 +393,7 @@ inline void fresh_board()
 {
     safety::clear_cache();
     pathfinding::clear_cache();
+    pearls::clear_ally_cache();                // spec 2026-10-08-ally-closer-pearl §1: keyed by Map and round too
 }
 
 inline void reset()
@@ -406,6 +407,7 @@ inline void reset()
     safety::clear_cache();
     safety::friendly_log.clear();
     pathfinding::clear_cache();
+    pearls::clear_ally_cache();                // ally_closer's per-turn searches
     explorer::ally_log.clear();
     explorer::reset();                         // blacklist / kept target (spec 2026-10-05-explore-target)
     checks::log.clear();

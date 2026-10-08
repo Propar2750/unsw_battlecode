@@ -1,5 +1,5 @@
 // Port of pearls.py. Spec docs/specs/cpp-port/pearls.md; #41 (the first-step room rule, re-ranking on this turn's
-// sprint): spec 2026-10-06-sprint-checks-41 §6.2.
+// sprint): spec 2026-10-06-sprint-checks-41 §6.2; ally_closer: spec 2026-10-08-ally-closer-pearl §1-§2.
 #include "pearls.hpp"
 #include "checks.hpp"
 #include "config.hpp"
@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <cstdlib>
 #include <map>
+#include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -58,7 +60,40 @@ First first_step(const mapping::Map& m, const std::vector<int>& body_tiles, int 
     if (!checks::room_ok(checks::fog_ok(pol).room, r.room_code, r.room_count)) return First::VETO;
     return First::SKIP;
 }
+// ally_closer's per-turn cache (spec 2026-10-08-ally-closer-pearl §1): (ally head, portals) -> its search, for the
+// Map and round in _ally_m / _ally_now.
+const mapping::Map* _ally_m = nullptr;
+std::optional<int> _ally_now;
+std::map<std::pair<int, bool>, std::shared_ptr<pathfinding::Search>> _ally_searches;
 }  // namespace
+
+void clear_ally_cache()
+{
+    _ally_searches.clear();
+    _ally_m = nullptr;
+    _ally_now = std::nullopt;
+}
+
+bool ally_closer(const mapping::Map& m, int pearl, int our_dist, int now, bool portals)
+{
+    if (m.ally_heads.empty()) return false;   // no ally in view: no search
+    if (_ally_m != &m || _ally_now != now) {
+        clear_ally_cache();
+        _ally_m = &m;
+        _ally_now = now;
+    }
+    for (const int a : m.ally_heads) {   // a map under 7 wide can list a head twice: one search each
+        std::shared_ptr<pathfinding::Search>& s = _ally_searches[std::make_pair(a, portals)];
+        // a start of its own (the ally's head is never ours), so the cached search can't be the caller's
+        if (!s) s = pathfinding::bfs(m, a, now, {}, hp::PEARL_RADIUS, 0, nullptr, false, {}, nullptr, portals);
+        if (!s->dist.contains(pearl)) continue;
+        const int d = s->dist.get(pearl);
+        if (d > hp::PEARL_RADIUS) continue;   // the shared search may have run further for another caller
+        if (d < our_dist) return true;
+        if (d == our_dist && (m.occ[static_cast<std::size_t>(a)] >> 5) < m.my_id) return true;   // tie: lower id
+    }
+    return false;
+}
 
 PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
                                const policy::Policy& pol, movement::TurnPlan* turn)
@@ -90,6 +125,9 @@ PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const s
     std::map<int, First> rule;        // first direction -> the first-step room rule (one room search each)
     const int until = now + hp::PEARL_VETO_ROUNDS;
     for (int idx : cands) {
+        // an ally is closer: skipped as if claimed, no veto, no plan, no fog fallback
+        // (spec 2026-10-08-ally-closer-pearl §2)
+        if (ally_closer(m, idx, s->dist.get(idx), now, pol.cross_portals)) continue;
         const int d = s->first.get(idx);
         if (!rule.count(d)) rule[d] = first_step(m, body_tiles, head, d, now, pol);
         if (rule[d] == First::VETO) {   // P3: refused, as the remembered search refuses

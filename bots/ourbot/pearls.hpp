@@ -17,6 +17,16 @@ inline PyDict<int, int>& claimed = intel::claimed;   // pearls.py:18: the same d
 // (idx, dist, path) with path the directions N=0 E=1 S=2 W=3; nullopt = None.
 using PearlResult = std::optional<std::tuple<int, int, std::vector<int>>>;
 
+// Spec 2026-10-08-ally-closer-pearl §1. True if an ally head in m.ally_heads (allies seen this round, the queen
+// included) walks to pearl in fewer steps than our_dist, or in exactly our_dist with a lower id
+// (m.occ[head] >> 5 < m.my_id). The ally's steps: pathfinding::bfs from its head (no avoid set, no virtual body,
+// portals = the caller's pol.cross_portals, radius PEARL_RADIUS); a pearl it can't reach within PEARL_RADIUS is not
+// ally-closer. No ally in view: false, no search. Each ally head is searched at most once per turn: the cache
+// resets when the Map (by identity) or now changes.
+bool ally_closer(const mapping::Map& m, int pearl, int our_dist, int now, bool portals = true);
+// Empties ally_closer's per-turn cache (the tests' fresh boards).
+void clear_ally_cache();
+
 // Spec 2026-10-06-sprint-checks-41 §6.2. Both searches judge each candidate in BFS order. First the first-step room
 // rule on the body after its first step (cached per first direction): full(pol).room passes, go on; today's rule
 // (fog_ok(pol).room) refuses it, veto for PEARL_VETO_ROUNDS; only full room refuses it (the queen's fog with
@@ -31,6 +41,8 @@ using PearlResult = std::optional<std::tuple<int, int, std::vector<int>>>;
 // fallback: the first fogged candidate whose turn plan passes, taken after the loop only if its first step is ROOM.
 // A candidate the first-step rule skips is never taken this turn, but its whole path is still checked and vetoed
 // as above, so every veto of the old search fires (spec §2).
+// Spec 2026-10-08-ally-closer-pearl §2: a candidate an ally is closer to (ally_closer at our BFS distance) is
+// skipped before all of that, as if it were claimed: no veto, no turn plan, never the fog fallback.
 PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
                                const policy::Policy& pol, movement::TurnPlan* turn = nullptr);
 // pearls.py:162. Closest remembered pearl beyond PEARL_RADIUS: the first-step room rule, then the turn plan.

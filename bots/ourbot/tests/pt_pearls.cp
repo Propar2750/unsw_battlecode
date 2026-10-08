@@ -579,3 +579,120 @@ PT_TEST(pearls__41_nearest_pearl_turn_end_has_room_now)
     CHECK_EQ(plan.steps, std::vector<int>{W});
     CHECK_EQ(plan.next_dir, N);
 }
+
+// --- ally-closer pearls (spec 2026-10-08-ally-closer-pearl §1, §2) ---
+
+namespace {
+// A segment of an ally (our team 0) with id `id` on (x, y), seen in round 1, as Map.update writes it: a head is
+// listed in m.ally_heads.
+int ally_at(mapping::Map& m, int x, int y, bool head, int id)
+{
+    const int i = m.idx(x, y);
+    m.occ[static_cast<std::size_t>(i)] = static_cast<int>(mapping::pack_occ(0, head ? 1 : 0, 0, id));
+    m.last_seen[static_cast<std::size_t>(i)] = 1;
+    if (head) m.ally_heads.push_back(i);
+    return i;
+}
+
+// make() with us (team 0, id 7) on SOUTH_TAIL (head (5, 5), length 3), pearls (5, 3) (2 steps N) and (8, 5) (3 E).
+struct AllyBoard {
+    mapping::Map m;
+    std::vector<int> body;
+    int nearp;
+    int farp;
+};
+AllyBoard ally_board()
+{
+    mapping::Map m = make();
+    m.my_team = 0;
+    m.my_id = 7;
+    std::vector<int> body = body_at(m, SOUTH_TAIL);
+    const int nearp = put_pearl(m, 5, 3);
+    const int farp = put_pearl(m, 8, 5);
+    return AllyBoard{std::move(m), std::move(body), nearp, farp};
+}
+}  // namespace
+
+PT_TEST(pearls__ally_closer_no_ally_is_todays_result)
+{
+    auto [m, body, nearp, farp] = ally_board();
+    (void)farp;
+    CHECK(!pearls::ally_closer(m, nearp, 2, 1));
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body) == F(nearp, 2, N));
+}
+
+PT_TEST(pearls__ally_nearer_to_the_closest_pearl_makes_us_take_the_next)
+{
+    // an ally head on (4, 3) (body (3, 3)) is 1 step from (5, 3), we are 2: we take (8, 5); the skipped pearl gets
+    // no veto
+    auto [m, body, nearp, farp] = ally_board();
+    ally_at(m, 4, 3, true, 9);
+    ally_at(m, 3, 3, false, 9);
+    CHECK(pearls::ally_closer(m, nearp, 2, 1));
+    CHECK(!pearls::ally_closer(m, farp, 3, 1));
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body) == F(farp, 3, E));
+    CHECK(!pearls::veto.contains(nearp));
+    // the queen yields too
+    fresh_board();
+    CHECK(first_of(m, m.idx(5, 5), pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body, policy::QUEEN))
+          == F(farp, 3, E));
+}
+
+PT_TEST(pearls__ally_closer_tie_goes_to_the_lower_id)
+{
+    // an ally head on (5, 1) (body (5, 0)) is 2 steps from (5, 3), as we are: a lower id (4, or the queen's 0) keeps
+    // it, a higher id (9) leaves it to us
+    for (int id : {4, 0, 9}) {
+        pt::reset();
+        auto [m, body, nearp, farp] = ally_board();
+        ally_at(m, 5, 1, true, id);
+        ally_at(m, 5, 0, false, id);
+        const bool yields = id < 7;
+        CHECK_EQ(pearls::ally_closer(m, nearp, 2, 1), yields);
+        CHECK(pearls::ally_closer(m, nearp, 3, 1));    // nearer than 3
+        CHECK(!pearls::ally_closer(m, nearp, 1, 1));   // farther than 1
+        CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body) == (yields ? F(farp, 3, E) : F(nearp, 2, N)));
+    }
+}
+
+PT_TEST(pearls__ally_walled_off_by_kelp_does_not_count)
+{
+    // the ally head on (4, 3) has kelp N, E and S and its own body W: it reaches nothing
+    auto [m, body, nearp, farp] = ally_board();
+    (void)farp;
+    ally_at(m, 4, 3, true, 9);
+    ally_at(m, 3, 3, false, 9);
+    for (int d : {N, E, S}) m.set_edge(m.idx(4, 3), d, 2, -1);
+    CHECK(!pearls::ally_closer(m, nearp, 2, 1));
+    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body) == F(nearp, 2, N));
+}
+
+PT_TEST(pearls__ally_closer_searches_each_ally_once_per_turn)
+{
+    // the ally's search is cached for the round: walling it off later in the same round changes nothing, a new
+    // round searches again
+    auto [m, body, nearp, farp] = ally_board();
+    (void)body;
+    (void)farp;
+    ally_at(m, 4, 3, true, 9);
+    ally_at(m, 3, 3, false, 9);
+    CHECK(pearls::ally_closer(m, nearp, 2, 1));
+    for (int d : {N, E, S}) m.set_edge(m.idx(4, 3), d, 2, -1);
+    CHECK(pearls::ally_closer(m, nearp, 2, 1));
+    CHECK(!pearls::ally_closer(m, nearp, 2, 2));
+}
+
+PT_TEST(pearls__ally_beyond_the_pearl_radius_does_not_count)
+{
+    // 30 x 30: an ally 9 steps from a pearl we are 10 from (both beyond PEARL_RADIUS 8) is not closer
+    Big b = big(1);
+    mapping::Map& m = b.m;
+    m.my_team = 0;
+    m.my_id = 7;
+    const int p = put_pearl(m, 15, 5);
+    ally_at(m, 24, 5, true, 4);
+    ally_at(m, 25, 5, false, 4);
+    CHECK(!pearls::ally_closer(m, p, 10, 1));
+    // within the radius it is
+    CHECK(pearls::ally_closer(m, put_pearl(m, 18, 5), 7, 1));
+}
