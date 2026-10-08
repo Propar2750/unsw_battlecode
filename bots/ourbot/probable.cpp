@@ -44,11 +44,12 @@ bool in_view(const mapping::Map& m, int head, int i)
     return std::min(dx0, w - dx0) <= 3 && std::min(dy0, h - dy0) <= 3;
 }
 
-const char* excluded(int i, int now)
+const char* excluded(const mapping::Map& m, int i, int now)
 {
     if (get_or_m1(blacklist, i) >= now) return "black";
     if (get_or_m1(pearls::veto, i) >= now) return "veto";
     if (get_or_m1(pearls::claimed, i) >= now) return "claim";
+    if (pearls::rejected_for_ally(m, i)) return "ally";   // spec 2026-10-09-ally-rejected-memory §3
     return "";
 }
 
@@ -74,7 +75,7 @@ int pick(const mapping::Map& m, int head, int now, int length)
     if (head < 0) return -1;
     int best = -1, best_dist = std::numeric_limits<int>::max();
     for (int i : m.pearl_tiles) {   // ascending: a strict < keeps the lower index on a tie
-        if (in_view(m, head, i) || *excluded(i, now) != '\0' || rule(m, head, i, now, length) == NO_RULE) continue;
+        if (in_view(m, head, i) || *excluded(m, i, now) != '\0' || rule(m, head, i, now, length) == NO_RULE) continue;
         const int d = pathfinding::torus_dist(m, head, i);
         if (d < best_dist) {
             best = i;
@@ -94,7 +95,7 @@ bool act(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& 
             drop();
             return false;
         }
-        const char* why = excluded(target, now);
+        const char* why = excluded(m, target, now);
         if (*why != '\0') {
             if (config::DEBUG) ct.output_log("PROBABLE drop", why);
             drop();

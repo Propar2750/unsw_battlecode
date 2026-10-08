@@ -177,9 +177,9 @@ PT_TEST(probable__pick_skips_our_blacklist_the_veto_and_claims_through_their_rou
     pearls::claimed.set(i, NOW);
     CHECK_EQ(probable::pick(b.m, b.head, NOW, 3), -1);
     CHECK_EQ(probable::pick(b.m, b.head, NOW + 1, 3), i);
-    CHECK_EQ(std::string(probable::excluded(i, NOW)), "claim");
+    CHECK_EQ(std::string(probable::excluded(b.m, i, NOW)), "claim");
     probable::blacklist.set(i, NOW);
-    CHECK_EQ(std::string(probable::excluded(i, NOW)), "black");   // our list is looked at first
+    CHECK_EQ(std::string(probable::excluded(b.m, i, NOW)), "black");   // our list is looked at first
 }
 
 PT_TEST(probable__pick_nearest_then_lower_index)
@@ -302,6 +302,40 @@ PT_TEST(probable__act_re_picks_when_the_held_target_was_vetoed_claimed_or_blackl
         CHECK_EQ(probable::blocked, 0);
         CHECK_EQ(actions::take(), move_action({D::EAST}));
     }
+}
+
+PT_TEST(probable__ally_rejected_pick_skips_a_listed_tile_until_seen_again)
+{
+    // spec 2026-10-09-ally-rejected-memory §3: a tile rejected for an ally no earlier than we last saw it is
+    // excluded ("ally", after the other lists), rule (ii) staleness doesn't bring it back; a rejection older than
+    // the last look doesn't list it
+    auto b = board();
+    const int i = stale(b.m, 20, 10);   // last seen NOW - 50
+    pearls::ally_rejected.set(i, NOW - 50);
+    CHECK_EQ(std::string(probable::excluded(b.m, i, NOW)), "ally");
+    CHECK_EQ(probable::pick(b.m, b.head, NOW, 3), -1);
+    pearls::claimed.set(i, NOW);
+    CHECK_EQ(std::string(probable::excluded(b.m, i, NOW)), "claim");
+    pearls::claimed.clear();
+    pearls::ally_rejected.set(i, NOW - 51);   // seen since
+    CHECK_EQ(std::string(probable::excluded(b.m, i, NOW)), "");
+    CHECK_EQ(probable::pick(b.m, b.head, NOW, 3), i);
+}
+
+PT_TEST(probable__ally_rejected_act_drops_a_listed_sticky_target_and_re_picks)
+{
+    auto b = board();
+    const int old = stale(b.m, 0, 10);     // 10 west
+    const int next = stale(b.m, 22, 10);   // 12 east
+    probable::target = old;
+    probable::blocked = 2;
+    pearls::ally_rejected.set(old, NOW);
+    config::DEBUG = true;
+    CHECK(act(b));
+    CHECK_EQ(probable::target, next);
+    CHECK_EQ(probable::blocked, 0);
+    CHECK_EQ(actions::take(), move_action({D::EAST}));
+    CHECK(!b.ct.logs.empty() && b.ct.logs.front() == "PROBABLE drop ally");
 }
 
 PT_TEST(probable__act_blacklists_a_walled_off_target_at_once)
