@@ -76,7 +76,8 @@ int spawn_penalty(const mapping::Map& m, int tile, int s, int now)
 
 namespace {
 // pathfinding.py:320-321, _SKIP: the edge codes Search does not follow, by (known_only, portals). `any`
-// false is Python's None ((False, True)): no edge is read at all. Codes: 0 unseen, 3 portal.
+// false is Python's None ((False, True)): no edge is read at all. Codes: 0 unseen, 3 portal. A skipped 3 whose
+// exit is seen this round is still followed (spec 2026-10-09-queen-seen-portals; Search's two loops check it).
 struct Skip {
     bool any;
     bool unseen;     // 0 in the tuple: known_only
@@ -122,8 +123,10 @@ void Search::_expand_start(const std::set<int>& avoid)
             continue;
         }
         if (edge != nullptr && in_skip(skip, py_at(*edge, base + d))) {
-            if (py_at(*edge, base + d) == 0) unseen_skipped = true;    // only known_only skips code 0
-            continue;
+            const int code = py_at(*edge, base + d);
+            if (code == 0) unseen_skipped = true;    // only known_only skips code 0
+            // spec 2026-10-09-queen-seen-portals: without portals, a linked portal whose exit is seen now is open
+            if (code != 3 || !mm.portal_exit_seen(base + d, now)) continue;
         }
         if (avoid.count(nxt) != 0 || dist.contains(nxt) || !can_enter(mm, nxt, 1, now, max_age, body, allies_open))
             continue;
@@ -246,8 +249,11 @@ Search& Search::run(const Goal& goal, int max_dist, const Cross& cross)
                 continue;
             }
             if (edge != nullptr && in_skip(skip, py_at(*edge, base + d))) {
-                if (py_at(*edge, base + d) == 0) unseen_skipped = true;     // an unseen edge was left out
-                continue;                                                   // (or, without portals, a portal edge)
+                const int code = py_at(*edge, base + d);
+                if (code == 0) unseen_skipped = true;                       // an unseen edge was left out
+                // (or, without portals, a portal edge, unless its exit is seen this round: spec
+                // 2026-10-09-queen-seen-portals; nxt >= 0 here, so it is linked)
+                if (code != 3 || !mm.portal_exit_seen(base + d, now)) continue;
             }
             if (dist.contains(nxt)) {
                 if (cross && found < 0 && cross(cur, nxt)) found = nxt;

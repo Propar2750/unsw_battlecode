@@ -57,6 +57,15 @@ int portal_pair(mapping::Map& m, XY a = {5, 5}, XY b = {14, 15}, int pid = 7)
     return m.idx(b.first + 1, b.second);
 }
 
+// Spec 2026-10-09-queen-seen-portals: the queen crosses a linked portal whose exit she sees this round. b's end of a
+// portal_pair (b and the tile east of it: the exits of the two portal slots on a's side) last seen a round ago, so
+// from a's side the pair is a wall to her again.
+void unsee_far_end(mapping::Map& m, XY b = {14, 15})
+{
+    m.last_seen.at(static_cast<std::size_t>(m.idx(b.first, b.second))) = NOW - 1;
+    m.last_seen.at(static_cast<std::size_t>(m.idx(b.first + 1, b.second))) = NOW - 1;
+}
+
 // Open 20x20, our body north-going at (5, 7)..(5, 5), a pearl only reachable by the portal east of (5, 5).
 struct PearlBoard {
     mapping::Map m;
@@ -67,6 +76,7 @@ PearlBoard pearl_board()
 {
     PearlBoard b{open_board(), {}, 0};
     b.exit_ = portal_pair(b.m);
+    unsee_far_end(b.m);   // the pearl's side not in view this round: the queen can't cross
     b.body = tiles(b.m, std::vector<XY>{{5, 7}, {5, 6}, {5, 5}});
     stamp_self(b.m, b.body);
     put_pearl(b.m, 15, 15);
@@ -166,6 +176,7 @@ PT_TEST(queen_bubble__test_bfs_without_portals_does_not_cross_and_is_cached_apar
     mapping::Map m = open_board();
     const int head = m.idx(5, 5);
     const int exit_ = portal_pair(m);
+    unsee_far_end(m);
     CHECK_EQ(pathfinding::bfs(m, head, NOW)->dist_to(exit_), 1);
     CHECK_EQ(pathfinding::bfs(m, head, NOW, {}, -1, 0, nullptr, false, {}, nullptr, false)->dist_to(exit_), 20);
     CHECK_EQ(pathfinding::bfs(m, head, NOW)->dist_to(exit_), 1);   // the normal search is still its own
@@ -175,6 +186,50 @@ PT_TEST(queen_bubble__test_bfs_without_portals_does_not_cross_and_is_cached_apar
     const std::set<int> avoid{m.idx(5, 4)};
     const auto s = pathfinding::bfs(m, head, NOW, {}, -1, 0, nullptr, false, {}, &avoid, false);
     CHECK_EQ(s->dist_to(exit_), 20);
+}
+
+// C++ only (spec 2026-10-09-queen-seen-portals): without portals, Search follows a linked portal whose exit is seen
+// this round, from the start (_expand_start, the avoid_first search) and from later tiles (run), known_only too.
+PT_TEST(queen_bubble__test_search_without_portals_crosses_a_portal_whose_exit_is_seen_now)
+{
+    mapping::Map m = open_board();
+    const int head = m.idx(5, 5);
+    const int exit_ = portal_pair(m);   // every tile seen this round: both exits in view
+    pathfinding::clear_cache();
+    CHECK_EQ(pathfinding::bfs(m, head, NOW, {}, -1, 0, nullptr, false, {}, nullptr, false)->dist_to(exit_), 1);
+    const auto p = pathfinding::bfs(m, head, NOW, {}, -1, 0, nullptr, false, {}, nullptr, false)->path(exit_);
+    CHECK(p == std::optional<std::vector<int>>(std::vector<int>{E}));
+    const std::set<int> avoid{m.idx(5, 4)};
+    CHECK_EQ(pathfinding::bfs(m, head, NOW, {}, -1, 0, nullptr, false, {}, &avoid, false)->dist_to(exit_), 1);
+    pathfinding::Search s1(m, m.idx(5, 6), NOW, 0, nullptr, false, nullptr, false);   // the portal one step in
+    CHECK_EQ(s1.dist_to(exit_), 2);
+    const pathfinding::VirtualBody vb({head});
+    pathfinding::Search s2(m, head, NOW, 0, &vb, true, nullptr, false);
+    CHECK_EQ(s2.dist_to(exit_), 1);
+    s2.run();
+    CHECK(!s2.unseen_skipped);
+    // exit seen last round: a wall again, the long way round (20 steps; the reverse slot's exit (14, 15) unseen too)
+    mapping::Map m2 = open_board();
+    portal_pair(m2);
+    unsee_far_end(m2);
+    pathfinding::clear_cache();
+    CHECK_EQ(pathfinding::bfs(m2, head, NOW, {}, -1, 0, nullptr, false, {}, nullptr, false)->dist_to(exit_), 20);
+    CHECK_EQ(pathfinding::bfs(m2, head, NOW, {}, -1, 0, nullptr, false, {}, &avoid, false)->dist_to(exit_), 20);
+    // only (15, 15) unseen: the slot east of (5, 5) is a wall, but west from (6, 5) lands on (14, 15), in view
+    mapping::Map m3 = open_board();
+    portal_pair(m3);
+    m3.last_seen.at(static_cast<std::size_t>(exit_)) = NOW - 1;
+    pathfinding::clear_cache();
+    const auto s3 = pathfinding::bfs(m3, head, NOW, {}, -1, 0, nullptr, false, {}, nullptr, false);
+    CHECK_EQ(s3->dist_to(m3.idx(14, 15)), 4);   // N, E, S to (6, 5), then W through the portal
+    CHECK_EQ(s3->dist_to(exit_), 7);            // E from (14, 15) is the portal (exit (6, 5)): N, E, S round it
+    // a dragon seen on the exit blocks it as on any tile
+    mapping::Map m4 = open_board();
+    portal_pair(m4);
+    m4.occ.at(static_cast<std::size_t>(exit_)) = static_cast<int>(mapping::pack_occ(1, 1, 0, 9));
+    pathfinding::clear_cache();
+    CHECK(!pathfinding::Search(m4, head, NOW, 0, nullptr, false, nullptr, false).run({}, 1).reached(exit_));
+    pathfinding::clear_cache();
 }
 
 PT_TEST(queen_bubble__test_known_only_search_without_portals_skips_an_unlinked_portal_quietly)
@@ -239,6 +294,7 @@ PT_TEST(queen_bubble__test_queen_room_search_does_not_count_tiles_behind_a_porta
     CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, R2, policy::QUEEN), safety::DEAD_END);   // kelp to her
     safety::clear_cache();
     m.set_edge(m.idx(20, 20), E, 3, 9);   // ... into the big room
+    m.last_seen.at(static_cast<std::size_t>(m.idx(21, 20))) = NOW - 1;   // its exit not in view this round
     CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, R1, policy::NORMAL), safety::ROOM);
     CHECK_EQ(safety::safe_check(m, body, {}, NOW, true, R2, policy::QUEEN), safety::DEAD_END);
     // the cache keeps the two apart: the NORMAL answer is still ROOM after the queen's

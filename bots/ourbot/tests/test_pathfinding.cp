@@ -222,6 +222,16 @@ TEST(pathfinding_search_run_call_order_matches_python_on_random_boards) {
         m.head_seq = L ? L - 1 : 0;
         m.my_length = L;
         m.reserved = std::set<int>(r.reserved.begin(), r.reserved.end());
+        // spec 2026-10-09-queen-seen-portals: without portals, Search now follows a linked portal whose exit is seen
+        // this round (round 1, every tile here). Python's table predates that rule, so each such exit with no dragon
+        // on it is made last seen in round 0 (Search reads last_seen only for dragons and, now, portal exits). An
+        // exit holding a dragon keeps its own last_seen: seen now, the dragon blocks the step either way.
+        if (!r.portals_flag)
+            for (int sl = 0; sl < 4 * n; ++sl) {
+                const int x = m.nbr[static_cast<std::size_t>(sl)];
+                if (m.edge[static_cast<std::size_t>(sl)] == 3 && x >= 0 && m.occ[static_cast<std::size_t>(x)] == 0)
+                    m.last_seen[static_cast<std::size_t>(x)] = 0;
+            }
         const pathfinding::VirtualBody vb(r.vb);
         const std::set<int> avoid(r.avoid.begin(), r.avoid.end());
         pathfinding::Search s(m, r.start, 1, r.max_age, r.has_vb ? &vb : nullptr, r.known_only,
