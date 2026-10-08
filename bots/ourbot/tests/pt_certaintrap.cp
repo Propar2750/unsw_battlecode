@@ -3,8 +3,11 @@
 //   spec's §6 (corridor, 3- and 4-walled tiles, loop pocket, fog side, known and unknown portal sides, enemy walls,
 //   own / ally / stale-enemy tiles open, a tree spread across the map, two slots into one neighbour). Moved from
 //   tests/test_safety_r05.cp unchanged but for the names.
+// - timed (§2.2, the ENOPTL trap check): pockets closed by our own tail (in time), a labelled ally (in time / too
+//   late / slack 0), an unlabelled ally, a labelled enemy in time; a loop; fog and portal sides; empty / unknown head.
 #include "certaintrap.hpp"
 #include "check.hh"
+#include "hyperparameters.hpp"
 #include "mapping.hpp"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
@@ -179,4 +182,154 @@ PT_TEST(certaintrap__tiles_two_slots_into_one_neighbour_are_two_sides)
     // kelp on one of the two: each has one open side left and dies
     kelp(m, 0, 1, {E});
     CHECK_EQ(dead_xy(m), (std::set<XY>{{0, 1}, {1, 1}}));
+}
+
+// --- timed (§2.2) -----------------------------------------------------------------
+// Board: 16x16 seen at R (team 0), carved out of kelp: a corridor (1..10, 3) into an open area (11..14, 1..14), and
+// a pocket chain (2, 2) - (2, 1) - (3, 1) - (4, 1) - (4, 2) hanging off the corridor at (2, 3) and (4, 3). Our head
+// sits on (2, 2) with the corridor behind it, so the only way out is round the chain to (4, 3): 5 steps.
+//
+//   y=1   . (2,1) (3,1) (4,1)
+//   y=2   . (2,2)   #   (4,2)
+//   y=3 (1,3) (2,3) (3,3) (4,3) (5,3) ... (10,3) -> area
+
+namespace {
+constexpr int R = 300;
+constexpr int OTHER = 7;   // another dragon's id
+
+mapping::Map pocket_board(const std::vector<std::tuple<int, int, int>>& unseen = {})
+{
+    fresh_board();
+    std::vector<XY> open;
+    for (int x = 1; x <= 10; ++x) open.push_back({x, 3});
+    for (int x = 11; x <= 14; ++x)
+        for (int y = 1; y <= 14; ++y) open.push_back({x, y});
+    for (XY p : {XY{2, 2}, XY{2, 1}, XY{3, 1}, XY{4, 1}, XY{4, 2}}) open.push_back(p);
+    mapping::Map m = blank(16, 16, R);
+    m.my_team = 0;
+    carve(m, open, unseen);
+    return m;
+}
+// A non-head part of OTHER on (x, y), seen this round, team `team`, bodytrack label v (0 = none).
+void dragon_cell(mapping::Map& m, int x, int y, int team, int v)
+{
+    const std::size_t i = static_cast<std::size_t>(m.idx(x, y));
+    m.occ[i] = static_cast<int>(mapping::pack_occ(team, 0, mapping::E, OTHER));
+    m.vacate[i] = v;
+    m.vacate_id[i] = v != 0 ? OTHER : 0;
+}
+bool mask_dead(const mapping::Map& m, int x, int y)
+{
+    return certaintrap::tiles(m, R)[static_cast<std::size_t>(m.idx(x, y))] != 0;
+}
+}  // namespace
+
+// Our own tail closes the pocket and opens in time: body (4, 3) (3, 3) (2, 3) (2, 2), length 4. The tail (4, 3) is
+// free from depth 2; the search gets there round the chain at depth 5, then the corridor, the area, and back to
+// (3, 3) / (2, 3): the loop through our body is reached, so nothing dies.
+PT_TEST(certaintrap__timed_own_tail_opens_in_time_is_not_a_trap)
+{
+    mapping::Map m = pocket_board();
+    CHECK(!certaintrap::timed(m, tiles(m, {{4, 3}, {3, 3}, {2, 3}, {2, 2}}), R));
+    // the same body with its third segment unknown (-1): skipped as a tile, the tail keeps its index
+    CHECK(!certaintrap::timed(m, tiles(m, {{4, 3}, std::nullopt, {2, 3}, {2, 2}}), R));
+}
+
+// A labelled ally cell on (4, 3) closes the pocket; our body (3, 3) (2, 3) (2, 2). The search reaches it at depth 5,
+// so it opens when R + 5 >= vacate + 1: vacate R + 4 is in time (not a trap), R + 5 too late (trap: the chain is all
+// that is reached, a tree, and peels back to the head). The R0.5 mask (allies open) says not dead either way.
+PT_TEST(certaintrap__timed_labelled_ally_in_time_or_too_late)
+{
+    CHECK_EQ(hp::BODY_VACATE_SLACK, 1);
+    {
+        mapping::Map m = pocket_board();
+        dragon_cell(m, 4, 3, 0, R + 4);
+        CHECK(!certaintrap::timed(m, tiles(m, {{3, 3}, {2, 3}, {2, 2}}), R));
+    }
+    {
+        mapping::Map m = pocket_board();
+        dragon_cell(m, 4, 3, 0, R + 5);
+        CHECK(certaintrap::timed(m, tiles(m, {{3, 3}, {2, 3}, {2, 2}}), R));
+        CHECK(!mask_dead(m, 2, 2));
+    }
+    {
+        mapping::Map m = pocket_board();   // slack 0: R + 5 >= (R + 5) + 0 opens in time
+        dragon_cell(m, 4, 3, 0, R + 5);
+        hp::BODY_VACATE_SLACK = 0;
+        CHECK(!certaintrap::timed(m, tiles(m, {{3, 3}, {2, 3}, {2, 2}}), R));
+    }
+}
+
+// An unlabelled ally cell (vacate 0: its tail isn't confirmed) is a wall at every depth: trap. The mask says no.
+// Seen last round instead, it is open (stale): not a trap.
+PT_TEST(certaintrap__timed_unlabelled_ally_is_a_trap)
+{
+    mapping::Map m = pocket_board();
+    dragon_cell(m, 4, 3, 0, 0);
+    const std::vector<int> body = tiles(m, {{3, 3}, {2, 3}, {2, 2}});
+    CHECK(certaintrap::timed(m, body, R));
+    CHECK(!mask_dead(m, 2, 2));
+    m.last_seen[static_cast<std::size_t>(m.idx(4, 3))] = R - 1;
+    CHECK(!certaintrap::timed(m, body, R));
+}
+
+// A labelled enemy that opens in time is not a trap, where the mask (enemies seen this round are walls) says dead.
+PT_TEST(certaintrap__timed_labelled_enemy_in_time_is_not_a_trap)
+{
+    mapping::Map m = pocket_board();
+    dragon_cell(m, 4, 3, 1, R + 4);
+    CHECK(!certaintrap::timed(m, tiles(m, {{3, 3}, {2, 3}, {2, 2}}), R));
+    CHECK(mask_dead(m, 2, 2));
+}
+
+// A kelp-sealed pocket holding a loop is never a trap: a 2x2 room plus a 1-tile stub, our body (9, 8) -> (9, 9).
+// A head in the stub (10, 9) with its neck on (9, 9) has nowhere to go (the neck frees too late): trap.
+PT_TEST(certaintrap__timed_loop_is_not_a_trap)
+{
+    fresh_board();
+    mapping::Map m = blank(12, 12, R);
+    m.my_team = 0;
+    carve(m, {{8, 8}, {9, 8}, {8, 9}, {9, 9}, {10, 9}});
+    CHECK(!certaintrap::timed(m, tiles(m, {{9, 8}, {9, 9}}), R));
+    CHECK(!certaintrap::timed(m, tiles(m, {{8, 8}, {9, 8}, {9, 9}}), R));
+    CHECK(certaintrap::timed(m, tiles(m, {{9, 9}, {10, 9}}), R));
+}
+
+// A fog side or a portal side anywhere the search reaches is open for good: the unlabelled-ally pocket with (3, 1)'s
+// north edge unseen, or a portal there (exit unknown, or linked to a dead-end tile), is not a trap.
+PT_TEST(certaintrap__timed_fog_or_portal_side_is_not_a_trap)
+{
+    {
+        mapping::Map m = pocket_board({{3, 1, N}});
+        dragon_cell(m, 4, 3, 0, 0);
+        CHECK_EQ(m.edge[static_cast<std::size_t>(m.idx(3, 1) * 4 + N)], 0);
+        CHECK(!certaintrap::timed(m, tiles(m, {{3, 3}, {2, 3}, {2, 2}}), R));
+    }
+    {
+        mapping::Map m = pocket_board();
+        dragon_cell(m, 4, 3, 0, 0);
+        m.set_edge(m.idx(3, 1), N, 3, 4);   // exit unknown
+        CHECK(!certaintrap::timed(m, tiles(m, {{3, 3}, {2, 3}, {2, 2}}), R));
+    }
+}
+
+// The head needs no way in: in the 1-wide corridor heading east, its neck behind it and one open side ahead, it
+// is not a trap (the corridor leads to the area). Heading into the corridor's dead west end (1, 3), its only
+// sides kelp and its neck: trap.
+PT_TEST(certaintrap__timed_head_with_one_way_out_is_not_a_trap)
+{
+    mapping::Map m = pocket_board();
+    CHECK(!certaintrap::timed(m, tiles(m, {{5, 3}, {6, 3}, {7, 3}}), R));
+    CHECK(certaintrap::timed(m, tiles(m, {{3, 3}, {2, 3}, {1, 3}}), R));
+}
+
+// Edge cases: an empty body or an unknown head (back() == -1) is not a trap (nothing to check; the ENOPTL caller
+// handles kelp itself).
+PT_TEST(certaintrap__timed_empty_body_or_unknown_head_is_false)
+{
+    mapping::Map m = pocket_board();
+    dragon_cell(m, 4, 3, 0, 0);
+    CHECK(!certaintrap::timed(m, {}, R));
+    CHECK(!certaintrap::timed(m, tiles(m, {{3, 3}, {2, 3}, std::nullopt}), R));
+    CHECK(certaintrap::timed(m, tiles(m, {{3, 3}, {2, 3}, {2, 2}}), R));   // the same board with a head: trap
 }
