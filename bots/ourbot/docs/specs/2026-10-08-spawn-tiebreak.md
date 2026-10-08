@@ -80,3 +80,13 @@ now+2..now+4.
 - `order` / `queue` right after a mid-layer find already hold the rest of that layer (the sequence later queries see is
   unchanged). This re-baselined 53 of 300 rows of tests/search_run_table.inc; tools/cppport/gen_search_run_table.py
   (the Python port's reference) no longer reproduces those rows.
+
+## Result (2026-10-08, ladder re-run bench, v45 vs v46)
+
+On ladder re-plays (52 v45 vs 54 v46 games against the same top-12 opponents, verified rounds only), the share of
+spawn attempts we block didn't measurably change: slow-tile blocks per 1000 of our segment-rounds 3.08 → 2.98
+(95% CI −1.84..+1.78), slow-tile blocks per attempt 12.1% → 11.7%, all tiles 9.7% → 10.3%. Confounded with the
+enemy-boxes and friendly-shared-exit reverts. The tiebreak can't act on the target tile, on fallback moves (20% of our
+blocks), on dragons born on the tile by a split (~20% of slow-tile blocks), or on tiles we have no timer for, and how
+often it fired is unknown (no BFS logging). Report: `lab/ladder_review/spawntie/report.md` (copy in
+`ladder_replays/20570-v46/analysis/spawn-tiebreak/`).
