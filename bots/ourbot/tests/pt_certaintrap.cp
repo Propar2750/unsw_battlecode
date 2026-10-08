@@ -3,8 +3,10 @@
 //   spec's §6 (corridor, 3- and 4-walled tiles, loop pocket, fog side, known and unknown portal sides, enemy walls,
 //   own / ally / stale-enemy tiles open, a tree spread across the map, two slots into one neighbour). Moved from
 //   tests/test_safety_r05.cp unchanged but for the names.
-// - timed (§2.2, the ENOPTL trap check): pockets closed by our own tail (in time), a labelled ally (in time / too
-//   late / slack 0), an unlabelled ally, a labelled enemy in time; a loop; fog and portal sides; empty / unknown head.
+// - timed (§2.2, the ENOPTL trap check): a pocket closed only by our own body (transparent: not a trap), a labelled
+//   ally (in time / too late / slack 0), an unlabelled ally, a labelled enemy in time; a loop; fog and portal sides;
+//   a head in a 1-wide corridor (not a trap) vs on a kelp dead end (trap); a head walking out of a dead-end
+//   corridor (not a trap: the neck's death keeps the head's neck side) vs into one (trap); empty / unknown head.
 #include "certaintrap.hpp"
 #include "check.hh"
 #include "hyperparameters.hpp"
@@ -224,20 +226,24 @@ bool mask_dead(const mapping::Map& m, int x, int y)
 }
 }  // namespace
 
-// Our own tail closes the pocket and opens in time: body (4, 3) (3, 3) (2, 3) (2, 2), length 4. The tail (4, 3) is
-// free from depth 2; the search gets there round the chain at depth 5, then the corridor, the area, and back to
-// (3, 3) / (2, 3): the loop through our body is reached, so nothing dies.
-PT_TEST(certaintrap__timed_own_tail_opens_in_time_is_not_a_trap)
+// A pocket closed only by our own body is not a trap: our body is transparent (spec §2.2, round 3). Body (8, 3) ..
+// (2, 3) (2, 2), length 8, head in the pocket: (4, 3) is segment 3 from the head and would block until depth 6 if
+// our body timed out like another dragon's (the search reaches it round the chain at depth 5, and (2, 3) at depth
+// 1), which would leave only the chain, a tree, and peel to the head. Transparent, the loop chain - (4, 3) - (3, 3)
+// - (2, 3) - (2, 2) is reached, so nothing in it dies. Shorter bodies, and -1 entries, change nothing.
+PT_TEST(certaintrap__timed_pocket_closed_by_own_body_is_not_a_trap)
 {
     mapping::Map m = pocket_board();
+    CHECK(!certaintrap::timed(
+        m, tiles(m, {{8, 3}, {7, 3}, {6, 3}, {5, 3}, {4, 3}, {3, 3}, {2, 3}, {2, 2}}), R));
     CHECK(!certaintrap::timed(m, tiles(m, {{4, 3}, {3, 3}, {2, 3}, {2, 2}}), R));
-    // the same body with its third segment unknown (-1): skipped as a tile, the tail keeps its index
     CHECK(!certaintrap::timed(m, tiles(m, {{4, 3}, std::nullopt, {2, 3}, {2, 2}}), R));
 }
 
-// A labelled ally cell on (4, 3) closes the pocket; our body (3, 3) (2, 3) (2, 2). The search reaches it at depth 5,
-// so it opens when R + 5 >= vacate + 1: vacate R + 4 is in time (not a trap), R + 5 too late (trap: the chain is all
-// that is reached, a tree, and peels back to the head). The R0.5 mask (allies open) says not dead either way.
+// A labelled ally cell on (4, 3) closes the pocket; our body (3, 3) (2, 3) (2, 2). The search tries it at depth 3
+// (through our transparent body) and depth 5 (round the chain), so it opens when R + 5 >= vacate + 1: vacate R + 4
+// is in time (not a trap), R + 5 too late (trap: the chain, our body's tiles and (1, 3) are all that is reached, a
+// tree, and peel back to the head). The R0.5 mask (allies open) says not dead either way.
 PT_TEST(certaintrap__timed_labelled_ally_in_time_or_too_late)
 {
     CHECK_EQ(hp::BODY_VACATE_SLACK, 1);
@@ -283,7 +289,7 @@ PT_TEST(certaintrap__timed_labelled_enemy_in_time_is_not_a_trap)
 }
 
 // A kelp-sealed pocket holding a loop is never a trap: a 2x2 room plus a 1-tile stub, our body (9, 8) -> (9, 9).
-// A head in the stub (10, 9) with its neck on (9, 9) has nowhere to go (the neck frees too late): trap.
+// A head in the stub (10, 9) has one open side, its neck (9, 9): it dies in the peel like any 1-sided tile: trap.
 PT_TEST(certaintrap__timed_loop_is_not_a_trap)
 {
     fresh_board();
@@ -313,14 +319,37 @@ PT_TEST(certaintrap__timed_fog_or_portal_side_is_not_a_trap)
     }
 }
 
-// The head needs no way in: in the 1-wide corridor heading east, its neck behind it and one open side ahead, it
-// is not a trap (the corridor leads to the area). Heading into the corridor's dead west end (1, 3), its only
-// sides kelp and its neck: trap.
-PT_TEST(certaintrap__timed_head_with_one_way_out_is_not_a_trap)
+// A head in a 1-wide corridor is not a trap: heading east on (7, 3), its neck (6, 3) is a reached tile, so it has 2
+// open sides (neck and (8, 3) ahead), and the corridor leads to the area. A head on the corridor's dead west end
+// (1, 3), kelp on three sides and its neck (2, 3) the only open one, has 1 open side and dies: trap, though our
+// body is transparent.
+PT_TEST(certaintrap__timed_head_in_corridor_is_not_a_trap_dead_end_is)
 {
     mapping::Map m = pocket_board();
     CHECK(!certaintrap::timed(m, tiles(m, {{5, 3}, {6, 3}, {7, 3}}), R));
     CHECK(certaintrap::timed(m, tiles(m, {{3, 3}, {2, 3}, {1, 3}}), R));
+}
+
+// The neck's death never takes the head's neck side. A dead-end corridor (1..5, 5) off an open area (6..10, 2..8):
+// heading east out of it, head (3, 5), the corridor behind peels ((1, 5), then the neck (2, 5)) but the head keeps
+// its neck side and (4, 5) ahead: not a trap (without the exception it would die next and be called a trap).
+// Heading west into it, head (3, 5) with its neck (4, 5): its only other side leads to the dead end, which peels,
+// leaving the neck side alone: trap. On the dead end (1, 5) itself: trap.
+PT_TEST(certaintrap__timed_head_walking_out_of_a_dead_end_is_not_a_trap)
+{
+    fresh_board();
+    mapping::Map m = blank(12, 12, R);
+    m.my_team = 0;
+    std::vector<XY> open;
+    for (int x = 1; x <= 5; ++x) open.push_back({x, 5});
+    for (int x = 6; x <= 10; ++x)
+        for (int y = 2; y <= 8; ++y) open.push_back({x, y});
+    carve(m, open);
+    CHECK(!certaintrap::timed(m, tiles(m, {{1, 5}, {2, 5}, {3, 5}}), R));
+    CHECK(certaintrap::timed(m, tiles(m, {{5, 5}, {4, 5}, {3, 5}}), R));
+    CHECK(certaintrap::timed(m, tiles(m, {{3, 5}, {2, 5}, {1, 5}}), R));
+    // no neck known (-1): no exception, the head peels with the corridor behind it (errs toward trap)
+    CHECK(certaintrap::timed(m, tiles(m, {{1, 5}, std::nullopt, {3, 5}}), R));
 }
 
 // Edge cases: an empty body or an unknown head (back() == -1) is not a trap (nothing to check; the ENOPTL caller
