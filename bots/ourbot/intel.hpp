@@ -41,6 +41,14 @@ public:
     std::vector<std::tuple<int, int, int, int, int>> probes;      // PORTAL_PROBE (x, y, length, stuck, intent)
     std::optional<std::tuple<int, int, int>> queen;               // (x, y, round) or None
     std::vector<int> reported;                                    // tiles, first-heard order
+    // Spec 2026-10-09-enoptl §8: parallel to reported (same index), each tile's RAW (length, sure) from the ENEMIES
+    // slots, with no QUEEN_UNSURE_EXTRA folded in. A tile heard more than once this turn (several words, or both
+    // slots) keeps its first-heard place, the largest length heard, and is sure only if every report of it was sure.
+    // Lengths arrive capped at MAX_REPORTED_LENGTH (31); a slot the sender filled without a length decodes as
+    // (0, unsure). Rebuilt each turn and cleared (reset) together with reported. Only the queen's update fills them
+    // (only she decodes the ENEMIES slots); a normal dragon's stay empty. A tile inside her view is dropped from
+    // both. Nothing in the bot reads it yet (safety::reported_danger still assumes full reach); ENOPTL will.
+    std::vector<std::pair<int, bool>> reported_len;
     std::optional<DistressCall> distress;                         // the queen's call this turn; none: not sent
     std::optional<DistressOrder> distress_order;                  // a heard call naming us (never the queen)
     std::vector<int> claims;                                      // issue #43: tiles claimed this turn, route order
@@ -61,6 +69,11 @@ public:
     std::optional<std::tuple<int, int>> queen_xy(int now);                                 // :334
     std::vector<std::pair<int, int>> enemies_near_queen(const mapping::Map& m, const std::tuple<int, int>& q,
                                                         int now) const;                    // :344
+    // Spec 2026-10-09-enoptl §8: an ENEMIES slot's (length, sure) for the enemy head at (x, y), from
+    // enemy_length::enemies.table by id (occ >> 5): (est_length_min, sure). No record (never live: main records every
+    // head in view before send): (4 * SPRINT_ATTACK_MAX_STEPS, sure), the full reach reach_length gives an unrecorded
+    // head. encode_enemies caps the length at 31.
+    static std::pair<int, bool> _report_length(const mapping::Map& m, int x, int y);
     void send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now,
               const policy::Policy& pol);                                                  // :366
 };
