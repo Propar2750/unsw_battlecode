@@ -35,6 +35,11 @@ public:
     // no wrapping and no bounds check (a negative idx gives C++'s truncating % and /, not xy()'s floor).
     std::string xy_str(int idx) const;
     int geo(int slot) const;
+    // C++ only (spec 2026-10-09-queen-seen-portals): true iff slot (tile*4 + d) is a portal edge (edge 3), linked
+    // (nbr >= 0; an unknown exit -2 is false) and its exit tile is in our own 7x7 view this round (last_seen == now;
+    // only update's vision writes last_seen, so sonar and symmetry links never make it true). A slot outside
+    // 0 <= slot < 4n: false. The queen (cross_portals false) may cross such a portal.
+    bool portal_exit_seen(int slot, int now) const;
     // static edge writing (mapping.py:319-472)
     void set_edge(int idx, int d, int edge_type, int pid);
     void _register_portal(int pid, int slot1, int slot2, int d);

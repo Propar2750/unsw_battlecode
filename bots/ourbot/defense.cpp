@@ -75,8 +75,8 @@ Ends end_tiles(const mapping::Map& m, const std::vector<int>& tiles, int head, i
             for (int d = 0; d < 4; ++d) {
                 const int n = py_at(nbr, b + d);
                 const int e = py_at(edge, b + d);
-                if (n < 0 || e == 3 || n == head || ends.contains(n) || (step != 0 && e == 0)
-                    || last_seen[static_cast<std::size_t>(n)] != now || in_list(bd, n)
+                if (n < 0 || (e == 3 && !m.portal_exit_seen(b + d, now)) || n == head || ends.contains(n)
+                    || (step != 0 && e == 0) || last_seen[static_cast<std::size_t>(n)] != now || in_list(bd, n)
                     || occ[static_cast<std::size_t>(n)] != 0)
                     continue;
                 std::vector<int> nb = bd;
@@ -120,7 +120,7 @@ Flags flag_ends(const mapping::Map& m, const Ends& ends, int now)
         if (d < no_reach) out.reached_by_head.insert(e);
         // E4: a tile a sonar-reported enemy could see and reach, or a portal-side tile (an enemy can come out next
         // to her unseen), counts as flagged too (spec §8 N1, queen-survival spec §1)
-        if (d < no_reach || safety::reported_danger(m, e, after, now) || safety::portal_side(m, e))
+        if (d < no_reach || safety::reported_danger(m, e, after, now) || safety::portal_side(m, e, now))
             out.flagged.insert(e);
         out.dist.set(e, d);
     }

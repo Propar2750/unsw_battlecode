@@ -63,6 +63,8 @@ using Cross = std::function<bool(int, int)>;
 // count per reached tile (the start 0). A weighted run that finds mid-layer finishes that layer before it returns. dist
 // and the reached set per tile, the order tiles are reached in and the goal's found are as without it; only parent /
 // first (so path / path_tiles) can differ, plus the cross gap noted at run(). pen stays empty for every other Search.
+// portals false (the queen, spec 2026-10-09-queen-seen-portals): a portal edge (code 3) is followed only when
+// Map::portal_exit_seen(slot, now) (linked, exit in our view this round); every other portal is a wall.
 class Search {
 public:
     Search() = default;                            // the world codec's empty shell
@@ -85,7 +87,7 @@ public:
     int max_age = 0;
     const VirtualBody* body = nullptr;       // a reference; nullptr = None (our real body)
     bool known_only = false;
-    bool portals = true;
+    bool portals = true;                     // false (the queen): a portal edge only if its exit is seen this round
     PyDict<int, int> dist;                   // idx -> steps from start
     PyDict<int, std::tuple<int, int>> parent;  // idx -> (previous idx, direction taken from it)
     PyDict<int, int> first;                  // idx -> first direction of the path to it

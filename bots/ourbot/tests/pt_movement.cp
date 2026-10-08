@@ -996,12 +996,16 @@ PT_TEST(movement__plan_turn_known_portal_onto_an_unseen_exit_is_a_checked_one_st
     m.last_seen[static_cast<std::size_t>(body.front())] = NOW - 3;
     CHECK_EQ(plan(m, body, {N, N, N}).failed, checks::FAIL_NO_STEP);
     m.nbr[static_cast<std::size_t>(m.idx(5, 7) * 4 + N)] = exit;
-    // the queen never crosses a portal
+    // the queen never crosses a portal whose exit is not seen this round
     CHECK(movement::plan_turn(m, body, body.back(), {N}, NOW, {}, checks::none(), QUEEN).steps.empty());
-    // ... not even one that exits in view inside her bubble (the far exit above is also out of the bubble)
+    // ... not even one that exits inside her bubble (the far exit above is also out of the bubble)
     m.nbr[static_cast<std::size_t>(m.idx(5, 7) * 4 + N)] = m.idx(6, 6);
+    m.last_seen[static_cast<std::size_t>(m.idx(6, 6))] = NOW - 1;
     CHECK(movement::plan_turn(m, body, body.back(), {N}, NOW, {}, checks::none(), QUEEN).steps.empty());
-    CHECK_EQ(plan(m, body, {N}).steps, (Ints{N}));   // a normal dragon takes it
+    CHECK_EQ(plan(m, body, {N}).steps, (Ints{N}));   // a normal dragon takes it (a one-step blind end)
+    // spec 2026-10-09-queen-seen-portals (was: not even an exit in view): with the exit seen this round she takes it
+    m.last_seen[static_cast<std::size_t>(m.idx(6, 6))] = NOW;
+    CHECK_EQ(movement::plan_turn(m, body, body.back(), {N}, NOW, {}, checks::none(), QUEEN).steps, (Ints{N}));
 }
 
 PT_TEST(movement__plan_turn_unlinked_portal_first_step_is_unchecked)

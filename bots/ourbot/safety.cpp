@@ -380,13 +380,15 @@ bool reported_danger(const mapping::Map& m, int idx, const std::set<int>& post_s
     return false;
 }
 
-// safety.py:489-505
-bool portal_side(const mapping::Map& m, int idx)
+// safety.py:489-505. Spec 2026-10-09-queen-seen-portals: a portal edge whose exit is seen this round doesn't count.
+bool portal_side(const mapping::Map& m, int idx, int now)
 {
     if (idx < 0) return false;
     const std::vector<int>& edge = m.edge;
-    const std::size_t b = static_cast<std::size_t>(idx) * 4;
-    return edge[b] == 3 || edge[b + 1] == 3 || edge[b + 2] == 3 || edge[b + 3] == 3;
+    const int b = idx * 4;
+    for (int s = b; s < b + 4; ++s)
+        if (edge[static_cast<std::size_t>(s)] == 3 && !m.portal_exit_seen(s, now)) return true;
+    return false;
 }
 
 // Spec 2026-10-06-defense-r05 §2 (R0.5). open[t] counts t's open sides; a tile with <= 1 is marked dead when pushed,
@@ -470,7 +472,7 @@ bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>
     if (level >= checks::Enemy::E3 && _report_near(m, idx)
         && reported_danger(m, idx, post_set_of(m, idx, body_tiles), now))
         return true;
-    if (level >= checks::Enemy::E4 && portal_side(m, idx)) return true;
+    if (level >= checks::Enemy::E4 && portal_side(m, idx, now)) return true;
     const std::vector<int>& enemy_view = m.enemy_view;
     if (enemy_view.empty()) return false;
     enemy_turn(m, now);
@@ -530,7 +532,7 @@ bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<
     if (idx < 0 || level == checks::Enemy::E0) return false;
     if (reported && ((level >= checks::Enemy::E3 && _report_near(m, idx)
                       && reported_danger(m, idx, post_set_of(m, idx, body_tiles), now))
-                     || (level >= checks::Enemy::E4 && portal_side(m, idx))))
+                     || (level >= checks::Enemy::E4 && portal_side(m, idx, now))))
         return true;
     if (m.enemy_view.empty()) return false;
     enemy_turn(m, now);

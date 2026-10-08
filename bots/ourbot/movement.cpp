@@ -27,8 +27,8 @@ std::string why_not(const mapping::Map& m, int head, int d, int now, const polic
     const int nxt = py_at(m.nbr, slot);
     if (nxt == -1)
         return "kelp";
-    if (!pol.cross_portals && py_at(m.edge, slot) == 3)
-        return "portal";
+    if (!pol.cross_portals && py_at(m.edge, slot) == 3 && !m.portal_exit_seen(slot, now))
+        return "portal";                    // the queen: unless its exit is seen this round (seen-portals spec)
     if (nxt == -2)
         return pol.cross_unknown_portals ? "" : "portal";
     if (m.is_self(nxt))
@@ -287,8 +287,8 @@ TurnPlan plan_turn(const mapping::Map& m, const std::vector<int>& body_tiles, in
         const int d = dirs[static_cast<std::size_t>(i)];
         const int slot = cur * 4 + d;
         const int nxt = py_at(nbr, slot);
-        if (no_portals && py_at(edge, slot) == 3)
-            break;                                    // the queen never crosses a portal, linked or not
+        if (no_portals && py_at(edge, slot) == 3 && !m.portal_exit_seen(slot, now))
+            break;                                    // the queen crosses a portal only if its exit is seen now
         if (nxt == -2 && i == 0) {                    // unlinked portal: the probe's blind step, no checks
             if (pol.cross_unknown_portals && !portalprobe::probe.wall_dirs.count(d) && slot != m.self_wall) {
                 plan.steps = {d};

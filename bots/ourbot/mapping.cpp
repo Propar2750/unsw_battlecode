@@ -85,6 +85,18 @@ int Map::geo(int slot) const
     return py_mod(i + (d == S ? w : -w), n);             // N / S: wrap top <-> bottom
 }
 
+// Spec 2026-10-09-queen-seen-portals. A linked portal whose exit tile we see this round.
+bool Map::portal_exit_seen(int slot, int now) const
+{
+    if (slot < 0 || slot >= 4 * n)
+        return false;
+    const std::size_t s = static_cast<std::size_t>(slot);
+    if (edge[s] != 3)
+        return false;
+    const int exit = nbr[s];
+    return exit >= 0 && last_seen[static_cast<std::size_t>(exit)] == now;
+}
+
 // mapping.py:319-364
 void Map::set_edge(int i, int d, int edge_type, int pid)
 {
