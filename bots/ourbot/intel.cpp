@@ -1,7 +1,6 @@
 // Port of intel.py: sonar memory (receive) and this turn's word (send). Spec docs/specs/cpp-port/intel.md.
 #include "intel.hpp"
 #include "communication.hpp"
-#include "enemy_length.hpp"
 #include "hyperparameters.hpp"
 #include "merge.hpp"
 #include <algorithm>
@@ -49,7 +48,6 @@ void Intel::reset()
     probes.clear();
     queen.reset();
     reported.clear();
-    reported_len.clear();
     distress.reset();
     distress_order.reset();
     claims.clear();
@@ -69,9 +67,7 @@ void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const polic
     msgs.clear();
     probes.clear();
     const bool probe_on = hp::PORTAL_PROBE && !is_queen;
-    // Python's `reported` dict: insertion order; the value is the tile's reach length (spec
-    // 2026-10-08-queen-realistic-length §4: length + QUEEN_UNSURE_EXTRA if unsure, the max over every report of it)
-    PyDict<int, int> rep;
+    PyDict<int, bool> rep;                               // Python's `reported` dict: insertion order, value unused
     const int q_max = hp::QUEEN_POS_MAX_AGE;
     const int e_max = hp::ENEMY_REPORT_MAX_AGE;
     const bool claims_on = hp::PEARL_CLAIMS;
@@ -129,14 +125,8 @@ void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const polic
             const auto& e = std::get<communication::EnemiesMsg>(msg);
             const int age = py_mod(now - e.r4, 4);
             if (age <= e_max && age <= now) {
-                for (std::size_t i = 0; i < e.xys.size(); ++i) {
-                    const auto [x, y] = e.xys[i];
-                    if (x >= w || y >= h) continue;
-                    const auto [len, sure] = e.lens[i];   // decode fills one per slot
-                    const int reach = len + (sure ? 0 : hp::QUEEN_UNSURE_EXTRA);
-                    const int t = y * w + x;
-                    if (!rep.contains(t) || rep.get(t) < reach) rep.set(t, reach);   // first-heard order kept
-                }
+                for (const auto& [x, y] : e.xys)
+                    if (x < w && y < h) rep.set(y * w + x, true);
             }
         } else {                                          // ENEMIES: the queen part, not a merge msg
             const auto& e = std::get<communication::EnemiesMsg>(msg);
@@ -148,14 +138,10 @@ void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const polic
     if (is_queen) {
         const int head = m.idx(pos.x, pos.y);
         const int r = unswbc::Constants::VISION_RADIUS;
-        std::vector<int> kept, kept_len;
+        std::vector<int> kept;
         for (const auto& kv : rep)
-            if (_cheb(m, kv.first, head) > r) {
-                kept.push_back(kv.first);
-                kept_len.push_back(kv.second);
-            }
+            if (_cheb(m, kv.first, head) > r) kept.push_back(kv.first);
         reported = std::move(kept);
-        reported_len = std::move(kept_len);
         m.reserved = std::set<int>();                     // never a ring in her own process
     } else {
         _look(m, now);
@@ -260,15 +246,6 @@ std::vector<std::pair<int, int>> Intel::enemies_near_queen(const mapping::Map& m
     return out;
 }
 
-std::pair<int, bool> Intel::_report_length(const mapping::Map& m, int x, int y)
-{
-    const auto& table = enemy_length::enemies.table;
-    const int id = m.occ[static_cast<std::size_t>(m.idx(x, y))] >> 5;
-    if (!table.contains(id)) return {4 * hp::SPRINT_ATTACK_MAX_STEPS, true};
-    const auto& rec = table.get(id);                     // (last_seen, sure, est_length_min)
-    return {std::get<2>(rec), std::get<1>(rec)};
-}
-
 void Intel::send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now,
                  const policy::Policy& pol)
 {
@@ -302,9 +279,7 @@ void Intel::send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::
     const auto [qx, qy] = *q;
     const std::vector<std::pair<int, int>> xys = enemies_near_queen(m, *q, now);
     if (!xys.empty()) {
-        std::vector<std::pair<int, bool>> lens;          // spec 2026-10-08-queen-realistic-length §3
-        for (const auto& [x, y] : xys) lens.push_back(_report_length(m, x, y));
-        communication::send_all(ct, communication::encode_enemies(xys, now, qx, qy, std::get<2>(*queen), lens));
+        communication::send_all(ct, communication::encode_enemies(xys, now, qx, qy, std::get<2>(*queen)));
         return;
     }
     if (!cxys.empty()) {

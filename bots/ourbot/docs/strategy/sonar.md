@@ -17,9 +17,9 @@ Answers before the spec (verbatim): relay — "Re-send with age (Recommended)"; 
 
 - **One word per dragon per turn**, the same in all four directions: 3 type bits, a payload, and a 6-bit popcount check (`communication.py`). Types: `QUEEN_POS`, `ENEMIES`, `STATUS` (endgame merge).
 - **The queen says where she is every turn.** A sonar ray stops at the first dragon, so her word reaches only the dragons in line with her; every normal dragon that knows her position re-sends it with its original round (mod 4), so it ages correctly however far it travels. A position is used for 2 rounds.
-- **Normal dragons report enemy heads near her**: those they see within the 11x11 box round her stored position, the closest 2, each with its `enemy_length` length (capped at 31) and sure flag (spec 2026-10-08-queen-realistic-length; was the closest 3 with no length), plus that stored position with its round (so a report also relays her position; amendment 2026-10-02). Priority per word: merge `STATUS` in the endgame, then enemies, then the relay (`intel.py`).
+- **Normal dragons report enemy heads near her**: those they see within the 11x11 box round her stored position, the closest 3, plus that stored position with its round (so a report also relays her position; amendment 2026-10-02). Priority per word: merge `STATUS` in the endgame, then enemies, then the relay (`intel.py`).
 - **Normal dragons defend her** (`defendqueen.py`): an enemy head that can see her and can, or might, reach her this turn gets a sprint into its head (a trade) from any of our dragons that can reach it.
-- **The queen avoids reported enemies** (`safety.reported_danger`): a tile within the 7x7 window of a reported enemy head (one she can't see herself, reported this round or last) that the head can reach with its reported length (+ `QUEEN_UNSURE_EXTRA` (2) if unsure; was always 20, full reach) is flagged by her enemy check, so she takes it only when nothing else passes. Her hiding (`defense.py`) is still triggered only by enemies she sees, but where it hides avoids reported ones too.
+- **The queen avoids reported enemies** (`safety.reported_danger`): a tile within the 7x7 window of a reported enemy head (one she can't see herself, reported this round or last) is flagged by her enemy check, so she takes it only when nothing else passes. Her hiding (`defense.py`) is still triggered only by enemies she sees, but where it hides avoids reported ones too.
 
 ## Behaviour to watch (edge cases)
 
@@ -27,6 +27,4 @@ Answers before the spec (verbatim): relay — "Re-send with age (Recommended)"; 
 - In the endgame normal dragons send only `STATUS`, so reports and relays stop for the last 75 rounds.
 - The queen dead: no fresh position, every dragon forgets her within 2 rounds, and defending, reporting and relaying stop by themselves.
 - A random enemy word passes the check about 4% of the time (accepted).
-- A third enemy head near the queen is not reported (2 slots); she knows it only if she sees it herself.
-- A reported length is the sender's estimate when it saw the head; the enemy may have eaten since (pearls on its path still count in the reach). The same tile reported twice keeps the longer reach.
 - More reported danger can push the queen into her fallback more often; measure it (spec §9).
