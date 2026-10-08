@@ -223,7 +223,8 @@ PearlResult find_remembered_pearl(const mapping::Map& m, int head, int now, cons
     auto is_candidate = [&](int idx, int t) {
         if (pearl.at(static_cast<std::size_t>(idx)) && t > near
             && -py_floordiv(-t, free) - last_seen.at(static_cast<std::size_t>(idx)) <= budget   // ceil(t / free) turns
-            && get_or_m1(veto, idx) < now && get_or_m1(claimed, idx) < now)
+            && get_or_m1(veto, idx) < now && get_or_m1(claimed, idx) < now
+            && !rejected_for_ally(m, idx))   // spec 2026-10-09-ally-rejected-memory §3
             cands.push_back(idx);
         return false;
     };
@@ -270,7 +271,8 @@ bool _remembered_in_reach(const mapping::Map& m, int head, int now, int free)
     bool far = false;
     for (int i : m.pearl_tiles) {
         if (pearl.at(static_cast<std::size_t>(i)) && last_seen.at(static_cast<std::size_t>(i)) >= lo
-            && get_or_m1(veto, i) < now && get_or_m1(claimed, i) < now) {
+            && get_or_m1(veto, i) < now && get_or_m1(claimed, i) < now
+            && !rejected_for_ally(m, i)) {   // as the search (spec 2026-10-09-ally-rejected-memory §3)
             const int iy = py_floordiv(i, w), ix = py_mod(i, w);
             const int dx = std::abs(ix - hx);
             const int dy = std::abs(iy - hy);

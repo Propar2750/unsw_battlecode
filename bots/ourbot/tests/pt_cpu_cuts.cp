@@ -152,7 +152,7 @@ bool reference_in_reach(const mapping::Map& m, int head, int now, int free)
     for (int i : m.pearl_tiles) {
         const std::size_t u = static_cast<std::size_t>(i);
         if (m.pearl[u] && m.last_seen[u] >= lo && (!pearls::veto.contains(i) || pearls::veto.get(i) < now) &&
-            (!pearls::claimed.contains(i) || pearls::claimed.get(i) < now))
+            (!pearls::claimed.contains(i) || pearls::claimed.get(i) < now) && !pearls::rejected_for_ally(m, i))
             listed.push_back(i);
     }
     if (listed.empty()) return false;

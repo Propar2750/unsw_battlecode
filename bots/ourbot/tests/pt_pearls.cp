@@ -791,3 +791,30 @@ PT_TEST(pearls__ally_rejected_nearest_still_takes_a_listed_pearl_with_no_ally_cl
     CHECK(pearls::rejected_for_ally(m, nearp));
     CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body) == F(nearp, 2, N));
 }
+
+PT_TEST(pearls__ally_rejected_remembered_skips_a_listed_pearl_until_seen_again)
+{
+    // 30 x 30 seen in round 10, head (5, 5): remembered pearls (5, 25) 10 N (wraps) and (16, 5) 11 E. (5, 25),
+    // rejected in round 8 when we last saw it, is skipped for (16, 5); seen in round 10 it is taken again.
+    auto [m, body] = big(10);
+    const int north = put_pearl(m, 5, 25);
+    const int east = put_pearl(m, 16, 5);
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(north, 10, N));
+    m.last_seen[static_cast<std::size_t>(north)] = 8;
+    pearls::ally_rejected.set(north, 8);
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(east, 11, E));
+    m.last_seen[static_cast<std::size_t>(north)] = 10;
+    CHECK_EQ(find_remembered_pearl(m, m.idx(5, 5), 10, body), F(north, 10, N));
+}
+
+PT_TEST(pearls__ally_rejected_remembered_in_reach_leaves_out_listed_pearls)
+{
+    // the only remembered pearl (16, 5), 11 E, rejected this round: no candidate, so no BFS and no pearl
+    auto [m, body] = big(10);
+    const int p = put_pearl(m, 16, 5);
+    const int free = pathfinding::free_steps(static_cast<int>(body.size()));
+    CHECK(pearls::_remembered_in_reach(m, m.idx(5, 5), 10, free));
+    pearls::ally_rejected.set(p, 10);
+    CHECK(!pearls::_remembered_in_reach(m, m.idx(5, 5), 10, free));
+    CHECK(find_remembered_pearl(m, m.idx(5, 5), 10, body) == std::nullopt);
+}

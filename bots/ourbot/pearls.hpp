@@ -54,10 +54,11 @@ bool rejected_for_ally(const mapping::Map& m, int idx);
 // recorded in ally_rejected (spec 2026-10-09-ally-rejected-memory §2); this search never reads that list.
 PearlResult find_nearest_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
                                const policy::Policy& pol, movement::TurnPlan* turn = nullptr);
-// pearls.py:162. Closest remembered pearl beyond PEARL_RADIUS: the first-step room rule, then the turn plan.
+// pearls.py:162. Closest remembered pearl beyond PEARL_RADIUS: the first-step room rule, then the turn plan. A tile
+// rejected_for_ally is not a candidate (spec 2026-10-09-ally-rejected-memory §3).
 PearlResult find_remembered_pearl(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles,
                                   const policy::Policy& pol, movement::TurnPlan* turn = nullptr);
-// pearls.py:226. False if find_remembered_pearl's BFS can't find a candidate.
+// pearls.py:226. False if find_remembered_pearl's BFS can't find a candidate (rejected_for_ally tiles left out too).
 bool _remembered_in_reach(const mapping::Map& m, int head, int now, int free);
 
 }  // namespace pearls
