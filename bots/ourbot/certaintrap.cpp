@@ -47,4 +47,53 @@ std::vector<char> tiles(const mapping::Map& m, int now)
     return dead;
 }
 
+// Spec 2026-10-09-enoptl §2.2 (rules in the header). reached[t] marks the Search's order; the peel is tiles()'s
+// queue pass with "an open edge into a reached tile" in place of "an open edge into a non-enemy tile", and the head
+// dying at 0 open sides instead of 1.
+bool timed(const mapping::Map& m, const std::vector<int>& end_body, int now)
+{
+    if (end_body.empty()) return false;
+    const int head = end_body.back();
+    if (head < 0) return false;
+    const pathfinding::VirtualBody vb(end_body);
+    pathfinding::Search search(m, head, now, 0, &vb, true, nullptr, true, false, true);
+    search.run();
+    const std::vector<int>& edge = m.edge;
+    const std::vector<int>& nbr = m.nbr;
+    const std::size_t n = static_cast<std::size_t>(m.n);
+    std::vector<char> reached(n, 0);
+    for (int t : search.order) reached[static_cast<std::size_t>(t)] = 1;   // the head and every tile reached
+    std::vector<char> dead(n, 0);
+    std::vector<int> open(n, 0);
+    std::vector<int> queue;
+    for (int ti : search.order) {
+        const std::size_t t = static_cast<std::size_t>(ti);
+        int c = 0;
+        for (std::size_t s = t * 4; s < t * 4 + 4; ++s) {
+            const int e = edge[s];
+            if (e == 0 || e == 3) c += 1;                        // fog or portal: open for good
+            else if (e == 1 && nbr[s] >= 0 && reached[static_cast<std::size_t>(nbr[s])]) c += 1;
+        }
+        open[t] = c;
+        if (c <= (ti == head ? 0 : 1)) {                         // the head needs no way in: it dies at 0
+            dead[t] = 1;
+            queue.push_back(ti);
+        }
+    }
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+        const std::size_t t = static_cast<std::size_t>(queue[i]);
+        for (std::size_t s = t * 4; s < t * 4 + 4; ++s) {
+            if (edge[s] != 1 || nbr[s] < 0) continue;
+            const std::size_t nb = static_cast<std::size_t>(nbr[s]);
+            if (!reached[nb] || dead[nb]) continue;
+            open[nb] -= 1;
+            if (open[nb] <= (static_cast<int>(nb) == head ? 0 : 1)) {
+                dead[nb] = 1;
+                queue.push_back(static_cast<int>(nb));
+            }
+        }
+    }
+    return dead[static_cast<std::size_t>(head)] != 0;
+}
+
 }  // namespace certaintrap
