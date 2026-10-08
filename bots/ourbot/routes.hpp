@@ -40,6 +40,9 @@ public:
     // #41: this turn's verified sprint along path (spec 2026-10-06-sprint-checks-41 §6.1). plan() sets it and never
     // returns a route whose plan is empty; the constructor leaves it empty.
     movement::TurnPlan turn;
+    // Spec 2026-10-08-friendly-shared-exit: turn ends in a shared last exit (movement::plan_shared_exit), read on this
+    // turn's plan only. plan() sets it; the constructor leaves it false.
+    bool shared = false;
 };
 
 // routes.py:34-36, set by every plan()
@@ -80,6 +83,14 @@ std::optional<Walk> walk(const mapping::Map& m, const pathfinding::Search& s, co
 // and, as before #41, a normal dragon's ROOM route (S5's room check was reverted on 2026-10-07 at the user's request).
 // An empty plan skips the route (DEBUG: "RERANK route <now> <x,y> <kind> <fails>" in checks::log) and a poorer route
 // can win. checks and escape_fails count as before (turn plans add nothing). The returned route's turn is never empty.
+// Spec 2026-10-08-friendly-shared-exit (a soft rerank, normal dragons only; in a pocket too): each route that passes
+// gets shared = movement::plan_shared_exit on its turn plan (this turn's step or sprint, never the route's later steps,
+// pearls or final body). Best by (not shared, kind != FOG, score, pearls): any unflagged route beats any flagged one.
+// While best is flagged, the early stop does not fire and a route that loses on today's key still gets its turn plan
+// (the budgets are unchanged, so checks / escape_fails may count more end states). If no unflagged route passes, the
+// answer is exactly today's: the best by today's key of the routes today's loop would have looked at (it stops where
+// today's early stop would). DEBUG "SHARED route <now> <first target x,y> skip|take" in checks::log: today's answer was
+// flagged and passed over for an unflagged route (skip), or taken (take).
 std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, bool in_pocket,
                           bool can_split_later, const policy::Policy& pol);
 

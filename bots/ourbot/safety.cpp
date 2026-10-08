@@ -602,19 +602,28 @@ bool portal_check(int d)
     return !avoid.empty() && avoid.count(d) != 0;
 }
 
-// safety.py:735-806. _friendly_heads is snapshot on the turn's first call; friendly_log gets a line only on a
-// cache miss with a True result (DEBUG), before the result is cached. F0 flags nothing (the queen's level).
-bool friendly_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                    checks::Friendly level)
+namespace {
+// The per-round ally heads friendly_check and shared_exit share: _friendly_heads, snapshot on the turn's first call
+// (on a new Map or round the old one and _friendly_cache are dropped).
+const std::vector<std::tuple<int, std::vector<int>>>& _turn_heads(const mapping::Map& m, int now)
 {
-    if (level == checks::Friendly::F0 || !hp::FRIENDLY_CHECK || idx < 0 || m.ally_heads.empty()) return false;
     if (_friendly_m != &m || _friendly_now != now) {
         _friendly_cache.clear();
         _friendly_heads = _ally_heads(m, now);
         _friendly_m = &m;
         _friendly_now = now;
     }
-    const auto& heads = _friendly_heads;
+    return _friendly_heads;
+}
+}  // namespace
+
+// safety.py:735-806. _friendly_heads is snapshot on the turn's first call; friendly_log gets a line only on a
+// cache miss with a True result (DEBUG), before the result is cached. F0 flags nothing (the queen's level).
+bool friendly_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
+                    checks::Friendly level)
+{
+    if (level == checks::Friendly::F0 || !hp::FRIENDLY_CHECK || idx < 0 || m.ally_heads.empty()) return false;
+    const auto& heads = _turn_heads(m, now);
     if (heads.empty()) return false;
     const FriendlyKey key{idx, body_tiles};
     if (_friendly_cache.contains(key)) return _friendly_cache.get(key);
@@ -643,6 +652,35 @@ bool friendly_check(const mapping::Map& m, int idx, int now, const std::vector<i
     }
     _friendly_cache.set(key, res);
     return res;
+}
+
+// Spec 2026-10-08-friendly-shared-exit, "The flag". Our end's open sides first (four slots, no search); the ally
+// heads only when exactly one real tile X is open. The sides are a set of tiles: two slots onto one tile (a tiny
+// wrapped map) are one side.
+bool shared_exit(const mapping::Map& m, const std::vector<int>& after, int now)
+{
+    if (after.empty() || m.ally_heads.empty()) return false;
+    const int head = after.back();
+    if (head < 0) return false;
+    std::set<int> open;                                          // our end head's open sides (-2 included)
+    for (int d = 0; d < 4; ++d) {
+        const int n = py_at(m.nbr, head * 4 + d);
+        if (n == -1) continue;                                   // kelp, an edge never seen
+        if (n >= 0 && m.occ[static_cast<std::size_t>(n)] != 0 && m.last_seen[static_cast<std::size_t>(n)] == now)
+            continue;                                            // a dragon seen this round
+        if (std::find(after.begin(), after.end(), n) != after.end()) continue;   // our body when the move ends
+        open.insert(n);
+    }
+    if (open.size() != 1 || *open.begin() < 0) return false;    // zero or 2+ open sides, or one unlinked portal
+    const int x = *open.begin();
+    for (const auto& [h, open_] : _turn_heads(m, now)) {
+        (void)h;
+        std::set<int> left;                                      // the ally's open sides after our move
+        for (int n : open_)
+            if (std::find(after.begin(), after.end(), n) == after.end()) left.insert(n);
+        if (left.size() == 1 && *left.begin() == x) return true;
+    }
+    return false;
 }
 
 }  // namespace safety
