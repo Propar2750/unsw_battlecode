@@ -128,3 +128,35 @@ TEST(mapping_xy_str_is_x_comma_y_of_the_tile) {
         CHECK_EQ(m.xy_str(i), std::to_string(x) + "," + std::to_string(y));
     }
 }
+
+// C++ only (spec 2026-10-09-queen-seen-portals): portal_exit_seen is true only for a linked portal edge whose exit
+// tile was seen this round. Open edges, kelp, an unknown exit (-2), an exit seen last round and slots outside
+// 0 <= slot < 4n are all false; it reads the exit's last_seen, never the entrance's.
+TEST(mapping_portal_exit_seen_linked_and_seen_now_only) {
+    const int now = 7;
+    Map m(8, 8);
+    m.last_seen.assign(static_cast<std::size_t>(m.n), now);
+    const int a = m.idx(1, 1), b = m.idx(5, 5), c = m.idx(2, 6);
+    m.set_edge(a, mapping::W, 1, -1);                             // open
+    CHECK(!m.portal_exit_seen(a * 4 + mapping::W, now));
+    m.set_edge(a, mapping::S, 2, -1);                             // kelp
+    CHECK(!m.portal_exit_seen(a * 4 + mapping::S, now));
+    m.set_edge(c, mapping::W, 3, 4);                              // unlinked: exit unknown
+    CHECK_EQ(m.nbr[static_cast<std::size_t>(c * 4 + mapping::W)], -2);
+    CHECK(!m.portal_exit_seen(c * 4 + mapping::W, now));
+    m.set_edge(a, mapping::E, 3, 1);
+    m.set_edge(b, mapping::E, 3, 1);                              // linked with a's east edge
+    const int sa = a * 4 + mapping::E, sb = b * 4 + mapping::E;
+    const int exit_a = m.nbr[static_cast<std::size_t>(sa)], exit_b = m.nbr[static_cast<std::size_t>(sb)];
+    CHECK_EQ(exit_a, m.idx(6, 5));                                // east from a lands east of b ...
+    CHECK_EQ(exit_b, m.idx(2, 1));                                // ... and east from b east of a
+    CHECK(m.portal_exit_seen(sa, now) && m.portal_exit_seen(sb, now));
+    m.last_seen[static_cast<std::size_t>(exit_a)] = now - 1;      // a's exit seen last round
+    CHECK(!m.portal_exit_seen(sa, now));
+    CHECK(m.portal_exit_seen(sb, now));                           // b's exit is another tile
+    m.last_seen[static_cast<std::size_t>(b)] = -1;                // the entrance's own last_seen is not read
+    CHECK(m.portal_exit_seen(sb, now));
+    CHECK(!m.portal_exit_seen(-1, now));
+    CHECK(!m.portal_exit_seen(4 * m.n, now));
+    CHECK(!Map().portal_exit_seen(0, now));                       // the empty Map: no slot is in range
+}
