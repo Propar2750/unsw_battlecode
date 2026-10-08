@@ -41,6 +41,9 @@ public:
     std::vector<std::tuple<int, int, int, int, int>> probes;      // PORTAL_PROBE (x, y, length, stuck, intent)
     std::optional<std::tuple<int, int, int>> queen;               // (x, y, round) or None
     std::vector<int> reported;                                    // tiles, first-heard order
+    // spec 2026-10-08-queen-realistic-length §4: parallel to reported, each tile's reach length = the reported
+    // length + (sure ? 0 : QUEEN_UNSURE_EXTRA); a tile heard twice keeps the larger. Set and cleared with reported.
+    std::vector<int> reported_len;
     std::optional<DistressCall> distress;                         // the queen's call this turn; none: not sent
     std::optional<DistressOrder> distress_order;                  // a heard call naming us (never the queen)
     std::vector<int> claims;                                      // issue #43: tiles claimed this turn, route order
@@ -61,6 +64,11 @@ public:
     std::optional<std::tuple<int, int>> queen_xy(int now);                                 // :334
     std::vector<std::pair<int, int>> enemies_near_queen(const mapping::Map& m, const std::tuple<int, int>& q,
                                                         int now) const;                    // :344
+    // Spec 2026-10-08-queen-realistic-length §3: an ENEMIES slot's (length, sure) for the enemy head at (x, y), from
+    // enemy_length::enemies.table by id (occ >> 5). No record (never live: main records every head in view first):
+    // (4 * SPRINT_ATTACK_MAX_STEPS, sure), the full reach reach_length gives an unrecorded head. encode_enemies caps
+    // the length at 31.
+    static std::pair<int, bool> _report_length(const mapping::Map& m, int x, int y);
     void send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now,
               const policy::Policy& pol);                                                  // :366
 };

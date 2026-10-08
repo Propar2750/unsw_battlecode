@@ -125,13 +125,13 @@ PT_TEST(queen_policy__test_queen_fears_a_head_longer_than_us)
     CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4));
 }
 
-PT_TEST(queen_policy__test_queen_adds_4_to_an_unsure_length)
+PT_TEST(queen_policy__test_queen_adds_2_to_an_unsure_length)
 {
     auto [m, body, idx] = enemy_board();
     enemy_head(m, 7, 5);                                           // 2 steps from the step
     enemy_length::enemies.table.set(9, {NOW, false, 2});           // "at least 2": 1 free step, can't pay a 2nd
     CHECK(!safety::enemy_check(m, idx, NOW, body, checks::Enemy::E1));
-    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4));   // 2 + 4 = 6: 2 free steps
+    CHECK(safety::enemy_check(m, idx, NOW, body, checks::Enemy::E4));   // 2 + 2 = 4: 1 free step, pays for 2 more
 }
 
 PT_TEST(queen_policy__test_queen_assumes_full_reach_for_an_unmeasured_enemy)

@@ -368,14 +368,18 @@ bool _report_near(const mapping::Map& m, int idx)
 
 // safety.py:458-486, plus #34 (spec docs/specs/2026-10-04-queen-death-34.md §2): a reported tile r flags idx
 // only if the enemy there could see idx (the 7x7 box, tested first) and could reach it: idx == r, or
-// _can_reach from r with the length fear-all assumes for an unknown enemy (4 * SPRINT_ATTACK_MAX_STEPS).
+// _can_reach from r with its reported reach length (spec 2026-10-08-queen-realistic-length §4: reported_len[i];
+// no entry for i: the full-reach 4 * SPRINT_ATTACK_MAX_STEPS, as before).
 bool reported_danger(const mapping::Map& m, int idx, const std::set<int>& post_set, int now)
 {
     const std::vector<int>& rep = intel::board.reported;
+    const std::vector<int>& rep_len = intel::board.reported_len;
     if (idx < 0 || rep.empty()) return false;
-    for (int t : rep) {
+    for (std::size_t i = 0; i < rep.size(); ++i) {
+        const int t = rep[i];
         if (!in_view_box(m, idx, t)) continue;
-        if (t == idx || _can_reach(m, t, idx, 4 * hp::SPRINT_ATTACK_MAX_STEPS, post_set, now)) return true;
+        const int length = i < rep_len.size() ? rep_len[i] : 4 * hp::SPRINT_ATTACK_MAX_STEPS;
+        if (t == idx || _can_reach(m, t, idx, length, post_set, now)) return true;
     }
     return false;
 }
