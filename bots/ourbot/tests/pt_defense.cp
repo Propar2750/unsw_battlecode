@@ -229,6 +229,20 @@ PT_TEST(defense__test_flag_ends_reports_and_portal_sides_flag_with_no_reach)
     CHECK(defense::defend(ct, m, body, NOW) == false);
 }
 
+// spec 2026-10-08-queen-realistic-length §4: flag_ends reads the reported length through reported_danger. The
+// report at (14, 10) is 3 steps from E (11, 10): length 4 (3 steps) flags E, length 3 (2 steps) does not
+PT_TEST(defense__test_flag_ends_a_short_reported_enemy_does_not_flag_what_it_cannot_reach)
+{
+    auto [ct, m, body] = setup(QUEEN3);
+    see_rest(m);
+    intel::board.reported = {m.idx(14, 10)};
+    const auto ends = defense::end_tiles(m, body.tiles, m.idx(10, 10), NOW, 3);
+    intel::board.reported_len = {4};
+    CHECK_EQ(defense::flag_ends(m, ends, NOW).flagged, (std::set<int>{m.idx(11, 10)}));
+    intel::board.reported_len = {3};
+    CHECK(defense::flag_ends(m, ends, NOW).flagged.empty());
+}
+
 PT_TEST(defense__test_no_legal_step_returns_false)
 {
     std::set<XYD> box = {{10, 10, N}, {10, 10, E}, {10, 10, W}};
