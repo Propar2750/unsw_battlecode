@@ -1004,8 +1004,11 @@ PT_TEST(normal_turn__test_tagged_pocket_route_sprint_checks_friendly)
     pathfinding::clear_cache();
     normal_turn::pocket_left = 2;
     auto [ct, m, body] = ally_pocket({{10, 7}});
-    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "route");
-    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));   // #41 S6: the end on (10, 7) boxes the ally in (was MOVE NN, not cut)
+    // spec 2026-10-08-ally-closer-pearl §3: the ally (head (10, 6)) is 1 step from (10, 7), we are 2, and the route
+    // eats 1 this turn: the ally rule skips it, so the tagged dragon has no route and splits. Was "route" + MOVE N
+    // (#41 S6: the end on (10, 7) boxes the ally in, was MOVE NN, not cut).
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "split");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));
 }
 
 PT_TEST(normal_turn__test_send_route_sends_the_sprint_cut_at_the_ally)
@@ -1139,7 +1142,9 @@ PT_TEST(normal_turn__test_first_turn_takes_a_pearl_among_the_unflagged_steps_onl
     actions::take();
     fresh_board();
     auto [ct, m, body] = ally_north({{10, 9}});   // the pearl is on the flagged step
-    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "route");
+    // spec 2026-10-08-ally-closer-pearl §2-§3: round the flagged step the pearl is 3 steps away, 1 from the ally head:
+    // neither the route nor the pearl search takes it, so we explore, still east. Was "route" + MOVE E.
+    CHECK_EQ(normal_turn::execute_turn(ct, m, body, NOW), "explore");
     CHECK_EQ(ct.sent, (Strs{"MOVE E"}));
 }
 
