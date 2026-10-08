@@ -20,7 +20,7 @@ struct Policy {
     bool cross_unknown_portals;
     int sprint_radius;
     bool cross_portals;
-    bool explore_enemy_pull;     // spec 2026-10-08-explore-enemy-pull
+    int explore_ally_penalty;
 
     // policy.py:60-76. Member functions keep Policy an aggregate; the fields above stay in _fields order.
     std::vector<PolicyValue> _values() const;                                              // policy.py:60
