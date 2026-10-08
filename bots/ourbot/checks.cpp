@@ -39,7 +39,9 @@ Result checks(const mapping::Map& m, const Spec& spec, int end, const std::vecto
               const std::vector<int>& after, int first_dir, int now, const policy::Policy& pol)
 {
     Result r;   // every requested check runs, none skipped after a failure (spec §4)
-    if (safety::enemy_check(m, end, now, before, spec.enemy)) r.failed |= FAIL_ENEMY;
+    // spec 2026-10-08-queen-safety-bundle P2: her walls are the body after the move as the caller gives it (after),
+    // not one step onto end from before
+    if (safety::enemy_check(m, end, now, before, spec.enemy, {}, &after)) r.failed |= FAIL_ENEMY;
     if (safety::friendly_check(m, end, now, before, spec.friendly)) r.failed |= FAIL_FRIENDLY;
     if (spec.portal && first_dir >= 0 && safety::portal_check(first_dir)) r.failed |= FAIL_PORTAL;
     if (spec.room != Room::R0) {

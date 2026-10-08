@@ -10,6 +10,8 @@
 
 namespace queen_turn {
 
+// The chain (defense, split, route, pearl, explore, idle, fallback), then plysearch::filter on the move it sent (spec
+// 2026-10-08-queen-safety-bundle P4: may swap it), then _early_distress on the final move.
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body,
                          int now);                                                                       // :102
 // Spec docs/specs/2026-10-05-queen-early-distress.md, run by execute_turn after its chain. If the action sent this

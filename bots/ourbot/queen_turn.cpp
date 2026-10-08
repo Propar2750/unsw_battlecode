@@ -10,6 +10,7 @@
 #include "intel.hpp"
 #include "movement.hpp"
 #include "pearls.hpp"
+#include "plysearch.hpp"
 #include "policy.hpp"
 #include "pyfmt.hpp"
 #include "pyutil.hpp"
@@ -98,6 +99,9 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
     const unswbc::Position pos = ct.get_position();
     const int head = m.idx(pos.x, pos.y);
     const std::string did = _chain(ct, m, body, now);
+    // spec 2026-10-08-queen-safety-bundle P4: the 3-ply filter may swap her move; distress and SelfBody.predict see
+    // the final one
+    plysearch::filter(ct, m, body.tiles, head, now);
     _early_distress(ct, m, body.tiles, head, now);   // spec 2026-10-05-queen-early-distress.md
     return did;
 }

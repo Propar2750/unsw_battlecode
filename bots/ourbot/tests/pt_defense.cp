@@ -79,6 +79,13 @@ std::tuple<int, int, int, int> seeded_choose(const mapping::Map& m,
     return defense::choose(m, ends, flagged, dist, NOW);
 }
 using C = std::tuple<int, int, int, int>;
+// the tiles of an Ends / PyDict in insertion (BFS) order
+template <class D> std::vector<int> items_keys(const D& d)
+{
+    std::vector<int> out;
+    for (const auto& kv : d) out.push_back(kv.first);
+    return out;
+}
 using Cands = std::vector<std::tuple<int, int, int, int, int>>;
 const int ROOM = safety::ROOM, MAYBE = safety::UNCERTAIN_DEAD_END, TRAPPED = safety::DEAD_END;
 
@@ -141,12 +148,14 @@ PT_TEST(defense__test_room_beats_distance_among_safe_tiles)
 
 PT_TEST(defense__test_no_safe_tile_takes_the_furthest)
 {
-    // an unmeasured enemy (full reach) two tiles off: every end is flagged; W is furthest round our body
+    // an unmeasured enemy (full reach) two tiles off: every free end is flagged; W is furthest round our body
+    // spec 2026-10-08-queen-safety-bundle P3: was MOVE W; the paid end WW (8, 10) is outside the head's 7x7 box
+    // (dx 4), so unflagged, and beats every flagged free end
     auto [ct, m, body] = setup(QUEEN3, {{{{12, 9}, {13, 9}}, 9}});
     see_rest(m);   // every end has room
     enemy_length::enemies.table.clear();   // no record: the queen assumes full reach
     CHECK(defense::defend(ct, m, body, NOW) == true);
-    CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
+    CHECK_EQ(ct.sent, (Strs{"MOVE WW"}));
 }
 
 PT_TEST(defense__test_longer_queen_considers_sprint_ends)
@@ -246,8 +255,9 @@ PT_TEST(defense__test_debug_line)
     if (ct.logs.empty()) return;
     // defense-r05: N (see test_hides_on_a_safe_tile); an unflagged end's dist is NO_REACH (6). Her trail gives
     // N room before 40 tiles. Every end is checked (3), none is dead.
+    // spec 2026-10-08-queen-safety-bundle P3: + paid=0 paid_ends=0 (N is unflagged: no paid ends built)
     CHECK_EQ(ct.logs.back(), "DEFENSE " + std::to_string(NOW) + " " + std::to_string(m.idx(10, 9)) +
-                                 " safe=1 trap=ROOM reached=32 dist=6 steps=1 checked=3 dead=0");
+                                 " safe=1 trap=ROOM reached=32 dist=6 steps=1 checked=3 dead=0 paid=0 paid_ends=0");
 }
 
 // --- sonar reports (spec docs/specs/2026-10-02-sonar.md §6) ---
@@ -345,13 +355,15 @@ PT_TEST(defense__test_a_flagged_dead_end_still_triggers_and_she_moves_off_it)
 PT_TEST(defense__test_dead_ends_are_dropped_before_the_unflagged_rule)
 {
     // N (10, 9) is kelp-walled on 3 sides: clear but certain death. W is flagged (portal side), E by the head:
-    // without R0.5 N would win as the only unflagged end; W now (farther than E, dist NO_REACH against 1)
+    // without R0.5 N would win as the only unflagged end; W of the free ends (farther than E, dist NO_REACH against 1)
+    // spec 2026-10-08-queen-safety-bundle P3: was MOVE W; every live free end is flagged, so the paid ends join and
+    // EN (11, 9), out of the length-2 head's one step, is the first unflagged one in BFS order
     std::set<XYD> pocket = {{10, 9, N}, {10, 9, E}, {10, 9, W}};
     auto [ct, m, body] = setup(QUEEN3, {{{{12, 10}, {13, 10}}, 9}}, pocket, {{9, {true, 2}}});
     see_rest(m);
     m.set_edge(m.idx(9, 10), W, 3, 4);
     CHECK(defense::defend(ct, m, body, NOW) == true);
-    CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
+    CHECK_EQ(ct.sent, (Strs{"MOVE EN"}));
 }
 
 PT_TEST(defense__test_every_end_dead_passes)
@@ -391,4 +403,87 @@ PT_TEST(defense__test_defense_ignores_a_report_walled_off_by_kelp)
     CHECK(!safety::reported_danger(m, n_end, {m.idx(10, 11), m.idx(10, 10), n_end}, NOW));
     CHECK(defense::defend(ct, m, body, NOW) == true);
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+// --- spec 2026-10-08-queen-safety-bundle P3: paid-step escape ends, only when every live free end is flagged ---
+
+PT_TEST(defense__queen_safety_p3_1448646_paid_escape_beats_flagged_free_ends)
+{
+    // 1448646 turned 180 degrees: a length-3 queen at (10, 10) (body south), kelp west of her head and of (10, 9);
+    // a sure length-2 enemy head at (11, 9) (diagonal) reaches both free ends, N (10, 9) and E (11, 10), in 1 step.
+    // Paid ends (one paid step, 3 -> 2): NN (10, 8), EE (12, 10), ES (11, 11), all out of its 1-step reach and ROOM:
+    // NN first in BFS order. Before P3 she took a flagged free end and was rammed.
+    config::DEBUG = true;
+    auto [ct, m, body] = setup(QUEEN3, {{{{11, 9}, {12, 9}}, 9}}, {{10, 10, W}, {10, 9, W}}, {{9, {true, 2}}});
+    see_rest(m);
+    const auto paid = defense::paid_ends(m, body.tiles, m.idx(10, 10), NOW, 3);
+    CHECK_EQ(items_keys(paid), (std::vector<int>{m.idx(10, 8), m.idx(12, 10), m.idx(11, 11)}));
+    // the paid step's after-body is the true one: two segments, her old head the neck
+    CHECK_EQ(std::get<2>(paid.get(m.idx(10, 8))), (std::vector<int>{m.idx(10, 9), m.idx(10, 8)}));
+    CHECK(defense::defend(ct, m, body, NOW) == true);
+    CHECK_EQ(ct.sent, (Strs{"MOVE NN"}));
+    CHECK(!ct.logs.empty());
+    if (!ct.logs.empty())
+        CHECK_EQ(ct.logs.back(), "DEFENSE " + std::to_string(NOW) + " " + std::to_string(m.idx(10, 8)) +
+                                     " safe=1 trap=ROOM reached=" + split(ct.logs.back())[5].substr(8) +
+                                     " dist=6 steps=2 checked=5 dead=0 paid=1 paid_ends=3");
+}
+
+PT_TEST(defense__queen_safety_p3_length_2_queen_has_no_paid_ends)
+{
+    // she can't pay: no paid ends, and with every free end flagged (an unmeasured head, full reach) she keeps today's
+    // best flagged free end
+    config::DEBUG = true;
+    auto [ct, m, body] = setup({{10, 10}, {10, 11}}, {{{{12, 9}, {13, 9}}, 9}});
+    see_rest(m);
+    enemy_length::enemies.table.clear();
+    CHECK_EQ(defense::paid_ends(m, body.tiles, m.idx(10, 10), NOW, 2).size(), 0u);
+    CHECK(defense::defend(ct, m, body, NOW) == true);
+    CHECK(!ct.logs.empty());
+    if (!ct.logs.empty()) {
+        CHECK(ct.logs.back().find(" safe=0 ") != std::string::npos);
+        CHECK(ct.logs.back().find(" paid=0 paid_ends=0") != std::string::npos);
+    }
+}
+
+PT_TEST(defense__queen_safety_p3_flagged_paid_ends_never_replace_a_flagged_free_end)
+{
+    // an unmeasured head (full reach) at (11, 8): its 7x7 box holds every free AND paid end and it reaches them all.
+    // The paid ends are built, none is unflagged, so a flagged free end stands (no length paid for nothing).
+    config::DEBUG = true;
+    auto [ct, m, body] = setup(QUEEN3, {{{{11, 8}, {12, 8}}, 9}});
+    see_rest(m);
+    enemy_length::enemies.table.clear();
+    const auto paid = defense::paid_ends(m, body.tiles, m.idx(10, 10), NOW, 3);
+    CHECK(paid.size() > 0u);
+    CHECK(defense::flag_ends(m, paid, NOW).flagged.size() == paid.size());
+    CHECK(defense::defend(ct, m, body, NOW) == true);
+    CHECK_EQ(ct.sent.size(), 1u);
+    if (!ct.sent.empty()) CHECK_EQ(ct.sent[0].size(), 6u);   // "MOVE X": one free step
+    CHECK(!ct.logs.empty());
+    if (!ct.logs.empty()) {
+        CHECK(ct.logs.back().find(" safe=0 ") != std::string::npos);
+        CHECK(ct.logs.back().find(" checked=3 dead=0 paid=0 paid_ends=" + std::to_string(paid.size()))
+              != std::string::npos);
+    }
+}
+
+PT_TEST(defense__queen_safety_p3_length_3_pays_one_step_unless_a_pearl_keeps_her_length)
+{
+    auto [ct, m, body] = setup(QUEEN3);
+    see_rest(m);
+    const int head = m.idx(10, 10);
+    for (const auto& kv : defense::sprint_ends(m, body.tiles, head, NOW, 3, 2))
+        CHECK(std::get<0>(kv.second).size() <= 2u);   // 3 -> 2, then she can't pay
+    // the free part is end_tiles exactly
+    CHECK_EQ(items_keys(defense::sprint_ends(m, body.tiles, head, NOW, 3, 0)),
+             items_keys(defense::end_tiles(m, body.tiles, head, NOW, 3)));
+    // a pearl on the paid step (10, 8) keeps her length 3: a second paid step NNN to (10, 7)
+    put_pearl(m, 10, 8);
+    const auto ends = defense::sprint_ends(m, body.tiles, head, NOW, 3, 2);
+    CHECK(ends.contains(m.idx(10, 7)));
+    if (ends.contains(m.idx(10, 7))) {
+        CHECK_EQ(std::get<0>(ends.get(m.idx(10, 7))), (std::vector<int>{N, N, N}));
+        CHECK_EQ(std::get<2>(ends.get(m.idx(10, 7))).size(), 2u);   // pearl kept 3, the last paid step 3 -> 2
+    }
 }

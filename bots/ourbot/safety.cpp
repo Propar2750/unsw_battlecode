@@ -37,6 +37,32 @@ std::vector<int> body_after(const mapping::Map& m, const std::vector<int>& body_
     return std::vector<int>(tiles.end() - static_cast<std::ptrdiff_t>(keep), tiles.end());
 }
 
+// Spec 2026-10-08-queen-safety-bundle P2: the engine's sprint (documentation/official/movement.md): per step the head
+// moves on, a pearl stops the tail advancing, and each step past the first ceil(L/4) costs one more tail segment.
+// out[lo:] is the body; popping the tail is lo += 1, never past the head.
+std::vector<int> sprint_body(const mapping::Map& m, const std::vector<int>& body_tiles,
+                             const std::vector<int>& path_tiles)
+{
+    const int free = pathfinding::free_steps(static_cast<int>(body_tiles.size()));
+    std::vector<int> out(body_tiles);
+    out.reserve(body_tiles.size() + path_tiles.size());
+    std::size_t lo = 0;
+    auto drop_tail = [&]() {
+        if (out.size() - lo > 1) lo += 1;
+    };
+    for (std::size_t s = 1; s <= path_tiles.size(); ++s) {
+        const int t = path_tiles[s - 1];
+        // a pearl is eaten the first time its tile is entered in this path
+        const bool eat = t >= 0 && m.pearl[static_cast<std::size_t>(t)] != 0
+                         && std::find(path_tiles.begin(), path_tiles.begin() + static_cast<std::ptrdiff_t>(s - 1), t)
+                                == path_tiles.begin() + static_cast<std::ptrdiff_t>(s - 1);
+        out.push_back(t);
+        if (!eat) drop_tail();
+        if (static_cast<int>(s) > free) drop_tail();   // a paid step
+    }
+    return std::vector<int>(out.begin() + static_cast<std::ptrdiff_t>(lo), out.end());
+}
+
 // safety.py:72-88. friendly_log is not touched.
 void clear_cache()
 {
@@ -433,11 +459,17 @@ std::vector<char> certain_death(const mapping::Map& m, int now)
 }
 
 namespace {
-// post_set of enemy_check / enemy_check_pre (safety.py:581-585, 669-673): our body after the move, -1 left out
-std::set<int> post_set_of(const mapping::Map& m, int idx, const std::vector<int>& body_tiles)
+// post_set of enemy_check / enemy_check_pre (safety.py:581-585, 669-673): our body after the move, -1 left out.
+// post_body (spec 2026-10-08-queen-safety-bundle P2): that body as given, else one step onto idx from body_tiles.
+std::set<int> post_set_of(const mapping::Map& m, int idx, const std::vector<int>& body_tiles,
+                          const std::vector<int>* post_body)
 {
     std::set<int> post_set;
-    if (!body_tiles.empty()) {
+    if (post_body != nullptr) {
+        for (int t : *post_body)
+            if (t >= 0) post_set.insert(t);
+        if (post_body->empty()) post_set.insert(idx);
+    } else if (!body_tiles.empty()) {
         const std::vector<int> post = final_body(body_tiles, {idx}, m.pearl[static_cast<std::size_t>(idx)] != 0);
         for (int t : post)
             if (t >= 0) post_set.insert(t);
@@ -464,11 +496,11 @@ bool contains(const std::vector<int>& xs, int x) { return std::find(xs.begin(), 
 // cache; the key holds the level and tuple(sorted(ignore_heads)) (a sorted copy, duplicates kept). E0 flags nothing.
 // Early break on the first reaching head.
 bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                 checks::Enemy level, const std::vector<int>& ignore_heads)
+                 checks::Enemy level, const std::vector<int>& ignore_heads, const std::vector<int>* post_body)
 {
     if (idx < 0 || level == checks::Enemy::E0) return false;
     if (level >= checks::Enemy::E3 && _report_near(m, idx)
-        && reported_danger(m, idx, post_set_of(m, idx, body_tiles), now))
+        && reported_danger(m, idx, post_set_of(m, idx, body_tiles, post_body), now))
         return true;
     if (level >= checks::Enemy::E4 && portal_side(m, idx)) return true;
     const std::vector<int>& enemy_view = m.enemy_view;
@@ -476,9 +508,10 @@ bool enemy_check(const mapping::Map& m, int idx, int now, const std::vector<int>
     enemy_turn(m, now);
     std::vector<int> ignore_sorted(ignore_heads);
     std::sort(ignore_sorted.begin(), ignore_sorted.end());
-    const EnemyKey key{idx, body_tiles, static_cast<int>(level), ignore_sorted};
+    const EnemyKey key{idx, post_body != nullptr ? *post_body : body_tiles, static_cast<int>(level), ignore_sorted,
+                       post_body != nullptr};
     if (_enemy_cache.contains(key)) return _enemy_cache.get(key);
-    const std::set<int> post_set = post_set_of(m, idx, body_tiles);
+    const std::set<int> post_set = post_set_of(m, idx, body_tiles, post_body);
     const std::vector<int>& occ = m.occ;
     const std::vector<int>& last_seen = m.last_seen;
     const bool fear_all = level >= checks::Enemy::E2;
@@ -525,23 +558,25 @@ std::vector<Reach> enemy_reaches(const mapping::Map& m, int now, const std::set<
 // safety.py:629-682. enemy_check's rule (turn-start length, #26) on the heads whose reach holds idx. Same cache
 // as enemy_check, key with ignore ().
 bool enemy_check_pre(const mapping::Map& m, int idx, int now, const std::vector<int>& body_tiles,
-                     const std::vector<Reach>& reaches, checks::Enemy level, bool reported)
+                     const std::vector<Reach>& reaches, checks::Enemy level, bool reported,
+                     const std::vector<int>* post_body)
 {
     if (idx < 0 || level == checks::Enemy::E0) return false;
     if (reported && ((level >= checks::Enemy::E3 && _report_near(m, idx)
-                      && reported_danger(m, idx, post_set_of(m, idx, body_tiles), now))
+                      && reported_danger(m, idx, post_set_of(m, idx, body_tiles, post_body), now))
                      || (level >= checks::Enemy::E4 && portal_side(m, idx))))
         return true;
     if (m.enemy_view.empty()) return false;
     enemy_turn(m, now);
-    const EnemyKey key{idx, body_tiles, static_cast<int>(level), {}};
+    const EnemyKey key{idx, post_body != nullptr ? *post_body : body_tiles, static_cast<int>(level), {},
+                       post_body != nullptr};
     if (_enemy_cache.contains(key)) return _enemy_cache.get(key);
     std::vector<std::tuple<int, int>> cands;
     for (const auto& [h, length, reach] : reaches)
         if (reach.count(idx) != 0) cands.emplace_back(h, length);
     bool res = false;
     if (!cands.empty()) {
-        const std::set<int> post_set = post_set_of(m, idx, body_tiles);
+        const std::set<int> post_set = post_set_of(m, idx, body_tiles, post_body);
         const bool fear_all = level >= checks::Enemy::E2;
         for (const auto& [h, length] : cands) {
             if (!fear_all && m.my_length <= length) continue;
