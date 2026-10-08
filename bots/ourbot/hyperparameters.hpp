@@ -43,7 +43,7 @@ inline int EXPLORE_STICKY_MARGIN = 3;   // last round's target is dropped for on
 inline int EXPLORE_PROBE_BLACKLIST_ROUNDS = 10;   // a step the portal probe refuses is skipped this many rounds; 0 = off
 // C++ only, spec 2026-10-09-heuristic-explore (module heurexplore): a normal dragon's explore scores every reachable
 // tile of its 7x7 view as an end state, in pearls (the "Balanced" weights). The queen keeps explorer::explore_dir.
-inline bool HEXPLORE = true;   // false: normal dragons use explorer::explore_dir exactly as before (the A/B switch)
+inline bool HEXPLORE = false;  // false: normal dragons use explorer::explore_dir exactly as before (the A/B switch)
 inline double HEXPLORE_W_NEW = 0.1;   // per never-seen tile in the 7x7 square round the end head
 inline double HEXPLORE_W_STALE = 0.03;   // per tile there not seen for more than HEXPLORE_STALE_ROUNDS rounds
 inline int HEXPLORE_STALE_ROUNDS = 50;   // a seen tile is stale when now - last_seen > this
