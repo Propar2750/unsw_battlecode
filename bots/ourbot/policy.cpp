@@ -9,8 +9,8 @@
 
 namespace policy {
 
-const Policy NORMAL{"NORMAL", true, true, true, unswbc::Constants::VISION_RADIUS, true};
-const Policy QUEEN{"QUEEN", true, false, false, hp::QUEEN_SPRINT_RADIUS, false};
+const Policy NORMAL{"NORMAL", true, true, true, unswbc::Constants::VISION_RADIUS, true, hp::EXPLORE_ENEMY_PULL};
+const Policy QUEEN{"QUEEN", true, false, false, hp::QUEEN_SPRINT_RADIUS, false, false};
 
 }  // namespace policy
 
@@ -18,11 +18,12 @@ namespace policy {
 
 namespace {
 
-constexpr int N_FIELDS = 6;
+constexpr int N_FIELDS = 7;
 // policy.py:34-51 (_fields), in order, less the enemy, friendly and room rules (checks::Enemy / Friendly / Room
 // levels now, #41).
 const char* const FIELD_NAMES[N_FIELDS] = {
-    "name", "may_split", "may_trade", "cross_unknown_portals", "sprint_radius", "cross_portals"};
+    "name", "may_split", "may_trade", "cross_unknown_portals", "sprint_radius", "cross_portals",
+    "explore_enemy_pull"};
 
 using FieldRef = std::variant<std::string*, bool*, int*>;
 
@@ -35,6 +36,7 @@ FieldRef field_ref(Policy& p, int i)
         case 3: return &p.cross_unknown_portals;
         case 4: return &p.sprint_radius;
         case 5: return &p.cross_portals;
+        case 6: return &p.explore_enemy_pull;
     }
     throw std::out_of_range("Policy field index");
 }
@@ -111,7 +113,7 @@ bool Policy::operator==(const Policy& o) const
 {
     return name == o.name && may_split == o.may_split && may_trade == o.may_trade &&
            cross_unknown_portals == o.cross_unknown_portals && sprint_radius == o.sprint_radius &&
-           cross_portals == o.cross_portals;
+           cross_portals == o.cross_portals && explore_enemy_pull == o.explore_enemy_pull;
 }
 
 std::size_t Policy::hash() const
@@ -120,7 +122,7 @@ std::size_t Policy::hash() const
     std::size_t h = std::hash<std::string>{}(name);
     auto mix = [&h](std::size_t x) { h ^= x + static_cast<std::size_t>(0x9e3779b9u) + (h << 6) + (h >> 2); };
     mix(may_split); mix(may_trade); mix(cross_unknown_portals); mix(static_cast<std::size_t>(sprint_radius));
-    mix(cross_portals);
+    mix(cross_portals); mix(explore_enemy_pull);
     return h;
 }
 

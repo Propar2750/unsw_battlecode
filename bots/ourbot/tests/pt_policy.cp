@@ -40,6 +40,9 @@ PT_TEST(policy__test_values)
     const checks::Enemy queen = checks::full(policy::QUEEN).enemy, normal = checks::full(policy::NORMAL).enemy;
     for (const checks::Enemy rule : {checks::Enemy::E2, checks::Enemy::E3, checks::Enemy::E4})
         CHECK(queen >= rule && normal < rule);
+    // spec 2026-10-08-explore-enemy-pull: a normal dragon's explore pulls towards enemies, the queen's never
+    CHECK(policy::NORMAL.explore_enemy_pull == hp::EXPLORE_ENEMY_PULL && hp::EXPLORE_ENEMY_PULL);
+    CHECK(!policy::QUEEN.explore_enemy_pull);
 }
 
 PT_TEST(policy__test_for_id_queens_are_0_and_1)
@@ -57,7 +60,7 @@ PT_TEST(policy__test_plain_class_keeps_the_namedtuple_api)
     CHECK(p.sprint_radius == 9 && policy::NORMAL.sprint_radius == 3 && p.name == "NORMAL");
     CHECK(!(p == policy::NORMAL) && p._replace({{"sprint_radius", 3}}) == policy::NORMAL);
     CHECK_EQ(p._replace({{"sprint_radius", 3}}).hash(), policy::NORMAL.hash());
-    CHECK_EQ(policy::NORMAL._values().size(), 6u);   // #41: the enemy, friendly and room fields are levels now
+    CHECK_EQ(policy::NORMAL._values().size(), 7u);   // #41: the enemy, friendly and room fields are levels now
     bool type_error = false;
     try { policy::init({std::string("X"), true}); } catch (const std::invalid_argument&) { type_error = true; }
     CHECK(type_error);
