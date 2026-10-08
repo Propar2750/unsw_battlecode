@@ -79,7 +79,7 @@ PearlBoard pearl_board()
 PT_TEST(queen_bubble__test_policy_sprint_radius)
 {
     CHECK_EQ(policy::NORMAL.sprint_radius, 3);   // VISION_RADIUS: the 7x7 view
-    CHECK(policy::QUEEN.sprint_radius == hp::QUEEN_SPRINT_RADIUS && hp::QUEEN_SPRINT_RADIUS == 1);
+    CHECK(policy::QUEEN.sprint_radius == hp::QUEEN_SPRINT_RADIUS && hp::QUEEN_SPRINT_RADIUS == 2);
 }
 
 PT_TEST(queen_bubble__test_queen_straight_sprint_is_cut_to_one_step)
