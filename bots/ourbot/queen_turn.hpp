@@ -21,7 +21,7 @@ void _early_distress(unswbc::Controller& ct, const mapping::Map& m, const std::v
 bool _split_safe(const mapping::Map& m, const std::vector<int>& tiles, int head, int k, int now);       // :166
 bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head, int now,
            int heading);                                                                                 // :217
-// Spec 2026-10-08-queen-fallback-escape-split: if fallback_dir's step lands on a safety::certain_death tile and
+// Spec 2026-10-08-queen-fallback-escape-split: if fallback_dir's step lands on a certaintrap::tiles tile and
 // movement::escape_split gives a k > 0 that may_split allows (the last slot too), she splits k, calls distress and
 // returns "split" (DEBUG "QUEEN fallback <round> escape <k> <L>"); otherwise she takes the step ("fallback").
 std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,

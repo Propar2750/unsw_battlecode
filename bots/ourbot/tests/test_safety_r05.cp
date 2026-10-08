@@ -6,6 +6,7 @@
 //   and unknown portal sides, enemy walls, own / ally / stale-enemy tiles open, a tree spread across the map, two
 //   slots into one neighbour).
 #include "check.hh"
+#include "certaintrap.hpp"
 #include "hyperparameters.hpp"
 #include "mapping.hpp"
 #include "pt_fake.hh"
@@ -142,7 +143,7 @@ void kelp(mapping::Map& m, int x, int y, std::initializer_list<int> ds)
 }
 std::set<XY> dead_xy(const mapping::Map& m)
 {
-    const std::vector<char> dead = safety::certain_death(m, NOW);
+    const std::vector<char> dead = certaintrap::tiles(m, NOW);
     CHECK_EQ(dead.size(), static_cast<std::size_t>(m.n));
     std::set<XY> out;
     for (int t = 0; t < m.n; ++t)

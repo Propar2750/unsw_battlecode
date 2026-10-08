@@ -2,6 +2,7 @@
 // The Python fixture's `queen_turn._first = False; queen_turn._load_rest()` has no C++ counterpart (issue #9:
 // no first-turn state); the rest of it is pt::reset().
 #include "actions.hpp"
+#include "certaintrap.hpp"
 #include "check.hh"
 #include "communication.hpp"
 #include "config.hpp"
@@ -240,7 +241,7 @@ PT_TEST(queen_turn__test_fallback_certain_death_step_takes_the_escape_split)
 {
     config::DEBUG = true;
     auto [ct, m, body] = coil(true, false);
-    CHECK(safety::certain_death(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))]);
+    CHECK(certaintrap::tiles(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))]);
     CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "split");
     CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));   // k = L - i = 6 - 3: the child's first step frees (11, 10)
     CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN fallback 5 escape 3 6");
@@ -250,7 +251,7 @@ PT_TEST(queen_turn__test_fallback_certain_death_step_takes_the_escape_split)
 PT_TEST(queen_turn__test_fallback_certain_death_step_without_escape_k_steps)
 {
     auto [ct, m, body] = coil(true, true);   // the child would have no free step: escape_split = 0
-    CHECK(safety::certain_death(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))]);
+    CHECK(certaintrap::tiles(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))]);
     CHECK_EQ(movement::escape_split(m, m.idx(10, 10), NOW, 6), 0);
     CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "fallback");
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
@@ -259,7 +260,7 @@ PT_TEST(queen_turn__test_fallback_certain_death_step_without_escape_k_steps)
 PT_TEST(queen_turn__test_fallback_step_not_certain_death_steps)
 {
     auto [ct, m, body] = coil(false, false);   // corridor open at the top: escape k exists but is not used
-    CHECK(!safety::certain_death(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))]);
+    CHECK(!certaintrap::tiles(m, NOW)[static_cast<std::size_t>(m.idx(10, 9))]);
     CHECK_EQ(movement::escape_split(m, m.idx(10, 10), NOW, 6), 3);
     CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "fallback");
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));

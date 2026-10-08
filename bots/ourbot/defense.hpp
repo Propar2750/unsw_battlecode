@@ -32,7 +32,7 @@ inline int NO_REACH() { return hp::SPRINT_ATTACK_MAX_STEPS + 1; }
 
 // defense.py:53. True if an action was sent. head < 0, an empty body, no ends, or no end reached by an enemy head
 // (flag_ends' reached_by_head; sonar reports and portal sides alone never trigger): false. Then (spec defense-r05
-// §4) ends on a safety::certain_death tile are dropped, flagged or not; none left: false (the queen chain goes on to
+// §4) ends on a certaintrap::tiles tile are dropped, flagged or not; none left: false (the queen chain goes on to
 // split, route, pearl, explore, idle, fallback). choose picks among the rest and she walks its path. DEBUG:
 // DEFENSE <now> <e> safe=<0|1> trap=<ROOM|MAYBE|TRAPPED> reached=<n> dist=<1..NO_REACH> steps=<n>
 // checked=<ends left after the dead drop> dead=<ends dropped>.
