@@ -580,8 +580,11 @@ PT_TEST(friendly_check__test_fallback_prefers_an_unflagged_step)
     auto m = board();
     cornered(m);
     auto body = ours(m, SOUTH);
-    CHECK_EQ(fb(m, body), E);   // N (first in order) boxes the ally in
-    CHECK_EQ(fb(m, body, false), E);
+    // ENOPTL (spec 2026-10-09-enoptl-fallback), was E: T5. N (first in order) boxes the ally in: T4 = friend_loss(2)
+    // = 1.021. But that ally is the only head in view (1 ally > 0 enemies), so every step gets T5 = -0.979 * 2 =
+    // -1.958 and N, E and W all clamp to 0: a tie, and the room order takes N (heading, ROOM).
+    CHECK_EQ(fb(m, body), N);
+    CHECK_EQ(fb(m, body, false), N);
     CHECK_EQ(fb(m, body, true, QUEEN), N);   // the queen: today's answer
     hp::FRIENDLY_CHECK = false;
     CHECK_EQ(fb(m, body), N);
@@ -620,5 +623,8 @@ PT_TEST(friendly_check__test_fallback_never_turns_a_room_step_into_a_split_becau
     enemy_length::enemies.table.set(9, {NOW, true, 2});
     enemy_length::enemies.table.set(10, {NOW, true, 2});
     auto body = ours(m, SOUTH);
-    CHECK_EQ(fb(m, body), N);   // unflagged E, W are both in reach: not SPLIT
+    // ENOPTL, was N (unflagged E, W were both in reach: not SPLIT): T4 on N against the split. N boxes the ally in:
+    // T4 = 1.021 (1 ally vs 2 enemies: T5 0). E and W are next to a sure 2-long head: T2 = 4 - 2 = 2, plus T3 0.333 /
+    // 0.533. The split L - 2 = 2 scores 0.433 (two 2-long halves, T3 0.233 + 0.2), strictly lower than 1.021: SPLIT.
+    CHECK_EQ(fb(m, body), fallback::SPLIT);
 }

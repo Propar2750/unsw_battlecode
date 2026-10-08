@@ -1,7 +1,8 @@
 // ENOPTL, the expected number of pearls to lose: a score for one end state of a move or a split. Spec
-// docs/specs/2026-10-09-enoptl.md (round 3 answers are the latest decisions). Nothing in the bot calls it yet: the
-// user decides later where it plugs in. Read-only: it writes no state (the room search fills safety's per-turn
-// cache, as every room check does; split_value leaves every cache as it found it).
+// docs/specs/2026-10-09-enoptl.md (round 3 answers are the latest decisions). Its one caller is a normal dragon's
+// fallback (fallback::fallback_dir, spec 2026-10-09-enoptl-fallback): step_value per direction, split_value for the
+// L - 2 split. Read-only: it writes no state (the room search fills safety's per-turn cache, as every room check
+// does; split_value leaves every cache as it found it).
 //
 // An end state is our body at the end of the turn, tail first, head last (as checks::checks' `after`), and L = its
 // size (every entry, -1 ones included: a -1 is a segment whose tile we don't know, but it still counts). The head
@@ -113,9 +114,10 @@ double step_value(const mapping::Map& m, const std::vector<int>& body, int head,
 // transparent tiles, at depth >= j + 2, exactly when slack 1 opens it. So with hp::BODY_VACATE_SLACK 1 and an
 // unbroken body (consecutive tiles adjacent, none -1) every cell of the other half is still reached, as when it was
 // our own open cell, so T1 seals nothing off that the old rule didn't. T1 can still change through depths (a tile
-// reached later than before tries another dragon's timed cell beyond it later). The room search (T3) and the enemy reach (T2) are
-// where the other half mostly shows. With a slack of 2 or more, the other half's tail opens one depth after a
-// 2-long child in a 1-wide corridor tries it, and the BFS doesn't wait (certaintrap::timed's known limit): trap.
+// reached later than before tries another dragon's timed cell beyond it later). The room search (T3) and the enemy
+// reach (T2) are where the other half mostly shows. With a slack of 2 or more, the other half's tail opens one depth
+// after a 2-long child in a 1-wide corridor tries it, and the BFS doesn't wait (certaintrap::timed's known limit):
+// trap.
 double split_value(const mapping::Map& m, const std::vector<int>& tiles, int k, int now,
                    const policy::Policy& pol);
 
