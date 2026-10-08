@@ -80,3 +80,30 @@ death gap that why41 found, and proposes improvements. It reports only; nothing 
 - **v42 = MERGE_ROUNDS 50** (merge from r450), replacing 125: keeps ~22 eating dragons 25 rounds longer, with 30
   rounds left for the merge to finish. Edge case: a longest dragon still growing at r500 may end shorter than with
   75 (v40's longest was 21.5 at r450, 27.8 at r475).
+- **v42 (MERGE_ROUNDS 50), kept.** Same 10 opponents, games reaching r425: spawned pearls eaten r425-500 111 vs
+  61 per game (p < 0.001), total length at r500 119 vs 84 (p = 0.03), eliminated after r425 1/40 vs 1/52. The
+  merge mostly finishes (85% of merge suicides by +30 rounds). The longest non-queen at r500 is flat at 30-33 for
+  50, 75 and 125: merges feed whichever longer ally is in view, not the longest, so the window length isn't what
+  limits tiebreak 2. v44 (same bot code, 1 batch) repeated it: r425+ 15-11, total 109 vs 84. Pooled r425+ W-L
+  37-29 (56%) vs v40 22-30 (42%). Report: ladder_replays/20006-v42/analysis/push-and-test/report.md.
+- **Queen split, local self-play vs v40** (lab/tune/qsplit_analysis/REPORT.md, 42 queen games per run):
+  - (ii) L >= 7 from r25 until r350: queen alive r100 67% vs 90% (p 0.021), length r200 -4.9, tiebreak-1 3 of 13.
+    A queen of 5-7 draws length 2-3 trades and is too short for the endgame. Not uploaded; code stays on the
+    unmerged branch feat/queen-split-gate.
+  - (i) L >= 4 until r250: neutral (alive r100 81% vs 74%, tiebreak-1 5 of 11). Not uploaded.
+  - (iii) split only before r25 (QUEEN_SPLIT_UNTIL_ROUND 25), 2 runs: tiebreak-1 20 of 27, alive r100 74% vs 82%.
+    Uploaded as v43.
+- **v43 (QUEEN_SPLIT_UNTIL_ROUND 25), reverted.** 120 games: queen alive r100 76% vs 60% (v42, p .013) but no gain
+  after r100 (alive and length at r200-r500 unchanged: top teams ram her with length 2-4 dragons at any length);
+  tiebreak-1 8-19 vs v42 13-9 (p .048). The local tiebreak prediction did not transfer. Reverted (a0920dd); v44 =
+  v42's bot code re-uploaded. Report: ladder_replays/20101-v43/analysis/push-and-test/report.md.
+- **Room check: no change** (lab/tune/room/REPORT.md). A tile goal of 60 would have refused the deciding move in
+  17 of 3,319 no-legal-move deaths; A/B ROOM 60: NVA 1.94 vs 1.95 per 100 turns. 60% of deciding moves are
+  fallback after every check failed; 1,396 of 1,400 dragons that closed a dying dragon's last exit were ours (76%
+  in fallback). The one room lever: a fog pass into < 10 known tiles (lab fog10: NVA -9% n.s., births -10%).
+- **Split check research** (lab/splitcheck/REPORT.md): `split_trapped` works as designed (1.8% of rule-1 children
+  born boxed, all outside its view). Per child our newborns die young like the top teams' (21.8% vs 21.9% within 5
+  rounds); the excess is ally-closed boxes (0.71 vs 0.33 per 100 dragon-turns) from crowding in 1-wide spaces and a
+  higher split rate. Lab A/B (lab/tune/splitgate/REPORT.md): P1 crowd gate improved rule-1 child survival slightly
+  but team deaths didn't move (held-back boxed dragons force-split instead); P2 SPLIT_MIN_LEN 6 on small maps cost
+  9 dragons at r100. Neither recommended as specified.
