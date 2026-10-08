@@ -1,5 +1,26 @@
 # Child-task target memory (2026-10-07)
 
+## Revision 3 (2026-10-08): enemy spawn boxes reverted
+
+What the user said (verbatim):
+
+> we changed our exploration strategy basically what info we pass onto the child in a recent commit , we are removing
+> the opposite enemy region ; revert the change regarding the enemy region weightage 0 .
+
+Asked whether to also remove the team-spawn plumbing (a: keep it, b: full revert):
+
+> b)
+
+Removed: §Boxes 3 (the enemy spawn boxes, `childtask::enemy_boxes`), the hp `ENEMY_IGNORE_ROUNDS`, the per-process
+`team_spawn` with the revision 2 starter rule (a starter's spawn = its start tile; a child's = the heard block's
+centre), `childtask::block_centre`, word()'s spawn tile, and `spawn_known`, `sbx`, `sby` in the TASK word (bits 13..6
+are now 0 and unused; the word carries 46 of 54 payload bits). DEBUG: `TASK boxes <n sent> <parent x,y|none> <points
+before> <points after>`; `TASK heard <mask> <x,y|none> <birth x,y|none>`.
+
+Kept unchanged: §Boxes 1 (sent targets) and 2 (the parent's birth box), `birth`, `parent_birth`, `sent`, the `born`
+bit (bit 14) with ax, ay carrying the birth tile, and fogclusters' excluded-box support. `excluded_boxes()` is now
+sent + parent_birth. The text below is the original spec (revisions 1-2) and is kept as history.
+
 ## What the user said (verbatim)
 
 > I need to think about a dynamic strategy which somehow goes into all the different sectors of the map and explores
