@@ -7,6 +7,7 @@
 #include "hyperparameters.hpp"
 #include "movement.hpp"
 #include "pathfinding.hpp"
+#include "stay.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <optional>
@@ -28,7 +29,7 @@ bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfB
     const int length = ct.get_length();
     const Ends ends = end_tiles(m, tiles, head, now, length);
     if (ends.size() == 0) return false;
-    const auto [reached_by_head, flagged, dist] = flag_ends(m, ends, now);
+    auto [reached_by_head, flagged, dist] = flag_ends(m, ends, now);
     if (reached_by_head.empty()) return false;   // sonar reports and portal sides alone never trigger defense
     // R0.5 (spec 2026-10-06-defense-r05 §4.2): she never ends on a certain-death tile; a flagged dead end still
     // triggered defense above. Every end dead: pass, the queen chain goes on.
@@ -40,6 +41,19 @@ bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfB
         else alive.set(t, end);
     }
     if (alive.size() == 0) return false;
+    // spec 2026-10-09-queen-stay §S4: the stay end (her head, 0 steps, body after SPLIT 2) joins last, if she may
+    // split 2, her tile is not certain death and staying is ROOM with allies as walls (no ally is asked to leave)
+    if (stay::can(ct, tiles) && !dead[static_cast<std::size_t>(head)]) {
+        const End still{{}, tiles, stay::body(tiles)};
+        if (std::get<0>(safety::trap_class(m, std::get<2>(still), now, checks::Room::R3, POL)) == safety::ROOM) {
+            Ends one;
+            one.set(head, still);
+            const Flags f = flag_ends(m, one, now);   // its own flag and dist, by the same rules
+            if (f.flagged.count(head) != 0) flagged.insert(head);
+            dist.set(head, f.dist.get(head));
+            alive.set(head, still);
+        }
+    }
     const auto [e, code, reached, checked] = choose(m, alive, flagged, dist, now);
     const std::vector<int>& path = std::get<0>(alive.get(e));
     if (config::DEBUG)
@@ -47,7 +61,9 @@ bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfB
                       "trap=" + TRAP_NAMES[code], "reached=" + std::to_string(reached),
                       "dist=" + std::to_string(dist.get(e)), "steps=" + std::to_string(path.size()),
                       "checked=" + std::to_string(checked), "dead=" + std::to_string(n_dead));
-    if (path.size() == 1) {
+    if (path.empty()) {
+        stay::act(ct, m, head, now, "defense", -1);   // §S4: no distress in defense
+    } else if (path.size() == 1) {
         movement::step(ct, m, head, path[0], now, POL);
     } else {
         std::vector<unswbc::Direction> dirs;
@@ -132,15 +148,16 @@ std::tuple<int, int, int, int> choose(const mapping::Map& m, const Ends& ends, c
                                       const Dist& dist, int now)
 {
     // spec 2026-10-06-defense-r05 §4.3: every end is checked; key (flagged, code, code == ROOM ? 0 : -reached,
-    // -dist, len(path), order), smallest first. order (the BFS order) is unique, so the key is total.
-    using Key = std::tuple<bool, int, int, int, int, int>;
+    // -dist, is_stay, len(path), order), smallest first. order (the BFS order) is unique, so the key is total.
+    // is_stay (spec 2026-10-09-queen-stay §S4): an empty path; on a tie up to dist a move wins (it keeps her length).
+    using Key = std::tuple<bool, int, int, int, bool, int, int>;
     int best = -1, best_code = safety::DEAD_END, best_reached = 0;
     std::optional<Key> best_key;
     int checked = 0;
     for (const auto& [e, end] : ends) {
         const auto [code, reached] = safety::trap_class(m, std::get<2>(end), now, checks::Room::R3, POL);   // raw codes
         const Key key{flagged.count(e) != 0, code, code == safety::ROOM ? 0 : -reached, -dist.get(e),
-                      static_cast<int>(std::get<0>(end).size()), checked};
+                      std::get<0>(end).empty(), static_cast<int>(std::get<0>(end).size()), checked};
         checked += 1;
         if (!best_key.has_value() || key < *best_key) {
             best = e;
