@@ -301,6 +301,47 @@ PT_TEST(attacking__test_hit_length_unpayable_step_is_none)
     CHECK(!attacking::simulate(b.m, b.body, path));
 }
 
+// --- near_collision (spec 2026-10-09-attack-near-3 §2): walking steps from a head onto the collision tile ---
+
+PT_TEST(attacking__test_near_collision_one_three_four_steps)
+{
+    Board b{see_all(blank(12, 12, NOW)), {}};
+    b.m.my_team = 0;
+    const int t = part(b.m, 5, 5);   // the enemy head: the collision tile
+    CHECK(attacking::near_collision(b.m, b.m.idx(5, 4), t, NOW));    // next to it: 1 step
+    CHECK(attacking::near_collision(b.m, b.m.idx(5, 2), t, NOW));    // 3 steps
+    CHECK(attacking::near_collision(b.m, b.m.idx(7, 4), t, NOW));    // 3 steps, round the corner
+    CHECK(!attacking::near_collision(b.m, b.m.idx(5, 1), t, NOW));   // 4 steps
+    CHECK(!attacking::near_collision(b.m, b.m.idx(8, 6), t, NOW));   // 4 steps
+    hp::DROP_NEAR_STEPS = 4;
+    CHECK(attacking::near_collision(b.m, b.m.idx(5, 1), t, NOW));
+    hp::DROP_NEAR_STEPS = 0;
+    CHECK(!attacking::near_collision(b.m, b.m.idx(5, 4), t, NOW));   // nothing is near
+}
+
+PT_TEST(attacking__test_near_collision_wall_in_between)
+{
+    Board b{see_all(blank(12, 12, NOW)), {}};
+    b.m.my_team = 0;
+    const int t = part(b.m, 5, 5);
+    const int from = b.m.idx(5, 3);
+    CHECK(attacking::near_collision(b.m, from, t, NOW));   // 2 steps straight south
+    fresh_board();   // the cached search from (5, 3) saw no kelp
+    b.m.set_edge(b.m.idx(5, 4), S, 2, -1);   // kelp between (5, 4) and the head: round it is 4 steps
+    CHECK(!attacking::near_collision(b.m, from, t, NOW));
+    CHECK(attacking::near_collision(b.m, b.m.idx(5, 4), t, NOW));   // (5, 4) -> (4, 4) -> (4, 5) -> head: 3
+}
+
+PT_TEST(attacking__test_near_collision_bad_tiles)
+{
+    Board b{see_all(blank(12, 12, NOW)), {}};
+    b.m.my_team = 0;
+    const int t = part(b.m, 5, 5);
+    CHECK(!attacking::near_collision(b.m, -1, t, NOW));
+    CHECK(!attacking::near_collision(b.m, b.m.idx(5, 4), -1, NOW));
+    CHECK(!attacking::near_collision(b.m, t, t, NOW));   // not another dragon's head
+}
+
 // --- find_trade (#37, spec docs/specs/2026-10-04-trade-attack-37.md §4): ram an enemy no longer than us when an
 // ally is in view to eat the drops and no other enemy is near ---
 

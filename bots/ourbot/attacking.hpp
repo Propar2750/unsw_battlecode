@@ -27,6 +27,15 @@ bool simulate(const mapping::Map& m, const std::vector<int>& body_tiles, const s
 // dragons die at the destination check. Empty path_tiles: len(body_tiles).
 std::optional<int> hit_length(const mapping::Map& m, const std::vector<int>& body_tiles,
                               const std::vector<int>& path_tiles);
+// spec 2026-10-09-attack-near-3 §2: a dragon whose head is at `from` can walk onto the collision tile `target` (an
+// enemy head) in at most hp::DROP_NEAR_STEPS steps. The target tile is occupied, so the walk is measured to a
+// neighbour nb of target with an edge back into it (as _sprint), reached by the plain search (pearls::plain_dist's:
+// pathfinding::bfs from `from`, portals on, bodies block time-aware) at dist <= DROP_NEAR_STEPS - 1 (checked
+// explicitly: the shared per-turn search may have run further for another caller). `from` next to target: true (1
+// step). from < 0, target < 0, from == target, DROP_NEAR_STEPS < 1: false. The dying enemy's body blocks like any
+// body, so a dragon behind it reads as farther than it will be (errs towards "not near"). Unseen tiles and unlinked
+// portals: as the plain BFS treats them.
+bool near_collision(const mapping::Map& m, int from, int target, int now);
 // attacking.py:103. A sprint into the head of an enemy at least as long as us (est_length_min >= my_length), or None.
 // Spec 2026-10-09-attack-enemy-drops §2: when ATTACK_ENEMY_DROPS is on, no ally head is in view and another enemy is
 // near (an enemy_view tile of another dragon, or _report_near), the enemy side eats the drops: a candidate is taken

@@ -122,6 +122,21 @@ std::optional<int> hit_length(const mapping::Map& m, const std::vector<int>& bod
     return static_cast<int>(body.size());
 }
 
+bool near_collision(const mapping::Map& m, int from, int target, int now)
+{
+    if (from < 0 || target < 0 || from == target || hp::DROP_NEAR_STEPS < 1) return false;
+    const int max_d = hp::DROP_NEAR_STEPS - 1;   // the last step (nb -> target) is the one more
+    const std::shared_ptr<pathfinding::Search> s = pathfinding::bfs(m, from, now, {}, max_d);
+    for (int d = 0; d < 4; ++d) {
+        const int nb = m.nbr[static_cast<std::size_t>(target * 4 + d)];
+        if (nb < 0 || !s->dist.contains(nb) || s->dist.get(nb) > max_d) continue;   // the shared search may run further
+        for (int d2 = 0; d2 < 4; ++d2)
+            if (m.nbr[static_cast<std::size_t>(nb * 4 + d2)] == target && m.edge[static_cast<std::size_t>(nb * 4 + d2)] != 0)
+                return true;
+    }
+    return false;
+}
+
 std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int my_length)
 {
