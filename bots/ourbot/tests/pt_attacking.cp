@@ -439,6 +439,94 @@ PT_TEST(attacking__test_find_trade_sprint_cost_flips_it)
     CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
 }
 
+// --- attack enemy drops (spec 2026-10-09-attack-enemy-drops §2): with no ally head in view and another enemy near,
+// find_attack takes a candidate only if b - L - ceil(b/2) - ceil(a'/2) >= 0 ---
+
+namespace {
+std::optional<Dirs> attack(const Board& b, int my_length)
+{
+    return attacking::find_attack(b.m, b.body, b.body.back(), NOW, my_length);
+}
+
+// length 4, head (5, 7) facing north, an enemy (id 11) of known length b right in front: a' = 4
+Board four_into(int b_len)
+{
+    auto b = tall(4);
+    enemy_in_view(b.m, 5, 6, 11, b_len);
+    return b;
+}
+}  // namespace
+
+PT_TEST(attacking__test_find_attack_drops_gate_off_attacks_as_before)
+{
+    auto b = four_into(4);   // the target is the only enemy, no report: b >= L
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    CHECK_EQ(attacking::drop_vetoes, 0);
+    enemy_body_in_view(b.m, 9, 3, 12);   // another dragon in view, but an ally head too
+    ally_in_view(b.m, 8, 10);
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    CHECK_EQ(attacking::drop_vetoes, 0);
+}
+
+PT_TEST(attacking__test_find_attack_drops_second_enemy_body_in_view)
+{
+    auto b = four_into(8);   // b = 2L: 8 - 4 - 4 - 2 = -2
+    enemy_body_in_view(b.m, 9, 3, 12);   // another dragon, its head out of view
+    CHECK(attack(b, 4) == std::nullopt);
+    CHECK_EQ(attacking::drop_vetoes, 1);
+    enemy_length::enemies.table.set(11, {NOW, false, 11});   // 11 - 4 - 6 - 2 = -1
+    CHECK(attack(b, 4) == std::nullopt);
+    enemy_length::enemies.table.set(11, {NOW, false, 12});   // b = 2L + 2 ceil(L/2): 12 - 4 - 6 - 2 = 0
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    CHECK_EQ(attacking::drop_vetoes, 0);
+}
+
+PT_TEST(attacking__test_find_attack_drops_second_enemy_head_in_view)
+{
+    auto b = four_into(8);
+    enemy_in_view(b.m, 9, 3, 12, 2);   // a shorter head: not a candidate, but another enemy near
+    CHECK(attack(b, 4) == std::nullopt);
+    CHECK_EQ(attacking::drop_vetoes, 1);
+}
+
+PT_TEST(attacking__test_find_attack_drops_report_in_the_box)
+{
+    auto b = four_into(8);   // the target alone in view
+    intel::board.reported = {b.m.idx(5, 13)};   // 6 south of our head: out of the box
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    intel::board.reported = {b.m.idx(8, 9)};    // Chebyshev 3: in the box (it may be the target's own report)
+    CHECK(attack(b, 4) == std::nullopt);
+    CHECK_EQ(attacking::drop_vetoes, 1);
+    ally_in_view(b.m, 8, 10);   // an ally head turns the gate off again
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    intel::board.reported.clear();
+}
+
+PT_TEST(attacking__test_find_attack_drops_longer_fails_next_is_tried)
+{
+    // length 4. Id 13 (b = 13) is 2 east with a pearl on (6, 7): we hit at a' = 5, 13 - 4 - 7 - 3 = -1. Id 11
+    // (b = 12) right in front: a' = 4, 12 - 4 - 6 - 2 = 0. The longer one goes first, fails, and 11 is taken.
+    auto b = four_into(12);
+    enemy_in_view(b.m, 7, 7, 13, 13);
+    put_pearl(b.m, 6, 7);
+    Dirs path = {b.m.idx(6, 7), b.m.idx(7, 7)};
+    CHECK(viable(b, b.m.idx(7, 7)) == std::optional<Dirs>(Dirs{E, E}));
+    CHECK(attacking::hit_length(b.m, b.body, path) == std::optional<int>(5));
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    CHECK_EQ(attacking::drop_vetoes, 1);
+}
+
+PT_TEST(attacking__test_find_attack_drops_off_switch)
+{
+    auto b = four_into(8);
+    enemy_body_in_view(b.m, 9, 3, 12);   // the gate's conditions are there
+    hp::ATTACK_ENEMY_DROPS = false;
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));   // b >= L, as before
+    CHECK_EQ(attacking::drop_vetoes, 0);
+    hp::ATTACK_ENEMY_DROPS = true;
+    CHECK(attack(b, 4) == std::nullopt);
+}
+
 // --- tail attack (spec 2026-10-07-tail-attack §2): the split child's sprint ---
 
 namespace {
