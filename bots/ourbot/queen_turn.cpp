@@ -20,11 +20,13 @@
 #include "routes.hpp"
 #include "safety.hpp"
 #include "splitting.hpp"
+#include "stay.hpp"
 #include <algorithm>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 
 namespace queen_turn {
 
@@ -193,7 +195,18 @@ bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>
 std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
                       int now, int heading)
 {
-    int d = (head >= 0 && !tiles.empty()) ? fallback::fallback_dir(m, tiles, head, now, heading, true, POL) : -1;
+    // spec 2026-10-09-queen-stay §S3: the stay's candidates, when she may split 2 and her tile is safe after it
+    const std::vector<std::pair<int, int>> stay_allies =
+        stay::can(ct, tiles) && _split_safe(m, tiles, head, stay::K, now) ? stay::allies_next_to(ct, m, head, now)
+                                                                          : std::vector<std::pair<int, int>>{};
+    int stay_side = -1;
+    int d = (head >= 0 && !tiles.empty())
+                ? fallback::fallback_dir(m, tiles, head, now, heading, true, POL, &stay_allies, &stay_side)
+                : -1;
+    if (d == fallback::STAY) {
+        stay::act(ct, m, head, now, "fallback", stay_side);   // SPLIT 2 + distress on the ally assumed gone
+        return "stay";
+    }
     if (d >= 0) {
         // spec 2026-10-08-queen-fallback-escape-split: a step onto a certain-death tile (R0.5 mask) takes the
         // escape split instead, with _trapped's distress call; no escape k (or no slot): she steps as before

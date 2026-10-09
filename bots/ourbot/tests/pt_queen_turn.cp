@@ -225,6 +225,9 @@ namespace {
 // A length-6 queen coiled at (10, 10) facing N: neck (10, 11) S, own segment 3 (11, 10) E, ally 7's head (9, 10)
 // W, so N (10, 9) is her only step. N is a 1-wide kelp corridor (10, 9)..(10, 7), closed at the top when sealed
 // (certain death), else open to (10, 6). Her tail (12, 9) is the child's head; tail_boxed walls its free sides.
+// The team is at unit_limit - 1 (spec 2026-10-09-queen-stay): the stay may not take the last slot, while the escape
+// split may, so these tests still reach the escape split (with a free slot she stays: N is a DEAD_END at both tiers
+// and with ally 7 gone staying is ROOM; queen_turn__fallback_stay_beats_the_escape_split).
 Setup coil(bool sealed, bool tail_boxed)
 {
     std::set<XYD> kelp = {{10, 9, E}, {10, 9, W}, {10, 8, E}, {10, 8, W}, {10, 7, E}, {10, 7, W}};
@@ -233,6 +236,7 @@ Setup coil(bool sealed, bool tail_boxed)
     no_rule_split();
     Setup s = setup(20, 20, {{10, 10}, {10, 11}, {11, 11}, {11, 10}, {12, 10}, {12, 9}}, std::nullopt, kelp);
     s.ct.place({{9, 10}, {8, 10}}, 7, Team::A);
+    s.ct.unit_count = s.ct.unit_limit - 1;
     s.m.update(s.ct, NOW);
     return s;
 }
@@ -291,6 +295,66 @@ PT_TEST(queen_turn__pseudo_fallback_escape_split_refused_the_last_slot)
     ct.unit_count = ct.unit_limit - 1;   // a pseudo queen may not: it steps
     CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "fallback");
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+// C++ only (spec 2026-10-09-queen-stay §S3): with a free slot, the coil's sealed corridor is a DEAD_END at both
+// tiers and staying is ROOM once ally 7 (W) is gone: fallback_dir answers STAY before any step is taken, so the
+// escape split (SPLIT 3, for a step onto a certain-death tile) is never reached; she splits 2 and names 7.
+PT_TEST(queen_turn__fallback_stay_beats_the_escape_split)
+{
+    auto [ct, m, body] = coil(true, false);
+    ct.unit_count = 1;
+    CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "stay");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(intel::board.distress.has_value() && intel::board.distress->id == 7 && intel::board.distress->side == W);
+}
+
+// --- the stay in the fallback (spec docs/specs/2026-10-09-queen-stay.md §S3, C++ only) ---
+
+namespace {
+// 1508108 r385's shape at (10, 10): the queen 4 long in a 1-wide column (10, 10..13) facing N, N (10, 9) a 1-tile
+// dead end, E kelp, S her neck; W ally 7 on (9, 10) (head) and (8, 10), the only way into a walled 21-tile area
+// (7..9, 7..13), all in view. N is a DEAD_END at both tiers; with 7 gone, staying is ROOM.
+Setup stay_corner()
+{
+    std::vector<XY> box{{10, 9}, {10, 10}, {10, 11}, {10, 12}, {10, 13}};
+    for (int x = 7; x < 10; ++x)
+        for (int y = 7; y < 14; ++y) box.push_back({x, y});
+    const std::set<XYD> walls = {{10, 9, W}, {10, 11, W}, {10, 12, W}, {10, 13, W}};   // column apart from the area
+    no_rule_split();
+    Setup s = setup(20, 20, QUEEN4, box, walls);
+    s.ct.place({{9, 10}, {8, 10}}, 7, Team::A);
+    s.m.update(s.ct, NOW);
+    return s;
+}
+}  // namespace
+
+PT_TEST(queen_turn__fallback_stay_splits_2_and_calls_distress_on_the_named_ally)
+{
+    config::DEBUG = true;
+    auto [ct, m, body] = stay_corner();
+    CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "stay");
+    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(intel::board.distress.has_value() && intel::board.distress->id == 7 && intel::board.distress->side == W);
+    CHECK(!ct.logs.empty() && ct.logs.back() == "QUEEN stay 5 fallback 4 3");
+}
+
+PT_TEST(queen_turn__fallback_no_stay_in_the_last_slot_or_at_length_3)
+{
+    {
+        auto [ct, m, body] = stay_corner();
+        ct.unit_count = ct.unit_limit - 1;   // the last slot is the trapped / escape split's: she steps
+        CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "fallback");
+        CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+        CHECK(!intel::board.distress.has_value());
+    }
+    pt::reset();
+    {
+        auto [ct, m, body] = stay_corner();
+        ct.length = 3;                        // stay::can reads the turn-start length
+        CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "fallback");
+        CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+    }
 }
 
 PT_TEST(queen_turn__test_least_risky_avoids_an_enemy_head_in_reach)

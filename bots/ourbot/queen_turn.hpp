@@ -35,6 +35,10 @@ bool _idle(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>
 // movement::escape_split gives a k > 0 that may_split allows (the last slot too; not for a pseudo queen, spec
 // 2026-10-09-pseudo-queen §4), she splits k, calls distress and returns "split" (DEBUG "QUEEN fallback <round> escape
 // <k> <L>"); otherwise she takes the step ("fallback").
+// The stay (spec 2026-10-09-queen-stay §S3): if stay::can and _split_safe(m, tiles, head, stay::K, now), the adjacent
+// allies (stay::allies_next_to) go to fallback_dir as the stay's candidates; on STAY she splits 2 with a distress call
+// naming the ally on the chosen side (stay::act "fallback") and returns "stay". No stay possible (length < 4, a -1
+// tile, the last slot, an enemy reaching her tile, no adjacent ally): fallback_dir is asked as before.
 std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
                       int now, int heading);                                                             // :281
 int _least_risky(const mapping::Map& m, const std::vector<int>& tiles, int head, int now);              // :300

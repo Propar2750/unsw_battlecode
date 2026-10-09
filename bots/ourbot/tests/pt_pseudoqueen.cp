@@ -13,6 +13,7 @@
 #include "pt_fake.hh"
 #include "queen_turn.hpp"
 #include "selfbody.hpp"
+#include "stay.hpp"
 #include <algorithm>
 #include <optional>
 #include <set>
@@ -211,4 +212,64 @@ PT_TEST(pseudoqueen__turn_trapped_by_an_ally_splits_and_sends_the_tagged_distres
     CHECK_EQ(msg->sender, 5);
     const int predicted = s.body.predicted ? static_cast<int>(s.body.predicted->size()) : s.ct.length;
     CHECK_EQ(msg->length, predicted);
+}
+
+// --- the stay (spec docs/specs/2026-10-09-queen-stay.md, edge cases: pseudo queens stay through the same chain) ---
+
+namespace {
+// pt_queen_turn's stay_corner (1508108 r385's shape) as kelp: the column (10, 9..13) apart from a walled area
+// (7..9, 7..13) but for (9, 10), next to the head; N (10, 9) a 1-tile dead end.
+std::set<XYD> stay_corner_kelp()
+{
+    std::set<XY> box{{10, 9}, {10, 10}, {10, 11}, {10, 12}, {10, 13}};
+    for (int x = 7; x < 10; ++x)
+        for (int y = 7; y < 14; ++y) box.insert({x, y});
+    std::set<XYD> kelp = {{10, 9, 3}, {10, 11, 3}, {10, 12, 3}, {10, 13, 3}};
+    for (const auto& [x, y] : box)
+        for (int d = 0; d < 4; ++d)
+            if (!box.count({x + OFF[d].first, y + OFF[d].second})) kelp.insert({x, y, d});
+    return kelp;
+}
+}  // namespace
+
+// A pseudo queen (id 5) stays as the queen does: SPLIT 2, and the distress call on ally 7's side (W) is tagged, so the
+// word carries pseudo, its length and its id.
+PT_TEST(pseudoqueen__fallback_stay_sends_the_tagged_distress_word)
+{
+    auto s = setup({{10, 10}, {10, 11}, {10, 12}, {10, 13}}, {}, stay_corner_kelp());
+    s.ct.place({{9, 10}, {8, 10}}, 7, Team::A);
+    s.m.update(s.ct, NOW);
+    CHECK_EQ(queen_turn::_fallback(s.ct, s.m, s.body.tiles, s.m.idx(10, 10), NOW, 0), "stay");
+    CHECK_EQ(s.ct.sent, (Strs{"SPLIT 2"}));
+    CHECK(intel::board.distress.has_value() && intel::board.distress->id == 7 && intel::board.distress->side == 3 &&
+          intel::board.distress->pseudo && intel::board.distress->length == 4 && intel::board.distress->sender == 5);
+    s.body.predict(s.ct, s.m);
+    s.ct.sent.clear();
+    intel::board.send(s.ct, s.m, s.body, NOW, policy::NORMAL);
+    CHECK_EQ(s.ct.sent.size(), 4u);
+    if (s.ct.sent.empty()) return;
+    const auto dec = communication::decode(std::stoull(split(s.ct.sent[0]).at(2)));
+    CHECK(dec.has_value());
+    if (!dec) return;
+    const auto* msg = std::get_if<communication::DistressMsg>(&*dec);
+    CHECK(msg != nullptr);
+    if (!msg) return;
+    CHECK_EQ(std::make_tuple(msg->id, msg->qx, msg->qy, msg->side), std::make_tuple(7, 10, 10, 3));
+    CHECK(msg->pseudo);
+    CHECK_EQ(msg->sender, 5);
+    const int predicted = s.body.predicted ? static_cast<int>(s.body.predicted->size()) : s.ct.length;
+    CHECK_EQ(msg->length, predicted);
+}
+
+// An unsure body (a -1 tile) never stays: stay::can is false and the fallback steps as before.
+PT_TEST(pseudoqueen__fallback_unsure_body_never_stays)
+{
+    auto s = setup({{10, 10}, {10, 11}, {10, 12}, {10, 13}}, {}, stay_corner_kelp());
+    s.ct.place({{9, 10}, {8, 10}}, 7, Team::A);
+    s.m.update(s.ct, NOW);
+    const std::vector<int> unsure{-1, s.m.idx(10, 12), s.m.idx(10, 11), s.m.idx(10, 10)};
+    CHECK(!stay::can(s.ct, unsure));
+    CHECK_EQ(queen_turn::_fallback(s.ct, s.m, unsure, s.m.idx(10, 10), NOW, 0), "fallback");
+    CHECK_EQ(s.ct.sent, (Strs{"MOVE N"}));
+    CHECK(!intel::board.distress.has_value());
 }
