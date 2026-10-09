@@ -484,6 +484,29 @@ PT_TEST(enoptl__split_value_leaves_caches_clean)
     CHECK_NEAR(alone, 7.0 / 15);
 }
 
+// --- crosses_portal ----------------------------------------------------------------
+
+// A portal 42 between the E side of (5, 5) and the W side of (9, 9), both ends known (linked): the walk N, E from
+// (5, 6) crosses it on its 2nd step, and on with S past the exit; N alone doesn't. An unlinked portal (nbr -2) N of
+// (2, 2) still counts. A kelp step ends the walk without a crossing; head < 0 and no dirs: false.
+PT_TEST(enoptl__crosses_portal_any_step)
+{
+    mapping::Map m = open_board();
+    m.set_edge(m.idx(5, 5), E, 3, 42);
+    m.set_edge(m.idx(9, 9), W, 3, 42);
+    CHECK(m.nbr[static_cast<std::size_t>(m.idx(5, 5) * 4 + E)] >= 0);
+    CHECK(enoptl::crosses_portal(m, m.idx(5, 6), {N, E}));
+    CHECK(enoptl::crosses_portal(m, m.idx(5, 6), {N, E, S}));
+    CHECK(!enoptl::crosses_portal(m, m.idx(5, 6), {N}));
+    CHECK(!enoptl::crosses_portal(m, m.idx(5, 6), {}));
+    m.set_edge(m.idx(2, 2), N, 3, 43);
+    CHECK_EQ(m.nbr[static_cast<std::size_t>(m.idx(2, 2) * 4 + N)], -2);
+    CHECK(enoptl::crosses_portal(m, m.idx(2, 3), {N, N}));
+    m.set_edge(m.idx(12, 12), W, 2, -1);
+    CHECK(!enoptl::crosses_portal(m, m.idx(12, 12), {W, W}));
+    CHECK(!enoptl::crosses_portal(m, -1, {N}));
+}
+
 // --- edge cases ---------------------------------------------------------------------
 
 // Nothing to score: an empty end body, an unknown head in step_value, a direction out of range, an empty body.

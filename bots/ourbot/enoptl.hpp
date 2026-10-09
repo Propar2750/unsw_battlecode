@@ -122,6 +122,12 @@ double step_value(const mapping::Map& m, const std::vector<int>& body, int head,
 double split_value(const mapping::Map& m, const std::vector<int>& tiles, int k, int now,
                    const policy::Policy& pol);
 
+// True if some step of dirs, walked from head, uses a portal edge (m.edge 3, exit linked or not): the
+// crossed_portal flag of a multi-step move (shared by heurexplore and pearls::find_nearest_pearl). The walk follows
+// m.nbr; a step onto a negative tile ends it (only a crossing's last step, -2, can leave the known tiles; a -1 kelp
+// step crosses nothing). dirs empty or head < 0: false. dirs entries must be 0..3.
+bool crosses_portal(const mapping::Map& m, int head, const std::vector<int>& dirs);
+
 // A dead dragon of this length drops ceil(length / 2) pearls (every second segment from the head) and our team eats
 // a share ENOPTL_RECOVERY of them: the net loss is length - ENOPTL_RECOVERY * ceil(length / 2). length < MIN_SIZE
 // (no real dragon): 0. Examples at 0.979: 2 -> 1.021, 3 -> 1.042, 4 -> 2.042, 10 -> 5.105.

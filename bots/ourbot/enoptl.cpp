@@ -287,6 +287,18 @@ double split_value(const mapping::Map& m, const std::vector<int>& tiles, int k, 
     return c + p;
 }
 
+bool crosses_portal(const mapping::Map& m, int head, const std::vector<int>& dirs)
+{
+    int cur = head;
+    for (int d : dirs) {
+        if (cur < 0) return false;   // only a crossing's last step leaves the map's known tiles
+        const std::size_t slot = static_cast<std::size_t>(cur * 4 + d);
+        if (m.edge[slot] == 3) return true;
+        cur = m.nbr[slot];
+    }
+    return false;
+}
+
 double friend_loss(int length)
 {
     if (length < MIN_SIZE) return 0;

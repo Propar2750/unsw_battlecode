@@ -16,19 +16,6 @@
 namespace heurexplore {
 
 namespace {
-// True if some step of dirs from head uses a portal edge (m.edge 3, linked or not).
-bool _crosses_portal(const mapping::Map& m, int head, const std::vector<int>& dirs)
-{
-    int cur = head;
-    for (int d : dirs) {
-        const std::size_t slot = static_cast<std::size_t>(cur * 4 + d);
-        if (m.edge[slot] == 3) return true;
-        cur = m.nbr[slot];
-        if (cur < 0) return false;   // only a crossing's last step leaves the map's known tiles
-    }
-    return false;
-}
-
 // Spec §1.4: the probe's wall_dirs or avoid_dirs (safety::portal_check) has the first direction.
 bool _vetoed(int d0)
 {
@@ -166,7 +153,7 @@ std::vector<Cand> candidates(const mapping::Map& m, const std::vector<int>& body
         c.tiles = s->path_tiles(t).value();
         c.dirs = s->path(t).value();
         c.end = c.from = t;
-        c.crossed_portal = _crosses_portal(m, head, c.dirs);
+        c.crossed_portal = enoptl::crosses_portal(m, head, c.dirs);
         c.end_body = safety::body_after(m, body, c.tiles, now);
         std::tie(c.fresh, c.stale) = discovery(m, t, now);
         c.progress = _progress(fr, head, t);
