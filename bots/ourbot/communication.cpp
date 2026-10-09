@@ -60,9 +60,11 @@ std::uint64_t encode_status(int x, int y, int length)
     return _seal(TYPE_STATUS, {{x, 6}, {y, 6}, {std::min(length, MAX_LENGTH), 10}});
 }
 
-std::uint64_t encode_distress(int id, int qx, int qy, int side)
+std::uint64_t encode_distress(int id, int qx, int qy, int side, bool pseudo, int length, int sender)
 {
-    return _seal(TYPE_DISTRESS, {{id, 16}, {qx, 6}, {qy, 6}, {side, 2}});
+    // spec 2026-10-09-pseudo-queen §3: the length is capped (256+ sends 255), the sender masked by _seal
+    return _seal(TYPE_DISTRESS, {{id, 16}, {qx, 6}, {qy, 6}, {side, 2}, {pseudo ? 1 : 0, 1},
+                                 {std::min(length, MAX_DISTRESS_LENGTH), 8}, {sender, 15}});
 }
 
 namespace {
@@ -131,7 +133,9 @@ std::optional<Decoded> decode(std::uint64_t word)
         case TYPE_STATUS:
             return Decoded{StatusMsg{f6(54), f6(48), static_cast<int>((word >> 38) & 0x3FF)}};
         case TYPE_DISTRESS:   // every field value is valid: no count to reject
-            return Decoded{DistressMsg{static_cast<int>((word >> 44) & 0xFFFF), f6(38), f6(32), f2(30)}};
+            return Decoded{DistressMsg{static_cast<int>((word >> 44) & 0xFFFF), f6(38), f6(32), f2(30),
+                                       ((word >> 29) & 1) != 0, static_cast<int>((word >> 21) & 0xFF),
+                                       static_cast<int>((word >> 6) & 0x7FFF)}};
         case TYPE_PEARL_CLAIM: {
             const int n = f2(58) + 1;                  // 1..4: every count fits MAX_CLAIMS
             PearlClaimMsg m;

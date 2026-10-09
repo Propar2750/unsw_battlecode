@@ -166,6 +166,62 @@ PT_TEST(communication__test_distress_masks_each_field_to_its_width)
     CHECK_EQ(distress_t(comm::encode_distress(65536 + 9, 64 + 3, 64 + 4, 4 + 1)), (DistressT{9, 3, 4, 1}));
 }
 
+// --- the pseudo queen's distress fields (spec 2026-10-09-pseudo-queen §3, §7; C++ only) ---
+
+namespace {
+using PseudoT = std::tuple<int, int, int, int, bool, int, int>;   // id, qx, qy, side, pseudo, length, sender
+PseudoT pseudo_t(u64 w)
+{
+    auto m = dec<comm::DistressMsg>(w);
+    return {m.id, m.qx, m.qy, m.side, m.pseudo, m.length, m.sender};
+}
+}  // namespace
+
+PT_TEST(communication__pseudo_distress_round_trips_the_new_fields)
+{
+    CHECK_EQ(pseudo_t(comm::encode_distress(37, 10, 20, 1, true, 60, 1234)), (PseudoT{37, 10, 20, 1, true, 60, 1234}));
+    CHECK_EQ(pseudo_t(comm::encode_distress(65535, 63, 63, 3, true, 255, 32767)),
+             (PseudoT{65535, 63, 63, 3, true, 255, 32767}));
+    CHECK_EQ(pseudo_t(comm::encode_distress(2, 0, 0, 0, true, 0, 0)), (PseudoT{2, 0, 0, 0, true, 0, 0}));
+}
+
+PT_TEST(communication__pseudo_distress_queen_word_is_the_old_encoding)
+{
+    // the A1 word: id 59..44, qx 43..38, qy 37..32, side 31..30, bits 29..6 zero
+    for (const DistressT& t : {DistressT{2, 0, 0, 0}, DistressT{65535, 63, 63, 3}, DistressT{37, 10, 20, 1}}) {
+        const auto [id, qx, qy, side] = t;
+        u64 old = (u64{4} << 60) | (u64(id) << 44) | (u64(qx) << 38) | (u64(qy) << 32) | (u64(side) << 30);
+        old |= static_cast<u64>(comm::checksum(old));
+        CHECK_EQ(comm::encode_distress(id, qx, qy, side), old);
+        CHECK_EQ(comm::encode_distress(id, qx, qy, side, false, 0, 0), old);
+        CHECK_EQ(pseudo_t(old), (PseudoT{id, qx, qy, side, false, 0, 0}));
+    }
+}
+
+PT_TEST(communication__pseudo_distress_length_is_capped_not_masked)
+{
+    CHECK_EQ(std::get<5>(pseudo_t(comm::encode_distress(5, 1, 2, 3, true, 256, 9))), 255);   // 256 & 0xFF would be 0
+    CHECK_EQ(std::get<5>(pseudo_t(comm::encode_distress(5, 1, 2, 3, true, 1000, 9))), 255);
+    CHECK_EQ(std::get<5>(pseudo_t(comm::encode_distress(5, 1, 2, 3, true, 254, 9))), 254);
+}
+
+PT_TEST(communication__pseudo_distress_sender_is_masked_to_15_bits)
+{
+    CHECK_EQ(std::get<6>(pseudo_t(comm::encode_distress(5, 1, 2, 3, true, 40, 32768 + 7))), 7);
+    CHECK_EQ(std::get<6>(pseudo_t(comm::encode_distress(5, 1, 2, 3, true, 40, 32767))), 32767);
+}
+
+PT_TEST(communication__pseudo_distress_fields_sit_at_bits_29_to_6)
+{
+    const u64 w = comm::encode_distress(0, 0, 0, 0, true, 0xAB, 0x5A5A);
+    CHECK_EQ(static_cast<int>((w >> 29) & 1), 1);
+    CHECK_EQ(static_cast<int>((w >> 21) & 0xFF), 0xAB);
+    CHECK_EQ(static_cast<int>((w >> 6) & 0x7FFF), 0x5A5A);
+    CHECK_EQ((w >> 30) & ((ONE << 30) - 1), u64{0});   // id, qx, qy, side all 0
+    CHECK_EQ(static_cast<int>(w & 0x3F), comm::checksum(w));
+    for (int bit = 0; bit < 64; ++bit) CHECK(rejected(w ^ (ONE << bit)));
+}
+
 PT_TEST(communication__test_words_fit_u64_type_on_top_check_at_the_bottom)
 {
     for (auto [w, typ] : std::vector<std::pair<u64, int>>{
