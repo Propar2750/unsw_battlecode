@@ -7,6 +7,7 @@
 #include "intel.hpp"
 #include "mapping.hpp"
 #include "policy.hpp"
+#include "pseudoqueen.hpp"
 #include "pt_fake.hh"
 #include "selfbody.hpp"
 #include <algorithm>
@@ -88,7 +89,7 @@ std::string rs(const comm::Decoded& d)
             if constexpr (std::is_same_v<T, comm::QueenPosMsg>) return "(1" + n(v.x, v.y, v.r4) + ")";
             else if constexpr (std::is_same_v<T, comm::EnemiesMsg>) return "(2, " + xs(v.xys) + n(v.r4, v.qx, v.qy, v.qr4) + ")";
             else if constexpr (std::is_same_v<T, comm::StatusMsg>) return "(3" + n(v.x, v.y, v.length) + ")";
-            else if constexpr (std::is_same_v<T, comm::DistressMsg>) return "(4" + n(v.id, v.qx, v.qy, v.side) + ")";
+            else if constexpr (std::is_same_v<T, comm::DistressMsg>) return "(4" + n(v.id, v.qx, v.qy, v.side) + (v.pseudo ? n(1, v.length, v.sender) : std::string()) + ")";
             else if constexpr (std::is_same_v<T, comm::PearlClaimMsg>) return "(5, " + xs(v.xys) + ")";
             else if constexpr (std::is_same_v<T, comm::QueenClaimMsg>) return "(6" + n(v.qx, v.qy, v.qr4) + ", " + xs(v.xys) + ")";
             else if constexpr (std::is_same_v<T, comm::PortalProbeMsg>) return "(7" + n(v.x, v.y, v.length, v.stuck, v.intent) + ")";
@@ -596,6 +597,158 @@ PT_TEST(intel__test_call_distress_one_dragon_on_two_sides_is_two_candidates)
     auto s2 = update(101, policy::QUEEN, o);
     intel::board.call_distress(s2.ct, s2.m, s2.m.idx(10, 10), 101);
     CHECK_EQ(call(), std::make_tuple(9, 3, 10, 10));
+}
+
+// --- pseudo queen distress (spec 2026-10-09-pseudo-queen §3, §7; C++ only) ---
+
+namespace {
+// The heard order as (qx, qy, side, pseudo, length, sender), or all -1 when none.
+std::tuple<int, int, int, int, int, int> order6()
+{
+    const auto& o = intel::board.distress_order;
+    return o ? std::make_tuple(o->qx, o->qy, o->side, o->pseudo ? 1 : 0, o->length, o->sender)
+             : std::make_tuple(-1, -1, -1, -1, -1, -1);
+}
+// Our dragon (id `id`, turn-start length `length`, pseudo queen or not) hears `words` in round 460.
+Setup hear(const std::vector<std::uint64_t>& words, int length, bool pseudo, int id = 5)
+{
+    pseudoqueen::active = pseudo;
+    Opt o;
+    o.dragon_id = id;
+    o.sonar = words;
+    Setup s = setup(460, o);
+    s.ct.length = length;
+    intel::board.update(s.ct, s.m, 460, policy::NORMAL);
+    return s;
+}
+std::uint64_t pseudo_word(int sender, int length, int qx = 11, int qy = 12, int side = 3, int named = 5)
+{
+    return comm::encode_distress(named, qx, qy, side, true, length, sender);
+}
+}  // namespace
+
+PT_TEST(intel__pseudo_a_normal_dragon_keeps_a_pseudo_order_with_its_fields)
+{
+    hear({pseudo_word(77, 60)}, 70, false);   // longer than the caller: a normal dragon still obeys
+    CHECK_EQ(order6(), std::make_tuple(11, 12, 3, 1, 60, 77));
+}
+
+PT_TEST(intel__pseudo_a_normal_dragon_keeps_a_queen_order_untagged)
+{
+    hear({comm::encode_distress(5, 11, 12, 3)}, 70, false);
+    CHECK_EQ(order6(), std::make_tuple(11, 12, 3, 0, 0, 0));
+}
+
+PT_TEST(intel__pseudo_queen_keeps_a_longer_callers_order)
+{
+    hear({pseudo_word(77, 61)}, 60, true);
+    CHECK_EQ(order6(), std::make_tuple(11, 12, 3, 1, 61, 77));
+}
+
+PT_TEST(intel__pseudo_queen_ignores_a_shorter_callers_order)
+{
+    config::DEBUG = true;
+    auto s = hear({pseudo_word(77, 60)}, 70, true);   // the spec's example: 70 ignores 60
+    CHECK(!intel::board.distress_order.has_value());
+    CHECK(!s.ct.logs.empty() && s.ct.logs.back() == "DISTRESS ignore 460 77 60 70");
+}
+
+PT_TEST(intel__pseudo_queen_tie_smaller_id_wins)
+{
+    hear({pseudo_word(3, 50)}, 50, true, 5);   // equal length, the caller's id 3 < ours 5: it wins, we obey
+    CHECK_EQ(order6(), std::make_tuple(11, 12, 3, 1, 50, 3));
+    hear({pseudo_word(9, 50)}, 50, true, 5);   // the caller's id 9 > ours: we win, ignore it
+    CHECK(!intel::board.distress_order.has_value());
+}
+
+PT_TEST(intel__pseudo_queen_lengths_255_and_over_compare_as_255)
+{
+    hear({pseudo_word(9, 300)}, 400, true, 5);   // both capped at 255: the id rule decides (ours 5 < 9: ignore)
+    CHECK(!intel::board.distress_order.has_value());
+    hear({pseudo_word(3, 300)}, 400, true, 5);   // 3 < 5: obey
+    CHECK_EQ(order6(), std::make_tuple(11, 12, 3, 1, 255, 3));
+}
+
+PT_TEST(intel__pseudo_queen_keeps_a_real_queens_order)
+{
+    hear({comm::encode_distress(5, 11, 12, 3)}, 200, true);
+    CHECK_EQ(order6(), std::make_tuple(11, 12, 3, 0, 0, 0));
+}
+
+PT_TEST(intel__pseudo_the_real_queen_ignores_pseudo_orders)
+{
+    update(460, policy::QUEEN, sonar({comm::encode_distress(0, 11, 12, 3, true, 60, 77)}));
+    CHECK(!intel::board.distress_order.has_value());
+}
+
+PT_TEST(intel__pseudo_a_real_queens_order_beats_any_pseudo_order)
+{
+    const std::uint64_t q = comm::encode_distress(5, 20, 21, 1);
+    hear({pseudo_word(77, 60), q}, 40, false);
+    CHECK_EQ(order6(), std::make_tuple(20, 21, 1, 0, 0, 0));
+    hear({q, pseudo_word(77, 60)}, 40, false);
+    CHECK_EQ(order6(), std::make_tuple(20, 21, 1, 0, 0, 0));
+}
+
+PT_TEST(intel__pseudo_within_one_kind_the_first_kept_wins)
+{
+    hear({pseudo_word(77, 60, 11, 12, 3), pseudo_word(78, 61, 14, 15, 0)}, 40, false);
+    CHECK_EQ(order6(), std::make_tuple(11, 12, 3, 1, 60, 77));
+    // a pseudo queen of length 60: the first word (shorter caller) is dropped, the second kept
+    hear({pseudo_word(77, 50, 11, 12, 3), pseudo_word(78, 61, 14, 15, 0)}, 60, true);
+    CHECK_EQ(order6(), std::make_tuple(14, 15, 0, 1, 61, 78));
+}
+
+PT_TEST(intel__pseudo_words_naming_others_or_off_map_are_dropped)
+{
+    hear({pseudo_word(77, 60, 11, 12, 3, 7), pseudo_word(77, 60, W, 12, 3), pseudo_word(77, 60, 11, H, 3)}, 20, false);
+    CHECK(!intel::board.distress_order.has_value());
+}
+
+PT_TEST(intel__pseudo_call_distress_tags_the_call_while_active)
+{
+    Opt o;
+    o.allies = {{{{11, 10}, {12, 10}}, 9}};   // east of our head (10, 10)
+    pseudoqueen::active = true;
+    auto s = setup(460, o);
+    s.ct.length = 40;
+    intel::board.call_distress(s.ct, s.m, s.m.idx(10, 10), 460);
+    CHECK(intel::board.distress == (intel::DistressCall{9, 1, 10, 10, true, 40, 5}));
+    pseudoqueen::active = false;
+    intel::board.call_distress(s.ct, s.m, s.m.idx(10, 10), 460);
+    CHECK(intel::board.distress == (intel::DistressCall{9, 1, 10, 10}));   // the queen's untagged call
+}
+
+PT_TEST(intel__pseudo_normal_send_sends_the_pseudo_distress_word)
+{
+    auto s = update(460);        // a normal-policy process (id 5), inside the merge window
+    s.ct.length = 40;            // turn-start length; the predicted body (3 tiles) is what is sent when known
+    intel::board.distress = intel::DistressCall{9, 1, 10, 10, true, 40, 5};
+    actions::move(s.ct, D::NORTH);
+    s.body.predict(s.ct, s.m);
+    s.ct.sent.clear();
+    intel::board.send(s.ct, s.m, s.body, 460, policy::NORMAL);
+    CHECK_EQ(sent_words(s.ct), R(comm::DistressMsg{9, 10, 10, 1, true, 3, 5}));   // not STATUS
+    s.body.predicted = std::nullopt;                                             // head unknown: ct.get_length()
+    s.ct.sent.clear();
+    intel::board.send(s.ct, s.m, s.body, 460, policy::NORMAL);
+    CHECK_EQ(sent_words(s.ct), R(comm::DistressMsg{9, 10, 10, 1, true, 40, 5}));
+    std::uint64_t w = 0;
+    for (const auto& x : s.ct.sent) w = std::stoull(split(x).at(2));
+    CHECK_EQ(w, comm::encode_distress(9, 10, 10, 1, true, 40, 5));
+}
+
+PT_TEST(intel__pseudo_queen_send_is_unchanged)
+{
+    auto s = update(460, policy::QUEEN);
+    intel::board.distress = intel::DistressCall{7, 2, 10, 10};
+    actions::move(s.ct, D::NORTH);
+    s.body.predict(s.ct, s.m);
+    s.ct.sent.clear();
+    intel::board.send(s.ct, s.m, s.body, 460, policy::QUEEN);
+    std::uint64_t w = 0;
+    for (const auto& x : s.ct.sent) w = std::stoull(split(x).at(2));
+    CHECK_EQ(w, comm::encode_distress(7, 10, 10, 2));
 }
 
 // --- pearl claims: receiving (spec docs/specs/2026-10-02-pearl-claims.md 4) ---
