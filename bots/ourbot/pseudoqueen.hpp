@@ -2,6 +2,10 @@
 // longer than PSEUDO_QUEEN_LENGTH plays the queen's behaviour tree for the turn and calls distress with a tagged
 // word that carries its length; the real queen and how others treat her stay as they were.
 #pragma once
+#include "helper.hpp"
+#include "mapping.hpp"
+#include "selfbody.hpp"
+#include <string>
 
 namespace pseudoqueen {
 
@@ -16,5 +20,16 @@ inline bool active = false;
 // real queen (id 0 or 1) never is, whatever her round or length. A dragon that splits to 30 or less is normal again
 // from its next turn; a split child born after r440 longer than 30 is one from its first turn.
 bool is_pseudo(int id, int now, int length);
+
+// Spec §2: a pseudo queen's whole turn (main runs it instead of normal_turn::execute_turn while active), in order:
+// 1. a distress order naming us (intel::board.distress_order, already filtered by priority in intel): distress::obey,
+//    "distress-clear" / "distress-die"; "" (the square is not ours) goes on;
+// 2. in the merge window, merge::suicide_now next to a longer ally: "merge-suicide" (no action);
+// 3. queen_turn::_chain(pseudo = true) (defense, pocket continuation, merge walk, route with pockets, pearl + claim,
+//    remembered, explore, idle, fallback: the queen's policy throughout), then queen_turn::_early_distress.
+// No portal yield, kill-queen, tail attack, attack, trade, chase, defendqueen, splitting::decide, child task, probable
+// or ENOPTL fallback. Distress calls it makes (early distress, fallback escape split, trapped split) go out as the
+// tagged pseudo word (intel::Intel::send).
+std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 
 }  // namespace pseudoqueen
