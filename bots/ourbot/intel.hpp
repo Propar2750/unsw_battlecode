@@ -83,7 +83,9 @@ public:
     // sides is two candidates. With n candidates distress names candidate now % n (reproducible in re-plays); none,
     // or head < 0: distress is cleared (nothing is sent). While pseudoqueen::active the call is tagged pseudo with
     // ct.get_length() and ct.get_id() (spec 2026-10-09-pseudo-queen §3).
-    void call_distress(unswbc::Controller& ct, const mapping::Map& m, int head, int now);  // :306
+    // side (spec 2026-10-09-queen-stay §S1, the stay's call): -1 (the default) is the now % n pick above; side >= 0
+    // names the candidate on that side instead, and no candidate there clears distress (nothing is sent), as none.
+    void call_distress(unswbc::Controller& ct, const mapping::Map& m, int head, int now, int side = -1);  // :306
     std::optional<std::tuple<int, int>> queen_xy(int now);                                 // :334
     std::vector<std::pair<int, int>> enemies_near_queen(const mapping::Map& m, const std::tuple<int, int>& q,
                                                         int now) const;                    // :344
