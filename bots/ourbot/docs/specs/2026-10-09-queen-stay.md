@@ -15,6 +15,15 @@ Revision 2 (after another session found the same gap in 1515248 r173, memory que
 > this is another case which another claude code session detected, it is similar to what happened, and our current fix is similar to their current fix
 > Note: This splitting is only worth it if you know that there is not ceratin death for queen (assuming ally recieves distress signal and dies, the special room check conditions), implement properly
 
+Revision 3 (the stay never reached main, so v59-v61 shipped without it; the v61 trapped 2-split was found to be the
+same action with a later trigger):
+
+> that means the stay check we were implementing was useless, it is already considered in this fallback you mentioned
+
+(answer: no, the trapped 2-split fires only with no legal step; both real deaths had a legal dead-end step)
+
+> implement the stay check in the queen properly
+
 Context (the question before it): "in round 385 she should have sent a distress signal, as above was certain dead end
 for her, why did she move north?"
 
@@ -99,9 +108,22 @@ asked).
 
 `stay_allies = stay::can(ct, tiles) && _split_safe(m, tiles, head, stay::K, now) ? stay::allies_next_to(ct, m, head,
 now) : {}` (`_split_safe` is the E4 enemy check on her head with the stay body, the step-1b split's check). It and
-`&stay_side` are passed to `fallback_dir`. `d == STAY` → `stay::act(ct, m, head, now,
-"fallback", stay_side)` and return `"stay"`. Everything else is unchanged (escape split on a certain-death step, risky,
+`&stay_side` are passed to `fallback_dir`.
+
+Revision 3, the escape split first (the user's 2026-10-08 mechanism is kept as it was: "split only when the step is
+certain death AND a k exists"). When `fallback_dir` answers STAY, `_fallback` asks `fallback_dir` again without the
+stay (the same room searches, served from the turn cache) for the step she would otherwise take, `d0`:
+1. `d0 >= 0`, its tile is a `certaintrap::tiles` tile, `movement::escape_split` gives `k > 0` and `may_split(ct, k,
+   true)`: the escape split exactly as today (split k, call_distress with today's pick, DEBUG "QUEEN fallback <r>
+   escape <k> <L>"), return "split";
+2. else `stay::act(ct, m, head, now, "fallback", stay_side)` and return `"stay"`.
+When `fallback_dir` does not answer STAY, everything is unchanged (escape split on a certain-death step, risky,
 trapped).
+
+Relation to the trapped split (movement::_trapped, unchanged): with no legal step at all `fallback_dir` returns -1
+before any stay check, and `_trapped` runs as today (escape k, else L - 2 when boxed for sure, else QUEEN_FALLBACK_SPLIT
+= 2, with the `now % n` distress). The stay is the same SPLIT 2 + distress one step earlier: while she still has a
+legal dead-end step, only behind a named adjacent ally, and only if staying is ROOM once that ally is gone.
 
 ### S4. Defense (defense.cpp)
 
@@ -137,17 +159,11 @@ to her may be what keeps the enemy off her, and defense's room check (R3) alread
   W (13,0) is #299's tail; with #299 removed the pocket's west exit is open. Both are checked on the bench after.
 - Unit count at `unit_limit - 1` (63): no stay (the last slot is the queen's trapped / escape split's).
 - An unsure body (any -1 tile, possible for a pseudo queen): no stay.
-- Pseudo queens (user: "also pseudo queen behaviour will also be chnaged accordingly"): they run the same chain
-  (`pseudoqueen::execute_turn` → `queen_turn::_chain(pseudo = true)` → defense and `_fallback`), so they stay with the
-  same rules: length >= 4, a known body (a pseudo queen's body can hold -1 tiles: then no stay), the non-last slot,
-  the E4 head check, the ally-removed room check. Their distress call keeps the pseudo tag (length + sender id) when
-  a side is named. Timing: a pseudo queen's id is > 1, so an ally with a lower id reads the call next round, but it
-  still acts before her next turn (ascending id order); a higher id acts on it this round.
-  Where a pseudo queen's guarantee is weaker (intel.cpp's receive rules, unchanged): the named ally drops a pseudo
-  order if it already holds a real queen's order or an earlier pseudo order this turn, and a named ally that is
-  itself a pseudo queen ignores a call from a lower-priority one (shorter, or equal length and higher id). Then the
-  square may not clear; next turn she re-checks and may stay again (2 more segments) or play as today. Not filtered
-  (she can't see the ally's inbox, and its length is not known from view).
+- Pseudo queens: REVERTED on main (e87d1a1) before this branch merged, so revision 3 drops every pseudo-queen part
+  (their tests and the tagged-distress case). Revision 2's text about them is history only.
+- Last round (main's last-round-room, `_raw` returns ROOM at now == 499): every step passes tier 1, so the fallback
+  stay never fires on r499; `room_without` calls `_room_search` directly (no last-round shortcut) but is only reached
+  when no step is ROOM. The defense stay still competes on r499 (it wins only when strictly better, e.g. unflagged).
 - The child (len 2, her old tail) may be boxed and die; it leaves pearls. No split_trapped check for it.
 - Early distress (`_early_distress`) skips split turns, so a stay turn makes exactly one distress call (fallback) or
   none (defense).
@@ -169,3 +185,7 @@ One branch `feat/queen-stay`, commits:
 4. defense: stay end, key, act + tests.
 Gate: `bots/ourbot/run_tests.sh` green. Diagnostic only (not evidence): re-run 1508108 (r385) and 1515248 (r173) with
 the branch.
+
+Revision 3 delivery (same branch): merge main into feat/queen-stay (conflicts from the pseudo-queen revert: take main's
+side, keep the stay's additions, drop the pseudo-queen stay tests), then one commit for S3's escape-split-first order
++ its tests, then merge into main.
