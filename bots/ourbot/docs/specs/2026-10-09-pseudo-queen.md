@@ -3,6 +3,12 @@
 Date: 2026-10-09
 Branch: `feat/pseudo-queen`
 
+**Status: REVERTED 2026-10-09** (branch `revert/pseudo-queen`). It was on the ladder as v57 (sub 21491) and in v58.
+User: "turn it off and revert the code change asw." Why: the review (lab/pq57/README.md) found no protection (long
+dragons rammed 8% vs 7% before), wins on the longest-dragon tiebreak 40% -> 29% vs the same opponents (n.s.), and in
+exact ladder re-runs pseudo queens ate 56 vs 73 pearls per 100 turns. They also lost length to queen-fallback
+2-splits, pocket splits and ally distress suicides. The code is in tag v57 and merge ca5fcf7.
+
 ## What the user said (verbatim)
 
 > in the endgame, i want that longer snakes start acting like pseudo queens, not going into portals, not spinting out
