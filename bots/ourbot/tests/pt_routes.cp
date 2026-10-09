@@ -449,60 +449,6 @@ PT_TEST(routes__test_plan_gives_the_queen_no_fog_route)
     CHECK(r.has_value() && r->kind == routes::ROOM);
 }
 
-// --- allow_pocket: a pseudo queen's pocket routes (spec 2026-10-09-pseudo-queen §5, §7; C++ only) ---
-
-PT_TEST(routes__pseudo_allow_pocket_gives_the_queen_policy_a_pocket_route)
-{
-    auto [m, body] = pocket();
-    const int head = m.idx(5, 5);
-    CHECK(!routes::plan(m, head, 1, body, false, true, policy::QUEEN).has_value());   // the queen: none
-    clear_caches();
-    auto r = routes::plan(m, head, 1, body, false, true, policy::QUEEN, true);
-    CHECK(r.has_value());
-    if (!r) return;
-    CHECK_EQ(r->kind, routes::POCKET);
-    CHECK_EQ(r->pearls, 3);
-    CHECK(approx(r->score, 1.0 / 4));   // today's POCKET score (3 - 2) / (3 + 1)
-    CHECK_EQ(r->turn.steps, (std::vector<int>{N}));
-    // its sprint had no_room(QUEEN) (E4 F0): the full queen check (R3) refuses that end
-    const std::set<int> targets(r->targets.begin(), r->targets.end());
-    CHECK(movement::plan_turn(m, body, head, r->path, 1, targets, checks::full(policy::QUEEN), policy::QUEEN)
-              .steps.empty());
-}
-
-PT_TEST(routes__pseudo_allow_pocket_needs_the_pocket_test)
-{
-    auto [m, body] = pocket();
-    CHECK(!routes::plan(m, m.idx(5, 5), 1, body, false, false, policy::QUEEN, true).has_value());   // no split later
-    clear_caches();
-    auto [m2, body2] = pocket({{5, 4}, {5, 3}});   // 2 pearls < POCKET_MIN_PEARLS outside a pocket
-    CHECK(!routes::plan(m2, m2.idx(5, 5), 1, body2, false, true, policy::QUEEN, true).has_value());
-    clear_caches();
-    auto r = routes::plan(m2, m2.idx(5, 5), 1, body2, true, true, policy::QUEEN, true);   // in a pocket: need 1
-    CHECK(r.has_value() && r->kind == routes::POCKET);
-}
-
-PT_TEST(routes__pseudo_allow_pocket_never_gives_a_fog_route)
-{
-    // routes__test_plan_takes_a_fogged_one_pearl_end_state_as_a_fog_route's board: a normal dragon takes FOG
-    auto [m, body] = pocket({{5, 4}}, {{5, 6}, {5, 5}}, {{5, 2, N}});
-    CHECK(!routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::QUEEN, true).has_value());
-    clear_caches();
-    CHECK(!routes::plan(m, m.idx(5, 5), 1, body, true, true, policy::QUEEN, true).has_value());   // k 1 >= need, fog
-    // with a room route beside it the queen policy takes that one, as without allow_pocket
-    clear_caches();
-    put_pearl(m, 7, 5);
-    auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::QUEEN, true);
-    CHECK(r.has_value() && r->kind == routes::ROOM);
-}
-
-PT_TEST(routes__pseudo_allow_pocket_changes_nothing_for_a_normal_dragon)
-{
-    auto [m, body] = pocket({{5, 4}}, {{5, 6}, {5, 5}}, {{5, 2, N}});
-    auto r = routes::plan(m, m.idx(5, 5), 1, body, false, true, policy::NORMAL, true);
-    CHECK(r.has_value() && r->kind == routes::FOG);
-}
-
 // --- #41: routes re-rank on this turn's sprint plan (spec 2026-10-06-sprint-checks-41 §6.1) ---
 
 namespace {

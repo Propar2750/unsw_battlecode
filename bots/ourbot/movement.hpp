@@ -68,10 +68,7 @@ int escape_split(const mapping::Map& m, int head, int now, int length);
 int trapped_split(const unswbc::Controller& ct, const mapping::Map& m, int head, int now, const policy::Policy& pol);
 // :155. "split", "portal", "trapped" or "none".
 std::string trapped(unswbc::Controller& ct, const mapping::Map& m, int head, int now, const policy::Policy& pol);
-// :190. (what, the direction moved or -1). The queen is &pol == &policy::QUEEN (Python's `is`). The split may take the
-// last unit slot only for the real queen: not while pseudoqueen::active (spec 2026-10-09-pseudo-queen §4), whose
-// trapped split is then refused at the 63-dragon cap as a normal dragon's; a pseudo queen still calls distress after a
-// split and takes the queen's portal step / last resort otherwise.
+// :190. (what, the direction moved or -1). The queen is &pol == &policy::QUEEN (Python's `is`).
 std::tuple<std::string, int> _trapped(unswbc::Controller& ct, const mapping::Map& m, int head, int now,
                                       const policy::Policy& pol);
 // :214. The direction sent, or -1.
@@ -86,9 +83,7 @@ struct TurnPlan {
 // Stage A walks dirs for at most free_steps(length) steps and stops before a step that crosses a portal (the queen,
 // unless its exit is seen this round, Map::portal_exit_seen: spec 2026-10-09-queen-seen-portals), lands on kelp, a
 // tile not seen this round, our body, a dragon or a reserved tile, uses an edge never seen (after the first step) or
-// leaves the bubble (pol.sprint_radius; measured from the start head to the tile, so a portal exit too; a pseudo queen,
-// pseudoqueen::active with policy::QUEEN, gets NORMAL's sprint_radius instead: spec 2026-10-09-pseudo-queen §4b; every
-// other rule, portals and check levels included, stays the queen's). Two
+// leaves the bubble (pol.sprint_radius; measured from the start head to the tile, so a portal exit too). Two
 // first-step rules: an unlinked portal (nbr -2) is the probe's one blind step, unchecked (cross_unknown_portals, not a
 // wall_dirs slot, not self_wall, else FAIL_NO_STEP);
 // a known portal onto a tile not seen this round (edge 3, nbr >= 0, a remembered dragon on the exit does not block) is

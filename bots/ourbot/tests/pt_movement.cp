@@ -10,7 +10,6 @@
 #include "hyperparameters.hpp"
 #include "movement.hpp"
 #include "portalprobe.hpp"
-#include "pseudoqueen.hpp"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
 #include "safety.hpp"
@@ -248,30 +247,6 @@ PT_TEST(movement__test_queen_trapped_splits_her_fallback_split_and_never_trades)
         FakeCt ct(10, 10, {5, 5}, 3, 0);
         CHECK_EQ(movement::trapped(ct, m, h, 1, QUEEN), std::string("none"));   // can't split: dies, even next to an enemy head
         CHECK_EQ(ct.sent, Strs{});
-    }
-}
-
-// C++ only (spec 2026-10-09-pseudo-queen §4): the last unit slot is the real queen's. A pseudo queen (active, playing
-// QUEEN) boxed with one slot left is refused the split, as a normal dragon; the queen takes it.
-PT_TEST(movement__pseudo_queen_trapped_is_refused_the_last_slot)
-{
-    auto [m, h] = boxed_with_head(1);
-    {
-        FakeCt ct(10, 10, {5, 5}, 6, 0);
-        ct.unit_count = ct.unit_limit - 1;   // one slot left
-        CHECK_EQ(movement::trapped(ct, m, h, 1, QUEEN), std::string("split"));
-        CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
-    }
-    {
-        pseudoqueen::active = true;
-        FakeCt ct(10, 10, {5, 5}, 40, 7);
-        ct.unit_count = ct.unit_limit - 1;
-        CHECK_EQ(movement::trapped(ct, m, h, 1, QUEEN), std::string("none"));
-        CHECK_EQ(ct.sent, Strs{});
-        ct.unit_count = ct.unit_limit - 2;   // two slots left: it splits as the queen would
-        CHECK_EQ(movement::trapped(ct, m, h, 1, QUEEN), std::string("split"));
-        CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
-        pseudoqueen::active = false;
     }
 }
 

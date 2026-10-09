@@ -7,7 +7,6 @@
 #include "intel.hpp"
 #include "pathfinding.hpp"
 #include "portalprobe.hpp"
-#include "pseudoqueen.hpp"
 #include "pyfmt.hpp"
 #include "pyutil.hpp"
 #include <algorithm>
@@ -211,10 +210,7 @@ std::tuple<std::string, int> _trapped(unswbc::Controller& ct, const mapping::Map
 {
     const bool queen = &pol == &policy::QUEEN;
     const int k = trapped_split(ct, m, head, now, pol);
-    // only the real queen may take the last slot (2026-10-04-queen-slot.md), not a pseudo queen playing her policy
-    // (spec 2026-10-09-pseudo-queen §4); the distress call after the split stays for both
-    const bool last_slot = queen && !pseudoqueen::active;
-    if (actions::may_split(ct, k, last_slot)) {
+    if (actions::may_split(ct, k, queen)) {   // only the queen may take the last slot (2026-10-04-queen-slot.md)
         actions::split(ct, k);
         if (queen)
             intel::board.call_distress(ct, m, head, now);
@@ -276,9 +272,7 @@ TurnPlan plan_turn(const mapping::Map& m, const std::vector<int>& body_tiles, in
     const std::vector<int>& last_seen = m.last_seen;
     const std::vector<int>& pearl = m.pearl;
     const std::set<int>& reserved = m.reserved;
-    // spec 2026-10-09-pseudo-queen §4b: a pseudo queen sprints in a normal dragon's bubble (none), not the queen's
-    const int w = m.w, h = m.h,
-              r = (pseudoqueen::active && &pol == &policy::QUEEN) ? policy::NORMAL.sprint_radius : pol.sprint_radius;
+    const int w = m.w, h = m.h, r = pol.sprint_radius;
     const bool bubble = r < unswbc::Constants::VISION_RADIUS;
     const bool no_portals = !pol.cross_portals;
     if (w == 0)
