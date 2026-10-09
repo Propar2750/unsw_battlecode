@@ -1006,6 +1006,60 @@ PT_TEST(childtask__send_carries_our_birth_also_with_child_task_off)
     }
 }
 
+// ---- spec 2026-10-09-task-no-target-enemy ----
+
+PT_TEST(childtask__send_no_target_with_an_enemy_in_view)
+{
+    // control: fog at (10, 10), no enemy in view: the target goes
+    FakeCt ct0(12, 12, {5, 5}, 4);
+    mapping::Map m = seen_board(12, 12, {{10, 10}});
+    CHECK(childtask::send(ct0, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    CHECK(sonars(ct0).at(0).msg.has);
+    // the same board with one enemy segment in view: the same slots, has = 0, the mask kept, nothing recorded
+    pt::reset();
+    FakeCt ct(12, 12, {5, 5}, 4);
+    m.enemy_view.push_back(m.idx(8, 5));
+    symmetry::sym.candidates = 0b101;
+    config::DEBUG = true;
+    CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    const auto s = sonars(ct);
+    CHECK_EQ(dirs_of(s), (std::vector<std::string>{"N", "S"}));
+    for (const auto& x : s) {
+        CHECK(!x.msg.has);
+        CHECK_EQ(x.msg.mask, 0b101);
+    }
+    CHECK(childtask::sent.empty());
+    CHECK_EQ(ct.logs, (Strs{"TASK sent NS none 5", "TASK contested 1"}));
+}
+
+PT_TEST(childtask__send_with_an_enemy_in_view_keeps_the_order_and_birth)
+{
+    // a tail-attack order: atk = 1 with its tile and id, no target
+    FakeCt ct(12, 12, {5, 5}, 4);
+    mapping::Map m = seen_board(12, 12, {{10, 10}});
+    m.enemy_view.push_back(m.idx(5, 10));
+    childtask::outgoing = childtask::Order{NOW, m.idx(5, 10), 77};
+    CHECK(childtask::send(ct, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    for (const auto& x : sonars(ct)) {
+        CHECK(!x.msg.has);
+        CHECK(x.msg.atk);
+        CHECK_EQ(x.msg.ax, 5);
+        CHECK_EQ(x.msg.ay, 10);
+        CHECK_EQ(x.msg.aid, 77);
+    }
+    // no order: the birth tile still goes
+    pt::reset();
+    FakeCt ct2(12, 12, {5, 5}, 4);
+    childtask::birth = m.idx(5, 9);
+    CHECK(childtask::send(ct2, m, split_body(tiles(m, SPLIT4), 2), NOW));
+    for (const auto& x : sonars(ct2)) {
+        CHECK(!x.msg.has);
+        CHECK(x.msg.born);
+        CHECK_EQ(x.msg.ax, 5);
+        CHECK_EQ(x.msg.ay, 9);
+    }
+}
+
 PT_TEST(childtask__receive_child_keeps_birth_and_parent_birth)
 {
     FakeCt ct(30, 30, {7, 9}, 3, 5);   // id 5: not the queen
