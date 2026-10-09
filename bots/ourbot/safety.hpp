@@ -125,6 +125,10 @@ std::tuple<int, int> _room_search(const mapping::Map& m, const pathfinding::Virt
 std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body_tiles,
                              const std::vector<int>& path_tiles, int now, bool eat, checks::Room level,
                              const policy::Policy& pol, int tier = 0);                           // safety.py:139
+// Spec 2026-10-09-last-round-room: true on the last round (now >= MAX_ROUNDS - 1, now 0-based): no next turn.
+bool last_round(int now);
+// On the last round (last_round(now)) _raw returns (ROOM, max(room_tiles(level), L + ROOM_LENGTH_MARGIN)), L =
+// final.size(), before any other return: no search, no cache read or write (spec 2026-10-09-last-round-room).
 std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now, checks::Room level,
                           const policy::Policy& pol, int tier = 0);                              // safety.py:158
 std::tuple<int, int> trap_class(const mapping::Map& m, const std::vector<int>& body_tiles, int now,
