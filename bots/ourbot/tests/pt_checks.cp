@@ -283,3 +283,42 @@ PT_TEST(checks__one_step_overload_grows_on_a_pearl)
     CHECK_EQ(r.room_code, code);
     CHECK_EQ(r.room_count, count);
 }
+
+// --- last round (spec 2026-10-09-last-round-room): the room check passes, the other checks still run ---
+
+PT_TEST(checks__last_round_step_into_a_dead_end_passes_room)
+{
+    mapping::Map m = open16();
+    hp::ROOM_TILES = 1000;                            // R1 fails on this fully seen 16x16 board
+    hp::TRAIL_GAP = 1000;
+    const int head = m.idx(5, 6);
+    const std::vector<int> body = {m.idx(5, 8), m.idx(5, 7), head};
+    const Spec room_only{Enemy::E0, Friendly::F0, Room::R1, false};
+    const checks::Result before = checks::checks(m, room_only, body, head, N, 498, policy::NORMAL);
+    CHECK_EQ(before.failed, checks::FAIL_ROOM);
+    CHECK_EQ(before.room_code, safety::DEAD_END);
+    const checks::Result last = checks::checks(m, room_only, body, head, N, 499, policy::NORMAL);
+    CHECK_EQ(last.failed, 0u);
+    CHECK_EQ(last.room_code, safety::ROOM);
+    CHECK_EQ(last.room_count, 1000);                  // max(room_tiles(R1), 3 + ROOM_LENGTH_MARGIN)
+}
+
+PT_TEST(checks__last_round_enemy_check_still_fails)
+{
+    constexpr int LAST = 499;
+    mapping::Map m = see_all(blank(16, 16, LAST));
+    m.my_team = 0;
+    safety::clear_cache();
+    enemy_length::enemies.table.clear();
+    const int head = m.idx(5, 6);
+    const std::vector<int> body = {m.idx(5, 8), m.idx(5, 7), head};
+    const int h = m.idx(5, 4);                        // a head next to (5, 5), the step's end, seen this round
+    m.occ[static_cast<std::size_t>(h)] = static_cast<int>(mapping::pack_occ(1, 1, 0, 9));
+    m.enemy_view.push_back(h);
+    enemy_length::enemies.table.set(9, {LAST, true, 5});
+    m.my_length = 3;                                  // the head is longer than us; E2 flags every head
+    const Spec all{Enemy::E2, Friendly::F1, Room::R1, false};
+    const checks::Result r = checks::checks(m, all, body, head, N, LAST, policy::NORMAL);
+    CHECK_EQ(r.failed, checks::FAIL_ENEMY);           // the enemy check still runs; room passes
+    CHECK_EQ(r.room_code, safety::ROOM);
+}
