@@ -165,8 +165,10 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
         if (config::DEBUG) ct.output_log("TASK miss", now);
         return false;
     }
+    // spec 2026-10-09-task-no-target-enemy: an enemy in view (contested): no target, keep the child nearby
+    const bool contested = !m.enemy_view.empty();
     fogclusters::Target t;
-    if (hp::CHILD_TASK) t = fogclusters::target(m, symmetry::sym.resolved(), excluded_boxes());
+    if (hp::CHILD_TASK && !contested) t = fogclusters::target(m, symmetry::sym.resolved(), excluded_boxes());
     const std::uint64_t w = word(m, symmetry::sym.candidates, t.tile, order ? &outgoing : nullptr, birth);
     std::string names;
     for (int d = 0; d < 4; ++d)
@@ -179,7 +181,9 @@ bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBod
     const int mask = symmetry::sym.candidates == 0 ? 0b111 : symmetry::sym.candidates;
     if (config::DEBUG) {
         ct.output_log("TASK sent", names, xy_or_none(m, t.tile), mask);
-        if (hp::CHILD_TASK) {
+        if (hp::CHILD_TASK && contested) {
+            ct.output_log("TASK contested", static_cast<int>(m.enemy_view.size()));
+        } else if (hp::CHILD_TASK) {
             ct.output_log("TASK boxes", n_sent, xy_or_none(m, parent_birth), t.before, t.after);
             ct.output_log("TASK map", m.w, m.h, t.k, sizes_str(t.sizes), fog_hex(m, symmetry::sym.resolved()));
         }
