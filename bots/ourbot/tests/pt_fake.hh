@@ -35,7 +35,6 @@
 #include "pearls.hpp"
 #include "portalprobe.hpp"
 #include "probable.hpp"
-#include "pseudoqueen.hpp"
 #include "childtask.hpp"
 #include "routes.hpp"
 #include "safety.hpp"
@@ -359,7 +358,7 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, TASK_BLOCKED_TURNS) X(int, TASK_PORTAL_FACTOR)                    \
     X(int, TASK_RETARGET_RADIUS) X(int, TASK_RETARGETS) X(int, TASK_TIME_FACTOR)                          \
     X(int, BODY_VACATE_SLACK) X(double, ENOPTL_RECOVERY) X(double, ENOPTL_ALPHA_CROSS)                             \
-    X(double, ENOPTL_ALPHA_ADJ) X(bool, PSEUDO_QUEEN) X(int, PSEUDO_QUEEN_ROUND) X(int, PSEUDO_QUEEN_LENGTH)
+    X(double, ENOPTL_ALPHA_ADJ)
 
 // Every hp:: value and config::DEBUG, as they are when it is made.
 struct HpSnapshot {
@@ -430,7 +429,6 @@ inline void reset()
     probable::blacklist.clear();
     symmetry::sym.reset();
     childtask::reset();                        // spec 2026-10-06-child-task
-    pseudoqueen::active = false;               // spec 2026-10-09-pseudo-queen §1: main sets it per turn
     hp_defaults.restore();
     config::DEBUG = false;
     unswbc::game = nullptr;

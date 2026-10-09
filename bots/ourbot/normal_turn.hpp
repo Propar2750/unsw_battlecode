@@ -32,16 +32,12 @@ std::string _portal_yield(unswbc::Controller& ct, const mapping::Map& m, const s
 // 2026-10-04-probable-pearl) before _fallback.
 std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 // normal_turn.py:320. Step 2c: "route", "split", or "" with the tag cleared.
-// Spec 2026-10-09-pseudo-queen §5: pol and allow_pocket go to routes::plan, and pol replaces POL inside (the early
-// split's split_trapped and fog_ok level, the not-trapped safe_check); the explicit R1 of that safe_check stays. A
-// pseudo queen passes policy::QUEEN and true; normal callers pass nothing (unchanged).
 std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
-                       int now, const policy::Policy& pol = POL, bool allow_pocket = false);
+                       int now);
 // Issue #36 (docs/specs/2026-10-04-pocket-early-split.md): split off L - 2 now while route r still has 2+ pearls
 // ahead. True if the split was sent; sets the pocket tag from r.kind and the claims (issue #43) as _send_route would.
-// pol (spec 2026-10-09-pseudo-queen §5): split_trapped's policy and fog_ok(pol)'s room level; default POL.
 bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int now,
-                         const routes::Route& r, const policy::Policy& pol = POL);
+                         const routes::Route& r);
 // normal_turn.py:369. True if route r (nullopt = None) was sent; sets the pocket tag from r.kind. #41 (spec
 // 2026-10-06-sprint-checks-41 §7): sends r->turn as it is, the plan routes::plan verified with the levels its case
 // needs (so no friendly flag here); plan never returns an empty one. nullopt, or a hand-built route with an empty

@@ -8,7 +8,7 @@
 // | type 4 |              payload 54               | check 6 |
 // +--------+---------------------------------------+---------+
 // Payload bits per type: ENEMIES 54 (all of it; 2 slots of x, y, length, sure since spec
-// 2026-10-09-enoptl §8), QUEEN_CLAIM 52, PEARL_CLAIM 50, DISTRESS 54 (34 + the pseudo queen's 20), PORTAL_PROBE 24,
+// 2026-10-09-enoptl §8), QUEEN_CLAIM 52, PEARL_CLAIM 50, DISTRESS 34, PORTAL_PROBE 24,
 // STATUS 22, TASK 53, QUEEN_POS 14. Types 0 and 9..15 are never sent and decode to nothing.
 #pragma once
 #include "helper.hpp"
@@ -34,7 +34,6 @@ constexpr int MAX_REPORTED = 2;            // spec 2026-10-09-enoptl §8 (was 3)
 constexpr int MAX_REPORTED_LENGTH = 31;    // spec 2026-10-09-enoptl §8: an ENEMIES slot's 5-bit length
 constexpr int MAX_CLAIMS = 4;         // issue #43: PEARL_CLAIM tile slots
 constexpr int MAX_QUEEN_CLAIMS = 3;   // issue #43: QUEEN_CLAIM tile slots
-constexpr int MAX_DISTRESS_LENGTH = (1 << 8) - 1;   // spec 2026-10-09-pseudo-queen §3: the DISTRESS length field's cap
 
 // communication.py:87. The number of 1-bits in bits 63..6 of word.
 int checksum(std::uint64_t word);
@@ -54,13 +53,9 @@ std::uint64_t encode_enemies(const std::vector<std::pair<int, int>>& xys, int rn
 std::uint64_t encode_status(int x, int y, int length);                                          // :130
 // Spec 2026-10-07-queen-room-tiers-distress A1: the queen names one ally and the square it must clear. From the
 // top: id (16), her head x (6), y (6), side (2: 0 N, 1 E, 2 S, 3 W, m.nbr order); the square is her head's `side`
-// neighbour, which the receiver reads from its own m.nbr (portals, wrap). Each field is masked to its width (an id
-// >= 65536 wraps, as before).
-// Spec 2026-10-09-pseudo-queen §3: then pseudo (1, bit 29), the sender's length (8, bits 28..21) and the sender's id
-// (15, bits 20..6). The length is capped at MAX_DISTRESS_LENGTH (255), not masked: 256 must not wrap to 0. The sender
-// id is masked to 15 bits (an id >= 32768 wraps). The real queen passes the defaults (0, 0, 0): bits 29..6 stay 0 and
-// her word is bit-for-bit the A1 word.
-std::uint64_t encode_distress(int id, int qx, int qy, int side, bool pseudo = false, int length = 0, int sender = 0);
+// neighbour, which the receiver reads from its own m.nbr (portals, wrap). Bits 29..6 stay 0. Each field is masked
+// to its width (an id >= 65536 wraps, as before).
+std::uint64_t encode_distress(int id, int qx, int qy, int side);
 // Issue #43: claim words carry a tile list. PEARL_CLAIM = count (n-1, 2 bits) then MAX_CLAIMS (x6, y6) slots;
 // QUEEN_CLAIM = qx6, qy6, qrnd2, count (n-1, 2 bits) then MAX_QUEEN_CLAIMS (x6, y6) slots. Unused slots are zero;
 // tiles past the slot limit are dropped (the first ones are kept). An empty list (callers never pass one) sends
@@ -84,12 +79,7 @@ struct EnemiesMsg {   // (2, [(x,y)..], r4, qx, qy, qr4)
     std::vector<std::pair<int, bool>> lens = {};   // spec 2026-10-09-enoptl §8: (length, sure) per xys
 };
 struct StatusMsg { int x, y, length; };                                              // (3, x, y, length)
-struct DistressMsg {   // C++ only: (4, id, qx, qy, side, pseudo, length, sender)
-    int id, qx, qy, side;
-    bool pseudo = false;   // spec 2026-10-09-pseudo-queen §3: a pseudo queen's call (the real queen's: false)
-    int length = 0;        // the caller's length, capped at 255 (the real queen's: 0)
-    int sender = 0;        // the caller's id, 15 bits (the real queen's: 0)
-};
+struct DistressMsg { int id, qx, qy, side; };                                       // C++ only: (4, id, qx, qy, side)
 struct PearlClaimMsg { std::vector<std::pair<int, int>> xys; };                       // (5, [(x,y)..])
 struct QueenClaimMsg { int qx, qy, qr4; std::vector<std::pair<int, int>> xys; };     // (6, qx, qy, qr4, [(x,y)..])
 struct PortalProbeMsg { int x, y, length, stuck, intent; };                          // (7, x, y, length, stuck, intent)
