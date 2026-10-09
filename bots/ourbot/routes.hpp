@@ -94,7 +94,12 @@ int _now_pearls(const mapping::Map& m, const std::vector<int>& walked, int lengt
 // and, as before #41, a normal dragon's ROOM route (S5's room check was reverted on 2026-10-07 at the user's request).
 // An empty plan skips the route (DEBUG: "RERANK route <now> <x,y> <kind> <fails>" in checks::log) and a poorer route
 // can win. checks and escape_fails count as before (turn plans add nothing). The returned route's turn is never empty.
+// allow_pocket (spec 2026-10-09-pseudo-queen §5; a pseudo queen passes true with the queen's policy): an end state
+// that is not ROOM at R3 gets a normal dragon's pocket test (k >= need, can_split_later, escape_check at R3): a pocket
+// is a POCKET route (today's score, no_room(pol) sprint check: E4 F0 for the queen policy), anything else is skipped
+// (no FOG route under R3; DEBUG the same "RERANK route ... r3 <code>" line). False (the default): unchanged. It changes
+// nothing below R3 (a normal dragon's policy) or for ROOM ends.
 std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, bool in_pocket,
-                          bool can_split_later, const policy::Policy& pol);
+                          bool can_split_later, const policy::Policy& pol, bool allow_pocket = false);
 
 }  // namespace routes
