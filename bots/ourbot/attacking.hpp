@@ -28,8 +28,13 @@ bool simulate(const mapping::Map& m, const std::vector<int>& body_tiles, const s
 std::optional<int> hit_length(const mapping::Map& m, const std::vector<int>& body_tiles,
                               const std::vector<int>& path_tiles);
 // attacking.py:103. A sprint into the head of an enemy at least as long as us (est_length_min >= my_length), or None.
+// Spec 2026-10-09-attack-enemy-drops §2: when ATTACK_ENEMY_DROPS is on, no ally head is in view and another enemy is
+// near (an enemy_view tile of another dragon, or _report_near), the enemy side eats the drops: a candidate is taken
+// only if b - my_length - ceil(b/2) - ceil(a'/2) >= 0 (a' = hit_length), else the next one is tried.
 std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int my_length);
+// spec 2026-10-09-attack-enemy-drops §3: candidates the last find_attack call refused on the drops payoff.
+inline int drop_vetoes = 0;
 // #37 (spec 2026-10-04-trade-attack-37 §4): a sprint into the head of an enemy no longer than us (est_length_min
 // b <= my_length), or None. Only when an ally head is in view, every enemy tile in view is that one dragon (its
 // head among them), no sonar report is in the 7x7 box round our head, and the drops pay: with a' = hit_length,

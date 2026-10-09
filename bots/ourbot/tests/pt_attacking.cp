@@ -202,7 +202,13 @@ PT_TEST(attacking__test_find_attack_prefers_the_longest_viable)
     auto b = board(LEN3);
     enemy_in_view(b.m, 5, 3, 11, 5);   // 2 steps north
     enemy_in_view(b.m, 7, 5, 12, 8);   // 2 steps east, longer
+    // spec 2026-10-09-attack-enemy-drops §2: each is another enemy for the other and no ally is in view, so the
+    // enemy side eats the drops: 8 - 3 - 4 - 2 < 0 and 5 - 3 - 3 - 2 < 0, both refused
+    CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::nullopt);
+    CHECK_EQ(attacking::drop_vetoes, 2);
+    b.m.ally_heads.push_back(part(b.m, 9, 9, 0, 1));   // an ally head in view: b >= L attacks as before
     CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::optional<Dirs>(Dirs{E, E}));
+    CHECK_EQ(attacking::drop_vetoes, 0);
     enemy_in_view(b.m, 5, 0, 13, 20);   // longest, but 5 steps: length 3 can't pay
     CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::optional<Dirs>(Dirs{E, E}));
 }

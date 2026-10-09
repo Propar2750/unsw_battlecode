@@ -57,6 +57,18 @@ std::optional<std::vector<int>> _sprint(const mapping::Map& m, const std::vector
         if (n <= max_steps && simulate(m, body_tiles, tiles)) return dirs;
     return std::nullopt;
 }
+
+// spec 2026-10-09-attack-enemy-drops §2.1: find_attack's minus-term gate. On, no ally head in view (the queen too:
+// find_trade's "friend near"), and another enemy near: a tile in view of a dragon other than the target's (a body
+// alone counts), or a sonar report in the 7x7 box round our head (it may be the target's: _report_near can't tell).
+bool _enemy_eats_drops(const mapping::Map& m, int head, int target)
+{
+    if (!hp::ATTACK_ENEMY_DROPS || !m.ally_heads.empty()) return false;
+    const int id = m.occ.at(static_cast<std::size_t>(target)) >> 5;
+    for (int t : m.enemy_view)
+        if ((m.occ.at(static_cast<std::size_t>(t)) >> 5) != id) return true;
+    return safety::_report_near(m, head);
+}
 }  // namespace
 
 std::optional<std::vector<int>> sprint_attack_viable(const mapping::Map& m, const std::vector<int>& body_tiles,
@@ -113,6 +125,7 @@ std::optional<int> hit_length(const mapping::Map& m, const std::vector<int>& bod
 std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int my_length)
 {
+    drop_vetoes = 0;
     const auto& table = enemy_length::enemies.table;
     std::vector<std::pair<int, int>> cands;
     for (int t : m.enemy_view) {
@@ -127,7 +140,22 @@ std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::ve
     std::stable_sort(cands.begin(), cands.end(), [](const auto& a, const auto& b) { return a > b; });   // sort(reverse=True)
     for (const auto& c : cands) {
         auto dirs = sprint_attack_viable(m, body_tiles, head, c.second, now);
-        if (dirs && !dirs->empty()) return dirs;
+        if (!dirs || dirs->empty()) continue;
+        if (!_enemy_eats_drops(m, head, c.second)) return dirs;
+        // spec 2026-10-09-attack-enemy-drops §2: lead change if the enemy side eats every drop
+        std::vector<int> path;
+        int t = head;
+        for (int d : *dirs) {
+            t = m.nbr[static_cast<std::size_t>(t * 4 + d)];
+            if (t < 0) break;
+            path.push_back(t);
+        }
+        if (t < 0) continue;   // not for a BFS path
+        const std::optional<int> a = hit_length(m, body_tiles, path);
+        if (!a) continue;      // not once simulate passed
+        const int b = c.first;
+        if (b - my_length - (b + 1) / 2 - (*a + 1) / 2 >= 0) return dirs;
+        ++drop_vetoes;
     }
     return std::nullopt;
 }
