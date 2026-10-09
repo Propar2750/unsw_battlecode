@@ -5,7 +5,6 @@
 #include "helper.hpp"
 #include "movement.hpp"
 #include "safety.hpp"
-#include "stay.hpp"
 #include <cmath>
 
 namespace fallback {
@@ -35,20 +34,6 @@ std::tuple<int, int> _pick_at(const mapping::Map& m, const std::vector<int>& bod
     }
     if (unknown >= 0) return {unknown, safety::UNCERTAIN_DEAD_END};
     return {best, best_room >= 0 ? safety::DEAD_END : -1};
-}
-
-// The queen's stay check (spec 2026-10-09-queen-stay §S2, _pick's step 3): the first adjacent ally whose removal
-// makes staying ROOM; its side goes to *stay_side. No list, an empty one or no ally that frees her: false.
-bool _stay_room(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now,
-                const policy::Policy& pol, const std::vector<std::pair<int, int>>* stay_allies, int* stay_side)
-{
-    if (stay_allies == nullptr) return false;
-    for (const auto& [side, id] : *stay_allies) {
-        if (stay::room_without(m, body_tiles, head, id, now, pol) != safety::ROOM) continue;
-        if (stay_side != nullptr) *stay_side = side;
-        return true;
-    }
-    return false;
 }
 
 // Two ENOPTL values within this are equal (spec 2026-10-09-enoptl-fallback §2.4 / §2.5).
@@ -83,8 +68,7 @@ int _normal(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
 }  // namespace
 
 std::tuple<int, int> _pick(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now,
-                           const std::vector<int>& dirs, const policy::Policy& pol,
-                           const std::vector<std::pair<int, int>>* stay_allies, int* stay_side)
+                           const std::vector<int>& dirs, const policy::Policy& pol)
 {
     if (body_tiles.empty()) return {dirs.at(0), -1};
     if (&pol != &policy::QUEEN) return _pick_at(m, body_tiles, head, now, dirs, pol, 0);
@@ -92,16 +76,11 @@ std::tuple<int, int> _pick(const mapping::Map& m, const std::vector<int>& body_t
     // at tier 1; else tier 2's whole pick (ROOM, fog, the most tiles counted at tier 2)
     const std::tuple<int, int> r = _pick_at(m, body_tiles, head, now, dirs, pol, 1);
     if (std::get<1>(r) == safety::ROOM) return r;
-    const std::tuple<int, int> r2 = _pick_at(m, body_tiles, head, now, dirs, pol, 2);
-    if (std::get<1>(r2) == safety::ROOM) return r2;
-    // spec 2026-10-09-queen-stay §S2: no ROOM dir at either tier; staying is ROOM once a named ally is gone
-    if (_stay_room(m, body_tiles, head, now, pol, stay_allies, stay_side)) return {STAY, safety::ROOM};
-    return r2;
+    return _pick_at(m, body_tiles, head, now, dirs, pol, 2);
 }
 
 int fallback_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now, int heading,
-                 bool avoid_heads, const policy::Policy& pol,
-                 const std::vector<std::pair<int, int>>* stay_allies, int* stay_side)
+                 bool avoid_heads, const policy::Policy& pol)
 {
     if (head < 0) return -1;
     std::vector<int> dirs;
@@ -122,12 +101,11 @@ int fallback_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int 
             if (code == safety::ROOM || code == safety::UNCERTAIN_DEAD_END) return d;
         }
     }
-    return std::get<0>(_decide(m, body_tiles, head, now, dirs, avoid_heads, pol, stay_allies, stay_side));
+    return std::get<0>(_decide(m, body_tiles, head, now, dirs, avoid_heads, pol));
 }
 
 std::tuple<int, int> _decide(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now,
-                             const std::vector<int>& dirs, bool avoid_heads, const policy::Policy& pol,
-                             const std::vector<std::pair<int, int>>* stay_allies, int* stay_side)
+                             const std::vector<int>& dirs, bool avoid_heads, const policy::Policy& pol)
 {
     if (avoid_heads) {
         const int base = head * 4;
@@ -137,22 +115,16 @@ std::tuple<int, int> _decide(const mapping::Map& m, const std::vector<int>& body
                                      checks::fog_ok(pol).enemy))
                 clear.push_back(d);
         if (clear.size() < dirs.size()) {
-            if (clear.empty()) {
-                // spec 2026-10-09-queen-stay §S2: every step flagged; staying (ROOM once the named ally is gone)
-                // beats the split
-                if (_stay_room(m, body_tiles, head, now, pol, stay_allies, stay_side))
-                    return {STAY, safety::ROOM};
-                return {SPLIT, -1};
-            }
-            const auto [d, code] = _pick(m, body_tiles, head, now, clear, pol, stay_allies, stay_side);
-            if (code != safety::DEAD_END) return {d, code};   // a STAY is ROOM
+            if (clear.empty()) return {SPLIT, -1};
+            const auto [d, code] = _pick(m, body_tiles, head, now, clear, pol);
+            if (code != safety::DEAD_END) return {d, code};
             // a portal step with an unknown exit isn't a certain trap: take it over a split
             for (int c : clear)
                 if (m.nbr[static_cast<std::size_t>(base + c)] < 0) return {c, -1};
             return {SPLIT, -1};
         }
     }
-    return _pick(m, body_tiles, head, now, dirs, pol, stay_allies, stay_side);
+    return _pick(m, body_tiles, head, now, dirs, pol);
 }
 
 }  // namespace fallback

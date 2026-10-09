@@ -33,13 +33,9 @@ inline int NO_REACH() { return hp::SPRINT_ATTACK_MAX_STEPS + 1; }
 // defense.py:53. True if an action was sent. head < 0, an empty body, no ends, or no end reached by an enemy head
 // (flag_ends' reached_by_head; sonar reports and portal sides alone never trigger): false. Then (spec defense-r05
 // §4) ends on a certaintrap::tiles tile are dropped, flagged or not; none left: false (the queen chain goes on to
-// split, route, pearl, explore, idle, fallback). The stay (spec 2026-10-09-queen-stay §S4): then, if stay::can, her
-// head tile is not certain death and trap_class(stay::body(tiles), R3) is ROOM (allies walls), the stay end joins
-// last: key head, End{{}, tiles, stay::body(tiles)}, flag and dist from flag_ends on it alone. It never makes defense
-// fire or act on its own (no moving end reached, or all dead: false as before). choose picks among the rest and she
-// walks its path; an empty path (the stay) is stay::act "defense" with no distress call. DEBUG:
+// split, route, pearl, explore, idle, fallback). choose picks among the rest and she walks its path. DEBUG:
 // DEFENSE <now> <e> safe=<0|1> trap=<ROOM|MAYBE|TRAPPED> reached=<n> dist=<1..NO_REACH> steps=<n>
-// checked=<ends left after the dead drop, the stay included> dead=<ends dropped>, then the stay's QUEEN stay line.
+// checked=<ends left after the dead drop> dead=<ends dropped>.
 bool defend(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 // defense.py:99. Every tile the queen can end a sprint of free_steps(length) steps on (spec defense-r05 §1: no
 // other cap), by BFS from head: tiles seen this round only, never across a portal unless its exit is seen this round
@@ -65,11 +61,10 @@ struct Flags {
 Flags flag_ends(const mapping::Map& m, const Ends& ends, int now);
 // defense.py:199, reworked by spec defense-r05 §4.3: (hiding tile, its trap class, tiles its room search reached,
 // room searches run). Every end gets trap_class(after-body, R3) (raw code; no cap). Smallest key wins:
-// (flagged, code, code == ROOM ? 0 : -reached, -dist, is_stay, len(path), BFS order): unflagged first, whatever its
-// code; then ROOM < fog (UNCERTAIN_DEAD_END) < DEAD_END; more tiles reached when not ROOM (a ROOM search stops early,
-// so its count says nothing); farther from the threat (only flagged ends have a dist below NO_REACH); a move before
-// the stay (is_stay = empty path, spec 2026-10-09-queen-stay §S4: the stay wins only when strictly better on the
-// keys before it); fewer steps; BFS order. No ends: (-1, DEAD_END, 0, 0).
+// (flagged, code, code == ROOM ? 0 : -reached, -dist, len(path), BFS order): unflagged first, whatever its code;
+// then ROOM < fog (UNCERTAIN_DEAD_END) < DEAD_END; more tiles reached when not ROOM (a ROOM search stops early, so
+// its count says nothing); farther from the threat (only flagged ends have a dist below NO_REACH); fewer steps;
+// BFS order. No ends: (-1, DEAD_END, 0, 0).
 std::tuple<int, int, int, int> choose(const mapping::Map& m, const Ends& ends, const std::set<int>& flagged,
                                       const Dist& dist, int now);
 
