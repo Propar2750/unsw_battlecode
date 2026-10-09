@@ -8,6 +8,9 @@
 // picked by the Policy's identity (pol is policy.QUEEN), as in Python.
 // Since issue #9 (docs/specs/2026-10-04-first-turn-normal.md) the map is linked whole from the start and a
 // process's first turn runs the same planner as every later turn.
+// Spec 2026-10-09-pseudo-queen §1-§2, §4: every turn, before the sonar inbox, pseudoqueen::active is decided from the
+// turn-start length (never in the queen's process). A pseudo turn plays pseudoqueen::execute_turn, logs role "PSEUDO",
+// and reads / sends portal probes as the queen does (none); intel keeps the process's own policy (NORMAL).
 #include "bodytrack.hpp"
 #include "childtask.hpp"
 #include "config.hpp"
@@ -18,6 +21,7 @@
 #include "normal_turn.hpp"
 #include "policy.hpp"
 #include "portalprobe.hpp"
+#include "pseudoqueen.hpp"
 #include "pyutil.hpp"
 #include "queen_turn.hpp"
 #include "safety.hpp"
@@ -52,17 +56,22 @@ int main()
     mapping::Map m(w, h);                                 // every row linked from the first turn (issue #9)
     selfbody::SelfBody body;
     const policy::Policy& pol = policy::for_id(ct.get_id());
-    const std::string& role = pol.name;
+    const bool is_queen = &pol == &policy::QUEEN;
     Planner planner;
-    if (&pol == &policy::QUEEN) {
+    if (is_queen) {
         planner = queen_turn::execute_turn;
     } else {
         planner = normal_turn::execute_turn;
         normal_turn::unit_limit = game.get_unit_limit();  // pocket routes: "team below the unit limit"
     }
+    static const std::string PSEUDO_ROLE = "PSEUDO";
 
     while (unswbc::update(ct, game)) {
         int now = game.get_round_num();
+        // spec 2026-10-09-pseudo-queen §1: a long dragon after r440 plays the queen's turn (never the queen herself)
+        pseudoqueen::active = !is_queen && pseudoqueen::is_pseudo(ct.get_id(), now, ct.get_length());
+        const policy::Policy& probe_pol = pseudoqueen::active ? policy::QUEEN : pol;   // §4: no probes, as the queen
+        const std::string& role = pseudoqueen::active ? PSEUDO_ROLE : pol.name;
         m.update(ct, now);                                // vision -> map (pearls, edges, other dragons)
         childtask::receive(ct, m, now);                   // first turn only: birth tile, the parent's TASK word
         symmetry::sym.update(m, now);                     // narrow down the map's symmetry; once known, mirror-fill
@@ -70,8 +79,8 @@ int main()
         body.update(ct, m);                               // last turn's prediction, checked -> self layer
         enemy_length::enemies.update(ct, m);              // enemy segments in view -> length estimates
         intel::board.update(ct, m, now, pol);             // sonar inbox -> queen position, enemy reports, merge, claims
-        portalprobe::probe.read(ct, m, now, pol);         // portal probes: walls / avoid / peers for this turn
-        std::string did = planner(ct, m, body, now);
+        portalprobe::probe.read(ct, m, now, probe_pol);   // portal probes: walls / avoid / peers for this turn
+        std::string did = pseudoqueen::active ? pseudoqueen::execute_turn(ct, m, body, now) : planner(ct, m, body, now);
         if (config::DEBUG) {
             for (const PyLogLine& line : safety::friendly_log) print_log(line);   // FRIENDLY <round> <idx> <x,y>
             safety::friendly_log.clear();
@@ -84,7 +93,7 @@ int main()
             ct.output_log("TURN", now, role, did);        // what the turn did: pearl, explore, fallback, split, ...
         }
         body.predict(ct, m);                              // replay this turn's action for next turn
-        if (!portalprobe::probe.send(ct, m, body, now, pol))   // next to a portal: probes only
+        if (!portalprobe::probe.send(ct, m, body, now, probe_pol))   // next to a portal: probes only
             intel::board.send(ct, m, body, now, pol);     // one sonar word
         childtask::send(ct, m, body, now);                // a split turn: the TASK word out of our tail, sent last
         unswbc::end_turn();
