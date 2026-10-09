@@ -103,5 +103,10 @@ inline double ENOPTL_RECOVERY = 0.979;
 // T6 portal alphas: raw death rate before the dragon's next turn (flat in L, round 3 "go ahead with flat values").
 inline double ENOPTL_ALPHA_CROSS = 0.093;   // the move crossed a portal (76,576 turns; 0.098 at L 2-3, 0.045 at 11+)
 inline double ENOPTL_ALPHA_ADJ = 0.0137;   // else the end tile is portal-adjacent (104,001 turns; baseline 0.0077)
+// C++ only, spec 2026-10-09-pseudo-queen §1 (module pseudoqueen): in the endgame a long normal dragon plays the queen's
+// turn (pseudoqueen::execute_turn) and sends a tagged distress word with its length. Both bounds are strict.
+inline bool PSEUDO_QUEEN = true;   // false: no dragon is ever a pseudo queen (every turn as before)
+inline int PSEUDO_QUEEN_ROUND = 440;   // a pseudo queen only from round PSEUDO_QUEEN_ROUND + 1
+inline int PSEUDO_QUEEN_LENGTH = 30;   // a pseudo queen only at turn-start length PSEUDO_QUEEN_LENGTH + 1 or more
 
 }  // namespace hp
