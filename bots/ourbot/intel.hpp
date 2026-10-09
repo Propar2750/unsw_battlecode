@@ -65,7 +65,9 @@ public:
     // hold an ally seen this round (occ != 0, last_seen == now, our team, not our own id); the same dragon on two
     // sides is two candidates. With n candidates distress names candidate now % n (reproducible in re-plays); none,
     // or head < 0: distress is cleared (nothing is sent).
-    void call_distress(unswbc::Controller& ct, const mapping::Map& m, int head, int now);  // :306
+    // side (spec 2026-10-09-queen-stay §S1, the stay's call): -1 (the default) is the now % n pick above; side >= 0
+    // names the candidate on that side instead, and no candidate there clears distress (nothing is sent), as none.
+    void call_distress(unswbc::Controller& ct, const mapping::Map& m, int head, int now, int side = -1);  // :306
     std::optional<std::tuple<int, int>> queen_xy(int now);                                 // :334
     std::vector<std::pair<int, int>> enemies_near_queen(const mapping::Map& m, const std::tuple<int, int>& q,
                                                         int now) const;                    // :344
