@@ -83,7 +83,9 @@ struct TurnPlan {
 // Stage A walks dirs for at most free_steps(length) steps and stops before a step that crosses a portal (the queen,
 // unless its exit is seen this round, Map::portal_exit_seen: spec 2026-10-09-queen-seen-portals), lands on kelp, a
 // tile not seen this round, our body, a dragon or a reserved tile, uses an edge never seen (after the first step) or
-// leaves the bubble (pol.sprint_radius; measured from the start head to the tile, so a portal exit too). Two
+// leaves the bubble (pol.sprint_radius; measured from the start head to the tile, so a portal exit too; a pseudo queen,
+// pseudoqueen::active with policy::QUEEN, gets NORMAL's sprint_radius instead: spec 2026-10-09-pseudo-queen §4b; every
+// other rule, portals and check levels included, stays the queen's). Two
 // first-step rules: an unlinked portal (nbr -2) is the probe's one blind step, unchecked (cross_unknown_portals, not a
 // wall_dirs slot, not self_wall, else FAIL_NO_STEP);
 // a known portal onto a tile not seen this round (edge 3, nbr >= 0, a remembered dragon on the exit does not block) is

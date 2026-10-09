@@ -7,6 +7,7 @@
 #include "intel.hpp"
 #include "pathfinding.hpp"
 #include "portalprobe.hpp"
+#include "pseudoqueen.hpp"
 #include "pyfmt.hpp"
 #include "pyutil.hpp"
 #include <algorithm>
@@ -272,7 +273,9 @@ TurnPlan plan_turn(const mapping::Map& m, const std::vector<int>& body_tiles, in
     const std::vector<int>& last_seen = m.last_seen;
     const std::vector<int>& pearl = m.pearl;
     const std::set<int>& reserved = m.reserved;
-    const int w = m.w, h = m.h, r = pol.sprint_radius;
+    // spec 2026-10-09-pseudo-queen §4b: a pseudo queen sprints in a normal dragon's bubble (none), not the queen's
+    const int w = m.w, h = m.h,
+              r = (pseudoqueen::active && &pol == &policy::QUEEN) ? policy::NORMAL.sprint_radius : pol.sprint_radius;
     const bool bubble = r < unswbc::Constants::VISION_RADIUS;
     const bool no_portals = !pol.cross_portals;
     if (w == 0)
