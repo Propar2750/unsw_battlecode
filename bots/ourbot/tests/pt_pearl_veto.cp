@@ -5,11 +5,14 @@
 #include "pt_trapboard.hh"
 #include "checks.hpp"
 #include "config.hpp"
+#include "enemy_length.hpp"
+#include "hyperparameters.hpp"
 #include "movement.hpp"
 #include "pearls.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
 #include "safety.hpp"
+#include <cmath>
 #include <string>
 #include <vector>
 using namespace pt;
@@ -606,4 +609,140 @@ PT_TEST(pearls__41_turn_check_failure_skips_without_veto)
     const std::vector<PyLogLine> skipped{{std::string("PEARL enoptl"), 1, std::string("5,2"), std::string("now=2.000"),
                                           std::string("end=1.000"), std::string("skip")}};
     CHECK(checks::log == skipped);
+}
+
+// --- spec 2026-10-09-pearl-enoptl: a normal dragon's nearest pearl, judged by ENOPTL alone ---
+
+namespace {
+// A sure (exact) enemy head of `length`, team 1 id 9, on (x, y), seen in round now and listed in m.enemy_view.
+int sure_enemy(mapping::Map& m, int x, int y, int length, int now = 1)
+{
+    const int i = m.idx(x, y);
+    m.occ[static_cast<std::size_t>(i)] = static_cast<int>(mapping::pack_occ(1, 1, 0, 9));
+    m.last_seen[static_cast<std::size_t>(i)] = now;
+    m.enemy_view.push_back(i);
+    enemy_length::enemies.table.set(9, std::make_tuple(now, true, length));
+    return i;
+}
+
+PyLogLine pearl_line(int now, const std::string& xy, const std::string& v_now, const std::string& v_end,
+                     const std::string& what)
+{
+    return PyLogLine{std::string("PEARL enoptl"), now, xy, "now=" + v_now, "end=" + v_end, what};
+}
+}  // namespace
+
+// The kelp pocket's pearl (6, 2), 4 away: its end is a certain trap, T1 = L = 4 (this turn's stop (6, 5) costs 0):
+// vetoed. The open pearl (1, 6), 5 away, no enemy in view: 0 at both ends, taken. One DEBUG line per candidate
+// scored, nearest first.
+PT_TEST(pearl_enoptl__kelp_dead_end_is_vetoed_and_the_open_pearl_taken)
+{
+    config::DEBUG = true;
+    mapping::Map m = pocket_board();
+    const int trap = put_pearl(m, 6, 2);
+    const int open = put_pearl(m, 1, 6);
+    movement::TurnPlan plan;
+    auto got = pearls::find_nearest_pearl(m, m.idx(6, 6), 1, body_at(m, UP_TO_POCKET), policy::NORMAL, &plan);
+    CHECK_EQ(idx_of(got), open);
+    CHECK_EQ(plan.steps.size(), 1u);
+    CHECK_EQ(veto_map(), (Veto{{trap, 1 + R()}}));
+    const std::vector<PyLogLine> want{pearl_line(1, "6,2", "0.000", "4.000", "veto"),
+                                      pearl_line(1, "1,6", "0.000", "0.000", "take")};
+    CHECK(checks::log == want);
+}
+
+// A 3-long dragon, head (5, 5); the pearl (5, 4) has a sure 2-long enemy head on its E side (6, 4). The end (L 4)
+// is reached by that head at its own length (req 2, add 0): T2 = 4 - 2 = 2 exactly, and the threshold is >=: vetoed
+// (only the end decides: this turn's stop is 0 here). Just above 2 the same pearl is taken.
+PT_TEST(pearl_enoptl__end_a_shorter_enemy_reaches_is_vetoed_at_exactly_the_threshold)
+{
+    config::DEBUG = true;
+    mapping::Map m = see_all(blank());
+    m.my_team = 0;
+    auto body = body_at(m, SOUTH_TAIL);
+    const int p = put_pearl(m, 5, 4);
+    sure_enemy(m, 6, 4, 2);
+    CHECK(pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body, policy::NORMAL) == std::nullopt);
+    CHECK_EQ(veto_map(), (Veto{{p, 1 + R()}}));
+    CHECK_EQ(checks::log.size(), 1u);
+    if (!checks::log.empty()) {
+        CHECK(checks::log[0][4] == PyLogItem{std::string("end=2.000")});
+        CHECK(checks::log[0][5] == PyLogItem{std::string("veto")});
+    }
+    pearls::veto.clear();
+    hp::PEARL_ENOPTL_MAX = std::nextafter(2.0, 3.0);
+    CHECK_EQ(idx_of(pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body, policy::NORMAL)), p);
+    CHECK_EQ(veto_map(), Veto{});
+}
+
+namespace {
+// 20 x 20 open board seen at round 1; a 5-long dragon (2 free steps) heading north, head (5, 10); the pearl (5, 6) 4
+// steps N; a sure 2-long enemy head on (6, 8), next to (5, 8), this turn's stop. The end (5, 6) (L 6) is 3 steps
+// from that head: req 4 > 2, sure: no threat.
+struct StopBoard {
+    mapping::Map m;
+    std::vector<int> body;
+    int head, pearl;
+};
+StopBoard stop_board()
+{
+    fresh_board();
+    StopBoard b{see_all(blank(20, 20)), {}, 0, 0};
+    b.m.my_team = 0;
+    b.body = body_at(b.m, {{5, 14}, {5, 13}, {5, 12}, {5, 11}, {5, 10}});
+    b.head = b.m.idx(5, 10);
+    b.pearl = put_pearl(b.m, 5, 6);
+    sure_enemy(b.m, 6, 8, 2);
+    return b;
+}
+}  // namespace
+
+// A multi-turn path whose stop this turn is next to a shorter enemy but whose end is safe: now_v = 5 - 2 = 3 >= 2,
+// end_v = 0: skipped this turn, no veto, no plan.
+PT_TEST(pearl_enoptl__stop_next_to_a_shorter_enemy_with_a_safe_end_is_skipped_not_vetoed)
+{
+    config::DEBUG = true;
+    StopBoard b = stop_board();
+    movement::TurnPlan plan;
+    plan.steps = {W};
+    CHECK(pearls::find_nearest_pearl(b.m, b.head, 1, b.body, policy::NORMAL, &plan) == std::nullopt);
+    CHECK_EQ(plan.steps, std::vector<int>{W});
+    CHECK_EQ(veto_map(), Veto{});
+    const std::vector<PyLogLine> want{pearl_line(1, "5,6", "3.000", "0.000", "skip")};
+    CHECK(checks::log == want);
+}
+
+// _enoptl_values on the same board: k = 2 (this turn's stop (5, 8)) gives (3, 0); k = 4 = the path's length (the
+// pearl reached this turn) gives the end's value twice; k past the path the same.
+PT_TEST(pearl_enoptl__values_now_and_end_and_one_state_when_reached)
+{
+    StopBoard b = stop_board();
+    const std::vector<int> dirs{N, N, N, N};
+    const std::vector<int> path = tiles(b.m, XYs{{5, 9}, {5, 8}, {5, 7}, {5, 6}});
+    const auto two = pearls::_enoptl_values(b.m, b.body, b.head, path, dirs, 2, 1, policy::NORMAL);
+    CHECK(std::abs(two.first - 3.0) < 1e-9 && std::abs(two.second) < 1e-9);
+    const auto all = pearls::_enoptl_values(b.m, b.body, b.head, path, dirs, 4, 1, policy::NORMAL);
+    CHECK(all.first == all.second && std::abs(all.second) < 1e-9);
+    const auto past = pearls::_enoptl_values(b.m, b.body, b.head, path, dirs, 9, 1, policy::NORMAL);
+    CHECK(past == all);
+}
+
+// The queen keeps today's rules: on the board where a 3-long normal dragon takes the corridor pearl (8, 5) by ENOPTL
+// (stop 0.85, end 1.267), her first step into the unseen corridor fails R2 (fog under QUEEN_FOG_TILES): vetoed, and
+// no PEARL enoptl line is written.
+PT_TEST(pearl_enoptl__queen_keeps_todays_rules)
+{
+    config::DEBUG = true;
+    mapping::Map m = room_and_corridor();
+    const int fog = put_pearl(m, 8, 5);
+    CHECK_EQ(idx_of(near(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}}))), fog);
+    CHECK_EQ(veto_map(), Veto{});
+    checks::log.clear();
+    fresh_board();
+    mapping::Map q = room_and_corridor();
+    put_pearl(q, 8, 5);
+    CHECK(pearls::find_nearest_pearl(q, q.idx(5, 5), 1, body_at(q, {{3, 5}, {4, 5}, {5, 5}}), policy::QUEEN)
+          == std::nullopt);
+    CHECK_EQ(veto_map(), (Veto{{fog, 1 + R()}}));
+    CHECK(checks::log.empty());
 }
