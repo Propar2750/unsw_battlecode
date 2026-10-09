@@ -14,7 +14,6 @@
 #include "movement.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
-#include "pseudoqueen.hpp"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
 #include "queen_turn.hpp"
@@ -276,23 +275,6 @@ PT_TEST(queen_turn__test_fallback_certain_death_step_with_no_split_allowed_steps
     auto [ct, m, body] = coil(true, false);
     ct.unit_count = ct.unit_limit;   // team full: may_split is false even with the queen's last slot
     CHECK_EQ(movement::escape_split(m, m.idx(10, 10), NOW, 6), 3);
-    CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "fallback");
-    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
-}
-
-// C++ only (spec 2026-10-09-pseudo-queen §4): the escape split's last slot is the real queen's only.
-PT_TEST(queen_turn__pseudo_fallback_escape_split_refused_the_last_slot)
-{
-    {
-        auto [ct, m, body] = coil(true, false);
-        ct.unit_count = ct.unit_limit - 1;   // one slot left: the queen takes it
-        CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "split");
-        CHECK_EQ(ct.sent, (Strs{"SPLIT 3"}));
-    }
-    pt::reset();
-    pseudoqueen::active = true;
-    auto [ct, m, body] = coil(true, false);
-    ct.unit_count = ct.unit_limit - 1;   // a pseudo queen may not: it steps
     CHECK_EQ(queen_turn::_fallback(ct, m, body.tiles, m.idx(10, 10), NOW, N), "fallback");
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
 }

@@ -35,7 +35,6 @@
 #include "pearls.hpp"
 #include "portalprobe.hpp"
 #include "probable.hpp"
-#include "pseudoqueen.hpp"
 #include "childtask.hpp"
 #include "routes.hpp"
 #include "safety.hpp"
@@ -339,6 +338,8 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, PAST_FEW_ROUNDS) X(int, EAT_FIRST_MAX_STEPS) X(int, TRAIL_GAP) X(bool, IDLE_SPLIT)                      \
     X(int, SPLIT_BEFORE_ROUND) X(int, SPLIT_MIN_LENGTH) X(int, SPRINT_ATTACK_MAX_STEPS) X(int, CHASE_RADIUS)       \
     X(bool, TRADE_ATTACK)                                                                                          \
+    X(bool, ATTACK_ENEMY_DROPS)                                                                                    \
+    X(int, DROP_NEAR_STEPS)                                                                                        \
     X(bool, TAIL_ATTACK)                                                                                           \
     X(bool, FRIENDLY_CHECK) X(int, SPRINT_MAX_CHECKS) X(bool, EXPLORE) X(int, EXPLORE_RADIUS)                      \
     X(int, EXPLORE_TRIES) X(int, EXPLORE_BLACKLIST_ROUNDS)                                                      \
@@ -358,7 +359,7 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, TASK_BLOCKED_TURNS) X(int, TASK_PORTAL_FACTOR)                    \
     X(int, TASK_RETARGET_RADIUS) X(int, TASK_RETARGETS) X(int, TASK_TIME_FACTOR)                          \
     X(int, BODY_VACATE_SLACK) X(double, ENOPTL_RECOVERY) X(double, ENOPTL_ALPHA_CROSS)                             \
-    X(double, ENOPTL_ALPHA_ADJ) X(bool, PSEUDO_QUEEN) X(int, PSEUDO_QUEEN_ROUND) X(int, PSEUDO_QUEEN_LENGTH)
+    X(double, ENOPTL_ALPHA_ADJ)
 
 // Every hp:: value and config::DEBUG, as they are when it is made.
 struct HpSnapshot {
@@ -429,7 +430,6 @@ inline void reset()
     probable::blacklist.clear();
     symmetry::sym.reset();
     childtask::reset();                        // spec 2026-10-06-child-task
-    pseudoqueen::active = false;               // spec 2026-10-09-pseudo-queen §1: main sets it per turn
     hp_defaults.restore();
     config::DEBUG = false;
     unswbc::game = nullptr;

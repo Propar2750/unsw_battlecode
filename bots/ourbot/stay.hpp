@@ -14,8 +14,8 @@ namespace stay {
 inline constexpr int K = 2;   // the stay's split size (MIN_SIZE)
 
 // True if she may stay this turn: ct.get_length() >= 4 (she keeps at least 2), tiles non-empty with every tile known
-// (>= 0; an unsure body, possible for a pseudo queen, never stays) and actions::may_split(ct, K, false). So at
-// unit_limit - 1 dragons (the last slot, kept for the trapped / escape split) or more: false. Length 2-3: false.
+// (>= 0; an unsure body never stays) and actions::may_split(ct, K, false). So at unit_limit - 1 dragons (the last
+// slot, kept for the trapped / escape split) or more: false. Length 2-3: false.
 bool can(const unswbc::Controller& ct, const std::vector<int>& tiles);
 // Her body after the stay: tiles[K:] (tail first, head last), the first K tiles leave with the child. The head tile
 // is kept as the last entry. tiles.size() <= K: empty.

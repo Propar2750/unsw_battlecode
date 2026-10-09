@@ -111,12 +111,24 @@ std::tuple<int, int> _safety(const mapping::Map& m, const std::vector<int>& body
     return _raw(m, final_body(body_tiles, path_tiles, eat), now, level, pol, tier);
 }
 
+// Spec 2026-10-09-last-round-room: the round after this one never comes
+bool last_round(int now)
+{
+    return now >= unswbc::Constants::MAX_ROUNDS - 1;
+}
+
 // safety.py:158-176. The early returns come before _turn_cache (no reset). The tile goal is the level's.
 // The queen (&pol == &policy::QUEEN) searches with allies_open from tier 2 (a tier >= 3 is tier 2: no tier 3, spec
 // revision 4), keyed apart (SafetyKey::allies_open); her tier 0 / 1 key equals any other pol's.
 std::tuple<int, int> _raw(const mapping::Map& m, const std::vector<int>& final, int now, checks::Room level,
                           const policy::Policy& pol, int tier)
 {
+    // spec 2026-10-09-last-round-room: no room check on the last round; the count is the goal a ROOM search reaches.
+    // First, before the empty body / negative head returns; no cache read or write.
+    if (last_round(now)) {
+        const int L = static_cast<int>(final.size());
+        return {ROOM, std::max(checks::room_tiles(level), L + hp::ROOM_LENGTH_MARGIN)};
+    }
     if (final.empty()) return {DEAD_END, 0};
     const int head = final.back();
     if (head < 0) return {DEAD_END, 0};

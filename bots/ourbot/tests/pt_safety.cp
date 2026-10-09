@@ -657,6 +657,37 @@ PT_TEST(safety__room40_escape_check_uses_the_child_length)
     }
 }
 
+// --- last round (spec 2026-10-09-last-round-room): no room check when now >= MAX_ROUNDS - 1 ---
+
+PT_TEST(safety__last_round_is_499_and_after)
+{
+    CHECK(!safety::last_round(498));
+    CHECK(safety::last_round(499));
+    CHECK(safety::last_round(500));
+}
+
+PT_TEST(safety__last_round_raw_is_room_with_the_goal_count)
+{
+    mapping::Map m = dead_end_board();
+    const V final = safety::final_body(tiles(m, {{2, 5}, {3, 5}, {4, 5}}), tiles(m, {{5, 5}, {6, 5}, {7, 5}}), true);
+    CHECK_EQ(final.size(), 4u);
+    safety::clear_cache();
+    CHECK_EQ(std::get<0>(safety::_raw(m, final, 498, Room::R1, NORMAL)), DEAD_END);   // 3 tiles beyond the head
+    const auto size = safety::_safety_cache.size();
+    // need = max(room_tiles(R1) = 20, L + ROOM_LENGTH_MARGIN = 14) = 20
+    CHECK_EQ(safety::_raw(m, final, 499, Room::R1, NORMAL), std::make_tuple(ROOM, 20));
+    // no cache read or write: the 498 turn's cache is untouched
+    CHECK_EQ(safety::_safety_cache.size(), size);
+    CHECK(safety::_safety_now == std::optional<int>(498));
+    hp::QUEEN_ROOM_TILES = 5;                                                          // L + margin wins: 14
+    CHECK_EQ(safety::_raw(m, final, 499, Room::R3, QUEEN, 2), std::make_tuple(ROOM, 14));
+    // the guard comes before the empty body and negative head returns
+    CHECK_EQ(safety::_raw(m, {}, 499, Room::R1, NORMAL), std::make_tuple(ROOM, 20));
+    CHECK_EQ(safety::_raw(m, {final[0], -1}, 499, Room::R1, NORMAL), std::make_tuple(ROOM, 20));
+    // _safety's own empty-body return is unchanged
+    CHECK_EQ(safety::_safety(m, {}, {}, 499, false, Room::R1, NORMAL), std::make_tuple(DEAD_END, 0));
+}
+
 // --- _can_reach: can an enemy head sprint to a tile ---
 
 PT_TEST(safety__test_can_reach_one_step_is_always_affordable)

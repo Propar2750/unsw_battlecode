@@ -169,6 +169,8 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             attacking::attack(ct, *dirs);
             return "attack";
         }
+        if (config::DEBUG && attacking::drop_vetoes > 0)   // spec 2026-10-09-attack-enemy-drops §3
+            ct.output_log("ATTACK dropveto", now, attacking::drop_vetoes);
     }
     {
         const auto dirs = attacking::find_trade(m, tiles, head, now, ct.get_length());
@@ -256,19 +258,18 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
 }
 
 std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int head,
-                       int now, const policy::Policy& pol, bool allow_pocket)
+                       int now)
 {
     if (head < 0 || tiles.empty()) {
         pocket_left = 0;
         return "";
     }
-    const std::optional<routes::Route> r =
-        routes::plan(m, head, now, tiles, true, _below_limit(ct), pol, allow_pocket);
+    const std::optional<routes::Route> r = routes::plan(m, head, now, tiles, true, _below_limit(ct), POL);
     if (config::DEBUG) checks::flush_log();   // RERANK route ...
-    if (r.has_value() && _pocket_early_split(ct, m, tiles, now, *r, pol)) return "split";
+    if (r.has_value() && _pocket_early_split(ct, m, tiles, now, *r)) return "split";
     if (_send_route(ct, now, r)) return "route";
     pocket_left = 0;
-    if (safety::safe_check(m, tiles, {}, now, false, checks::Room::R1, pol) == safety::ROOM)
+    if (safety::safe_check(m, tiles, {}, now, false, checks::Room::R1, POL) == safety::ROOM)
         return "";   // not trapped: still on the way in, or the pearls went
     if (config::DEBUG && routes::escape_fails != 0) ct.output_log("ESCAPE fail pocket", now, routes::escape_fails);
     const int child = ct.get_length() - 2;
@@ -286,13 +287,13 @@ std::string _in_pocket(unswbc::Controller& ct, const mapping::Map& m, const std:
 // L - 2, so the parent always drops to 2. Any round; also fires on the way in and for a ROOM / FOG route (the tag
 // then goes to 0, as _send_route would). False: nothing is sent and the tag is untouched.
 bool _pocket_early_split(unswbc::Controller& ct, const mapping::Map& m, const std::vector<int>& tiles, int now,
-                         const routes::Route& r, const policy::Policy& pol)
+                         const routes::Route& r)
 {
     const int L = ct.get_length();
     const int child = L - 2;
     if (L < 4 || r.pearls < 2) return false;
     if (!actions::may_split(ct, child, false) ||
-        safety::split_trapped(m, tiles, child, now, checks::fog_ok(pol).room, pol))
+        safety::split_trapped(m, tiles, child, now, checks::fog_ok(POL).room, POL))
         return false;
     actions::split(ct, child);   // the old tail walks off; 2 segments stay on the route
     pocket_left = r.kind == routes::POCKET ? r.steps + 1 : 0;

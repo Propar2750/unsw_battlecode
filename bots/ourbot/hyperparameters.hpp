@@ -30,6 +30,8 @@ inline int SPLIT_MIN_LENGTH = 4;   // hyperparameters.py:33
 inline int SPRINT_ATTACK_MAX_STEPS = 5;   // hyperparameters.py:36
 inline int CHASE_RADIUS = 20;   // hyperparameters.py:37
 inline bool TRADE_ATTACK = true;   // #37 trade attack (spec 2026-10-04-trade-attack-37)
+inline bool ATTACK_ENEMY_DROPS = true;   // attack pays for enemy-eaten drops (spec 2026-10-09-attack-enemy-drops)
+inline int DROP_NEAR_STEPS = 3;   // ally/enemy near a hit: walking steps to it (spec 2026-10-09-attack-near-3)
 inline bool TAIL_ATTACK = true;   // tail attack (spec 2026-10-07-tail-attack)
 inline bool FRIENDLY_CHECK = true;   // hyperparameters.py:40
 inline int SPRINT_MAX_CHECKS = 3;   // hyperparameters.py:44
@@ -103,10 +105,5 @@ inline double ENOPTL_RECOVERY = 0.979;
 // T6 portal alphas: raw death rate before the dragon's next turn (flat in L, round 3 "go ahead with flat values").
 inline double ENOPTL_ALPHA_CROSS = 0.093;   // the move crossed a portal (76,576 turns; 0.098 at L 2-3, 0.045 at 11+)
 inline double ENOPTL_ALPHA_ADJ = 0.0137;   // else the end tile is portal-adjacent (104,001 turns; baseline 0.0077)
-// C++ only, spec 2026-10-09-pseudo-queen §1 (module pseudoqueen): in the endgame a long normal dragon plays the queen's
-// turn (pseudoqueen::execute_turn) and sends a tagged distress word with its length. Both bounds are strict.
-inline bool PSEUDO_QUEEN = true;   // false: no dragon is ever a pseudo queen (every turn as before)
-inline int PSEUDO_QUEEN_ROUND = 440;   // a pseudo queen only from round PSEUDO_QUEEN_ROUND + 1
-inline int PSEUDO_QUEEN_LENGTH = 30;   // a pseudo queen only at turn-start length PSEUDO_QUEEN_LENGTH + 1 or more
 
 }  // namespace hp

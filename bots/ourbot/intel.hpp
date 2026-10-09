@@ -23,24 +23,13 @@ int _manh(const mapping::Map& m, int a, int b);
 
 // Spec 2026-10-07-queen-room-tiers-distress A2: the queen's call. id = the ally she names, on side `side` of her head
 // (0 N, 1 E, 2 S, 3 W, m.nbr order); (qx, qy) = her head.
-// Spec 2026-10-09-pseudo-queen §3: a pseudo queen's call (call_distress while pseudoqueen::active) also has pseudo
-// true, its turn-start length and its id; the real queen's keeps the defaults. send reads none of the three (it sends
-// the predicted length and ct.get_id(), §3 Sending).
 struct DistressCall {
     int id, side, qx, qy;
-    bool pseudo = false;
-    int length = 0;
-    int sender = 0;
     bool operator==(const DistressCall&) const = default;
 };
-// A3: a distress word naming us: the caller's head (qx, qy) and the side whose square we must clear. Spec
-// 2026-10-09-pseudo-queen §3: pseudo, length (capped at 255) and sender as the word carried them (a real queen's
-// order: false, 0, 0). distress::obey treats both kinds alike.
+// A3: a distress word naming us: the queen's head (qx, qy) and the side whose square we must clear.
 struct DistressOrder {
     int qx, qy, side;
-    bool pseudo = false;
-    int length = 0;
-    int sender = 0;
     bool operator==(const DistressOrder&) const = default;
 };
 
@@ -67,12 +56,6 @@ public:
 
     void reset();                                                                          // :112
     // :123. TASK words (spec 2026-10-06-child-task §1) are skipped: only childtask reads them, on a first turn.
-    // DISTRESS (spec 2026-10-09-pseudo-queen §3): a word naming us (dm.id == our id, its head on the map) becomes
-    // distress_order, except: the queen (is_queen) keeps none; a pseudo queen (pseudoqueen::active) keeps a pseudo
-    // caller's order only if it is lower priority, mine < dm.length or (mine == dm.length and our id > dm.sender),
-    // mine = min(ct.get_length(), 255) (DEBUG for a dropped one: "DISTRESS ignore <round> <sender> <sender length>
-    // <mine>"). A normal dragon keeps both kinds. Several kept words in one turn: a real queen's order beats any pseudo
-    // order; within one kind the first kept wins.
     void update(unswbc::Controller& ct, mapping::Map& m, int now, const policy::Policy& pol);   // :123
     void _hear_claim(int x, int y, int w, int h, int now);                                 // :240
     std::set<int> ring(const mapping::Map& m, int now) const;                              // :256
@@ -81,8 +64,7 @@ public:
     // Spec 2026-10-07-queen-room-tiers-distress A2. The candidates are head's neighbours in N, E, S, W order that
     // hold an ally seen this round (occ != 0, last_seen == now, our team, not our own id); the same dragon on two
     // sides is two candidates. With n candidates distress names candidate now % n (reproducible in re-plays); none,
-    // or head < 0: distress is cleared (nothing is sent). While pseudoqueen::active the call is tagged pseudo with
-    // ct.get_length() and ct.get_id() (spec 2026-10-09-pseudo-queen §3).
+    // or head < 0: distress is cleared (nothing is sent).
     // side (spec 2026-10-09-queen-stay §S1, the stay's call): -1 (the default) is the now % n pick above; side >= 0
     // names the candidate on that side instead, and no candidate there clears distress (nothing is sent), as none.
     void call_distress(unswbc::Controller& ct, const mapping::Map& m, int head, int now, int side = -1);  // :306
@@ -94,13 +76,8 @@ public:
     // head in view before send): (4 * SPRINT_ATTACK_MAX_STEPS, sure), the full reach reach_length gives an unrecorded
     // head. encode_enemies caps the length at 31.
     static std::pair<int, bool> _report_length(const mapping::Map& m, int x, int y);
-    // :366. The queen: her distress call, else QUEEN_POS. Any other dragon (spec 2026-10-09-pseudo-queen §3): first,
-    // a distress call set this turn (only a pseudo queen's queen chain sets one outside the queen's process) goes out
-    // as the pseudo word encode_distress(id, qx, qy, side, true, len, ct.get_id()), len = the predicted body's size
-    // when known, else ct.get_length(); then nothing else. Otherwise as before: STATUS while merging, enemy reports,
-    // claims, QUEEN_POS relays.
     void send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now,
-              const policy::Policy& pol);
+              const policy::Policy& pol);                                                  // :366
 };
 
 inline Intel board;   // intel.py:427

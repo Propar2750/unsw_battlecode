@@ -88,7 +88,7 @@ PT_TEST(stay__can_needs_length_4)
 PT_TEST(stay__can_refuses_an_unknown_tile)
 {
     FakeCt ct(20, 20, {10, 10}, 4);
-    CHECK(!stay::can(ct, {-1, 2, 3, 4}));        // an unsure tail (a pseudo queen's body)
+    CHECK(!stay::can(ct, {-1, 2, 3, 4}));        // an unsure tail
     CHECK(!stay::can(ct, {1, 2, -1, 4}));
     CHECK(stay::can(ct, {1, 2, 3, 4}));
 }

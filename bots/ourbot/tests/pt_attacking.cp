@@ -202,8 +202,12 @@ PT_TEST(attacking__test_find_attack_prefers_the_longest_viable)
     auto b = board(LEN3);
     enemy_in_view(b.m, 5, 3, 11, 5);   // 2 steps north
     enemy_in_view(b.m, 7, 5, 12, 8);   // 2 steps east, longer
+    // spec 2026-10-09-attack-near-3 §4: each is another enemy for the other, but 4 walking steps from its head: not
+    // near, so the drops gate is off and b >= L attacks as before
     CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::optional<Dirs>(Dirs{E, E}));
+    CHECK_EQ(attacking::drop_vetoes, 0);
     enemy_in_view(b.m, 5, 0, 13, 20);   // longest, but 5 steps: length 3 can't pay
+    fresh_board();
     CHECK(attacking::find_attack(b.m, b.body, b.body.back(), NOW, 3) == std::optional<Dirs>(Dirs{E, E}));
 }
 
@@ -295,8 +299,50 @@ PT_TEST(attacking__test_hit_length_unpayable_step_is_none)
     CHECK(!attacking::simulate(b.m, b.body, path));
 }
 
+// --- near_collision (spec 2026-10-09-attack-near-3 §2): walking steps from a head onto the collision tile ---
+
+PT_TEST(attacking__test_near_collision_one_three_four_steps)
+{
+    Board b{see_all(blank(12, 12, NOW)), {}};
+    b.m.my_team = 0;
+    const int t = part(b.m, 5, 5);   // the enemy head: the collision tile
+    CHECK(attacking::near_collision(b.m, b.m.idx(5, 4), t, NOW));    // next to it: 1 step
+    CHECK(attacking::near_collision(b.m, b.m.idx(5, 2), t, NOW));    // 3 steps
+    CHECK(attacking::near_collision(b.m, b.m.idx(7, 4), t, NOW));    // 3 steps, round the corner
+    CHECK(!attacking::near_collision(b.m, b.m.idx(5, 1), t, NOW));   // 4 steps
+    CHECK(!attacking::near_collision(b.m, b.m.idx(8, 6), t, NOW));   // 4 steps
+    hp::DROP_NEAR_STEPS = 4;
+    CHECK(attacking::near_collision(b.m, b.m.idx(5, 1), t, NOW));
+    hp::DROP_NEAR_STEPS = 0;
+    CHECK(!attacking::near_collision(b.m, b.m.idx(5, 4), t, NOW));   // nothing is near
+}
+
+PT_TEST(attacking__test_near_collision_wall_in_between)
+{
+    Board b{see_all(blank(12, 12, NOW)), {}};
+    b.m.my_team = 0;
+    const int t = part(b.m, 5, 5);
+    const int from = b.m.idx(5, 3);
+    CHECK(attacking::near_collision(b.m, from, t, NOW));   // 2 steps straight south
+    fresh_board();   // the cached search from (5, 3) saw no kelp
+    b.m.set_edge(b.m.idx(5, 4), S, 2, -1);   // kelp between (5, 4) and the head: round it is 4 steps
+    CHECK(!attacking::near_collision(b.m, from, t, NOW));
+    CHECK(attacking::near_collision(b.m, b.m.idx(5, 4), t, NOW));   // (5, 4) -> (4, 4) -> (4, 5) -> head: 3
+}
+
+PT_TEST(attacking__test_near_collision_bad_tiles)
+{
+    Board b{see_all(blank(12, 12, NOW)), {}};
+    b.m.my_team = 0;
+    const int t = part(b.m, 5, 5);
+    CHECK(!attacking::near_collision(b.m, -1, t, NOW));
+    CHECK(!attacking::near_collision(b.m, b.m.idx(5, 4), -1, NOW));
+    CHECK(!attacking::near_collision(b.m, t, t, NOW));   // not another dragon's head
+}
+
 // --- find_trade (#37, spec docs/specs/2026-10-04-trade-attack-37.md §4): ram an enemy no longer than us when an
-// ally is in view to eat the drops and no other enemy is near ---
+// ally is near to eat the drops and no other enemy is near. Near (spec 2026-10-09-attack-near-3 §5): within
+// DROP_NEAR_STEPS = 3 walking steps of the collision tile ---
 
 namespace {
 // A straight body of length n, tail first, head (5, 7) facing north, on a 12 x 20 board.
@@ -324,19 +370,20 @@ std::optional<Dirs> trade(const Board& b, int my_length)
     return attacking::find_trade(b.m, b.body, b.body.back(), NOW, my_length);
 }
 
-// length 8 next to an enemy of length 3 (id 11) whose head is right in front of us, an ally at (8, 10)
+// length 8 next to an enemy of length 3 (id 11) whose head (5, 6) is right in front of us, an ally at (7, 6): 2 steps
+// from the hit (via (6, 6))
 Board eight_into_three()
 {
     auto b = tall(8);
     enemy_in_view(b.m, 5, 6, 11, 3);
     enemy_body_in_view(b.m, 5, 5, 11);
     enemy_body_in_view(b.m, 5, 4, 11);
-    ally_in_view(b.m, 8, 10);
+    ally_in_view(b.m, 7, 6);
     return b;
 }
 }  // namespace
 
-PT_TEST(attacking__test_find_trade_8_into_3_with_an_ally_in_view)
+PT_TEST(attacking__test_find_trade_8_into_3_with_an_ally_near)
 {
     auto b = eight_into_three();   // 3 + 2 + 4 - 8 = 1
     CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
@@ -347,7 +394,7 @@ PT_TEST(attacking__test_find_trade_not_10_into_3)
 {
     auto b = tall(10);   // 3 + 2 + 5 - 10 = 0
     const int t = enemy_in_view(b.m, 5, 6, 11, 3);
-    ally_in_view(b.m, 8, 10);
+    ally_in_view(b.m, 7, 6);
     CHECK(viable(b, t) == std::optional<Dirs>(Dirs{N}));   // the path is there; the payoff is not
     CHECK(trade(b, 10) == std::nullopt);
 }
@@ -356,21 +403,34 @@ PT_TEST(attacking__test_find_trade_5_into_5)
 {
     auto b = board(column(5));   // equal lengths: 5 + 3 + 3 - 5 = 6
     enemy_in_view(b.m, 5, 6, 11, 5);
-    ally_in_view(b.m, 8, 10);
+    ally_in_view(b.m, 7, 6);
     CHECK(trade(b, 5) == std::optional<Dirs>(Dirs{N}));
 }
 
-PT_TEST(attacking__test_find_trade_needs_an_ally_head)
+PT_TEST(attacking__test_find_trade_needs_an_ally_head_near)
 {
     auto b = tall(8);
     enemy_in_view(b.m, 5, 6, 11, 3);
+    CHECK(trade(b, 8) == std::nullopt);   // no ally in view
+    ally_in_view(b.m, 9, 6);              // in view, but 4 steps from the hit (5, 6)
+    fresh_board();
     CHECK(trade(b, 8) == std::nullopt);
+    ally_in_view(b.m, 8, 6);              // 3 steps
+    fresh_board();
+    CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
 }
 
-PT_TEST(attacking__test_find_trade_not_with_a_second_enemy_body_in_view)
+PT_TEST(attacking__test_find_trade_second_enemy_blocks_only_near)
 {
     auto b = eight_into_three();
-    enemy_body_in_view(b.m, 9, 3, 12);   // another dragon, its head out of view
+    enemy_body_in_view(b.m, 9, 3, 12);   // another dragon, its head out of view: a body alone does not count
+    CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
+    // a far head (6 steps from the hit), tried first (b = 5) but no ally near it: skipped, the next is taken
+    enemy_in_view(b.m, 9, 3, 12, 5);
+    fresh_board();
+    CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
+    enemy_in_view(b.m, 3, 5, 13, 2);   // a head 3 steps from the hit (via (4, 5), (4, 6)): no trade
+    fresh_board();
     CHECK(trade(b, 8) == std::nullopt);
 }
 
@@ -379,16 +439,18 @@ PT_TEST(attacking__test_find_trade_not_with_only_a_body_in_view)
     auto b = tall(8);
     enemy_body_in_view(b.m, 5, 6, 11);
     enemy_length::enemies.table.set(11, {NOW, false, 3});
-    ally_in_view(b.m, 8, 10);
+    ally_in_view(b.m, 7, 6);
     CHECK(trade(b, 8) == std::nullopt);
 }
 
-PT_TEST(attacking__test_find_trade_not_with_a_report_in_the_box)
+PT_TEST(attacking__test_find_trade_not_with_a_report_near)
 {
     auto b = eight_into_three();
-    intel::board.reported = {b.m.idx(5, 13)};   // 6 south of our head: out of the box
+    intel::board.reported = {b.m.idx(5, 6), b.m.idx(5, 5)};   // the target itself: its head tile, its body seen now
     CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
-    intel::board.reported = {b.m.idx(8, 9)};    // Chebyshev 3
+    intel::board.reported = {b.m.idx(1, 6)};    // 4 steps from the hit (5, 6): not near
+    CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
+    intel::board.reported = {b.m.idx(2, 6)};    // 3 steps: near
     CHECK(trade(b, 8) == std::nullopt);
     intel::board.reported.clear();
 }
@@ -422,7 +484,7 @@ PT_TEST(attacking__test_find_trade_sprint_cost_flips_it)
     // 8 into 3 five steps north: 2 free steps, steps 3 and 4 paid, so we hit at 6: 3 + 2 + 3 - 8 = 0
     auto b = tall(8);
     const int t = enemy_in_view(b.m, 5, 2, 11, 3);
-    ally_in_view(b.m, 8, 10);
+    ally_in_view(b.m, 7, 2);   // 2 steps from the hit (via (6, 2))
     CHECK(viable(b, t) == std::optional<Dirs>(Dirs(5, N)));
     Dirs path;
     for (int y : {6, 5, 4, 3, 2}) path.push_back(b.m.idx(5, y));
@@ -431,6 +493,124 @@ PT_TEST(attacking__test_find_trade_sprint_cost_flips_it)
     fresh_board();
     b = eight_into_three();   // next to us it trades
     CHECK(trade(b, 8) == std::optional<Dirs>(Dirs{N}));
+}
+
+// --- attack enemy drops (spec 2026-10-09-attack-enemy-drops §2): with no ally near and another enemy near, find_attack
+// takes a candidate only if b - L - ceil(b/2) - ceil(a'/2) >= 0. Near (spec 2026-10-09-attack-near-3 §3): a head or
+// report within DROP_NEAR_STEPS = 3 walking steps of the collision tile ---
+
+namespace {
+std::optional<Dirs> attack(const Board& b, int my_length)
+{
+    return attacking::find_attack(b.m, b.body, b.body.back(), NOW, my_length);
+}
+
+// length 4, head (5, 7) facing north, an enemy (id 11) of known length b right in front: a' = 4. The collision tile
+// (5, 6); its open neighbours (5, 5), (4, 6), (6, 6). 3 steps from it: (7, 5), (8, 6), (5, 3); 4 steps: (9, 6), (5, 2).
+Board four_into(int b_len)
+{
+    auto b = tall(4);
+    enemy_in_view(b.m, 5, 6, 11, b_len);
+    return b;
+}
+}  // namespace
+
+PT_TEST(attacking__test_find_attack_drops_gate_off_attacks_as_before)
+{
+    auto b = four_into(4);   // the target is the only enemy, no report: b >= L
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    CHECK_EQ(attacking::drop_vetoes, 0);
+    enemy_in_view(b.m, 7, 5, 12, 2);   // another dragon's head 3 steps from the hit, but an ally head 3 steps too
+    ally_in_view(b.m, 8, 6);
+    fresh_board();
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    CHECK_EQ(attacking::drop_vetoes, 0);
+}
+
+PT_TEST(attacking__test_find_attack_drops_second_enemy_head_near)
+{
+    auto b = four_into(8);   // b = 2L: 8 - 4 - 4 - 2 = -2
+    enemy_in_view(b.m, 7, 5, 12, 2);   // a shorter head 3 steps from the hit: not a candidate, but near
+    CHECK(attack(b, 4) == std::nullopt);
+    CHECK_EQ(attacking::drop_vetoes, 1);
+    enemy_length::enemies.table.set(11, {NOW, false, 11});   // 11 - 4 - 6 - 2 = -1
+    CHECK(attack(b, 4) == std::nullopt);
+    enemy_length::enemies.table.set(11, {NOW, false, 12});   // b = 2L + 2 ceil(L/2): 12 - 4 - 6 - 2 = 0
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    CHECK_EQ(attacking::drop_vetoes, 0);
+}
+
+PT_TEST(attacking__test_find_attack_drops_second_enemy_far_or_body_only)
+{
+    // spec 2026-10-09-attack-near-3 §3: another dragon in view counts only by its head, and only within 3 steps
+    auto b = four_into(8);
+    enemy_body_in_view(b.m, 6, 5, 12);   // a body next to the hit, its head out of view: not counted
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    CHECK_EQ(attacking::drop_vetoes, 0);
+    enemy_in_view(b.m, 9, 3, 13, 2);   // a head 6 steps from the hit: not near
+    fresh_board();
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    CHECK_EQ(attacking::drop_vetoes, 0);
+    enemy_in_view(b.m, 5, 3, 14, 2);   // a head 3 steps from it: near
+    fresh_board();
+    CHECK(attack(b, 4) == std::nullopt);
+    CHECK_EQ(attacking::drop_vetoes, 1);
+}
+
+PT_TEST(attacking__test_find_attack_drops_report_near)
+{
+    auto b = four_into(8);   // the target alone in view
+    enemy_body_in_view(b.m, 5, 5, 11);   // the target's own body
+    intel::board.reported = {b.m.idx(5, 6), b.m.idx(5, 5)};   // the target itself: its head tile, its body seen now
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    intel::board.reported = {b.m.idx(5, 2)};    // 4 steps from the hit (5, 6): not near
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    intel::board.reported = {b.m.idx(7, 5)};    // 3 steps: near
+    CHECK(attack(b, 4) == std::nullopt);
+    CHECK_EQ(attacking::drop_vetoes, 1);
+    ally_in_view(b.m, 8, 6);   // an ally head 3 steps from the hit turns the gate off again
+    fresh_board();
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    intel::board.reported.clear();
+}
+
+PT_TEST(attacking__test_find_attack_drops_ally_in_view_but_far)
+{
+    // spec 2026-10-09-attack-near-3 §4: an ally head in view turns the gate off only within 3 steps of the hit
+    auto b = four_into(8);
+    enemy_in_view(b.m, 7, 5, 12, 2);   // another enemy head near
+    ally_in_view(b.m, 9, 6);           // 4 steps from (5, 6): the gate stays on
+    CHECK(attack(b, 4) == std::nullopt);
+    CHECK_EQ(attacking::drop_vetoes, 1);
+    ally_in_view(b.m, 8, 6);           // 3 steps: off
+    fresh_board();
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    CHECK_EQ(attacking::drop_vetoes, 0);
+}
+
+PT_TEST(attacking__test_find_attack_drops_longer_fails_next_is_tried)
+{
+    // length 4. Id 13 (b = 13) is 2 east with a pearl on (6, 7): we hit at a' = 5, 13 - 4 - 7 - 3 = -1. Id 11
+    // (b = 12) right in front: a' = 4, 12 - 4 - 6 - 2 = 0. The longer one goes first, fails, and 11 is taken.
+    auto b = four_into(12);
+    enemy_in_view(b.m, 7, 7, 13, 13);
+    put_pearl(b.m, 6, 7);
+    Dirs path = {b.m.idx(6, 7), b.m.idx(7, 7)};
+    CHECK(viable(b, b.m.idx(7, 7)) == std::optional<Dirs>(Dirs{E, E}));
+    CHECK(attacking::hit_length(b.m, b.body, path) == std::optional<int>(5));
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));
+    CHECK_EQ(attacking::drop_vetoes, 1);
+}
+
+PT_TEST(attacking__test_find_attack_drops_off_switch)
+{
+    auto b = four_into(8);
+    enemy_in_view(b.m, 7, 5, 12, 2);   // the gate's conditions are there
+    hp::ATTACK_ENEMY_DROPS = false;
+    CHECK(attack(b, 4) == std::optional<Dirs>(Dirs{N}));   // b >= L, as before
+    CHECK_EQ(attacking::drop_vetoes, 0);
+    hp::ATTACK_ENEMY_DROPS = true;
+    CHECK(attack(b, 4) == std::nullopt);
 }
 
 // --- tail attack (spec 2026-10-07-tail-attack §2): the split child's sprint ---
