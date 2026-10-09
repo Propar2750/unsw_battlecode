@@ -169,6 +169,8 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             attacking::attack(ct, *dirs);
             return "attack";
         }
+        if (config::DEBUG && attacking::drop_vetoes > 0)   // spec 2026-10-09-attack-enemy-drops §3
+            ct.output_log("ATTACK dropveto", now, attacking::drop_vetoes);
     }
     {
         const auto dirs = attacking::find_trade(m, tiles, head, now, ct.get_length());

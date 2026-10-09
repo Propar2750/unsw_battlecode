@@ -30,6 +30,7 @@ inline int SPLIT_MIN_LENGTH = 4;   // hyperparameters.py:33
 inline int SPRINT_ATTACK_MAX_STEPS = 5;   // hyperparameters.py:36
 inline int CHASE_RADIUS = 20;   // hyperparameters.py:37
 inline bool TRADE_ATTACK = true;   // #37 trade attack (spec 2026-10-04-trade-attack-37)
+inline bool ATTACK_ENEMY_DROPS = true;   // attack pays for enemy-eaten drops (spec 2026-10-09-attack-enemy-drops)
 inline bool TAIL_ATTACK = true;   // tail attack (spec 2026-10-07-tail-attack)
 inline bool FRIENDLY_CHECK = true;   // hyperparameters.py:40
 inline int SPRINT_MAX_CHECKS = 3;   // hyperparameters.py:44
