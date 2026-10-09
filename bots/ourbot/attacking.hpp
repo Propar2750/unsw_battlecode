@@ -39,22 +39,24 @@ bool near_collision(const mapping::Map& m, int from, int target, int now);
 // attacking.py:103. A sprint into the head of an enemy at least as long as us (est_length_min >= my_length), or None.
 // Spec 2026-10-09-attack-enemy-drops §2: when ATTACK_ENEMY_DROPS is on, no ally is near and another enemy is near,
 // the enemy side eats the drops: a candidate is taken only if b - my_length - ceil(b/2) - ceil(a'/2) >= 0
-// (a' = hit_length), else the next one is tried. "Near" (spec 2026-10-09-attack-near-3 §3, §4): near_collision the
-// candidate's head tile, for an ally head (any of m.ally_heads, the queen too), another enemy's head in enemy_view (a
-// body alone does not count), or a sonar report tile (one on the target's tile, or on a tile seen this round holding
-// the target dragon, is the target itself: skipped). An ally or enemy in view but 4+ steps away does not count.
+// (a' = hit_length), else the next one is tried. Ally "near" (spec 2026-10-09-attack-near-3 §3, §4): an ally head
+// (any of m.ally_heads, the queen too) near_collision the candidate's head tile; an ally in view but 4+ steps away
+// does not count. Enemy "near" (spec 2026-10-09-near3-enemy-view, back to v60): any enemy_view tile of a dragon other
+// than the candidate's (a body alone counts, at any distance in view; the candidate's own tiles never do), or a sonar
+// report in the 7x7 box round our head (_report_near; it may be the candidate's own, which it can't tell).
 std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int my_length);
 // spec 2026-10-09-attack-enemy-drops §3: candidates the last find_attack call refused on the drops payoff.
 inline int drop_vetoes = 0;
-// #37 (spec 2026-10-04-trade-attack-37 §4, spec 2026-10-09-attack-near-3 §5): a sprint into the head of an enemy no
-// longer than us (est_length_min b <= my_length), or None. Candidates: every enemy head in view with a length record
-// and b <= my_length, (b, tile) descending (find_attack's order; a head listed twice is tried once). The first is
-// taken where an ally head is near_collision it, no other enemy head in view and no sonar report is near_collision it
-// (find_attack's "near": a body alone does not count, the target's own report is skipped), sprint_attack_viable finds a
-// sprint, and the drops pay: with a' = hit_length, b + ceil(b/2) + ceil(a'/2) - my_length > 0. So a second enemy
-// anywhere in view blocks it only within DROP_NEAR_STEPS of the hit, and an ally in view 4+ steps away does not enable
-// it. TRADE_ATTACK false, head < 0, empty body, no candidate taken: None.
+// #37 (spec 2026-10-04-trade-attack-37 §4, spec 2026-10-09-attack-near-3 §5, spec 2026-10-09-near3-enemy-view): a
+// sprint into the head of an enemy no longer than us (est_length_min b <= my_length), or None. Candidates: every enemy
+// head in view with a length record and b <= my_length, (b, tile) descending (find_attack's order; a head listed twice
+// is tried once). The first is taken where an ally head is near_collision it (an ally in view 4+ steps away does not
+// enable it), no other enemy is near by find_attack's enemy test (no enemy_view tile of another dragon, a body alone
+// counting, and no sonar report in the 7x7 box round our head, which may be the target's own), sprint_attack_viable
+// finds a sprint, and the drops pay: with a' = hit_length, b + ceil(b/2) + ceil(a'/2) - my_length > 0. So with two
+// enemy dragons in view every candidate is blocked (as in v60). TRADE_ATTACK false, head < 0, empty body, no
+// candidate taken: None.
 std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                            int now, int my_length);
 // spec 2026-10-07-tail-attack §2: the split find_tail chose. route_mask: the sonar slots whose ray reaches the child

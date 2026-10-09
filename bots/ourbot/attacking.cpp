@@ -4,9 +4,9 @@
 #include "childtask.hpp"
 #include "enemy_length.hpp"
 #include "hyperparameters.hpp"
-#include "intel.hpp"
 #include "pathfinding.hpp"
 #include "pyutil.hpp"
+#include "safety.hpp"
 #include <algorithm>
 #include <functional>
 #include <set>
@@ -66,31 +66,24 @@ bool _ally_near(const mapping::Map& m, int target, int now)
     return false;
 }
 
-// spec 2026-10-09-attack-near-3 §3: another enemy is near_collision target: an enemy_view head of a dragon other than
-// the target's (a body alone no longer counts: its head can't be measured), or a sonar report searched from its tile.
-// A report on target, or on a tile seen this round holding the target dragon, is the target itself: skipped.
-bool _other_enemy_near(const mapping::Map& m, int target, int now)
+// spec 2026-10-09-near3-enemy-view: another enemy is near, as in v60 (in view, not near_collision): an enemy_view tile
+// of a dragon other than the target's (a body alone counts; the target's own tiles never do), or a sonar report in the
+// 7x7 box round our head (it may be the target's: _report_near can't tell). head < 0: no report (_report_near).
+bool _other_enemy_near(const mapping::Map& m, int head, int target)
 {
     const int id = m.occ.at(static_cast<std::size_t>(target)) >> 5;
-    for (int t : m.enemy_view) {
-        const int v = m.occ.at(static_cast<std::size_t>(t));
-        if ((v & 4) && (v >> 5) != id && near_collision(m, t, target, now)) return true;
-    }
-    for (int r : intel::board.reported) {
-        if (r < 0 || r == target) continue;
-        if (m.is_enemy(r, now, 0) && (m.occ.at(static_cast<std::size_t>(r)) >> 5) == id) continue;   // the target's
-        if (near_collision(m, r, target, now)) return true;
-    }
-    return false;
+    for (int t : m.enemy_view)
+        if ((m.occ.at(static_cast<std::size_t>(t)) >> 5) != id) return true;
+    return safety::_report_near(m, head);
 }
 
-// spec 2026-10-09-attack-enemy-drops §2.1, "near" per spec 2026-10-09-attack-near-3 §4: find_attack's minus-term
-// gate. On, no ally head near the collision tile (the queen too: find_trade's "friend near"), and another enemy head
-// or a sonar report near it.
-bool _enemy_eats_drops(const mapping::Map& m, int target, int now)
+// spec 2026-10-09-attack-enemy-drops §2.1, ally "near" per spec 2026-10-09-attack-near-3 §4, enemy "near" per spec
+// 2026-10-09-near3-enemy-view: find_attack's minus-term gate. On, no ally head near the collision tile (the queen too:
+// find_trade's "friend near"), and another enemy in view or a sonar report in the box round our head.
+bool _enemy_eats_drops(const mapping::Map& m, int head, int target, int now)
 {
     if (!hp::ATTACK_ENEMY_DROPS || _ally_near(m, target, now)) return false;
-    return _other_enemy_near(m, target, now);
+    return _other_enemy_near(m, head, target);
 }
 }  // namespace
 
@@ -179,7 +172,7 @@ std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::ve
     for (const auto& c : cands) {
         auto dirs = sprint_attack_viable(m, body_tiles, head, c.second, now);
         if (!dirs || dirs->empty()) continue;
-        if (!_enemy_eats_drops(m, c.second, now)) return dirs;
+        if (!_enemy_eats_drops(m, head, c.second, now)) return dirs;
         // spec 2026-10-09-attack-enemy-drops §2: lead change if the enemy side eats every drop
         std::vector<int> path;
         int t = head;
@@ -218,7 +211,9 @@ std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vec
     cands.erase(std::unique(cands.begin(), cands.end()), cands.end());
     for (const auto& [b, target] : cands) {
         if (!_ally_near(m, target, now)) continue;        // an ally (the queen too) is near the hit to eat the drops
-        if (_other_enemy_near(m, target, now)) continue;  // and no other enemy head or sonar report is
+        // spec 2026-10-09-near3-enemy-view: and no other enemy in view nor a report in the box round our head (two
+        // dragons in view block every candidate, as in v60)
+        if (_other_enemy_near(m, head, target)) continue;
         auto dirs = sprint_attack_viable(m, body_tiles, head, target, now);
         if (!dirs || dirs->empty()) continue;
         std::vector<int> path;
