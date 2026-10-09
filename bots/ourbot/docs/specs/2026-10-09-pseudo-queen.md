@@ -29,6 +29,9 @@ Answers to the follow-up questions:
   routes (the real queen may not), with the pocket follow-through.
 - "start implemtation and push a new bot on unsw".
 - Sprint: "for pseudo queens, unlike queens, allow them to sprint like normal snakes".
+- Merge walk through portals (asked after implementation): "yes in merge walk allow it, as even if he dies, the sender
+  of merge walk would eat him". `merge::walk` keeps `policy::NORMAL`, so a pseudo queen's merge walk may cross portals.
+- Submission: "also after submitting the bot, dont send ranked/unranked battles for this version".
 
 ## 1. Who is a pseudo queen
 
@@ -147,6 +150,9 @@ nothing: unchanged). Explicit room levels inside (`safe_check(..., R1, ...)`) st
 follows `pol`.
 
 ## 6. Edge cases
+
+- Merge walk (§2.3.3) steps with `policy::NORMAL`: the one part of a pseudo queen's turn that may cross a portal
+  (user's choice, see the answers above).
 
 - r440 exactly, or length exactly 30: not a pseudo queen (both strict).
 - Real queen (id 0 or 1): never a pseudo queen, whatever her length or round.
