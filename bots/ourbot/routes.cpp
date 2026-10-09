@@ -221,7 +221,7 @@ int _now_pearls(const mapping::Map& m, const std::vector<int>& walked, int lengt
 }
 
 std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::vector<int>& body_tiles, bool in_pocket,
-                          bool can_split_later, const policy::Policy& pol)
+                          bool can_split_later, const policy::Policy& pol, bool allow_pocket)
 {
     checks = escape_fails = 0;
     no_pearl = true;
@@ -283,12 +283,13 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
         if (code == safety::ROOM) {
             if (steps == 0) throw std::domain_error("ZeroDivisionError: division by zero");
             score = static_cast<double>(k) / static_cast<double>(steps);
-        } else if (full.room == ::checks::Room::R3) {
+        } else if (full.room == ::checks::Room::R3 && !allow_pocket) {
             if (config::DEBUG)   // RERANK route <now> <first target x,y> r3 <raw room code> (spec §11)
                 ::checks::log.push_back(PyLogLine{std::string("RERANK route"), now, m.xy_str(seq[0]),
                                                   std::string("r3"), code});
             continue;   // the queen: no POCKET or FOG route (P2)
         } else {
+            // a normal dragon, or (allow_pocket, spec 2026-10-09-pseudo-queen §5) a pseudo queen under R3
             bool pocket = false;
             if (k >= need && can_split_later) {
                 pocket = safety::escape_check(m, final, now, full.room, pol);
@@ -299,6 +300,11 @@ std::optional<Route> plan(const mapping::Map& m, int head, int now, const std::v
             if (pocket) {
                 kind = POCKET;
                 score = static_cast<double>(k - 2) / static_cast<double>(steps + 1);
+            } else if (full.room == ::checks::Room::R3) {
+                if (config::DEBUG)   // as the queen's skip above: no FOG route under R3
+                    ::checks::log.push_back(PyLogLine{std::string("RERANK route"), now, m.xy_str(seq[0]),
+                                                      std::string("r3"), code});
+                continue;
             } else if (code == safety::UNCERTAIN_DEAD_END) {
                 if (steps == 0) throw std::domain_error("ZeroDivisionError: division by zero");
                 kind = FOG;   // spec 2026-10-04-routes-absorb-nearest §2: a fogged end state

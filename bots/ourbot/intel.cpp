@@ -1,9 +1,11 @@
 // Port of intel.py: sonar memory (receive) and this turn's word (send). Spec docs/specs/cpp-port/intel.md.
 #include "intel.hpp"
 #include "communication.hpp"
+#include "config.hpp"
 #include "enemy_length.hpp"
 #include "hyperparameters.hpp"
 #include "merge.hpp"
+#include "pseudoqueen.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -110,8 +112,22 @@ void Intel::update(unswbc::Controller& ct, mapping::Map& m, int now, const polic
         if (typ == communication::TYPE_DISTRESS) {
             // spec 2026-10-07-queen-room-tiers-distress A3: only the named ally keeps the order; off-map garbage dropped
             const auto& dm = std::get<communication::DistressMsg>(msg);
-            if (!is_queen && dm.id == ct.get_id() && dm.qx < w && dm.qy < h)
-                distress_order = DistressOrder{dm.qx, dm.qy, dm.side};
+            if (is_queen || dm.id != ct.get_id() || dm.qx >= w || dm.qy >= h) continue;
+            if (!dm.pseudo) {
+                // spec 2026-10-09-pseudo-queen §3: a real queen's order beats any pseudo order; the first one kept wins
+                if (!distress_order.has_value() || distress_order->pseudo)
+                    distress_order = DistressOrder{dm.qx, dm.qy, dm.side};
+                continue;
+            }
+            if (pseudoqueen::active) {   // a pseudo queen yields only to a higher-priority caller
+                const int mine = std::min(ct.get_length(), communication::MAX_DISTRESS_LENGTH);
+                if (!(mine < dm.length || (mine == dm.length && ct.get_id() > dm.sender))) {
+                    if (config::DEBUG) ct.output_log("DISTRESS ignore", now, dm.sender, dm.length, mine);
+                    continue;
+                }
+            }
+            if (!distress_order.has_value())   // the first pseudo order kept; never over a queen's
+                distress_order = DistressOrder{dm.qx, dm.qy, dm.side, true, dm.length, dm.sender};
             continue;
         }
         if (typ == communication::TYPE_STATUS) {
@@ -227,6 +243,11 @@ void Intel::call_distress(unswbc::Controller& ct, const mapping::Map& m, int hea
     const auto& [id, side] = cands[static_cast<std::size_t>(py_mod(now, static_cast<int>(cands.size())))];
     const auto [qx, qy] = m.xy(head);
     distress = DistressCall{id, side, qx, qy};
+    if (pseudoqueen::active) {   // spec 2026-10-09-pseudo-queen §3: tagged; the real queen's call keeps the defaults
+        distress->pseudo = true;
+        distress->length = ct.get_length();
+        distress->sender = me;
+    }
 }
 
 std::optional<std::tuple<int, int>> Intel::queen_xy(int now)
@@ -287,6 +308,14 @@ void Intel::send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::
             const auto [x, y] = m.xy(head);
             communication::send_all(ct, communication::encode_queen(x, y, now));
         }
+        return;
+    }
+    if (distress.has_value()) {
+        // spec 2026-10-09-pseudo-queen §3: a pseudo queen's call, tagged with its length (the predicted body's when
+        // known) and id; it replaces the normal word this turn
+        const int len = known ? static_cast<int>(body.predicted->size()) : ct.get_length();
+        communication::send_all(ct, communication::encode_distress(distress->id, distress->qx, distress->qy,
+                                                                   distress->side, true, len, ct.get_id()));
         return;
     }
     if (head >= 0 && merge::merging(now)) {

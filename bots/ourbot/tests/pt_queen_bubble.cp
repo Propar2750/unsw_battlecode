@@ -9,6 +9,7 @@
 #include "pathfinding.hpp"
 #include "pearls.hpp"
 #include "policy.hpp"
+#include "pseudoqueen.hpp"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
 #include "routes.hpp"
@@ -124,6 +125,33 @@ PT_TEST(queen_bubble__test_queen_sprint_sends_one_step_on_a_straight_path)
     FakeCt ct(20, 20, {5, 7});
     CHECK_EQ(movement::sprint(ct, turn(m, body, rep(N, 3), policy::QUEEN), NOW), std::vector<int>{N});
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
+}
+
+// C++ only (spec 2026-10-09-pseudo-queen §4b): a pseudo queen (pseudoqueen::active, policy::QUEEN) sprints in a
+// normal dragon's bubble; the same plan with active false is cut at the queen's 3x3.
+PT_TEST(queen_bubble__pseudo_queen_sprints_past_the_queen_bubble)
+{
+    const mapping::Map m = open_board();
+    const std::vector<int> body = column(m, 9);   // 3 free steps
+    CHECK_EQ(turn(m, body, rep(N, 3), policy::QUEEN).steps, std::vector<int>{N});
+    CHECK_EQ(turn(m, body, {N, E, E}, policy::QUEEN).steps, (std::vector<int>{N, E}));
+    pseudoqueen::active = true;
+    CHECK_EQ(turn(m, body, rep(N, 3), policy::QUEEN).steps, rep(N, 3));
+    CHECK_EQ(turn(m, body, {N, E, E}, policy::QUEEN).steps, (std::vector<int>{N, E, E}));
+    pseudoqueen::active = false;
+    CHECK_EQ(turn(m, body, rep(N, 3), policy::QUEEN).steps, std::vector<int>{N});
+}
+
+// Only the bubble changes: a pseudo queen still stops before a portal whose exit is not in view.
+PT_TEST(queen_bubble__pseudo_queen_still_stops_before_a_portal)
+{
+    mapping::Map m = open_board();
+    portal_pair(m, {5, 7});                        // the first step is the crossing
+    unsee_far_end(m);
+    const std::vector<int> body = column(m, 9);    // head (5, 7)
+    pseudoqueen::active = true;
+    CHECK_EQ(turn(m, body, {E, N}, policy::QUEEN).steps, std::vector<int>{});
+    pseudoqueen::active = false;
 }
 
 // --- §2 no portals for the queen ---------------------------------------------

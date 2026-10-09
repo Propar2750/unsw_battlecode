@@ -9,9 +9,12 @@
 #include "fallback.hpp"
 #include "hyperparameters.hpp"
 #include "intel.hpp"
+#include "merge.hpp"
 #include "movement.hpp"
+#include "normal_turn.hpp"
 #include "pearls.hpp"
 #include "policy.hpp"
+#include "pseudoqueen.hpp"
 #include "pyfmt.hpp"
 #include "pyutil.hpp"
 #include "routes.hpp"
@@ -39,14 +42,25 @@ int _code_rank(int code)
 }  // namespace
 
 // The whole chain: defense, step 1b split, route, pearl, explore, idle, fallback. execute_turn adds the early
-// distress call after it.
-static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now)
+// distress call after it. pseudo (spec 2026-10-09-pseudo-queen §2.3): the pocket continuation and merge walk after
+// defense, the route with allow_pocket sent by normal_turn::_send_route, and the pearl's claim.
+std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now, bool pseudo)
 {
     const unswbc::Position pos = ct.get_position();
     const int head = m.idx(pos.x, pos.y);
     const std::vector<int>& tiles = body.tiles;
     const int heading = movement::DIR_INT[ct.get_dir()];
     if (defense::defend(ct, m, body, now)) return "defense";
+    if (pseudo) {
+        // §2.3.2: a pocket tag (shared with normal_turn) runs out as there, then finishes under the queen policy
+        if (normal_turn::pocket_left > 0) {
+            normal_turn::pocket_left -= 1;
+            const std::string what = normal_turn::_in_pocket(ct, m, tiles, head, now, POL, true);
+            if (!what.empty()) return what;
+        }
+        // §2.3.3: walk to the longer ally heard lately (merge::suicide_now ran first in pseudoqueen::execute_turn)
+        if (merge::merging(now) && head >= 0 && merge::walk(ct, m, tiles, head, now)) return "merge-walk";
+    }
     if (head >= 0 && !tiles.empty()) {
         if (now < hp::QUEEN_SPLIT_UNTIL_ROUND) {
             const int k = splitting::decide(ct, m, body, now, POL);
@@ -60,7 +74,15 @@ static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const s
                 return "split";
             }
         }
-        if (hp::ROUTES) {
+        if (hp::ROUTES && pseudo) {
+            // §2.3.5: new POCKET routes allowed (normal_turn's split-later rule), sent with their claims and tag
+            const bool can_split_later = hp::POCKET_ROUTES && normal_turn::_below_limit(ct) &&
+                                         ct.get_unit_count() <= hp::POCKET_MAX_UNITS;
+            const std::optional<routes::Route> r =
+                routes::plan(m, head, now, tiles, false, can_split_later, POL, true);
+            if (config::DEBUG) checks::flush_log();   // RERANK route ...
+            if (normal_turn::_send_route(ct, now, r)) return "route";
+        } else if (hp::ROUTES) {
             const std::optional<routes::Route> r = routes::plan(m, head, now, tiles, false, false, POL);
             if (config::DEBUG) checks::flush_log();   // RERANK route ... (spec 2026-10-06-sprint-checks-41 §11)
             if (r.has_value()) {
@@ -79,6 +101,7 @@ static std::string _chain(unswbc::Controller& ct, const mapping::Map& m, const s
         if (config::DEBUG) checks::flush_log();   // RERANK pearl / remembered (spec 2026-10-06-sprint-checks-41 §11)
         if (t.has_value()) {
             movement::sprint(ct, plan, now);
+            if (pseudo) normal_turn::_claim(std::get<0>(*t));   // §2.3.6: a pseudo queen's claims are normal sonar
             return "pearl";
         }
         if (hp::EXPLORE) {
@@ -178,7 +201,8 @@ std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::
         if (t >= 0 && certaintrap::tiles(m, now)[static_cast<std::size_t>(t)]) {
             const int length = ct.get_length();   // L at turn start, for the log
             const int k = movement::escape_split(m, head, now, length);
-            if (k > 0 && actions::may_split(ct, k, true)) {
+            // the last slot is the real queen's only (spec 2026-10-09-pseudo-queen §4)
+            if (k > 0 && actions::may_split(ct, k, !pseudoqueen::active)) {
                 actions::split(ct, k);
                 intel::board.call_distress(ct, m, head, now);
                 if (config::DEBUG) ct.output_log("QUEEN fallback", now, "escape", k, length);
