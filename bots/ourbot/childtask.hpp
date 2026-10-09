@@ -90,6 +90,9 @@ std::vector<int> excluded_boxes();
 // word()'s birth = birth (also with hp::CHILD_TASK off). A sent word with a target appends it to sent; a miss or
 // has = 0 records nothing. DEBUG (hp::CHILD_TASK only), after "TASK sent": "TASK boxes <n sent before this one>
 // <parent x,y|none> <points before> <points after>".
+// spec 2026-10-09-task-no-target-enemy: m.enemy_view non-empty (an enemy segment in this turn's view): no target is
+// computed (has = 0; the mask, birth tile and order still go, on the same slots), nothing is recorded in sent, and
+// DEBUG (hp::CHILD_TASK only) logs "TASK contested <enemy tiles in view>" instead of "TASK boxes" and "TASK map".
 bool send(unswbc::Controller& ct, const mapping::Map& m, const selfbody::SelfBody& body, int now);
 
 // main.cpp, between m.update and symmetry::sym.update, every turn; only the process's first call does anything (later
