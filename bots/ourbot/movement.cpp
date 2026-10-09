@@ -211,7 +211,10 @@ std::tuple<std::string, int> _trapped(unswbc::Controller& ct, const mapping::Map
 {
     const bool queen = &pol == &policy::QUEEN;
     const int k = trapped_split(ct, m, head, now, pol);
-    if (actions::may_split(ct, k, queen)) {   // only the queen may take the last slot (2026-10-04-queen-slot.md)
+    // only the real queen may take the last slot (2026-10-04-queen-slot.md), not a pseudo queen playing her policy
+    // (spec 2026-10-09-pseudo-queen §4); the distress call after the split stays for both
+    const bool last_slot = queen && !pseudoqueen::active;
+    if (actions::may_split(ct, k, last_slot)) {
         actions::split(ct, k);
         if (queen)
             intel::board.call_distress(ct, m, head, now);

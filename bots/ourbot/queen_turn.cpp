@@ -12,6 +12,7 @@
 #include "movement.hpp"
 #include "pearls.hpp"
 #include "policy.hpp"
+#include "pseudoqueen.hpp"
 #include "pyfmt.hpp"
 #include "pyutil.hpp"
 #include "routes.hpp"
@@ -178,7 +179,8 @@ std::string _fallback(unswbc::Controller& ct, const mapping::Map& m, const std::
         if (t >= 0 && certaintrap::tiles(m, now)[static_cast<std::size_t>(t)]) {
             const int length = ct.get_length();   // L at turn start, for the log
             const int k = movement::escape_split(m, head, now, length);
-            if (k > 0 && actions::may_split(ct, k, true)) {
+            // the last slot is the real queen's only (spec 2026-10-09-pseudo-queen §4)
+            if (k > 0 && actions::may_split(ct, k, !pseudoqueen::active)) {
                 actions::split(ct, k);
                 intel::board.call_distress(ct, m, head, now);
                 if (config::DEBUG) ct.output_log("QUEEN fallback", now, "escape", k, length);
