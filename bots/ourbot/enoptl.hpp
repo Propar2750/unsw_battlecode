@@ -8,18 +8,17 @@
 // size (every entry, -1 ones included: a -1 is a segment whose tile we don't know, but it still counts). The head
 // end_body.back() decides the kind of end state:
 //   >= 0  an ordinary end tile: every term below.
-//   -1    kelp: the move kills us. T1 = L, T5 as usual, every other term 0 (T2/T3/T4: we are dead, so no enemy,
-//         room or ally box; T6: no portal leads into kelp). (Spec §2.2 edge cases: T1 = L, T3 = 0.)
+//   -1    kelp: the move kills us. T1 = L, every other term 0 (T2/T3/T4: we are dead, so no enemy, room or ally
+//         box; T6: no portal leads into kelp). (Spec §2.2 edge cases: T1 = L, T3 = 0.)
 //   -2    a portal with an unknown exit: we are somewhere we can't see. T1 = 0 (not a trap), T2 = 0 (no tile to reach),
 //         T3 = L/3 (the room search sees a negative head: DEAD_END with 0 tiles), T4 over the body we leave behind,
-//         T5 as usual, T6 by the crossed_portal flag (a step through the portal sets it).
-// The terms (spec §1), each a double; total() = their plain sum (unclamped); value() = max(0, total()):
+//         T6 by the crossed_portal flag (a step through the portal sets it).
+// The terms (spec §1; T5, the crowd term, removed by spec 2026-10-09-pearl-enoptl Part 1), each a double >= 0;
+// total() = their plain sum; value() = max(0, total()), a clamp that never changes the number now:
 //   T1 trap    L if certaintrap::timed(m, end_body, now) (our own body transparent), else 0.
 //   T2 enemy   the worst enemy head (spec §3): max over heads of max(0, L - est) * (1 - min(add, 3) / 3).
 //   T3 room    0 if T1 fired, else (L / 3) * (1 - min(room, T) / T), T = checks::room_tiles(checks::full(pol).room).
 //   T4 friends sum over the ally heads the end state closes in of friend_loss(friend_len) (spec §5).
-//   T5 crowd   -ENOPTL_RECOVERY * ceil(L / 2) if ally heads in view > enemy heads in view, else 0 (spec §6); the
-//              allies T4 counts as closed in are left out (spec 2026-10-09-enoptl-fallback §2b).
 //   T6 portal  ENOPTL_ALPHA_CROSS * L if crossed_portal, else ENOPTL_ALPHA_ADJ * L if the head is portal-adjacent
 //              (safety::portal_side), else 0 (spec §7).
 #pragma once
@@ -29,9 +28,9 @@
 
 namespace enoptl {
 
-// The six terms of one end state. total() is the unclamped sum (it can be negative through T5); value() clamps.
+// The five terms of one end state (T1-T4, T6; no T5). total() is their sum, never negative (every term is >= 0).
 struct Terms {
-    double trap = 0, enemy = 0, room = 0, friends = 0, crowd = 0, portal = 0;
+    double trap = 0, enemy = 0, room = 0, friends = 0, portal = 0;
     double total() const;
 };
 
@@ -63,14 +62,10 @@ struct Terms {
 //       that ally's (a lower bound; every dragon is at least MIN_SIZE long, so a lone visible head counts as 2).
 //       Allies closed in add up. An open neighbour -2 (unknown portal exit) is never an end-body tile, so an ally
 //       with one is never closed in. Head -1: 0.
-//   T5  Ally heads (m.ally_heads, head bit, our team, last_seen == now, each tile once) vs enemy heads (m.enemy_view,
-//       head bit, last_seen == now, each once): both lists are this turn's 7x7 view round our turn-start head, and
-//       our own cells have occ 0, so our head is never counted. Every ally head T4 counts as closed in by this end
-//       state is left out of the ally count (spec 2026-10-09-enoptl-fallback §2b, user: "go with a)"): it is about
-//       to die, so it won't eat our pearls; the closed-in test is T4's own, computed once. allies > enemies:
-//       -ENOPTL_RECOVERY * ceil(L / 2). So a step that boxes in the only ally in view (no enemy) has no crowd term
-//       and pays T4 in full. Kelp head (-1): no T4, so no ally is left out. The same for every end state of one
-//       dragon this turn except through L and the allies it boxes in.
+//   T5  none: the crowd term (-ENOPTL_RECOVERY * ceil(L / 2) when ally heads in view outnumbered enemy heads) is
+//       removed (spec 2026-10-09-pearl-enoptl Part 1). Allies in view no longer lower the number, so a crowded
+//       area no longer clamps every end state to 0, and a step that boxes in an ally pays T4 in full whatever the
+//       crowd.
 //   T6  crossed_portal: ENOPTL_ALPHA_CROSS * L; else safety::portal_side(head, now) (false for head < 0; a portal
 //       whose exit is seen this round doesn't count, spec 2026-10-09-queen-seen-portals): ENOPTL_ALPHA_ADJ * L;
 //       else 0.
@@ -104,11 +99,11 @@ double step_value(const mapping::Map& m, const std::vector<int>& body, int head,
 //       now + t >= now + j + 1 + hp::BODY_VACATE_SLACK (bodytrack's rule for a confirmed tail).
 //   T2  they block enemy sprints (safety::reach_steps), as any dragon seen this round.
 //   T3  they block the room search (untimed), as any dragon seen this round.
-//   T4, T5  not extended: read on the real Map (an ally closed in only by both halves together still isn't
+//   T4  not extended: read on the real Map (an ally closed in only by both halves together still isn't
 //       counted; the other half is not an extra ally head in view).
 // Approach: a copy of m (one per call), the other half labelled on it as one ally dragon of our team and id seen
 // this round (occ with the head bit on its head, last_seen = now, vacate / vacate_id as above; not added to
-// ally_heads); T1 / T2 / T3 read the copy, T4 / T5 / T6 read m. The copy is labelled with the parent to score the
+// ally_heads); T1 / T2 / T3 read the copy, T4 / T6 read m. The copy is labelled with the parent to score the
 // child, then the parent's tiles get m's values back and the child is labelled to score the parent.
 // Caches: every per-turn cache keyed on a Map's address that the scoring can reach (safety's room / escape, enemy
 // and friendly caches, pathfinding's bfs cache) is moved aside for the call and put back after it (swap in, swap

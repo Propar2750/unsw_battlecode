@@ -1,9 +1,10 @@
 // enoptl (spec docs/specs/2026-10-09-enoptl.md): one test per term on small hand-made boards, plus every case of the
 // spec's Tests section: kelp step (T1 = L, T3 = 0); portal with an unknown exit; sure enemy too short; unsure enemy
 // needing +1 / +2 / +3; enemy longer than us; two enemies (the max wins); queen with a reported head vs a normal
-// dragon; room >= T; two allies closed (T4 adds both); crowd pushing the total negative (clamped); portal-adjacent end;
-// split = child + parent, each clamped. Exact numbers at the defaults: ENOPTL_RECOVERY 0.979, ALPHA_CROSS 0.093,
-// ALPHA_ADJ 0.0137, ROOM_TILES = QUEEN_ROOM_TILES 20, SPRINT_ATTACK_MAX_STEPS 5. We are team 0, the round is NOW.
+// dragon; room >= T; two allies closed (T4 adds both); portal-adjacent end; split = child + parent. No crowd term
+// (T5 removed, spec 2026-10-09-pearl-enoptl Part 1). Exact numbers at the defaults: ENOPTL_RECOVERY 0.979,
+// ALPHA_CROSS 0.093, ALPHA_ADJ 0.0137, ROOM_TILES = QUEEN_ROOM_TILES 20, SPRINT_ATTACK_MAX_STEPS 5. We are team 0,
+// the round is NOW.
 #include "check.hh"
 #include "enemy_length.hpp"
 #include "enoptl.hpp"
@@ -108,7 +109,6 @@ PT_TEST(enoptl__trap_term_is_L_and_room_is_zero)
     CHECK_NEAR(t.room, 0);
     CHECK_NEAR(t.enemy, 0);
     CHECK_NEAR(t.friends, 0);
-    CHECK_NEAR(t.crowd, 0);
     CHECK_NEAR(t.portal, 0);
     CHECK_NEAR(enoptl::value(m, tiles(m, {{5, 5}, {4, 5}, {3, 5}}), false, NOW, NORMAL), 3);
     CHECK_NEAR(enoptl::value(m, tiles(m, {{1, 5}, {2, 5}, {3, 5}}), false, NOW, NORMAL), 0);
@@ -270,8 +270,7 @@ PT_TEST(enoptl__own_record_wins_over_a_report)
 // Two ally heads, each with kelp N and S and its neck E: A (10, 10) -> neck (11, 10), tail (12, 10); B (10, 12) ->
 // (11, 12), (12, 12). Their only open sides, (9, 10) and (9, 12), are both in our end body
 // (9, 13) (9, 12) (9, 11) (9, 10): both closed in, 3 segments in view each: T4 = 2 * (3 - 0.979 * 2) = 2.084.
-// Two enemy heads far away (no reach) keep the crowd even (2 vs 2): T5 = 0. With B's S side open it is not closed:
-// 1.042.
+// Two enemy heads far away (no reach): T2 = 0, total = T4. With B's S side open it is not closed: 1.042.
 PT_TEST(enoptl__friend_term_adds_every_ally_closed_in)
 {
     mapping::Map m = open_board();
@@ -288,7 +287,6 @@ PT_TEST(enoptl__friend_term_adds_every_ally_closed_in)
     enoptl::Terms t = enoptl::terms(m, body, false, NOW, NORMAL);
     CHECK_NEAR(t.friends, 2 * (3 - R * 2));
     CHECK_NEAR(t.friends, 2.084);
-    CHECK_NEAR(t.crowd, 0);
     CHECK_NEAR(t.enemy, 0);
     CHECK_NEAR(t.total(), 2.084);
     m.set_edge(m.idx(10, 12), S, 1, -1);
@@ -306,58 +304,10 @@ PT_TEST(enoptl__friend_term_lone_head_counts_min_size)
     m.set_edge(m.idx(10, 10), N, 2, -1);
     m.set_edge(m.idx(10, 10), S, 2, -1);
     m.set_edge(m.idx(10, 10), E, 2, -1);
-    put_part(m, 1, 1, 1, true, 20);   // crowd even: 1 vs 1
     hp::FRIENDLY_CHECK = false;
     const enoptl::Terms t = enoptl::terms(m, tiles(m, {{9, 12}, {9, 11}, {9, 10}}), false, NOW, NORMAL);
     CHECK_NEAR(t.friends, 1.021);
-    CHECK_NEAR(t.crowd, 0);
-}
-
-// --- T5 crowd -----------------------------------------------------------------------
-
-// One ally head in view, no enemy: T5 = -0.979 * ceil(L / 2). L = 4: -1.958, and value() clamps the total at 0.
-// L = 3: also -1.958 (ceil). One enemy head too (1 vs 1): 0. Two allies vs one enemy: back to -1.958.
-PT_TEST(enoptl__crowd_term_negative_total_clamps_to_zero)
-{
-    mapping::Map m = open_board();
-    put_part(m, 12, 12, 0, true, 7);
-    const std::vector<int> l4 = tiles(m, {{5, 8}, {5, 7}, {5, 6}, {5, 5}});
-    enoptl::Terms t = enoptl::terms(m, l4, false, NOW, NORMAL);
-    CHECK_NEAR(t.crowd, -R * 2);
-    CHECK_NEAR(t.total(), -1.958);
-    CHECK_NEAR(enoptl::value(m, l4, false, NOW, NORMAL), 0);
-    CHECK_NEAR(enoptl::terms(m, tiles(m, {{5, 7}, {5, 6}, {5, 5}}), false, NOW, NORMAL).crowd, -1.958);
-    CHECK_NEAR(enoptl::terms(m, tiles(m, {{5, 9}, {5, 8}, {5, 7}, {5, 6}, {5, 5}}), false, NOW, NORMAL).crowd,
-               -R * 3);
-    put_part(m, 1, 14, 1, true, 20);
-    CHECK_NEAR(enoptl::terms(m, l4, false, NOW, NORMAL).crowd, 0);
-    put_part(m, 14, 1, 0, true, 8);
-    CHECK_NEAR(enoptl::terms(m, l4, false, NOW, NORMAL).crowd, -1.958);
-}
-
-// Spec 2026-10-09-enoptl-fallback §2b: an ally head this end state closes in is left out of the crowd count (it is
-// about to die and eats nothing). Two ally heads and one enemy head in view. Ally A (10, 10) has kelp N and S and
-// its body E (11, 10), (12, 10): its only open side is (9, 10). Ally B (2, 2) is free; the enemy (14, 14) is far.
-// End body (9, 13) (9, 12) (9, 11) (9, 10), L = 4, closes A in: T4 = friend_loss(3) = 1.042, and the crowd is
-// 1 ally (B) vs 1 enemy: T5 0. Total 1.042. An end body that leaves (9, 10) free boxes nobody: 2 allies > 1 enemy,
-// T5 = -0.979 * 2 = -1.958.
-PT_TEST(enoptl__crowd_leaves_out_an_ally_the_end_state_boxes_in)
-{
-    mapping::Map m = open_board();
-    put_part(m, 10, 10, 0, true, 7);
-    put_part(m, 11, 10, 0, false, 7);
-    put_part(m, 12, 10, 0, false, 7);
-    m.set_edge(m.idx(10, 10), N, 2, -1);
-    m.set_edge(m.idx(10, 10), S, 2, -1);
-    put_part(m, 2, 2, 0, true, 8);
-    put_part(m, 14, 14, 1, true, 20);
-    const enoptl::Terms boxing = enoptl::terms(m, tiles(m, {{9, 13}, {9, 12}, {9, 11}, {9, 10}}), false, NOW, NORMAL);
-    CHECK_NEAR(boxing.friends, 1.042);
-    CHECK_NEAR(boxing.crowd, 0);
-    CHECK_NEAR(boxing.total(), 1.042);
-    const enoptl::Terms free_ = enoptl::terms(m, tiles(m, {{9, 14}, {9, 13}, {9, 12}, {9, 11}}), false, NOW, NORMAL);
-    CHECK_NEAR(free_.friends, 0);
-    CHECK_NEAR(free_.crowd, -1.958);
+    CHECK_NEAR(t.total(), 1.021);
 }
 
 // --- T6 portal ----------------------------------------------------------------------
@@ -412,20 +362,19 @@ PT_TEST(enoptl__unknown_portal_exit_step)
 // --- split --------------------------------------------------------------------------
 
 // Our body (1, 5) .. (6, 5), tail in the dead-end corridor, head in the area, one ally head in view, no enemy.
-// Split k = 2: the child (2, 5) -> (1, 5) sits on the dead end: T1 = 2, crowd -0.979 * 1 -> 1.021. The parent
-// (3, 5) .. (6, 5) has room (0) and crowd -0.979 * 2 -> -1.958, clamped to 0. Split = 1.021 + 0 (the unclamped sum
-// would be -0.937). k out of [2, L - 2]: 0.
-PT_TEST(enoptl__split_is_child_plus_parent_each_clamped)
+// Split k = 2: the child (2, 5) -> (1, 5) sits on the dead end: T1 = 2. The parent (3, 5) .. (6, 5) has room: 0 (the
+// ally in view no longer lowers it: no crowd term). Split = 2 + 0. k out of [2, L - 2]: 0.
+PT_TEST(enoptl__split_is_child_plus_parent)
 {
     mapping::Map m = corridor_board();
     put_part(m, 9, 3, 0, true, 7);
     const std::vector<int> body = tiles(m, {{1, 5}, {2, 5}, {3, 5}, {4, 5}, {5, 5}, {6, 5}});
     const enoptl::Terms child = enoptl::terms(m, tiles(m, {{2, 5}, {1, 5}}), false, NOW, NORMAL);
     CHECK_NEAR(child.trap, 2);
-    CHECK_NEAR(child.crowd, -R);
+    CHECK_NEAR(child.total(), 2);
     const enoptl::Terms parent = enoptl::terms(m, tiles(m, {{3, 5}, {4, 5}, {5, 5}, {6, 5}}), false, NOW, NORMAL);
-    CHECK_NEAR(parent.total(), -1.958);
-    CHECK_NEAR(enoptl::split_value(m, body, 2, NOW, NORMAL), 1.021);
+    CHECK_NEAR(parent.total(), 0);
+    CHECK_NEAR(enoptl::split_value(m, body, 2, NOW, NORMAL), 2);
     CHECK_NEAR(enoptl::split_value(m, body, 1, NOW, NORMAL), 0);
     CHECK_NEAR(enoptl::split_value(m, body, 5, NOW, NORMAL), 0);
     CHECK_NEAR(enoptl::split_value(m, {}, 2, NOW, NORMAL), 0);
@@ -554,13 +503,13 @@ PT_TEST(enoptl__empty_and_unknown_are_zero)
 
 // Every term at once. A kelp-sealed room (4..10, 6..8), our end body along y = 8 from (4, 8) to the head (9, 8),
 // L = 6. An enemy head on (9, 6), 2 steps north (req 3), table (3, unsure); two ally heads on (5, 6) and (6, 6),
-// not closed in.
+// not closed in (they only wall the room search; with no crowd term they add nothing themselves).
 //   T1 0: the room holds loops (our body is transparent).
 //   T2 3: req 3 = seen 3, add 0, est 3: (6 - 3) * 1.
 //   T3 1: the room search reaches (9, 7) (10, 8) (10, 7) (8, 7) (10, 6) (8, 6) (7, 7) (7, 6) (6, 7), then our
 //         segment (6, 8) (3 from the head) at depth 5 with a step to spare: ROOM after 10 tiles. (6 / 3) * (1 - 10/20).
-//   T4 0, T6 0. T5 -2.937: 2 ally heads > 1 enemy head, -0.979 * ceil(6 / 2).
-//   Total 3 + 1 - 2.937 = 1.063.
+//   T4 0, T6 0.
+//   Total 3 + 1 = 4.
 PT_TEST(enoptl__worked_example)
 {
     fresh_board();
@@ -579,7 +528,6 @@ PT_TEST(enoptl__worked_example)
     CHECK_NEAR(t.enemy, 3);
     CHECK_NEAR(t.room, 1);
     CHECK_NEAR(t.friends, 0);
-    CHECK_NEAR(t.crowd, -2.937);
     CHECK_NEAR(t.portal, 0);
-    CHECK_NEAR(t.total(), 1.063);
+    CHECK_NEAR(t.total(), 4);
 }

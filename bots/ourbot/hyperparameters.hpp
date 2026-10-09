@@ -98,9 +98,9 @@ inline int BODY_VACATE_SLACK = 1;   // 1: survives one eaten pearl
 // C++ only, spec 2026-10-09-enoptl §5-7 (ENOPTL, module enoptl; read by a normal dragon's fallback). Ladder v48-v52
 // replays, lab/enoptl_recovery/results.md.
 // R: the share of a dead dragon's ceil(L/2) dropped pearls our team eats back when it was boxed in by us (F1
-// ally-closed, n 46,211 deaths). Used by the friend term (T4: len - R * ceil(len/2)) and, per the user's round 3
-// answer ("the same as friends length factor"), by the crowd term (T5: -R * ceil(L/2)); the crowd group alone
-// measured 0.944.
+// ally-closed, n 46,211 deaths). Used by the friend term (T4: len - R * ceil(len/2)). It was also the crowd term's
+// factor (T5: -R * ceil(L/2), the user's round 3 answer "the same as friends length factor"; the crowd group alone
+// measured 0.944) until T5 was removed (spec 2026-10-09-pearl-enoptl Part 1).
 inline double ENOPTL_RECOVERY = 0.979;
 // T6 portal alphas: raw death rate before the dragon's next turn (flat in L, round 3 "go ahead with flat values").
 inline double ENOPTL_ALPHA_CROSS = 0.093;   // the move crossed a portal (76,576 turns; 0.098 at L 2-3, 0.045 at 11+)
