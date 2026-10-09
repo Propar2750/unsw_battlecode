@@ -7,7 +7,6 @@
 #include "intel.hpp"
 #include "pathfinding.hpp"
 #include "pyutil.hpp"
-#include "safety.hpp"
 #include <algorithm>
 #include <functional>
 #include <set>
@@ -203,36 +202,39 @@ std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vec
                                            int now, int my_length)
 {
     if (!hp::TRADE_ATTACK || head < 0 || body_tiles.empty()) return std::nullopt;
-    if (m.ally_heads.empty()) return std::nullopt;   // an ally (the queen too) is near to eat the drops
-    // no other enemy is near: every enemy tile in view is one dragon, and its head is in view
-    std::optional<int> id;
-    int target = -1;
+    // spec 2026-10-09-attack-near-3 §5: every enemy head in view with a length record and b <= my_length (find_attack's
+    // is b >= L), (b, tile) descending as find_attack; a head listed twice (a map under 7 wide or high) is tried once
+    const auto& table = enemy_length::enemies.table;
+    std::vector<std::pair<int, int>> cands;
     for (int t : m.enemy_view) {
         const int v = m.occ.at(static_cast<std::size_t>(t));
-        if (id.has_value() && (v >> 5) != *id) return std::nullopt;
-        id = v >> 5;
-        if (v & 4) target = t;
+        if (!(v & 4)) continue;
+        const int id = v >> 5;
+        if (!table.contains(id)) continue;
+        const int b = std::get<2>(table.get(id));
+        if (b <= my_length) cands.emplace_back(b, t);
     }
-    if (target < 0) return std::nullopt;
-    if (safety::_report_near(m, head)) return std::nullopt;   // nor one heard by sonar
-    const auto& table = enemy_length::enemies.table;
-    if (!table.contains(*id)) return std::nullopt;
-    const int b = std::get<2>(table.get(*id));
-    if (b > my_length) return std::nullopt;   // find_attack's
-    auto dirs = sprint_attack_viable(m, body_tiles, head, target, now);
-    if (!dirs || dirs->empty()) return std::nullopt;
-    std::vector<int> path;
-    int t = head;
-    for (int d : *dirs) {
-        t = m.nbr[static_cast<std::size_t>(t * 4 + d)];
-        if (t < 0) return std::nullopt;
-        path.push_back(t);
+    std::sort(cands.begin(), cands.end(), std::greater<>());
+    cands.erase(std::unique(cands.begin(), cands.end()), cands.end());
+    for (const auto& [b, target] : cands) {
+        if (!_ally_near(m, target, now)) continue;        // an ally (the queen too) is near the hit to eat the drops
+        if (_other_enemy_near(m, target, now)) continue;  // and no other enemy head or sonar report is
+        auto dirs = sprint_attack_viable(m, body_tiles, head, target, now);
+        if (!dirs || dirs->empty()) continue;
+        std::vector<int> path;
+        int t = head;
+        for (int d : *dirs) {
+            t = m.nbr[static_cast<std::size_t>(t * 4 + d)];
+            if (t < 0) break;
+            path.push_back(t);
+        }
+        if (t < 0) continue;   // not for a BFS path
+        const std::optional<int> a = hit_length(m, body_tiles, path);
+        if (!a) continue;
+        // lead change if our side eats every drop (a dead dragon of length L drops ceil(L/2))
+        if (b + (b + 1) / 2 + (*a + 1) / 2 - my_length > 0) return dirs;
     }
-    const std::optional<int> a = hit_length(m, body_tiles, path);
-    if (!a) return std::nullopt;
-    // lead change if our side eats every drop (a dead dragon of length L drops ceil(L/2))
-    if (b + (b + 1) / 2 + (*a + 1) / 2 - my_length <= 0) return std::nullopt;
-    return dirs;
+    return std::nullopt;
 }
 
 bool child_sure(const mapping::Map& m, int child_head, int enemy_id, int k, int now)

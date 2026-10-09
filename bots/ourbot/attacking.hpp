@@ -47,10 +47,14 @@ std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::ve
                                             int now, int my_length);
 // spec 2026-10-09-attack-enemy-drops §3: candidates the last find_attack call refused on the drops payoff.
 inline int drop_vetoes = 0;
-// #37 (spec 2026-10-04-trade-attack-37 §4): a sprint into the head of an enemy no longer than us (est_length_min
-// b <= my_length), or None. Only when an ally head is in view, every enemy tile in view is that one dragon (its
-// head among them), no sonar report is in the 7x7 box round our head, and the drops pay: with a' = hit_length,
-// b + ceil(b/2) + ceil(a'/2) - my_length > 0. TRADE_ATTACK false, head < 0, empty body, no length record: None.
+// #37 (spec 2026-10-04-trade-attack-37 §4, spec 2026-10-09-attack-near-3 §5): a sprint into the head of an enemy no
+// longer than us (est_length_min b <= my_length), or None. Candidates: every enemy head in view with a length record
+// and b <= my_length, (b, tile) descending (find_attack's order; a head listed twice is tried once). The first is
+// taken where an ally head is near_collision it, no other enemy head in view and no sonar report is near_collision it
+// (find_attack's "near": a body alone does not count, the target's own report is skipped), sprint_attack_viable finds a
+// sprint, and the drops pay: with a' = hit_length, b + ceil(b/2) + ceil(a'/2) - my_length > 0. So a second enemy
+// anywhere in view blocks it only within DROP_NEAR_STEPS of the hit, and an ally in view 4+ steps away does not enable
+// it. TRADE_ATTACK false, head < 0, empty body, no candidate taken: None.
 std::optional<std::vector<int>> find_trade(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                            int now, int my_length);
 // spec 2026-10-07-tail-attack §2: the split find_tail chose. route_mask: the sonar slots whose ray reaches the child
