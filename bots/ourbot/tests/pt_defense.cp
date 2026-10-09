@@ -1,6 +1,5 @@
 // Port of v22 tests/test_defense.py (11 tests; 11 ported, 0 not ported: see NOT_PORTED).
 #include "check.hh"
-#include "config.hpp"
 #include "certaintrap.hpp"
 #include "defense.hpp"
 #include "enemy_length.hpp"
@@ -11,7 +10,6 @@
 #include "pt_trapboard.hh"
 #include "safety.hpp"
 #include "selfbody.hpp"
-#include "stay.hpp"
 #include <map>
 #include <set>
 #include <string>
@@ -396,106 +394,6 @@ PT_TEST(defense__test_defense_ignores_a_report_walled_off_by_kelp)
     intel::board.reported = {m.idx(10, 6)};
     const int n_end = m.idx(10, 9);
     CHECK(!safety::reported_danger(m, n_end, {m.idx(10, 11), m.idx(10, 10), n_end}, NOW));
-    CHECK(defense::defend(ct, m, body, NOW) == true);
-    CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
-}
-
-// --- the stay end (spec docs/specs/2026-10-09-queen-stay.md §S4, C++ only): her head, 0 steps, SPLIT 2 ---
-
-namespace {
-const std::vector<XY> QUEEN4 = {{10, 10}, {10, 11}, {10, 12}, {10, 13}};   // head (10, 10) facing north, 1 free step
-}  // namespace
-
-// choose's is_stay key: an empty path loses every tie up to dist (it would win on len(path) and on BFS order), and
-// wins when strictly better on flag or dist.
-PT_TEST(defense__stay_choose_a_tie_goes_to_the_move)
-{
-    const mapping::Map m(16, 16);
-    CHECK(seeded_choose(m, {{2, 6, 0, ROOM, 40}, {1, 6, 1, ROOM, 40}}) == (C{1, ROOM, 40, 2}));
-    CHECK(seeded_choose(m, {{1, 6, 1, ROOM, 40}, {2, 6, 0, ROOM, 40}}, {1, 2}) == (C{1, ROOM, 40, 2}));
-    CHECK(seeded_choose(m, {{1, 6, 1, TRAPPED, 9}, {2, 6, 0, TRAPPED, 9}}) == (C{1, TRAPPED, 9, 2}));
-    // strictly better: unflagged, farther, more tiles reached in a dead end
-    CHECK(seeded_choose(m, {{1, 6, 1, ROOM, 40}, {2, 6, 0, ROOM, 40}}, {1}) == (C{2, ROOM, 40, 2}));
-    CHECK(seeded_choose(m, {{1, 2, 1, ROOM, 40}, {2, 4, 0, ROOM, 40}}, {1, 2}) == (C{2, ROOM, 40, 2}));
-    CHECK(seeded_choose(m, {{1, 6, 1, TRAPPED, 9}, {2, 6, 0, TRAPPED, 10}}) == (C{2, TRAPPED, 10, 2}));
-}
-
-// Kelp E and W of her head: N (10, 9) is her only end, and a sure length-2 head on (10, 8) reaches it (dist 1). Her
-// own tile is out of its reach (2 steps): the stay end is unflagged and ROOM, strictly better: SPLIT 2, no distress.
-PT_TEST(defense__stay_when_strictly_better_than_every_move)
-{
-    config::DEBUG = true;
-    auto [ct, m, body] = setup(QUEEN4, {{{{10, 8}, {10, 7}}, 9}}, {{10, 10, E}, {10, 10, W}}, {{9, {true, 2}}});
-    see_rest(m);
-    ct.place({{11, 11}, {12, 11}}, 7, Team::A);   // an ally next to her neck, not her head: never asked to leave
-    m.update(ct, NOW);
-    see_rest(m);
-    CHECK(defense::defend(ct, m, body, NOW) == true);
-    CHECK_EQ(ct.sent, (Strs{"SPLIT 2"}));
-    CHECK(!intel::board.distress.has_value());
-    CHECK(ct.logs.size() >= 2u);
-    if (ct.logs.size() < 2u) return;
-    const Strs last(ct.logs.end() - 2, ct.logs.end());
-    CHECK_EQ(last, (Strs{"DEFENSE " + std::to_string(NOW) + " " + std::to_string(m.idx(10, 10)) +
-                             " safe=1 trap=ROOM reached=20 dist=6 steps=0 checked=2 dead=0",
-                         "QUEEN stay " + std::to_string(NOW) + " defense 4 -"}));
-}
-
-// As above with W open: W (9, 10) is unflagged and ROOM like the stay, a tie on every key up to dist: she moves W.
-// Length 3 (no stay possible): the same move.
-PT_TEST(defense__stay_tie_with_a_move_moves)
-{
-    {
-        auto [ct, m, body] = setup(QUEEN4, {{{{10, 8}, {10, 7}}, 9}}, {{10, 10, E}}, {{9, {true, 2}}});
-        see_rest(m);
-        CHECK(defense::defend(ct, m, body, NOW) == true);
-        CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
-    }
-    fresh_board();
-    {
-        auto [ct, m, body] = setup(QUEEN3, {{{{10, 8}, {10, 7}}, 9}}, {{10, 10, E}}, {{9, {true, 2}}});
-        see_rest(m);
-        CHECK(defense::defend(ct, m, body, NOW) == true);
-        CHECK_EQ(ct.sent, (Strs{"MOVE W"}));
-    }
-}
-
-// The stay alone never makes defense act: her only moving end N (10, 9) (kelp N and E, a sure length-2 enemy head on
-// (9, 9)) is reached and certain death, so defense passes, though her own tile is not dead and staying would be ROOM:
-// W kelp, S her neck, and E (11, 10) a tile not seen this round (contrived: end_tiles never ends on one, while the
-// R0.5 mask and the room search walk it), the open board behind it.
-PT_TEST(defense__stay_every_moving_end_dead_passes)
-{
-    auto [ct, m, body] = setup(QUEEN4, {{{{9, 9}, {8, 9}}, 9}}, {{10, 9, N}, {10, 9, E}, {10, 10, W}},
-                               {{9, {true, 2}}});
-    see_rest(m);
-    m.last_seen[static_cast<std::size_t>(m.idx(11, 10))] = NOW - 1;
-    CHECK_EQ(defense::end_tiles(m, body.tiles, m.idx(10, 10), NOW, 4).size(), 1u);
-    const auto dead = certaintrap::tiles(m, NOW);
-    CHECK(dead[static_cast<std::size_t>(m.idx(10, 9))] == 1);
-    CHECK(dead[static_cast<std::size_t>(m.idx(10, 10))] == 0);
-    CHECK_EQ(std::get<0>(safety::trap_class(m, stay::body(body.tiles), NOW, checks::Room::R3, defense::POL)),
-             safety::ROOM);
-    CHECK(defense::defend(ct, m, body, NOW) == false);
-    CHECK(ct.sent.empty());
-}
-
-// The stay end joins only when staying is ROOM with allies as walls. N (10, 9): kelp W, ally 8's body on (10, 8)
-// (open to the R0.5 mask, a wall to the room search), a sure length-2 enemy head on (11, 9) reaching it: flagged, not
-// dead, a DEAD_END. Her tile: kelp E, ally 7 on W: staying is a dead end through N too. Unflagged and not dead, the
-// stay would win on the flag; it is not a candidate, so she takes N.
-PT_TEST(defense__stay_not_a_candidate_when_staying_is_a_dead_end)
-{
-    auto [ct, m, body] = setup(QUEEN4, {{{{11, 9}, {12, 9}}, 9}}, {{10, 9, W}, {10, 10, E}}, {{9, {true, 2}}});
-    ct.place({{9, 10}, {8, 10}}, 7, Team::A);
-    ct.place({{10, 7}, {10, 8}}, 8, Team::A);
-    m.update(ct, NOW);
-    see_rest(m);
-    const auto dead = certaintrap::tiles(m, NOW);
-    CHECK(dead[static_cast<std::size_t>(m.idx(10, 9))] == 0);
-    CHECK(dead[static_cast<std::size_t>(m.idx(10, 10))] == 0);
-    CHECK(std::get<0>(safety::trap_class(m, stay::body(body.tiles), NOW, checks::Room::R3, defense::POL)) !=
-          safety::ROOM);
     CHECK(defense::defend(ct, m, body, NOW) == true);
     CHECK_EQ(ct.sent, (Strs{"MOVE N"}));
 }

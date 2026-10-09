@@ -206,7 +206,7 @@ void Intel::_look(const mapping::Map& m, int now)
     }
 }
 
-void Intel::call_distress(unswbc::Controller& ct, const mapping::Map& m, int head, int now, int side)
+void Intel::call_distress(unswbc::Controller& ct, const mapping::Map& m, int head, int now)
 {
     distress.reset();
     if (head < 0) return;
@@ -223,12 +223,10 @@ void Intel::call_distress(unswbc::Controller& ct, const mapping::Map& m, int hea
         if (v != 0 && last_seen[static_cast<std::size_t>(t)] == now && ((v >> 1) & 1) == team && (v >> 5) != me)
             cands.emplace_back(v >> 5, d);
     }
-    if (side >= 0)   // the stay's call (spec 2026-10-09-queen-stay §S1): the candidate on that side, if any
-        std::erase_if(cands, [side](const std::pair<int, int>& c) { return c.second != side; });
     if (cands.empty()) return;
-    const auto& [id, at] = cands[static_cast<std::size_t>(py_mod(now, static_cast<int>(cands.size())))];
+    const auto& [id, side] = cands[static_cast<std::size_t>(py_mod(now, static_cast<int>(cands.size())))];
     const auto [qx, qy] = m.xy(head);
-    distress = DistressCall{id, at, qx, qy};
+    distress = DistressCall{id, side, qx, qy};
 }
 
 std::optional<std::tuple<int, int>> Intel::queen_xy(int now)
