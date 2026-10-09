@@ -137,7 +137,17 @@ to her may be what keeps the enemy off her, and defense's room check (R3) alread
   W (13,0) is #299's tail; with #299 removed the pocket's west exit is open. Both are checked on the bench after.
 - Unit count at `unit_limit - 1` (63): no stay (the last slot is the queen's trapped / escape split's).
 - An unsure body (any -1 tile, possible for a pseudo queen): no stay.
-- Pseudo queens run the same chain, so they stay too, with the same slot rule; their distress is tagged as today.
+- Pseudo queens (user: "also pseudo queen behaviour will also be chnaged accordingly"): they run the same chain
+  (`pseudoqueen::execute_turn` → `queen_turn::_chain(pseudo = true)` → defense and `_fallback`), so they stay with the
+  same rules: length >= 4, a known body (a pseudo queen's body can hold -1 tiles: then no stay), the non-last slot,
+  the E4 head check, the ally-removed room check. Their distress call keeps the pseudo tag (length + sender id) when
+  a side is named. Timing: a pseudo queen's id is > 1, so an ally with a lower id reads the call next round, but it
+  still acts before her next turn (ascending id order); a higher id acts on it this round.
+  Where a pseudo queen's guarantee is weaker (intel.cpp's receive rules, unchanged): the named ally drops a pseudo
+  order if it already holds a real queen's order or an earlier pseudo order this turn, and a named ally that is
+  itself a pseudo queen ignores a call from a lower-priority one (shorter, or equal length and higher id). Then the
+  square may not clear; next turn she re-checks and may stay again (2 more segments) or play as today. Not filtered
+  (she can't see the ally's inbox, and its length is not known from view).
 - The child (len 2, her old tail) may be boxed and die; it leaves pearls. No split_trapped check for it.
 - Early distress (`_early_distress`) skips split turns, so a stay turn makes exactly one distress call (fallback) or
   none (defense).
