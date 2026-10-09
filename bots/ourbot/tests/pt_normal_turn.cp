@@ -671,15 +671,16 @@ PT_TEST(normal_turn__test_does_not_attack_an_ordinary_enemy_that_is_not_longer)
 
 PT_TEST(normal_turn__test_attack_logs_drop_vetoes)
 {
-    // spec 2026-10-09-attack-enemy-drops §3: id 7 (length 4) right in front is longer, but id 9 is also in view and no
-    // ally is: 4 - 3 - 2 - 2 < 0, refused, logged; the turn goes on as with no sprint
+    // spec 2026-10-09-attack-enemy-drops §3: id 7 (length 4) right in front is longer, but id 9's head is 3 walking
+    // steps from the hit (spec 2026-10-09-attack-near-3) and no ally is near: 4 - 3 - 2 - 2 < 0, refused, logged; the
+    // turn goes on as with no sprint
     fresh();
     config::DEBUG = true;
     Setup s{make_ct(20, 20, BODY3[0]), mapping::Map(20, 20), selfbody::SelfBody()};
     auto& [ct, m, body] = s;
     ct.set_body(BODY3);
     ct.place({{10, 9}, {10, 8}, {10, 7}, {10, 6}}, 7, Team::B);
-    ct.place({{13, 12}, {13, 13}}, 9, Team::B);   // another enemy, shorter
+    ct.place({{13, 9}, {13, 10}}, 9, Team::B);   // another enemy, shorter, 3 steps from the hit (10, 9)
     m.update(ct, NOW);
     body.update(ct, m);
     enemy_length::enemies.update(ct, m);

@@ -37,9 +37,12 @@ std::optional<int> hit_length(const mapping::Map& m, const std::vector<int>& bod
 // portals: as the plain BFS treats them.
 bool near_collision(const mapping::Map& m, int from, int target, int now);
 // attacking.py:103. A sprint into the head of an enemy at least as long as us (est_length_min >= my_length), or None.
-// Spec 2026-10-09-attack-enemy-drops §2: when ATTACK_ENEMY_DROPS is on, no ally head is in view and another enemy is
-// near (an enemy_view tile of another dragon, or _report_near), the enemy side eats the drops: a candidate is taken
-// only if b - my_length - ceil(b/2) - ceil(a'/2) >= 0 (a' = hit_length), else the next one is tried.
+// Spec 2026-10-09-attack-enemy-drops §2: when ATTACK_ENEMY_DROPS is on, no ally is near and another enemy is near,
+// the enemy side eats the drops: a candidate is taken only if b - my_length - ceil(b/2) - ceil(a'/2) >= 0
+// (a' = hit_length), else the next one is tried. "Near" (spec 2026-10-09-attack-near-3 §3, §4): near_collision the
+// candidate's head tile, for an ally head (any of m.ally_heads, the queen too), another enemy's head in enemy_view (a
+// body alone does not count), or a sonar report tile (one on the target's tile, or on a tile seen this round holding
+// the target dragon, is the target itself: skipped). An ally or enemy in view but 4+ steps away does not count.
 std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::vector<int>& body_tiles, int head,
                                             int now, int my_length);
 // spec 2026-10-09-attack-enemy-drops §3: candidates the last find_attack call refused on the drops payoff.

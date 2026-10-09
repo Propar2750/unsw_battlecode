@@ -4,6 +4,7 @@
 #include "childtask.hpp"
 #include "enemy_length.hpp"
 #include "hyperparameters.hpp"
+#include "intel.hpp"
 #include "pathfinding.hpp"
 #include "pyutil.hpp"
 #include "safety.hpp"
@@ -58,16 +59,39 @@ std::optional<std::vector<int>> _sprint(const mapping::Map& m, const std::vector
     return std::nullopt;
 }
 
-// spec 2026-10-09-attack-enemy-drops §2.1: find_attack's minus-term gate. On, no ally head in view (the queen too:
-// find_trade's "friend near"), and another enemy near: a tile in view of a dragon other than the target's (a body
-// alone counts), or a sonar report in the 7x7 box round our head (it may be the target's: _report_near can't tell).
-bool _enemy_eats_drops(const mapping::Map& m, int head, int target)
+// spec 2026-10-09-attack-near-3 §3: an ally head (each tile of m.ally_heads; the queen too) is near_collision target.
+bool _ally_near(const mapping::Map& m, int target, int now)
 {
-    if (!hp::ATTACK_ENEMY_DROPS || !m.ally_heads.empty()) return false;
+    for (int a : m.ally_heads)
+        if (near_collision(m, a, target, now)) return true;
+    return false;
+}
+
+// spec 2026-10-09-attack-near-3 §3: another enemy is near_collision target: an enemy_view head of a dragon other than
+// the target's (a body alone no longer counts: its head can't be measured), or a sonar report searched from its tile.
+// A report on target, or on a tile seen this round holding the target dragon, is the target itself: skipped.
+bool _other_enemy_near(const mapping::Map& m, int target, int now)
+{
     const int id = m.occ.at(static_cast<std::size_t>(target)) >> 5;
-    for (int t : m.enemy_view)
-        if ((m.occ.at(static_cast<std::size_t>(t)) >> 5) != id) return true;
-    return safety::_report_near(m, head);
+    for (int t : m.enemy_view) {
+        const int v = m.occ.at(static_cast<std::size_t>(t));
+        if ((v & 4) && (v >> 5) != id && near_collision(m, t, target, now)) return true;
+    }
+    for (int r : intel::board.reported) {
+        if (r < 0 || r == target) continue;
+        if (m.is_enemy(r, now, 0) && (m.occ.at(static_cast<std::size_t>(r)) >> 5) == id) continue;   // the target's
+        if (near_collision(m, r, target, now)) return true;
+    }
+    return false;
+}
+
+// spec 2026-10-09-attack-enemy-drops §2.1, "near" per spec 2026-10-09-attack-near-3 §4: find_attack's minus-term
+// gate. On, no ally head near the collision tile (the queen too: find_trade's "friend near"), and another enemy head
+// or a sonar report near it.
+bool _enemy_eats_drops(const mapping::Map& m, int target, int now)
+{
+    if (!hp::ATTACK_ENEMY_DROPS || _ally_near(m, target, now)) return false;
+    return _other_enemy_near(m, target, now);
 }
 }  // namespace
 
@@ -156,7 +180,7 @@ std::optional<std::vector<int>> find_attack(const mapping::Map& m, const std::ve
     for (const auto& c : cands) {
         auto dirs = sprint_attack_viable(m, body_tiles, head, c.second, now);
         if (!dirs || dirs->empty()) continue;
-        if (!_enemy_eats_drops(m, head, c.second)) return dirs;
+        if (!_enemy_eats_drops(m, c.second, now)) return dirs;
         // spec 2026-10-09-attack-enemy-drops §2: lead change if the enemy side eats every drop
         std::vector<int> path;
         int t = head;
