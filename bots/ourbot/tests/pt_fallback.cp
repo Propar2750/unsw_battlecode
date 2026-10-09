@@ -1,10 +1,12 @@
 // Port of v22 tests/test_fallback.py (21 tests; 20 ported, 1 not ported: see NOT_PORTED).
 #include "check.hh"
+#include "enoptl.hpp"
 #include "fallback.hpp"
 #include "hyperparameters.hpp"
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
 #include "safety.hpp"
+#include <cmath>
 using namespace pt;
 
 namespace {
@@ -378,8 +380,8 @@ void dead_end(mapping::Map& m, int x, int y, int open_side)
 
 // Ties go to today's room order. Head (6, 6) facing north, 3 long. N leads into a 2-tile pocket (6, 5), (6, 4) whose
 // far edge is unseen: no trap, 1 tile counted, T3 = (3 / 3) * (1 - 1 / 20) = 0.95. E and W are open ground: 0. One
-// ally head in view and no enemy: T5 = -0.979 * 2 on every step, so all three clamp to 0. Over the tie, _pick takes
-// the first ROOM (E), not the heading's fog step.
+// ally head in view and no enemy: it no longer lowers any step (no crowd term since spec 2026-10-09-pearl-enoptl
+// Part 1), so N keeps its 0.95 and only E and W tie at 0; over that tie _pick takes the first ROOM (E).
 PT_TEST(fallback__test_enoptl_tie_at_zero_follows_the_room_order)
 {
     auto m = blank(20, 20);
@@ -392,11 +394,12 @@ PT_TEST(fallback__test_enoptl_tie_at_zero_follows_the_room_order)
     ally_head(m, 15, 15);
     safety::clear_cache();
     CHECK_EQ(fb(m, body, m.idx(6, 6), N, NORMAL), E);
+    CHECK(std::abs(enoptl::step_value(m, body, m.idx(6, 6), N, 1, NORMAL) - 0.95) <= 1e-9);
 }
 
 // A step that boxes an ally in costs friend_loss(its length) and is taken only when every other step costs more.
-// The ally head (6, 4) (its body on (6, 3), kelp E and W) has one way out, (6, 5): our N step. An enemy head far away
-// keeps the crowd even (1 vs 1, T5 0; with the ally alone in view T5 = -1.958 would cancel the box cost).
+// The ally head (6, 4) (its body on (6, 3), kelp E and W) has one way out, (6, 5): our N step. It is the only
+// dragon in view and pays the box cost in full (no crowd term since spec 2026-10-09-pearl-enoptl Part 1).
 // Open ground: N costs friend_loss(2) = 1.021, E and W 0: E (the room order over the tie). With E and W 1-tile dead
 // ends (T1 = 3 each), N (1.021) is the lowest and is taken. 3 long: no split to score.
 PT_TEST(fallback__test_enoptl_boxing_an_ally_only_when_every_other_step_is_worse)
@@ -407,7 +410,6 @@ PT_TEST(fallback__test_enoptl_boxing_an_ally_only_when_every_other_step_is_worse
     set_occ(m, m.idx(6, 3), 0, 0, 7);
     m.set_edge(m.idx(6, 4), E, 2, -1);
     m.set_edge(m.idx(6, 4), W, 2, -1);
-    enemy_head(m, 15, 15, 1, 1, 2);
     auto body = body_at(m, UP_TO_POCKET);
     const int h = m.idx(6, 6);
     CHECK_EQ(fb(m, body, h, N, NORMAL), E);

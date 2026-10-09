@@ -40,10 +40,11 @@ std::tuple<int, int> _pick(const mapping::Map& m, const std::vector<int>& body_t
 //   its length instead of a veto), T2 (an enemy shorter than us that can reach the end tile; one as long or longer
 //   costs 0), T1 / T3 (trap, room) replace them.
 // Behaviour: in open ground every step scores 0 and the dragon moves as _pick would (heading first, ROOM first).
-// A step that boxes in an ally is taken only when every other step costs more (e.g. a certain trap, T1 = L). With
-// more allies than enemies in view, T5 often brings every step to 0: the room order decides and SPLIT never fires
-// (nothing is below 0). An unknown portal exit scores L/3 (room 0) + 0.093 L (crossing), plus T4 / T5: it beats a trap
-// (L) but loses to a roomy step. Body empty: every step scores 0, the first dir, no split.
+// A step that boxes in an ally is taken only when every other step costs more (e.g. a certain trap, T1 = L). Allies
+// in view no longer lower any step's value (ENOPTL has no crowd term since spec 2026-10-09-pearl-enoptl Part 1), so a
+// crowded area scores like any other: the lowest real value wins, and SPLIT fires when the L - 2 split is strictly
+// lower. An unknown portal exit scores L/3 (room 0) + 0.093 L (crossing), plus T4: it beats a trap (L) but loses to
+// a roomy step. Body empty: every step scores 0, the first dir, no split.
 int fallback_dir(const mapping::Map& m, const std::vector<int>& body_tiles, int head, int now, int heading,
                  bool avoid_heads, const policy::Policy& pol);
 // fallback.py:99. (answer, code). The queen's path only (fallback_dir).

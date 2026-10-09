@@ -580,10 +580,10 @@ PT_TEST(friendly_check__test_fallback_prefers_an_unflagged_step)
     auto m = board();
     cornered(m);
     auto body = ours(m, SOUTH);
-    // ENOPTL (spec 2026-10-09-enoptl-fallback §2b): N (first in order) boxes the ally in and pays T4 =
-    // friend_loss(2) = 1.021 in full: the boxed ally is left out of the crowd count, so N's end state sees 0 allies
-    // vs 0 enemies (no T5). E and W don't box it: 1 ally > 0 enemies, T5 = -0.979 * 2 clamps their small room
-    // terms (0.133, 0.4) to 0. E wins the tie at 0 (room order).
+    // ENOPTL (spec 2026-10-09-enoptl-fallback; no crowd term since spec 2026-10-09-pearl-enoptl Part 1): N (first
+    // in order) boxes the ally in and pays T4 = friend_loss(2) = 1.021. E and W don't box it and pay only their
+    // small room terms, E 0.133 and W 0.4: E is the lowest. The split L - 2 = 2 scores 0.333 (T3 0.233 + 0.1), not
+    // below 0.133: no split.
     CHECK_EQ(fb(m, body), E);
     CHECK_EQ(fb(m, body, false), E);
     CHECK_EQ(fb(m, body, true, QUEEN), N);   // the queen: today's answer
@@ -600,9 +600,9 @@ PT_TEST(friendly_check__test_fallback_takes_the_flagged_step_when_it_is_the_only
     kelp(m, 5, 7, E);
     kelp(m, 5, 7, W);
     auto body = ours(m, SOUTH);
-    // ENOPTL (§2b), was N: T4 against the split. N, the only legal step, pays T4 = 1.021 (the boxed ally is out of the
-    // crowd count). The split L - 2 = 2 boxes nobody in: both 2-long halves see 1 ally > 0 enemies, T5 = -0.979
-    // clamps each (T3 0.233, 0) to 0, so the split scores 0 < 1.021: SPLIT. Not allowed to split: N, still taken.
+    // ENOPTL, was N: T4 against the split. N, the only legal step, pays T4 = 1.021 (E and W are kelp: T1 = 4). The
+    // split L - 2 = 2 boxes nobody in: the halves score T3 0.233 and 0, 0.233 < 1.021: SPLIT. Not allowed to split:
+    // N, still taken.
     CHECK_EQ(fb(m, body), fallback::SPLIT);
     CHECK_EQ(fb(m, body, false), N);
 }
@@ -616,9 +616,9 @@ PT_TEST(friendly_check__test_fallback_takes_a_flagged_room_step_over_unflagged_d
     for (int d : {N, W, S}) kelp(m, 4, 7, d);
     auto body = ours(m, SOUTH);
     CHECK_EQ(safety::safe_check(m, body, {m.idx(6, 7)}, NOW, false, checks::Room::R1, NORMAL), safety::DEAD_END);
-    // ENOPTL (§2b), was N: T4 against the split. N pays T4 = 1.021; E and W are certain traps (T1 = 4, with T5 -1.958:
-    // 2.042). The split boxes nobody in and both halves clamp to 0 (T5 -0.979 each): 0 < 1.021, SPLIT. Not allowed
-    // to split: N (1.021 < 2.042), the flagged room step over the dead ends.
+    // ENOPTL, was N: T4 against the split. N pays T4 = 1.021; E and W are certain traps (T1 = 4). The split boxes
+    // nobody in and scores 0.233 (the halves' T3 0.233 + 0) < 1.021: SPLIT. Not allowed to split: N (1.021 < 4), the
+    // flagged room step over the dead ends.
     CHECK_EQ(fb(m, body), fallback::SPLIT);
     CHECK_EQ(fb(m, body, false), N);
 }
@@ -634,7 +634,7 @@ PT_TEST(friendly_check__test_fallback_never_turns_a_room_step_into_a_split_becau
     enemy_length::enemies.table.set(10, {NOW, true, 2});
     auto body = ours(m, SOUTH);
     // ENOPTL, was N (unflagged E, W were both in reach: not SPLIT): T4 on N against the split. N boxes the ally in:
-    // T4 = 1.021 (1 ally vs 2 enemies: T5 0). E and W are next to a sure 2-long head: T2 = 4 - 2 = 2, plus T3 0.333 /
-    // 0.533. The split L - 2 = 2 scores 0.433 (two 2-long halves, T3 0.233 + 0.2), strictly lower than 1.021: SPLIT.
+    // T4 = 1.021. E and W are next to a sure 2-long head: T2 = 4 - 2 = 2, plus T3 0.333 / 0.533. The split L - 2 = 2
+    // scores 0.433 (two 2-long halves, T3 0.233 + 0.2), strictly lower than 1.021: SPLIT.
     CHECK_EQ(fb(m, body), fallback::SPLIT);
 }
