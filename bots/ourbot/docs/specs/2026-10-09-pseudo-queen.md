@@ -28,6 +28,7 @@ Answers to the follow-up questions:
 - Pockets: "the pocket check could be valid for pseudo queens" → option **b**: a pseudo queen may start new POCKET
   routes (the real queen may not), with the pocket follow-through.
 - "start implemtation and push a new bot on unsw".
+- Sprint: "for pseudo queens, unlike queens, allow them to sprint like normal snakes".
 
 ## 1. Who is a pseudo queen
 
@@ -115,6 +116,17 @@ ring.
   `portalprobe::probe.read` / `send` on a pseudo turn. (It never crosses portals, and a probe would replace its
   distress word.)
 - How other dragons treat the real queen: unchanged.
+
+## 4b. Sprint bubble
+
+A pseudo queen sprints like a normal dragon: in `movement::plan_turn` (the only reader of `Policy::sprint_radius`),
+`r = (pseudoqueen::active && &pol == &policy::QUEEN) ? policy::NORMAL.sprint_radius : pol.sprint_radius`, so its
+sprint has no bubble (`r` = VISION_RADIUS), as a normal dragon's. Everything else in its sprints stays the queen's: no
+portals (`cross_portals` false, the seen-exit rule), the queen's check levels at stage B (E4 F0 R3 / `no_room`), and the
+`free_steps` cap. No third Policy object (every `&pol == &policy::QUEEN` identity check relies on there being two).
+
+Edge cases: the real queen's process never has `active` set, so her bubble (QUEEN_SPRINT_RADIUS) is unchanged. A pseudo
+queen that drops to 30 or less is a normal dragon from its next turn anyway (NORMAL policy, no bubble).
 
 ## 5. Routes: `allow_pocket`
 
