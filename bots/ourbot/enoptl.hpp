@@ -1,8 +1,10 @@
 // ENOPTL, the expected number of pearls to lose: a score for one end state of a move or a split. Spec
-// docs/specs/2026-10-09-enoptl.md (round 3 answers are the latest decisions). Its one caller is a normal dragon's
-// fallback (fallback::fallback_dir, spec 2026-10-09-enoptl-fallback): step_value per direction, split_value for the
-// L - 2 split. Read-only: it writes no state (the room search fills safety's per-turn cache, as every room check
-// does; split_value leaves every cache as it found it).
+// docs/specs/2026-10-09-enoptl.md (round 3 answers are the latest decisions). Callers: a normal dragon's fallback
+// (fallback::fallback_dir, spec 2026-10-09-enoptl-fallback): step_value per direction, split_value for the L - 2
+// split; a normal dragon's nearest pearl (pearls::find_nearest_pearl, spec 2026-10-09-pearl-enoptl §Part 2): value
+// of this turn's stop and of the path's end; heurexplore (off, hp::HEXPLORE false). Read-only: it writes no state
+// (the room search fills safety's per-turn cache, as every room check does; split_value leaves every cache as it
+// found it).
 //
 // An end state is our body at the end of the turn, tail first, head last (as checks::checks' `after`), and L = its
 // size (every entry, -1 ones included: a -1 is a segment whose tile we don't know, but it still counts). The head

@@ -4,12 +4,15 @@
 #include "pt_fake.hh"
 #include "pt_trapboard.hh"
 #include "checks.hpp"
+#include "config.hpp"
+#include "hyperparameters.hpp"
 #include "movement.hpp"
 #include "pearls.hpp"
 #include "pathfinding.hpp"
 #include "policy.hpp"
 #include "safety.hpp"
 #include <set>
+#include <string>
 #include <vector>
 using namespace pt;
 
@@ -271,13 +274,25 @@ PT_TEST(pearls__test_enemy_pocket_pearl_is_skipped)
     CHECK_EQ(std::get<0>(*got), m.idx(1, 6));
 }
 
+// Spec 2026-10-09-pearl-enoptl: no fog rule any more, ENOPTL decides by length. The corridor pearl (8, 5) ends with
+// 1 tile of room reached ((9, 5); its E side unseen): T3 = (L / 3) * (1 - 1 / 20). A 3-long dragon (L 4 there) pays
+// 1.267 (this turn's stop 0.85): taken, the nearer one. A 7-long one (L 8) pays 2.533: vetoed, and the room pearl
+// (5, 9) is taken (was: the room pearl at every length, the fog candidate never taken while a ROOM one followed).
 PT_TEST(pearls__test_prefers_farther_room_pearl_over_nearer_unknown)
 {
     mapping::Map m = room_and_corridor();
-    put_pearl(m, 8, 5);   // 3 away, only exit is unseen
+    const int fog = put_pearl(m, 8, 5);   // 3 away, only exit is unseen
     put_pearl(m, 5, 9);   // 4 away, in the seen room
     First got = find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}}));
-    CHECK_EQ(got, F(m.idx(5, 9), 4, S));
+    CHECK_EQ(got, F(fog, 3, E));
+    CHECK(pearls::veto.size() == 0u);
+    fresh_board();
+    mapping::Map l = room_and_corridor();
+    put_pearl(l, 8, 5);
+    put_pearl(l, 5, 9);
+    got = find_nearest_pearl(l, l.idx(5, 5), 1, body_at(l, {{0, 4}, {0, 5}, {1, 5}, {2, 5}, {3, 5}, {4, 5}, {5, 5}}));
+    CHECK_EQ(got, F(l.idx(5, 9), 4, S));
+    CHECK(pearls::veto.contains(l.idx(8, 5)) && pearls::veto.get(l.idx(8, 5)) == 1 + hp::PEARL_VETO_ROUNDS);
 }
 
 PT_TEST(pearls__test_takes_unknown_pearl_when_first_step_is_room)
@@ -288,23 +303,33 @@ PT_TEST(pearls__test_takes_unknown_pearl_when_first_step_is_room)
     CHECK_EQ(got, F(m.idx(8, 5), 5, E));
 }
 
-PT_TEST(pearls__test_unknown_pearl_refused_when_first_step_enters_unseen_corridor)
+// Spec 2026-10-09-pearl-enoptl (was: refused, the first step's room is fog): one step east puts the head in the
+// corridor whose only way on is unseen, but no first-step room rule is left. A 3-long dragon's stop (6, 5) scores
+// 0.85 and the end 1.267 (T3 alone): taken.
+PT_TEST(pearls__test_unknown_pearl_via_unseen_corridor_taken_by_a_short_dragon)
 {
     mapping::Map m = room_and_corridor();
     put_pearl(m, 8, 5);
-    // one step east puts the head in the corridor: the only way on is unseen
-    CHECK(find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}})) == std::nullopt);
+    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}})), F(m.idx(8, 5), 3, E));
 }
 
-PT_TEST(pearls__test_unknown_pearl_one_step_away_is_never_taken)
+// Spec 2026-10-09-pearl-enoptl (was: never taken, the eat leaves no known room). The only step is the eat itself:
+// this turn's stop is the end, one state scored once (now = end = 1.267, T3 with 1 tile reached, L 4): taken.
+PT_TEST(pearls__test_unknown_pearl_one_step_away_scores_one_state)
 {
+    config::DEBUG = true;
     mapping::Map m = room_and_corridor();
     put_pearl(m, 8, 5);
-    // the only step is the eat itself, which leaves no known room
-    CHECK(find_nearest_pearl(m, m.idx(7, 5), 1, body_at(m, {{5, 5}, {6, 5}, {7, 5}})) == std::nullopt);
+    CHECK_EQ(find_nearest_pearl(m, m.idx(7, 5), 1, body_at(m, {{5, 5}, {6, 5}, {7, 5}})), F(m.idx(8, 5), 1, E));
+    const std::vector<PyLogLine> want{{std::string("PEARL enoptl"), 1, std::string("8,5"), std::string("now=1.267"),
+                                       std::string("end=1.267"), std::string("take")}};
+    CHECK(checks::log == want);
+    checks::log.clear();
 }
 
-// 1-wide corridor north from (6, 7) to (6, 0); (6, 0)'s sides and top unseen.
+// 1-wide corridor north from (6, 7) to (6, 0); (6, 0)'s sides and top unseen. Spec 2026-10-09-pearl-enoptl (was:
+// refused at every length, the end is fog): ENOPTL prices the end by the tiles its room search reaches (2: T3 =
+// (L / 3) * 0.9). A 3-long dragon (L 4 at the pearl) pays 1.2, its stop 0.7: taken.
 PT_TEST(pearls__test_dilemma_style_corridor_end_just_out_of_view)
 {
     mapping::Map m = blank();
@@ -315,7 +340,7 @@ PT_TEST(pearls__test_dilemma_style_corridor_end_just_out_of_view)
     carve(m, open, {{6, 0, N}, {6, 0, E}, {6, 0, W}});
     put_pearl(m, 6, 2);
     std::vector<int> body = body_at(m, {{6, 9}, {6, 8}, {6, 7}});   // heading north into the corridor
-    CHECK(find_nearest_pearl(m, m.idx(6, 7), 1, body) == std::nullopt);
+    CHECK_EQ(find_nearest_pearl(m, m.idx(6, 7), 1, body), F(m.idx(6, 2), 5, N));
 }
 
 // --- enemy heads: the first step never goes where one would sprint into us ---
@@ -325,9 +350,18 @@ PT_TEST(pearls__test_first_step_next_to_enemy_head_goes_round)
     // replay botv1-vs-claudebot13 big_empty round 142: S was next to the enemy head, W reaches the same pearl
     mapping::Map m = make();
     std::vector<int> body = long_body(m);
-    put_pearl(m, 4, 2);   // W then N, or N then W
+    const int p = put_pearl(m, 4, 2);   // W then N, or N then W
     enemy_head(m, 5, 1);   // next to (5, 2), our N step; 2 long, shorter than our 8
-    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 3), 1, body), F(m.idx(4, 2), 2, W));
+    // The candidate search still leaves the N step out (first_step_avoid): with nothing refused the path goes round.
+    hp::PEARL_ENOPTL_MAX = 1e9;
+    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 3), 1, body), F(p, 2, W));
+    // Spec 2026-10-09-pearl-enoptl (was: taken by W): the end (4, 2) is 2 steps from the 2-long unsure head (req 3,
+    // add 1): T2 = (9 - 3) * 2/3 = 4 >= 2, vetoed.
+    hp::PEARL_ENOPTL_MAX = 2.0;
+    pathfinding::clear_cache();
+    safety::clear_cache();
+    CHECK(find_nearest_pearl(m, m.idx(5, 3), 1, body) == std::nullopt);
+    CHECK(pearls::veto.contains(p) && pearls::veto.get(p) == 1 + hp::PEARL_VETO_ROUNDS);
 }
 
 PT_TEST(pearls__test_same_board_without_enemy_takes_bfs_order)
@@ -342,9 +376,17 @@ PT_TEST(pearls__test_pearl_on_the_dangerous_tile_is_not_a_first_step)
 {
     mapping::Map m = make();
     std::vector<int> body = long_body(m);
-    put_pearl(m, 5, 2);   // one step N, next to the enemy head
+    const int p = put_pearl(m, 5, 2);   // one step N, next to the enemy head
     enemy_head(m, 5, 1);
-    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 3), 1, body), F(m.idx(5, 2), 3, E));   // round by E, N, W
+    hp::PEARL_ENOPTL_MAX = 1e9;   // the candidate search alone: round by E, N, W
+    CHECK_EQ(find_nearest_pearl(m, m.idx(5, 3), 1, body), F(p, 3, E));
+    // Spec 2026-10-09-pearl-enoptl (was: taken round by E, N, W): the end sits next to the 2-long unsure head (req 2,
+    // add 0): T2 = 9 - 2 = 7, vetoed.
+    hp::PEARL_ENOPTL_MAX = 2.0;
+    pathfinding::clear_cache();
+    safety::clear_cache();
+    CHECK(find_nearest_pearl(m, m.idx(5, 3), 1, body) == std::nullopt);
+    CHECK(pearls::veto.contains(p));
 }
 
 PT_TEST(pearls__test_enemy_head_not_shorter_than_us_is_ignored)
@@ -462,13 +504,15 @@ PT_TEST(pearls__41_turn_out_param_only_written_on_success)
         CHECK(pearls::find_remembered_pearl(m, m.idx(5, 5), 1, body, policy::NORMAL, &plan) == std::nullopt);
         CHECK_EQ(plan.steps, preset.steps);
     }
-    {   // the fogged candidate gets a turn plan, then its first step is not ROOM: refused after the loop
+    {   // the candidate gets a turn plan, then ENOPTL refuses it (a certain trap, vetoed): plan untouched (the fog
+        // fallback this block tested is gone, spec 2026-10-09-pearl-enoptl)
         fresh_board();
-        mapping::Map m = room_and_corridor();
-        put_pearl(m, 8, 5);
+        mapping::Map m = make();
+        kelp_pocket(m);
+        put_pearl(m, 6, 2);
         movement::TurnPlan plan = preset;
-        CHECK(pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}}), policy::NORMAL,
-                                         &plan) == std::nullopt);
+        CHECK(pearls::find_nearest_pearl(m, m.idx(6, 6), 1, body_at(m, UP_TO_POCKET), policy::NORMAL, &plan)
+              == std::nullopt);
         CHECK_EQ(plan.steps, preset.steps);
     }
     {   // the only candidate's turn plan is empty: its first step (5,4) is not in view this round
@@ -481,9 +525,9 @@ PT_TEST(pearls__41_turn_out_param_only_written_on_success)
         CHECK(pearls::find_nearest_pearl(m, m.idx(5, 5), 1, body, policy::NORMAL, &plan) == std::nullopt);
         CHECK_EQ(plan.steps, preset.steps);
     }
-    {   // the fog fallback needs a turn plan too (spec §0 ⚑10). The board of
+    {   // an empty stage-A plan skips the candidate (spec 2026-10-09-pearl-enoptl step 3). The board of
         // pearls__test_takes_unknown_pearl_when_first_step_is_room, which takes (8,5); with its first step (4,5) out
-        // of view this round it has no plan, so it is not the fallback.
+        // of view this round it has no plan: skipped, no veto.
         fresh_board();
         mapping::Map m = room_and_corridor();
         put_pearl(m, 8, 5);
@@ -492,8 +536,10 @@ PT_TEST(pearls__41_turn_out_param_only_written_on_success)
         CHECK(pearls::find_nearest_pearl(m, m.idx(3, 5), 1, body_at(m, {{1, 5}, {2, 5}, {3, 5}}), policy::NORMAL,
                                          &plan) == std::nullopt);
         CHECK_EQ(plan.steps, preset.steps);
+        CHECK(!pearls::veto.contains(m.idx(8, 5)));
     }
-    {   // a pearl: the plan is this turn's prefix of the returned path, exactly plan_turn's (full(NORMAL) = E1 F1 R1)
+    {   // a pearl: the plan is this turn's prefix of the returned path, exactly plan_turn's with checks::none() (a
+        // normal dragon's nearest search runs stage A only, spec 2026-10-09-pearl-enoptl step 3)
         fresh_board();
         mapping::Map m = make();
         auto body = body_at(m, LONG5);   // 2 free steps
@@ -508,7 +554,7 @@ PT_TEST(pearls__41_turn_out_param_only_written_on_success)
         CHECK_EQ(plan.steps, std::vector<int>(path.begin(), path.begin() + 2));
         CHECK_EQ(plan.next_dir, path[2]);
         const movement::TurnPlan want =
-            movement::plan_turn(m, body, head, path, 1, std::set<int>{p}, checks::full(policy::NORMAL), policy::NORMAL);
+            movement::plan_turn(m, body, head, path, 1, std::set<int>{p}, checks::none(), policy::NORMAL);
         CHECK(plan.steps == want.steps && plan.next_dir == want.next_dir && plan.failed == want.failed);
     }
     {   // the remembered search hands its plan back too
@@ -522,16 +568,19 @@ PT_TEST(pearls__41_turn_out_param_only_written_on_success)
     }
 }
 
-PT_TEST(pearls__41_nearest_pearl_turn_end_has_room_now)
+PT_TEST(pearls__41_turn_end_has_room_now)
 {
     hp::ROOM_TILES = 40;         // spec 2026-10-08-room20-queen-sprint2: this board is built for the old 40-tile
     hp::QUEEN_ROOM_TILES = 40;   // goal (both 20 now); pinned so the test still checks the same mechanism
-    // S7: a normal dragon's pearl sprint now ends the turn only where it has room (E1 F1 R1; it had no room check).
     // 12 x 12: a 3 x 3 room (2..4, 3..5) whose only openings are (2,5)-(2,6) and (4,5)-(4,6) ((3,5) S is kelp); our
     // body lies along y=6, tail (10,6), head (3,6), length 8 (2 free steps); the open rows 7-11 below. The pearl (4,3)
     // is W, N, N, N, E, E. The whole path's end state has room ((4,6), then (5,6) free behind us: the trail). This
     // turn's 2 steps W, N end in the room while (4,6) is still ours: a dead end. The 1-step end (2,6) has room (the
-    // rows below), so the plan is W alone (the sprint used to send W, N).
+    // rows below).
+    // The nearest search (spec 2026-10-09-pearl-enoptl; was S7: the plan W alone, the pearl taken): stage A only, so
+    // the plan would be W, N, and ENOPTL judges both states by tiles reached against the 40-tile goal: this turn's stop
+    // 2.133, the end 2.55 (L 9, 6 tiles: its ROOM comes from the trail rule, which stops the count early) >= 2:
+    // vetoed, no plan.
     mapping::Map m = blank();
     std::vector<XY> open;
     for (int x = 2; x <= 4; ++x)
@@ -552,14 +601,13 @@ PT_TEST(pearls__41_nearest_pearl_turn_end_has_room_now)
     CHECK_EQ(room({{5, 6}, {4, 6}, {3, 6}, {2, 6}, {2, 5}, {2, 4}, {2, 3}, {3, 3}, {4, 3}}), safety::ROOM);   // path
     movement::TurnPlan plan;
     auto got = pearls::find_nearest_pearl(m, head, 1, body, policy::NORMAL, &plan);
-    CHECK(got.has_value() && std::get<0>(*got) == p && std::get<1>(*got) == 6);
-    if (got) CHECK_EQ(std::get<2>(*got), (std::vector<int>{W, N, N, N, E, E}));
-    CHECK_EQ(plan.steps, std::vector<int>{W});
-    CHECK_EQ(plan.next_dir, N);
-    CHECK(pearls::veto.size() == 0u);
-    // The remembered search's plan has the room check too. 20 x 20: the same room, deeper (2..4, 4..11), above our body
-    // along y=12 (tail (10,12), head (3,12)), the open rows 13-19 below. The pearl (2,4) is 9 steps, W then N: this
-    // turn's 2-step end (2,11) is a dead end ((4,12) is still ours), the 1-step end (2,12) has room.
+    CHECK(got == std::nullopt);
+    CHECK(plan.steps.empty());
+    CHECK(pearls::veto.contains(p) && pearls::veto.get(p) == 1 + hp::PEARL_VETO_ROUNDS);
+    // S7 stays in the remembered search: its plan has the room check (E1 F1 R1). 20 x 20: the same room, deeper
+    // (2..4, 4..11), above our body along y=12 (tail (10,12), head (3,12)), the open rows 13-19 below. The pearl (2,4)
+    // is 9 steps, W then N: this turn's 2-step end (2,11) is a dead end ((4,12) is still ours), the 1-step end (2,12)
+    // has room: the plan is W alone.
     fresh_board();
     mapping::Map r = blank(20, 20);
     std::vector<XY> ropen;

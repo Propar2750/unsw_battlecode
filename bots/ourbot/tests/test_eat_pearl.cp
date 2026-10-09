@@ -145,11 +145,16 @@ PT_TEST(eat_pearl__fallback_step_onto_a_pearl_is_not_room)
 
 // --- find_nearest_pearl counts every pearl on the path ---
 
-PT_TEST(eat_pearl__nearest_pearl_path_through_a_claimed_pearl_is_vetoed)
+PT_TEST(eat_pearl__nearest_pearl_path_through_a_claimed_pearl_grows_the_end_body)
 {
     // ring(2, 2, 4) with a 9-long body r[0..8], head r[8] = (3, 5); free r[9] = (2, 5), r[10] = (2, 4), r[11]. The
     // target (2, 4) is 2 steps W, N, through (2, 5). Eating one pearl leaves 2 free tiles (ROOM, the trail); eating
     // both leaves 1 (DEAD_END).
+    // Spec 2026-10-09-pearl-enoptl (was: through the claimed pearl vetoed, without it taken): ENOPTL still grows the
+    // end body by every pearl on the path (#45: L 11 vs 10), but T3 counts the tiles the room search reached, and on
+    // this ring the DEAD_END search runs to exhaustion (11 tiles: no certain trap, our body follows its tail round)
+    // while the ROOM one stops at the trail after 3: L 11 pays (11/3) * (1 - 11/20) = 1.65, taken; L 10 pays
+    // (10/3) * (1 - 3/20) = 2.833, vetoed. The plan reaches the target this turn: one state.
     const int now = 1;
     for (bool skipped : {true, false}) {
         pt::reset();
@@ -166,11 +171,11 @@ PT_TEST(eat_pearl__nearest_pearl_path_through_a_claimed_pearl_is_vetoed)
         }
         const pearls::PearlResult res = pearls::find_nearest_pearl(m, head, now, body, policy::NORMAL);
         if (skipped) {
-            CHECK(res == std::nullopt);
-            CHECK(pearls::veto.contains(target) && pearls::veto.get(target) == now + hp::PEARL_VETO_ROUNDS);
-        } else {
             CHECK(res == std::make_optional(std::make_tuple(target, 2, std::vector<int>{W, N})));
             CHECK(!pearls::veto.contains(target));
+        } else {
+            CHECK(res == std::nullopt);
+            CHECK(pearls::veto.contains(target) && pearls::veto.get(target) == now + hp::PEARL_VETO_ROUNDS);
         }
     }
 }

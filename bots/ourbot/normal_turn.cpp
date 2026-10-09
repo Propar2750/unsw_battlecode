@@ -216,12 +216,13 @@ std::string execute_turn(unswbc::Controller& ct, const mapping::Map& m, const se
             if (_send_route(ct, now, r)) return "route";
         }
         // routes::no_pearl: the plan just run found no candidate, so find_nearest_pearl would return None
-        movement::TurnPlan plan;   // the pearl's (E1 F1 R1, S7) or explore's (E1 F1 R1, S8) turn plan: set only with a
-                                   // result, never empty then
+        // the nearest pearl's (stage A only, judged by ENOPTL: spec 2026-10-09-pearl-enoptl), the remembered pearl's
+        // (E1 F1 R1, S7) or explore's (E1 F1 R1, S8) turn plan: set only with a result, never empty then
+        movement::TurnPlan plan;
         pearls::PearlResult t;
         if (!(hp::ROUTES && routes::no_pearl)) t = pearls::find_nearest_pearl(m, head, now, tiles, POL, &plan);
         if (!t.has_value()) t = pearls::find_remembered_pearl(m, head, now, tiles, POL, &plan);
-        if (config::DEBUG) checks::flush_log();   // RERANK pearl / remembered (spec 2026-10-06-sprint-checks-41 §11)
+        if (config::DEBUG) checks::flush_log();   // PEARL enoptl / RERANK remembered (spec 2026-10-09-pearl-enoptl)
         if (t.has_value()) {
             movement::sprint(ct, plan, now);
             _claim(std::get<0>(*t));

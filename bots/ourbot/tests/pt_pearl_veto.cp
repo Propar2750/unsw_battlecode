@@ -174,6 +174,9 @@ PT_TEST(pearl_veto__test_veto_expiry_is_overwritten_while_still_no_way_back)
     std::vector<int> body = body_at(m, UP_TO_POCKET);
     CHECK(near(m, m.idx(6, 6), 1, body) == std::nullopt);
     CHECK_EQ(veto_map(), (Veto{{trap, 1 + R()}}));
+    // the board seen again in round 5 (spec 2026-10-09-pearl-enoptl: a normal dragon's candidate needs a stage-A
+    // plan before it is scored, and stage A walks only tiles seen this round; the old search vetoed without one)
+    m.last_seen.assign(m.last_seen.size(), 5);
     CHECK(near(m, m.idx(6, 6), 5, body) == std::nullopt);
     CHECK_EQ(veto_map(), (Veto{{trap, 5 + R()}}));
 }
@@ -188,19 +191,22 @@ PT_TEST(pearl_veto__test_candidates_after_the_first_room_are_not_judged)
     CHECK_EQ(veto_map(), (Veto{}));
 }
 
+// Spec 2026-10-09-pearl-enoptl (was: the room pearl (5, 9) taken over the fog one): a 3-long dragon takes the fog
+// candidate itself (stop 0.85, end 1.267: T3 with 1 tile reached), and nothing is vetoed.
 PT_TEST(pearl_veto__test_unknown_no_path_candidate_is_not_vetoed)
 {
     mapping::Map m = room_and_corridor();
-    put_pearl(m, 8, 5);   // 3 away, only exit unseen: UNCERTAIN_DEAD_END
-    const int room = put_pearl(m, 5, 9);   // 4 away, in the seen room
+    const int fog = put_pearl(m, 8, 5);   // 3 away, only exit unseen: UNCERTAIN_DEAD_END
+    put_pearl(m, 5, 9);                   // 4 away, in the seen room
     auto got = near(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}}));
-    CHECK_EQ(idx_of(got), room);
+    CHECK_EQ(idx_of(got), fog);
     CHECK_EQ(veto_map(), (Veto{}));
 }
 
 PT_TEST(pearl_veto__test_unknown_first_step_check_never_vetoes)
 {
-    // taken by its first step, and refused by its first step: neither writes the veto
+    // taken by its first step, and (spec 2026-10-09-pearl-enoptl; was refused by its first step) taken past a fog
+    // first step by ENOPTL (stop 0.85, end 1.267): neither writes the veto
     {
         mapping::Map m = room_and_corridor();
         put_pearl(m, 8, 5);
@@ -211,7 +217,7 @@ PT_TEST(pearl_veto__test_unknown_first_step_check_never_vetoes)
     {
         mapping::Map m = room_and_corridor();
         put_pearl(m, 8, 5);
-        CHECK(near(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}})) == std::nullopt);
+        CHECK_EQ(idx_of(near(m, m.idx(5, 5), 1, body_at(m, {{3, 5}, {4, 5}, {5, 5}}))), m.idx(8, 5));
         CHECK_EQ(veto_map(), (Veto{}));
     }
 }
@@ -537,10 +543,11 @@ PT_TEST(pearls__41_skipped_first_step_keeps_the_whole_path_veto)
 
 PT_TEST(pearls__41_turn_check_failure_skips_without_veto)
 {
-    // A candidate whose turn plan is empty is skipped this turn, not vetoed, and the next one is taken (spec §6.2).
-    // A pearl's plan can only be empty when stage A takes no step: its last end tried is k = 1, the BFS's first step,
-    // which first_step_avoid (enemy, friendly) and the first-step room rule have already passed with the same checks.
-    // Here the nearer pearl's first step (5,4) is not in view this round.
+    // A candidate whose turn plan is empty is skipped this turn, not vetoed, and the next one is taken (spec §6.2;
+    // spec 2026-10-09-pearl-enoptl step 3 for a normal dragon's nearest search, whose plan is stage A only). The plan
+    // can only be empty when stage A takes no step (or pacing refuses every end). Here the nearer pearl's first step
+    // (5,4) is not in view this round. DEBUG: no line for the skipped one (it is not scored), one PEARL enoptl line
+    // for the one taken (was a "RERANK pearl ... no_step" line).
     config::DEBUG = true;
     mapping::Map m = see_all(blank());
     auto body = body_at(m, SOUTH_TAIL);
@@ -553,9 +560,9 @@ PT_TEST(pearls__41_turn_check_failure_skips_without_veto)
     CHECK_EQ(plan.steps, std::vector<int>{E});
     CHECK_EQ(veto_map(), Veto{});
     CHECK(!pearls::veto.contains(nearer));
-    const std::vector<PyLogLine> rerank{
-        {std::string("RERANK pearl"), 1, std::string("5,3"), std::string("no_step")}};
-    CHECK(checks::log == rerank);
+    const std::vector<PyLogLine> scored{{std::string("PEARL enoptl"), 1, std::string("8,5"), std::string("now=0.000"),
+                                         std::string("end=0.000"), std::string("take")}};
+    CHECK(checks::log == scored);
     // The remembered search the same: (16,5) 11 E is skipped (its first step (6,5) is out of view this round), not
     // vetoed, and (5,23) 12 N is taken.
     checks::log.clear();
@@ -573,8 +580,11 @@ PT_TEST(pearls__41_turn_check_failure_skips_without_veto)
             {std::string("RERANK remembered"), 10, std::string("16,5"), std::string("no_step")}};
         CHECK(checks::log == remembered_rerank);
     }
-    // A length-1 enemy head next to this turn's end alone only shortens the sprint: E1 flags the 2-step end (5,3)
-    // (the head (6,3) reaches its 4 sides), not the 1-step end (5,4), so the nearer pearl is taken with 1 step.
+    // A length-1 enemy head next to this turn's end alone: E1 flags the 2-step end (5,3) (the head (6,3) reaches its
+    // 4 sides), not the 1-step end (5,4). Spec 2026-10-09-pearl-enoptl (was: taken with 1 step, E1 shortening the
+    // sprint): no E1 in the nearest search; stage A sends N, N, and the stop (5,3) is next to the unsure 1-long head
+    // (req 2, add 1, est 2): now_v = (5 - 2) * 2/3 = 2.000 >= 2; the end (5,2) (L 6, req 3, add 2) costs 1: only this
+    // turn's stop fails, so the pearl is skipped this turn with no veto.
     checks::log.clear();
     fresh_board();
     mapping::Map e = see_all(blank());
@@ -588,9 +598,12 @@ PT_TEST(pearls__41_turn_check_failure_skips_without_veto)
     CHECK(safety::enemy_check(e, e.idx(5, 3), 1, tiles(e, XYs{{5, 8}, {5, 7}, {5, 6}, {5, 5}, {5, 4}}),
                               checks::Enemy::E1));
     CHECK(!safety::enemy_check(e, e.idx(5, 4), 1, lbody, checks::Enemy::E1));
+    plan = movement::TurnPlan{};
     got = pearls::find_nearest_pearl(e, e.idx(5, 5), 1, lbody, policy::NORMAL, &plan);
-    CHECK_EQ(idx_of(got), p);
-    CHECK_EQ(plan.steps, std::vector<int>{N});
-    CHECK_EQ(plan.next_dir, N);
-    CHECK(checks::log.empty());
+    CHECK(got == std::nullopt);
+    CHECK(plan.steps.empty());
+    CHECK(!pearls::veto.contains(p));
+    const std::vector<PyLogLine> skipped{{std::string("PEARL enoptl"), 1, std::string("5,2"), std::string("now=2.000"),
+                                          std::string("end=1.000"), std::string("skip")}};
+    CHECK(checks::log == skipped);
 }

@@ -9,6 +9,10 @@ inline int PEARL_RADIUS = 8;   // hyperparameters.py:7 (5; 8 since spec 2026-10-
 inline int MEMORY_PEARL_RADIUS = 12;   // hyperparameters.py:8
 inline int MEMORY_PEARL_BUDGET = 25;   // hyperparameters.py:9
 inline int PEARL_VETO_ROUNDS = 20;   // hyperparameters.py:10
+// C++ only, spec 2026-10-09-pearl-enoptl §Part 2: a normal dragon's nearest pearl is refused when the worse ENOPTL
+// of this turn's stop and the path's end is >= this (end >= it: vetoed PEARL_VETO_ROUNDS; only the stop: skipped this
+// turn). 2.0 is the user's first guess ("if it is <2 ? maybe"); to be re-picked from the bench's death rate by bucket.
+inline double PEARL_ENOPTL_MAX = 2.0;
 inline int ROOM_TILES = 20;   // hyperparameters.py:11 (50; 40 since spec 2026-10-05-room-40; 20 since spec 2026-10-08-room20-queen-sprint2)
 inline int QUEEN_ROOM_TILES = 20;   // hyperparameters.py:12 (75; 40 since spec 2026-10-05-room-40; 20 since spec 2026-10-08-room20-queen-sprint2)
 inline int ROOM_LENGTH_MARGIN = 10;   // room-40: the room check needs max(its level's tile goal, length + this) tiles

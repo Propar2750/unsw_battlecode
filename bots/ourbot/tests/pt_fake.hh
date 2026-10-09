@@ -359,7 +359,7 @@ inline void detail::Router::deliver(const std::string& text)
     X(int, TASK_BLOCKED_TURNS) X(int, TASK_PORTAL_FACTOR)                    \
     X(int, TASK_RETARGET_RADIUS) X(int, TASK_RETARGETS) X(int, TASK_TIME_FACTOR)                          \
     X(int, BODY_VACATE_SLACK) X(double, ENOPTL_RECOVERY) X(double, ENOPTL_ALPHA_CROSS)                             \
-    X(double, ENOPTL_ALPHA_ADJ)
+    X(double, ENOPTL_ALPHA_ADJ) X(double, PEARL_ENOPTL_MAX)
 
 // Every hp:: value and config::DEBUG, as they are when it is made.
 struct HpSnapshot {
